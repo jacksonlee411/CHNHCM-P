@@ -97,6 +97,9 @@ func (s *Store) withActivity(ctx context.Context, credentials foundation.Credent
 			return err
 		}
 		if err = fn(bound, &unit{store: s, tx: tx, credentials: credentials, guard: g, enterprise: ent, today: now.In(foundation.Shanghai).Format(time.DateOnly)}); err != nil {
+			if cause := g.UseError(); cause != nil {
+				return cause
+			}
 			return err
 		}
 		if write {

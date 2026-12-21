@@ -144,6 +144,7 @@ func payScopeForPosts(t *testing.T, enterpriseSources, mayTransfer bool) *paySco
 	p.wangGrant = m.duty(role, scopeOf(dept, grade, p.a), false)
 	xu.duty(role, scopeOf(x.dep, "", p.b), false)
 	p.today("2026-12-16")
+	t.Cleanup(pairDepartmentClock(&p.clock.Guard, &p.clock.Clock))
 	return p
 }
 func (p *payScopeScenario) today(day string) {

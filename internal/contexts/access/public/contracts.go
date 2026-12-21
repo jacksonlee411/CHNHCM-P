@@ -112,6 +112,9 @@ type Guard interface {
 	// this transaction, after business work and immediately before commit. No
 	// further business locks may be acquired after this session-row update.
 	RecordSessionActivity(context.Context) error
+	// UseError reports a prior infrastructure or authorization failure without
+	// issuing SQL. Boolean field checks must not obscure the cause on abort.
+	UseError() error
 	ValidateUse() error
 	OperatorSnapshot(context.Context) (OperatorSnapshot, error)
 	// PolicyVersion is the version locked by this transaction for its principal.
@@ -122,6 +125,10 @@ type Guard interface {
 	HRServiceReportPublishScopes(context.Context, string, string, ...HRServiceUnregisteredReport) ([]HRServiceReportScope, error)
 	// PlanBUQuery revalidates a change in effective read rights against the original query facts.
 	PlanBUQuery(ctx context.Context, enterprise string, at time.Time, sameResult func(ReadPlan) bool) (ReadPlan, error)
+	// ReadFixedDepartments captures a draft's complete membership under a read
+	// plan. The capture function only loads facts, without another decision.
+	// Returned decisions correspond to those exact targets in capture order.
+	ReadFixedDepartments(ctx context.Context, enterprise string, at time.Time, capture func(ReadPlan) ([]DepartmentTarget, error)) ([]Decision, error)
 	RecordExport(ctx context.Context, requestID, action, objectType string, fields []string, rows int) error
 	Decide(context.Context, Intent) (Decision, error)
 	// DecideReads evaluates read-only projections under this same guarded policy.

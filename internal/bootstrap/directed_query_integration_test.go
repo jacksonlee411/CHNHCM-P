@@ -203,6 +203,7 @@ func (m *queryManager) checkDepartedAssignment(x assignmentFixture, term, path, 
 	departmentOnly.grant(m.role("basepay", "department", x.dep), term, "duty", nil)
 	receipt := depart()
 	clock := m.runtime.Compensation.(*compdb.Store)
+	defer pairDepartmentClock(&clock.Guard, &clock.Clock)()
 	current := clock.Clock
 	defer func() { clock.Clock = current }()
 	after, err := time.ParseInLocation(time.DateOnly, firstInactive, foundation.Shanghai)
@@ -283,15 +284,27 @@ type heldSalaryRead struct {
 
 func (g heldSalaryRead) BasePayRights(ctx context.Context, subject string, term access.QueryTerm) (access.BasePayRights, error) {
 	r, e := g.BasePayAuthorizer.BasePayRights(ctx, subject, term)
-	if e == nil && r.CanRead("read") {
-		close(g.ready)
-		select {
-		case <-ctx.Done():
-			return r, ctx.Err()
-		case <-g.release:
-		}
+	if e != nil {
+		return r, e
 	}
-	return r, e
+	// Hold the decision actually used by M09. Probing CanRead here and
+	// asking it again after expiry would instead test an initial denial.
+	read := r.ReadAccess
+	held := false
+	r.ReadAccess = func(action string) bool {
+		allowed := read(action)
+		if action == "read" && allowed && !held {
+			held = true
+			close(g.ready)
+			select {
+			case <-ctx.Done():
+				return false
+			case <-g.release:
+			}
+		}
+		return allowed
+	}
+	return r, nil
 }
 func (m *queryManager) readOrdering(role access.Definition, term, path string) {
 	m.t.Helper()
@@ -405,12 +418,12 @@ func TestAccessDirectedGrantExpiryDenialAndRoleChanges(t *testing.T) {
 	m.exec("SELECT access.import_query_grant($1,$2,$3,'migration','directory.read',ARRAY['name','number'],ARRAY[$4::uuid],NULL,NULL,NULL,NULL,true,NULL,NULL,NULL)", m.instance, m.account, denial, x.person)
 	m.clerk.call("GET", path, nil, "", 404)
 	grantsPath := "grants?subject=" + m.account
-	result := viewMgmt(t, m.root, grantsPath+"&q="+denial)
+	result := viewMgmt(t, m.root, grantsPath+"&q="+denial+"&record="+denial)
 	if len(result.Grants) != 1 {
 		t.Fatalf("expected one matching deny, got %d", len(result.Grants))
 	}
 	deny := result.Grants[0]
-	if !deny.Denied || !deny.CanRevoke || deny.QueryTarget != x.person || !strings.Contains(deny.TargetLabel, "名录长期人员") {
+	if !strings.Contains(deny.Explanation, "此条拒绝生效中") || !deny.Denied || !deny.CanRevoke || deny.QueryTarget != x.person || !strings.Contains(deny.TargetLabel, "名录长期人员") {
 		t.Fatal("management did not identify the deny or its person")
 	}
 	if accounts := viewMgmt(t, m.root, "grants?q=query-clerk").Accounts; len(accounts) != 1 || accounts[0].ActiveGrants == nil || *accounts[0].ActiveGrants != 1 {
@@ -522,11 +535,12 @@ func (m *queryManager) checkOtherPersonExpiry(role access.Definition, other, pat
 	}
 	pending := make(chan response, 1)
 	go func() { status, _, err := m.clerk.response("GET", path, nil, ""); pending <- response{status, err} }()
-	// Delay delivery after the personnel projection has used the permanent grant.
+	// The final activity step now locks and rechecks the session deadline
+	// before updating activity. Require this request to wait at that lock.
 	deadline := time.Now().Add(3 * time.Second)
-	for m.scalar("SELECT count(*) FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid)) AND query ILIKE '%update access.session%'", int(tx.Conn().PgConn().PID())) == 0 {
+	for m.scalar("SELECT count(*) FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid)) AND query ILIKE '%FROM access.session%FOR UPDATE%'", int(tx.Conn().PgConn().PID())) == 0 {
 		if time.Now().After(deadline) {
-			m.t.Fatal("person read did not reach final session update")
+			m.t.Fatal("person read did not reach final session deadline lock")
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -543,4 +557,8 @@ func (m *queryManager) checkOtherPersonExpiry(role access.Definition, other, pat
 		m.t.Fatalf("unrelated expiry interrupted a permanently authorized person read: %d", got.status)
 	}
 	m.clerk.call("GET", "/api/v1/persons/"+other, nil, "", 404)
+	expired := viewMgmt(m.t, m.root, "grants?subject="+m.account+"&record="+proxy+"&state=expired")
+	if len(expired.Grants) != 1 || !strings.Contains(expired.Grants[0].Explanation, "已到期") {
+		m.t.Fatal("expired proxy still presented as usable")
+	}
 }

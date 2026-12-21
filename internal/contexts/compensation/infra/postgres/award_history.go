@@ -127,6 +127,9 @@ func (s *Store) PayHistoryAccess(ctx context.Context, cred f.Credentials, id str
 		yes = rights.CanRead("history") && rights.CanRead("read")
 		return e
 	})
+	if err != nil {
+		return false, err
+	}
 	return
 }
 func (s *Store) PayHistory(ctx context.Context, cred f.Credentials, id string) (items []f.HistoryEntry, err error) {
@@ -182,5 +185,8 @@ func (s *Store) PayHistory(ctx context.Context, cred f.Credentials, id string) (
 		}
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
 	return
 }

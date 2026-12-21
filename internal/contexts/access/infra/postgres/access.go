@@ -50,20 +50,23 @@ type guard struct {
 	query                []queryRule
 	queryChecks          []func(time.Time) bool
 	managementDayChecked bool
+	departmentCalendar   func(time.Time) string
 	departmentPaths      map[[2]string][]string
-	sessionUntil         time.Time
+	sessionLife          *sessionLife
 	policyVersion        int64
 	tx                   pgx.Tx
 	p                    access.Principal
 	grants               []access.Grant
-	readActions          map[string][]access.Grant
+	readIndex            readGrantIndex
 	windows              []timedGrant
 	boundary             time.Time
+	scheduledActions     map[string]bool
 	checks               []func(*guard) bool
 	dependents           []*guard
 	changedWindow        bool
+	lastObserved         time.Time
+	useFailure           error
 	buReadPlans          []buQueryUse
-	exportRecorded       bool
 	now                  time.Time
 }
 
@@ -76,19 +79,32 @@ func (g *guard) Bind(ctx context.Context) context.Context {
 func (g *guard) PolicyVersion() int64        { return g.policyVersion }
 func (g *guard) Principal() access.Principal { return g.p }
 
+// Guards sharing a physical transaction must see the same deadline, captured
+// after prior requests have finished and before this transaction touches it.
+type sessionLife struct {
+	until  time.Time
+	locked bool
+}
+
+func (g *guard) lockSessionDeadline(ctx context.Context) error {
+	if g.sessionLife.locked {
+		return nil
+	}
+	err := g.tx.QueryRow(ctx, `SELECT least(idle_expires_at,absolute_expires_at) FROM access.session
+ WHERE instance_id=$1 AND session_id=$2 AND revoked_at IS NULL FOR UPDATE`, g.p.InstanceID, g.p.SessionID).Scan(&g.sessionLife.until)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return denied()
+	}
+	if err != nil {
+		return err
+	}
+	g.sessionLife.locked = true
+	return nil
+}
+
 func (g *guard) RecordSessionActivity(ctx context.Context) error {
-	var expires time.Time
-	if g.exportRecorded {
-		// Another request may have extended this session. Lock its live row before
-		// touching it so this export cannot revive an idle or expired session.
-		err := g.tx.QueryRow(ctx, `SELECT least(idle_expires_at,absolute_expires_at) FROM access.session
- WHERE instance_id=$1 AND session_id=$2 AND revoked_at IS NULL FOR UPDATE`, g.p.InstanceID, g.p.SessionID).Scan(&expires)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return denied()
-		}
-		if err != nil {
-			return err
-		}
+	if err := g.lockSessionDeadline(ctx); err != nil {
+		return err
 	}
 	err := generated.New(g.tx).TouchSession(ctx, generated.TouchSessionParams{
 		InstanceID: g.p.InstanceID, SessionID: g.p.SessionID, AccessedAt: stamp(g.now),
@@ -96,17 +112,10 @@ func (g *guard) RecordSessionActivity(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if g.exportRecorded {
-		var live bool
-		if err := g.tx.QueryRow(ctx, "SELECT clock_timestamp() < $1::timestamptz", expires).Scan(&live); err != nil {
-			return err
-		}
-		if !live {
-			return denied()
-		}
-	}
 	return g.ValidateUse()
 }
+
+func (g *guard) UseError() error { return g.useFailure }
 
 func (g *guard) OperatorSnapshot(ctx context.Context) (access.OperatorSnapshot, error) {
 	v := access.OperatorSnapshot{SubjectID: g.p.ID, IdentityEvidence: "captured"}
@@ -205,9 +214,9 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 	if err != nil {
 		return nil, err
 	}
-	g := &guard{store: s, requestContext: ctx, policyVersion: version, tx: tx, p: access.Principal{ID: id, SessionID: session.SessionID, Login: session.Login, CSRF: csrf, InstanceID: s.Instance}, now: now, sessionUntil: session.AbsoluteExpiresAt.Time}
-	if session.IdleExpiresAt.Time.Before(g.sessionUntil) {
-		g.sessionUntil = session.IdleExpiresAt.Time
+	g := &guard{store: s, requestContext: ctx, policyVersion: version, tx: tx, p: access.Principal{ID: id, SessionID: session.SessionID, Login: session.Login, CSRF: csrf, InstanceID: s.Instance}, now: now, sessionLife: &sessionLife{until: session.AbsoluteExpiresAt.Time}}
+	if session.IdleExpiresAt.Time.Before(g.sessionLife.until) {
+		g.sessionLife.until = session.IdleExpiresAt.Time
 	}
 	serviceScopes, err := hrServiceGrants(ctx, tx, s.Instance, rows)
 	if err != nil {
@@ -255,10 +264,13 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 			return nil, err
 		}
 	}
-	g.selectAt(time.Now())
+	g.selectAt(now)
 	// A nested call may run inside a pgx savepoint. Authenticate it separately
 	// and retain its time-sensitive decisions until the physical transaction commits.
 	if parent, ok := ctx.Value(guardContextKey{}).(*guard); ok && parent.tx.Conn() == tx.Conn() {
+		if parent.p.InstanceID == g.p.InstanceID && parent.p.SessionID == g.p.SessionID {
+			g.sessionLife = parent.sessionLife
+		}
 		parent.dependents = append(parent.dependents, g)
 	}
 	return g, nil
@@ -481,8 +493,7 @@ func (g *guard) evaluate(in access.Intent) access.Decision {
 		today := g.now.In(foundation.Shanghai).Format(time.DateOnly)
 		return access.Decision{Allowed: app.ServiceFactAllowed(g.grants, g.p.InstanceID, today, in.Action, *in.HRService)}
 	}
-	d := access.Decision{ReadFields: []string{}, WriteFields: []string{}}
-	read, write := map[string]bool{}, map[string]bool{}
+	var fields domain.FieldUnion
 	scopeValid := validIntentScope(in, "")
 	for _, grant := range g.grants {
 		match := scopeValid && g.matchesGrant(grant, in)
@@ -492,16 +503,12 @@ func (g *guard) evaluate(in access.Intent) access.Decision {
 		if (in.Kind == "list" || in.Kind == "context") && in.Action == "bu.read" && grant.Action == in.Action && grant.ScopeKind == "bu" {
 			match = true
 		}
-		if match && domain.ContainsAll(grant.WriteFields, in.Fields) {
-			d.Allowed = true
-			for _, f := range grant.ReadFields {
-				read[f] = true
-			}
-			for _, f := range grant.WriteFields {
-				write[f] = true
-			}
+		if match {
+			fields.Include(grant.ReadFields, grant.WriteFields, in.Fields)
 		}
 	}
+	d := access.Decision{}
+	d.Allowed, d.ReadFields, d.WriteFields = fields.Result(in.Action)
 	if in.Kind == "session" || in.Kind == "resolve-own" {
 		d.Allowed = true
 	}
@@ -519,22 +526,6 @@ func (g *guard) evaluate(in access.Intent) access.Decision {
 		}
 		d.Allowed = d.Allowed && complete
 	}
-	// Stored grants still authorize access to their original receipts. Only current
-	// field identifiers are advertised to callers and used to project data.
-	delete(read, "englishName")
-	delete(write, "englishName")
-	if !strings.HasPrefix(in.Action, "country.") {
-		delete(read, "nameEn")
-		delete(write, "nameEn")
-	}
-	for f := range read {
-		d.ReadFields = append(d.ReadFields, f)
-	}
-	for f := range write {
-		d.WriteFields = append(d.WriteFields, f)
-	}
-	sort.Strings(d.ReadFields)
-	sort.Strings(d.WriteFields)
 	return d
 }
 
@@ -542,7 +533,6 @@ func (g *guard) Decide(ctx context.Context, in access.Intent) (access.Decision, 
 	if err := ctx.Err(); err != nil {
 		return access.Decision{}, err
 	}
-	g.refresh()
 	payrollAccess := access.PayrollAccessIntent(in)
 	benefitEnrollment := access.BenefitEnrollmentIntent(in)
 	if app.StatutoryIntent(in) || app.IsGroupDuty(in.Action) || payrollAccess || benefitEnrollment || in.ReportScope != nil || in.UnregisteredService != nil {
@@ -565,10 +555,6 @@ func (g *guard) Decide(ctx context.Context, in access.Intent) (access.Decision, 
 		if in.Statutory != nil {
 			fact := *in.Statutory
 			in.Statutory = &fact
-		}
-		if in.Attribution != nil {
-			a := *in.Attribution
-			in.Attribution = &a
 		}
 	}
 	if payrollAccess {
@@ -597,6 +583,16 @@ func (g *guard) Decide(ctx context.Context, in access.Intent) (access.Decision, 
 		use := *in.HRService
 		in.HRService = &use
 	}
+	// Resolve the enterprise first. This lookup may itself have waited.
+	var err error
+	if len(in.Requirements) == 0 && (strings.HasPrefix(in.Action, "bu.") || strings.HasPrefix(in.Action, "department.")) {
+		err = g.refreshActions(in.Action)
+	} else {
+		err = g.refresh()
+	}
+	if err != nil {
+		return access.Decision{}, err
+	}
 	d := g.evaluate(in)
 	if d.Allowed && in.UnregisteredService != nil {
 		allowed, err := g.store.EmploymentQuery(g.Bind(ctx), g.tx, g.p.ID, "read", in.UnregisteredService.Term, false)
@@ -613,10 +609,9 @@ func (g *guard) Decide(ctx context.Context, in access.Intent) (access.Decision, 
 	}
 	if d.Allowed && !g.boundary.IsZero() {
 		used := d
-		if app.IsRegularDuty(in.Action) {
-			used.ReadFields = slices.Clone(d.ReadFields)
-			used.WriteFields = slices.Clone(d.WriteFields)
-		}
+		used.ReadFields = slices.Clone(d.ReadFields)
+		used.WriteFields = slices.Clone(d.WriteFields)
+		in = snapshotTargets(in)
 		g.checks = append(g.checks, func(current *guard) bool { return coversDecision(current.evaluate(in), used) })
 	}
 	return d, nil
@@ -829,6 +824,11 @@ func (s *Store) Logout(ctx context.Context, c access.Credentials) error {
 		return e
 	}
 	if _, e = g.Decide(ctx, access.Intent{Action: "session.logout", Kind: "session", Fields: []string{}}); e != nil {
+		return e
+	}
+	// Logout deliberately ends its own session. Capture the live deadline
+	// under the same row lock before the session changes to revoked.
+	if e = g.(*guard).lockSessionDeadline(ctx); e != nil {
 		return e
 	}
 	if e = q.EndSession(ctx, generated.EndSessionParams{InstanceID: s.Instance, SessionID: g.Principal().SessionID}); e != nil {
@@ -1101,4 +1101,33 @@ func initializeDepartmentGrants(batch *pgx.Batch, instance, enterprise, subject 
 	if !readOnly {
 		queueDevelopmentGrant(batch, instance, subject, "enterprise", enterprise, "replenishment.maintain", []string{"rule"}, []string{"rule"})
 	}
+}
+
+// A caller can reuse its request buffers after Decide. Keep the targets and
+// write requirements that the original decision actually checked.
+func snapshotTargets(in access.Intent) access.Intent {
+	if in.Attribution != nil {
+		a := *in.Attribution
+		in.Attribution = &a
+	}
+	if in.HRServiceObject != nil {
+		v := *in.HRServiceObject
+		in.HRServiceObject = &v
+	}
+	in.Fields = slices.Clone(in.Fields)
+	if in.DepartmentTarget != nil {
+		v := *in.DepartmentTarget
+		in.DepartmentTarget = &v
+	}
+	if in.AffectedScope != nil {
+		v := *in.AffectedScope
+		in.AffectedScope = &v
+	}
+	in.Requirements = slices.Clone(in.Requirements)
+	for i, r := range in.Requirements {
+		// evaluate only checks the direct requirements.
+		r.Requirements = nil
+		in.Requirements[i] = snapshotTargets(r)
+	}
+	return in
 }

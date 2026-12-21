@@ -88,8 +88,7 @@ func (api *API) settlementRoutes(mux *http.ServeMux) {
 						if ref != "" {
 							return nil, f.Fail(404, "STATUTORY_ORIGINAL", "所选税费原件不可用")
 						}
-						today := time.Now().In(f.Shanghai).Format(time.DateOnly)
-						_, e = api.Runtime.settlement.posts.PayAssignment(ctx, u.enterprise, u.subject, bearer, u.month+"-01", today, false)
+						_, e = api.Runtime.settlement.posts.PayAssignment(ctx, u.enterprise, u.subject, bearer, u.month+"-01", u.today, false)
 						if e != nil {
 							return nil, e
 						}

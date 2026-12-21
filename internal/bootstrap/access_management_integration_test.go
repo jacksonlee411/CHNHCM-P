@@ -401,7 +401,11 @@ func TestAccessManagementDelegationAndSharedVersions(t *testing.T) {
 	issue.From = &future
 	issue.Until = nil
 	m.cmd(limited, issue, 403)
-	m.cmd(m.root, issue, 200)
+	futureID := m.cmd(m.root, issue, 200)["target"].(string)
+	scheduled := viewMgmt(t, m.root, "grants?subject="+bob+"&record="+futureID).Grants
+	if len(scheduled) != 1 || !strings.Contains(scheduled[0].Explanation, "开始日") {
+		t.Fatal("future grant not explained")
+	}
 	// A role change reaches all holders. A limited manager cannot change a role held in another BU.
 	visible := viewMgmt(t, limited, "roles?object="+r+"&panel=references&state=impact").Impact
 	if visible == nil || visible.Token != "" || len(visible.References) != 1 || visible.References[0].Subject != alice {
@@ -431,7 +435,10 @@ func TestAccessManagementDelegationAndSharedVersions(t *testing.T) {
 	if len(events.Events) != 1 || !strings.Contains(events.Events[0].After, "甲部门读取") {
 		t.Fatalf("original issue missing: %+v", events.Events)
 	}
-	old := viewMgmt(t, m.root, "grants?subject="+alice+"&source=proxy&state=revoked")
+	old := viewMgmt(t, m.root, "grants?subject="+alice+"&source=proxy&state=revoked&record="+proxy)
+	if len(old.Grants) != 1 || !strings.Contains(old.Grants[0].Explanation, "已撤销") {
+		t.Fatal("lost original revoke explanation")
+	}
 	if old.Total != 1 || old.Grants[0].ID != proxy || old.Grants[0].CanRevoke {
 		t.Fatal("lost revoked grant")
 	}
@@ -612,7 +619,8 @@ func TestAccessGrantWorkspacePagingAndOriginalReceipt(t *testing.T) {
 	id := foundation.NewID
 	pwd := id()
 	operator := m.create("grant-operator", m.instance, pwd)
-	subject := m.create("grant-recipient", m.instance, id())
+	subject := m.create("grant-recipient", m.instance, pwd)
+	m.login("grant-recipient", pwd)
 	var enterprise string
 	for _, a := range viewMgmt(t, m.root, "roles").Targets {
 		if a.Kind == "enterprise" {
@@ -647,7 +655,21 @@ func TestAccessGrantWorkspacePagingAndOriginalReceipt(t *testing.T) {
 		t.Fatal("invalid final page", second.Page, second.Total, len(second.Grants))
 	}
 	anchor := second.Grants[2].ID
+	lastSeen := func() time.Time {
+		var stamp time.Time
+		must(t, m.admin.QueryRow(m.ctx, "SELECT last_seen_at FROM access.session WHERE principal_id=$1", subject).Scan(&stamp))
+		return stamp
+	}
+	before := lastSeen()
 	located := viewMgmt(t, limited, path+"&record="+anchor)
+	if !before.Equal(lastSeen()) || !strings.Contains(located.Grants[2].Explanation, "此份许可生效中") {
+		t.Fatal("explanation missing or target session updated")
+	}
+	for _, row := range append(second.Grants, located.Grants[:2]...) {
+		if row.Explanation != "" {
+			t.Fatal("explanation returned for an unselected grant")
+		}
+	}
 	if located.Page != 1 || located.Grants[2].ID != anchor {
 		t.Fatal("record link did not locate its page")
 	}
@@ -714,9 +736,50 @@ func TestAccessGrantWorkspacePagingAndOriginalReceipt(t *testing.T) {
 	if len(directory.Accounts) != 1 || directory.Accounts[0].ActiveGrants != nil || workspace.Panel != "mandates" || len(workspace.Grants) != 0 || workspace.Total != 0 {
 		t.Fatal("delegate-only administrator received business grants or counts")
 	}
-	delegate.call("GET", "/api/v1/access/"+path+"&panel=grants", nil, "", 403)
+	delegate.call("GET", "/api/v1/access/"+path+"&panel=grants&record="+anchor, nil, "", 403)
+	revision := m.scalar("SELECT policy_no FROM access.policy_guard WHERE principal_id=$1", subject)
+	m.cmd(m.root, access.ManagementCommand{Operation: "account.disable", Subject: subject, Revision: int64(revision)}, 200)
+	disabled := viewMgmt(t, limited, path+"&record="+anchor).Grants[2]
+	if disabled.State != "active" || !strings.Contains(disabled.Explanation, "账号当前不可用") {
+		t.Fatal("account state replaced the grant state")
+	}
 	if history := viewMgmt(t, delegate, path+"&panel=events"); history.Total != 0 {
 		t.Fatal("business-grant history disclosed to mandate manager")
+	}
+
+	// The root administrator issues the business grant. The recipient can
+	// inspect it within their delegated scope but cannot issue one to self.
+	cmd.Request, cmd.Subject = id(), operator
+	own := m.cmd(m.root, cmd, 200)["target"].(string)
+	m.login("grant-operator", pwd)
+	type snapshot struct {
+		active, other               time.Time
+		policy, revisions, versions int
+	}
+	state := func() (v snapshot) {
+		t.Helper()
+		must(t, m.admin.QueryRow(m.ctx, `SELECT
+		 (array_agg(last_seen_at ORDER BY created_at))[1], (array_agg(last_seen_at ORDER BY created_at))[2],
+		 (SELECT policy_no FROM access.policy_guard WHERE principal_id=$1),
+		 (SELECT count(*) FROM access.grant_revision), (SELECT count(*) FROM access.policy_version)
+		 FROM access.session WHERE principal_id=$1 AND revoked_at IS NULL HAVING count(*)=2`, operator).Scan(&v.active, &v.other, &v.policy, &v.revisions, &v.versions))
+		return
+	}
+	prior := state()
+	self := viewMgmt(t, limited, "grants?subject="+operator+"&record="+own)
+	after := state()
+	if len(self.Grants) != 1 || self.Grants[0].ID != own || self.Grants[0].Explanation == "" || !after.active.After(prior.active) || !after.other.Equal(prior.other) || after.policy != prior.policy || after.versions != prior.versions || after.revisions != prior.revisions {
+		t.Fatal("viewing own grant changed another session or business versions", prior, after)
+	}
+
+	// In this disposable database only, reject the session update at
+	// m.finish after the selected grant and its explanation were prepared.
+	m.exec("ALTER TABLE access.session ADD CONSTRAINT test_grant_finish CHECK(false) NOT VALID")
+	rejected, e := m.runtime.Management.ManagementView(m.ctx, resultCredentials(t, limited), access.ManagementQuery{Area: "grants", Subject: operator, Record: own})
+	m.exec("ALTER TABLE access.session DROP CONSTRAINT test_grant_finish")
+	checkNoResult(t, rejected, e, nil)
+	if !strings.Contains(e.Error(), "test_grant_finish") || state() != after {
+		t.Fatal("grant read failed before final session check or changed state", e)
 	}
 
 }
@@ -783,6 +846,10 @@ func TestRoleEffectiveDatesFollowExistingGrants(t *testing.T) {
 	change := access.ManagementCommand{Operation: "role.correct", ID: planned.ID, Revision: 2, Version: &planned}
 	m.cmd(root, change, 200)
 	works(403)
+	inactive := viewMgmt(t, root, "grants?panel=grants&subject="+sessions[0].subject+"&record="+issues[0]).Grants[0]
+	if inactive.State != "disabled" || !strings.Contains(inactive.Explanation, "配置不可用") {
+		t.Fatal("role period incorrectly presented as personal expiry")
+	}
 	after := view()
 	if len(after.RoleRecords) != 2 || after.RoleRecords[1].RecordID != planned.RecordID {
 		t.Fatal("correction changed date record identity")

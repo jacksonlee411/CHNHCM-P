@@ -200,5 +200,6 @@ func TestPayrollPersonalAllowances225(t *testing.T) {
 	if stopped["payAssignment"] != side.id || stopped["withdraw"] != true || stopped["quote"].(planBody)["amount"] != "300.00" {
 		t.Fatal("撤回原件须保留实际发薪的五月兼岗", stopped)
 	}
+	checkReadOnlyAllowancePost(t, x, side.id, "2027-05-12")
 	t.Logf("四月原试算 %s，按人待遇 %s，五月改派 %s，按任职主兼岗 %s/%s，随标 %s，餐补单价 %s", first["id"], id(person), final["revision"], id(mainPost), id(sidePost), id(floating), id(daily))
 }

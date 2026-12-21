@@ -96,6 +96,16 @@ func (s *Store) bonusRules(ctx context.Context, u *unit, p c.BonusPolicy) (r bon
 }
 
 func (s *Store) bonusBasis(ctx context.Context, u *unit, cycle c.BonusCycle, in c.BonusCommand, adopted *bonusServiceSources) (b c.BonusBasis, e error) {
+	b, e = s.findBonusBasis(ctx, u, cycle, in, adopted)
+	if e == nil && len(b.Posts) == 0 {
+		return c.BonusBasis{}, unavailable()
+	}
+	return
+}
+
+// Only roster creation can omit a person with no visible qualifying posts.
+// A missing publication, even when externally hidden as a 404, is a failure.
+func (s *Store) findBonusBasis(ctx context.Context, u *unit, cycle c.BonusCycle, in c.BonusCommand, adopted *bonusServiceSources) (b c.BonusBasis, e error) {
 	var sources bonusServiceSources
 	defer func() {
 		if e == nil && len(sources) > 0 {
@@ -123,8 +133,8 @@ func (s *Store) bonusBasis(ctx context.Context, u *unit, cycle c.BonusCycle, in 
 		if cycle.Participation == "ASSIGNMENT" && in.Selected != "" && in.Selected != post.Assignment {
 			continue
 		}
-		_, _, err := s.awardTerm(ctx, u, post.Assignment, cycle.Qualification, false)
-		if failure, ok := fault(err); ok && (failure.Status == 404 || failure.Status == 403) {
+		_, _, allowed, err := s.ordinaryPayAccess(ctx, u, post.Assignment, cycle.Qualification, false)
+		if err == nil && !allowed {
 			continue
 		}
 		if err != nil {
@@ -150,7 +160,7 @@ func (s *Store) bonusBasis(ctx context.Context, u *unit, cycle c.BonusCycle, in 
 		}
 	}
 	if len(b.Posts) == 0 {
-		return b, unavailable()
+		return b, nil
 	}
 	if !cycle.Synthetic && (in.Coefficient != "" || in.PerformanceRef != "") {
 		return b, d.Invalid("performanceRef", "正式周期只接受绩效域已确认结果")
@@ -212,8 +222,8 @@ func (s *Store) bonusBasis(ctx context.Context, u *unit, cycle c.BonusCycle, in 
 				continue
 			}
 			if !slices.ContainsFunc(b.Posts, func(v c.BonusPost) bool { return v.Assignment == post.Assignment }) {
-				_, _, authErr := s.awardTerm(ctx, u, post.Assignment, day, false)
-				if issue, ok := fault(authErr); ok && issue.Status == 404 {
+				_, _, allowed, authErr := s.ordinaryPayAccess(ctx, u, post.Assignment, day, false)
+				if authErr == nil && !allowed {
 					continue
 				}
 				if authErr != nil {

@@ -1,14 +1,16 @@
 package postgres
 
 import (
-	app "chnhcm.local/chnhcm/internal/contexts/access/application"
+	"errors"
 	"maps"
 	"slices"
 	"time"
 
+	app "chnhcm.local/chnhcm/internal/contexts/access/application"
 	"chnhcm.local/chnhcm/internal/contexts/access/domain"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"chnhcm.local/chnhcm/internal/foundation"
+	"github.com/jackc/pgx/v5"
 )
 
 type buQueryUse struct {
@@ -23,8 +25,9 @@ type timedGrant struct {
 
 func (g *guard) selectAt(now time.Time) {
 	g.grants = nil
-	g.readActions = nil
+	g.readIndex = nil
 	g.boundary = time.Time{}
+	clear(g.scheduledActions)
 	for _, term := range g.windows {
 		next := term.until
 		if now.Before(term.from) {
@@ -32,19 +35,81 @@ func (g *guard) selectAt(now time.Time) {
 		} else if term.until.IsZero() || now.Before(term.until) {
 			g.grants = append(g.grants, term.permission)
 		}
-		if next.After(now) && (g.boundary.IsZero() || next.Before(g.boundary)) {
-			g.boundary = next
+		if next.After(now) {
+			if g.scheduledActions == nil {
+				g.scheduledActions = make(map[string]bool)
+			}
+			g.scheduledActions[term.permission.Action] = true
+			if g.boundary.IsZero() || next.Before(g.boundary) {
+				g.boundary = next
+			}
 		}
 	}
 }
 
-func (g *guard) refresh() {
-	if !g.boundary.IsZero() {
-		if now := time.Now(); !now.Before(g.boundary) {
-			g.selectAt(now)
-			g.changedWindow = true
+// now is the authentication timestamp used for session activity. A new
+// decision or a final check needs the database instant after any waits.
+func (g *guard) observe() (time.Time, error) {
+	if g.useFailure != nil {
+		return time.Time{}, g.useFailure
+	}
+	at := g.now
+	if g.tx != nil {
+		if err := g.tx.QueryRow(g.requestContext, "SELECT clock_timestamp()").Scan(&at); err != nil {
+			g.useFailure = err
+			return time.Time{}, err
+		}
+	} else if at.IsZero() {
+		at = time.Now()
+	}
+	if at.Before(g.now) || at.Before(g.lastObserved) {
+		g.useFailure = errors.New("authorization clock moved backwards")
+		return time.Time{}, g.useFailure
+	}
+	g.lastObserved = at
+	return at, nil
+}
+
+// A plan or a single-action organization read only consults the named
+// actions. Changes to other actions are checked on their next use or at
+// the transaction boundary, never by issuing a clock query for each row.
+func (g *guard) refreshActions(actions ...string) error {
+	for _, action := range actions {
+		if g.scheduledActions[action] {
+			return g.refresh()
 		}
 	}
+	return g.useFailure
+}
+
+func (g *guard) refresh() error {
+	if g.boundary.IsZero() {
+		return g.useFailure
+	}
+	at, err := g.observe()
+	if err != nil {
+		return err
+	}
+	return g.advanceTo(at)
+}
+
+// Advance the old dependencies before registering new ones. A handover at
+// one instant is evaluated once, with all simultaneous changes applied.
+func (g *guard) advanceTo(at time.Time) error {
+	if g.useFailure != nil {
+		return g.useFailure
+	}
+	for g.changedWindow || !g.boundary.IsZero() && !at.Before(g.boundary) {
+		if !g.changedWindow {
+			g.selectAt(g.boundary)
+		}
+		if err := g.checkProjection(); err != nil {
+			g.useFailure = err
+			return err
+		}
+		g.changedWindow = false
+	}
+	return nil
 }
 
 func coversDecision(now, used access.Decision) bool {
@@ -54,28 +119,46 @@ func coversDecision(now, used access.Decision) bool {
 // ValidateUse runs after all waits in the original transaction. If a window
 // closed while a caller used a decision, the caller must roll back its writes.
 func (g *guard) ValidateUse() error {
-	now := time.Now()
-	if g.hasQueryUse() {
-		// Match the clock which established the session and the database windows.
-		// The outer request supplies one timestamp after all waits, including for nested guards.
-		if err := g.tx.QueryRow(g.requestContext, "SELECT clock_timestamp()").Scan(&now); err != nil {
+	if g.useFailure != nil {
+		return g.useFailure
+	}
+	if g.tx != nil && g.sessionLife != nil && !g.sessionLife.locked {
+		// Passive requests do not extend idle time. Read the current limit
+		// in this transaction, including a renewal already visible to it.
+		var at time.Time
+		err := g.tx.QueryRow(g.requestContext, `SELECT clock_timestamp(),least(idle_expires_at,absolute_expires_at)
+ FROM access.session WHERE instance_id=$1 AND session_id=$2 AND revoked_at IS NULL`, g.p.InstanceID, g.p.SessionID).Scan(&at, &g.sessionLife.until)
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = denied()
+		}
+		if err != nil {
+			g.useFailure = err
 			return err
 		}
+		return g.validateUseAt(at)
 	}
-	return g.validateUseAt(now)
+	at, err := g.observe()
+	if err != nil {
+		return err
+	}
+	return g.validateUseAt(at)
 }
 
-func (g *guard) hasQueryUse() bool {
-	return g.queryLoaded || len(g.queryChecks) > 0 || slices.ContainsFunc(g.dependents, (*guard).hasQueryUse)
-}
-
-func (g *guard) validateUseAt(now time.Time) error {
+func (g *guard) validateUseAt(now time.Time) (err error) {
+	if g.useFailure != nil {
+		return g.useFailure
+	}
+	defer func() { g.useFailure = err }()
+	if now.Before(g.lastObserved) || now.Before(g.now) {
+		return errors.New("authorization clock moved backwards")
+	}
+	g.lastObserved = now
 	for _, nested := range g.dependents {
 		if err := nested.validateUseAt(now); err != nil {
 			return err
 		}
 	}
-	if g.queryLoaded && !now.Before(g.sessionUntil) {
+	if g.sessionLife != nil && !now.Before(g.sessionLife.until) {
 		return denied()
 	}
 	for _, check := range g.queryChecks {
@@ -83,14 +166,14 @@ func (g *guard) validateUseAt(now time.Time) error {
 			return foundation.Fail(403, "ACCESS_DENIED", "查询授权已变化，请重新查询")
 		}
 	}
-	g.refresh()
-	if !g.changedWindow {
-		return nil
-	}
+	return g.advanceTo(now)
+}
+
+func (g *guard) checkProjection() error {
 	// A BU selection binds the effective membership and field projection. An
 	// equivalent grant or a change to a different action leaves it valid.
 	for _, used := range g.buReadPlans {
-		live, _ := g.projectReads(used.Enterprise, used.At, used.Action, false)
+		live := g.projectReads(used.Enterprise, used.At, used.Action)
 		if sameReadSet(used.Allowed, live.Allowed) && maps.EqualFunc(used.Fields, live.Fields, sameReadSet) {
 			continue
 		}
@@ -105,12 +188,13 @@ func (g *guard) validateUseAt(now time.Time) error {
 			return foundation.Fail(403, "ACCESS_DENIED", "当前授权已到期")
 		}
 	}
-	g.changedWindow = false
 	return nil
 }
 
 func (g *guard) Grants() []access.Grant {
-	g.refresh()
+	if g.refresh() != nil {
+		return nil
+	}
 	used := append([]access.Grant{}, g.grants...)
 	g.retainProjection(used)
 	// Do not share a mutable caller projection with either the current

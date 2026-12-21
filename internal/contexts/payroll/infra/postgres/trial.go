@@ -44,6 +44,9 @@ func (s *Store) Run(ctx context.Context, cred f.Credentials, id, periodID, key s
 	if err == nil {
 		err = issue
 	}
+	if err != nil {
+		return p.Trial{}, err
+	}
 	return
 }
 func (s *Store) trialRequestLock(ctx context.Context, u *unit, key string) error {
@@ -1074,6 +1077,9 @@ func (s *Store) readTrial(ctx context.Context, cred f.Credentials, key string, l
 		projectEligibility(&out, r.CanRead("history"))
 		return s.projectPayrollTrial(ctx, u, &out)
 	})
+	if err != nil {
+		return p.Trial{}, err
+	}
 	return
 }
 func (s *Store) TrialReceipt(ctx context.Context, cred f.Credentials, key string) (p.Trial, error) {
@@ -1148,5 +1154,8 @@ func (s *Store) BatchReceipt(ctx context.Context, cred f.Credentials, key string
 		out, e = s.readBatchTrials(ctx, u, ids, trials, rights)
 		return e
 	})
+	if err != nil {
+		return nil, err
+	}
 	return
 }

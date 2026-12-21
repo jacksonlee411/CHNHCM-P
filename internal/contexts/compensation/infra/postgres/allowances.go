@@ -87,8 +87,8 @@ func (s *Store) Allowances(ctx context.Context, cred f.Credentials, id, day stri
 			}
 			postRights := make(map[string]access.BasePayRights)
 			for _, p := range posts {
-				_, pr, e := s.awardTerm(ctx, u, p.Assignment, day, false)
-				if f, ok := fault(e); ok && f.Status == 404 {
+				_, pr, allowed, e := s.ordinaryPayAccess(ctx, u, p.Assignment, day, false)
+				if e == nil && !allowed {
 					continue
 				}
 				if e != nil {
@@ -190,8 +190,8 @@ ORDER BY r.ordinal DESC`, s.Instance, term.Person, id, day)
 			if !history && !v.EffectiveOnDate {
 				continue
 			}
-			payer, other, e := s.awardTerm(ctx, u, v.PayAssignment, day, false)
-			if f, ok := fault(e); ok && f.Status == 404 {
+			payer, other, allowed, e := s.ordinaryPayAccess(ctx, u, v.PayAssignment, day, false)
+			if e == nil && !allowed {
 				continue
 			}
 			if e != nil {
@@ -220,6 +220,9 @@ ORDER BY r.ordinal DESC`, s.Instance, term.Person, id, day)
 		}
 		return nil
 	})
+	if err != nil {
+		return c.AllowanceView{}, err
+	}
 	return
 }
 
@@ -261,6 +264,9 @@ func (s *Store) AllowanceOriginal(ctx context.Context, cred f.Credentials, sourc
 		out, e = s.allowanceOriginal(ctx, u, source, rev, true)
 		return e
 	})
+	if err != nil {
+		return c.AllowanceDecision{}, err
+	}
 	return
 }
 
@@ -500,6 +506,9 @@ r.from_date ASC,r.ordinal DESC LIMIT 1`, s.Instance, in.Source, term.Person, in.
 		out, e = s.allowanceOriginal(ctx, u, sid, rev, false)
 		return e
 	})
+	if err != nil {
+		return c.AllowanceDecision{}, err
+	}
 	return
 }
 

@@ -101,6 +101,9 @@ func (st *Store) AssignmentInfo(ctx context.Context, c f.Credentials, id, day, v
 		}
 		return e
 	})
+	if err != nil {
+		return h.AssignmentView{}, err
+	}
 	return
 }
 func (u *unit) assignmentView(ctx context.Context, c f.Credentials, id, day, version string) (out h.AssignmentView, err error) {

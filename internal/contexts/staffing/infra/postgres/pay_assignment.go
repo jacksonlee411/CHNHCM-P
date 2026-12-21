@@ -14,7 +14,11 @@ import (
 
 // Uses the caller's transaction and the same person and job guards as staffing maintenance.
 func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day, currentDay string, writing bool) (out st.PayAssignment, err error) {
-	return s.payAssignment(ctx, enterprise, subject, id, day, currentDay, writing, nil)
+	out, err = s.payAssignment(ctx, enterprise, subject, id, day, currentDay, writing, nil)
+	if err != nil {
+		return st.PayAssignment{}, err
+	}
+	return
 }
 
 // ServicePayAssignment admits just the named basic-pay term via its effective service
@@ -22,7 +26,7 @@ func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day,
 func (s *Store) ServicePayAssignment(ctx context.Context, guard access.Guard, enterprise, id, day, currentDay string, writing bool) (st.PayAssignment, access.HRServiceFact, error) {
 	var fact access.HRServiceFact
 	if guard == nil || !hasServiceArrangement(guard) {
-		return st.PayAssignment{}, fact, unknownAssignment()
+		return st.PayAssignment{}, fact, st.PayAssignmentDenied
 	}
 	check := func(term access.QueryTerm, employment string) (bool, error) {
 		var ok bool
@@ -39,7 +43,7 @@ func (s *Store) ServicePayAssignment(ctx context.Context, guard access.Guard, en
 
 func (s *Store) payAssignment(ctx context.Context, enterprise, subject, id, day, currentDay string, writing bool, serviceRead func(access.QueryTerm, string) (bool, error)) (out st.PayAssignment, err error) {
 	if !foundation.ValidID(id) {
-		return out, unknownAssignment()
+		return out, st.PayAssignmentAbsent
 	}
 	tx, ok := dbtx.From(ctx)
 	if !ok {
@@ -48,7 +52,7 @@ func (s *Store) payAssignment(ctx context.Context, enterprise, subject, id, day,
 	var person, bu string
 	e := tx.QueryRow(ctx, "SELECT person_id,coalesce(bu_id::text,'') FROM staffing.assignment WHERE instance_id=$1 AND id=$2", s.Instance, id).Scan(&person, &bu)
 	if errors.Is(e, pgx.ErrNoRows) {
-		return out, unknownAssignment()
+		return out, st.PayAssignmentAbsent
 	}
 	if e != nil {
 		return out, e
@@ -60,7 +64,7 @@ func (s *Store) payAssignment(ctx context.Context, enterprise, subject, id, day,
 	// published row so PostgreSQL rejects that stale snapshot before projecting it.
 	a, e := scanHireAction(tx.QueryRow(ctx, assignmentIdentitySQL+" FOR SHARE OF h", s.Instance, id))
 	if errors.Is(e, pgx.ErrNoRows) {
-		return out, unknownAssignment()
+		return out, st.PayAssignmentUnpublished
 	}
 	if e != nil {
 		return out, e
@@ -76,12 +80,28 @@ func (s *Store) payAssignment(ctx context.Context, enterprise, subject, id, day,
 			return out, e
 		}
 	}
+	// A gap removes today's department authority, but a directed grant can
+	// still apply. If the entire basis is absent, neither route can decide.
+	if !a.Cancelled && currentDepartment == "" && (a.Period.Includes(currentDay) || a.Period.Includes(day)) {
+		var known bool
+		e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM staffing.assignment_segment
+		 WHERE instance_id=$1 AND assignment_id=$2 AND version=$3
+		   AND period && daterange($4::date,NULLIF($5::text,'')::date,'[)'))`,
+			s.Instance, id, a.SourceVersion, a.From, a.Until).Scan(&known)
+		if e != nil {
+			return out, e
+		}
+		if !known {
+			return out, st.PayAssignmentUnpublished
+		}
+	}
 	query := access.QueryTerm{Assignment: id, Person: a.Person, Employer: a.Employer, Department: currentDepartment, CurrentDepartment: currentDepartment, CurrentDay: currentDay}
 	if todayGrade != nil {
 		query.CurrentGrade = todayGrade.ID
 	}
 	var allowed bool
 	if serviceRead == nil {
+		query.DepartmentIsCurrent = true
 		allowed, e = s.EmploymentQuery(ctx, tx, subject, "read", query, false)
 	} else if !a.Cancelled && a.Period.Includes(currentDay) && currentDepartment != "" {
 		allowed, e = serviceRead(query, a.Employment)
@@ -90,7 +110,7 @@ func (s *Store) payAssignment(ctx context.Context, enterprise, subject, id, day,
 		return out, e
 	}
 	if !allowed {
-		return st.PayAssignment{}, unknownAssignment()
+		return st.PayAssignment{}, st.PayAssignmentDenied
 	}
 	out = st.PayAssignment{BU: bu, CurrentDepartment: currentDepartment, RecordNumber: a.RecordNumber, Cancelled: a.Cancelled, Person: a.Person, Assignment: id, Employment: a.Employment, Employer: a.Employer, Source: a.SourceVersion, Department: a.Department, Job: a.Job, From: a.From, Until: a.Until}
 	if todayGrade != nil {
@@ -206,8 +226,9 @@ func (s *Store) PayPersonPosts(ctx context.Context, enterprise, subject, person,
 	out := []st.PayAssignment{}
 	for _, id := range ids {
 		term, e := s.PayAssignment(ctx, enterprise, subject, id, day, today, false)
-		var unavailable *foundation.Fault
-		if errors.As(e, &unavailable) && (unavailable.Status == 403 || unavailable.Status == 404) {
+		// All other failures invalidate the enumerated set, including a
+		// missing publication which has the same external response as denial.
+		if errors.Is(e, st.PayAssignmentDenied) {
 			continue
 		}
 		if e != nil {

@@ -72,15 +72,25 @@ func (api *API) withAssignmentRequest(r *http.Request, allowQueryRevision bool, 
 		if e != nil {
 			return e
 		}
+		var today string
+		if err := tx.QueryRow(ctx, "SELECT (clock_timestamp() AT TIME ZONE 'Asia/Shanghai')::date::text").Scan(&today); err != nil {
+			return err
+		}
 		out, e = fn(ctx, assignmentSession{
 			assignment: id, month: month, enterprise: ent.ID, guard: g,
-			subject: g.Principal().ID, operator: g.Principal().Login, today: time.Now().In(f.Shanghai).Format(time.DateOnly),
+			subject: g.Principal().ID, operator: g.Principal().Login, today: today,
 		})
 		if e != nil {
+			if cause := g.UseError(); cause != nil {
+				return cause
+			}
 			return e
 		}
 		return g.RecordSessionActivity(ctx)
 	})
+	if err != nil {
+		return nil, err
+	}
 	return out, err
 }
 
@@ -143,7 +153,7 @@ func (api *API) withPost(r *http.Request, action, field string, allowPayrollRead
 		}
 		if !write {
 			post := u.post
-			rights, err := s.payAccess.BasePayRights(ctx, u.subject, a.QueryTerm{Assignment: u.assignment, Person: post.Person, Employer: post.Employer, Department: post.CurrentDepartment, CurrentDepartment: post.CurrentDepartment})
+			rights, err := s.payAccess.BasePayRights(ctx, u.subject, a.QueryTerm{Assignment: u.assignment, Person: post.Person, Employer: post.Employer, Department: post.CurrentDepartment, CurrentDepartment: post.CurrentDepartment, CurrentDay: u.today, DirectedOnly: true})
 			if err != nil {
 				return nil, err
 			}

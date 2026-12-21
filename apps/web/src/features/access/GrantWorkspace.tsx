@@ -430,6 +430,12 @@ export function BusinessGrants({
         </Button>
         {operations(g)}
         <GrantFacts v={v} g={g} />
+        {g.explanation && (
+          <details>
+            <summary>这份授予如何适用</summary>
+            <p>{g.explanation}</p>
+          </details>
+        )}
         <Button
           onClick={() =>
             change({

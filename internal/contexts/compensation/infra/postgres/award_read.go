@@ -45,11 +45,27 @@ func (s *Store) lookupAward(ctx context.Context, u *unit, id, rev string) (award
 	return v, e
 }
 func (s *Store) awardTerm(ctx context.Context, u *unit, id, day string, write bool) (term st.PayAssignment, rights access.BasePayRights, err error) {
+	term, rights, allowed, err := s.ordinaryPayAccess(ctx, u, id, day, write)
+	if err == nil && !allowed {
+		err = unavailable()
+	}
+	return
+}
+
+// Only a completed denial can exclude a candidate or start the alternative
+// service route. Missing facts and other errors stop this read.
+func (s *Store) ordinaryPayAccess(ctx context.Context, u *unit, id, day string, write bool) (term st.PayAssignment, rights access.BasePayRights, allowed bool, err error) {
 	if !foundation.ValidDate(day) {
 		err = d.Invalid("effectiveDate", "请输入有效日期")
 		return
 	}
 	term, err = s.Assignments.PayAssignment(ctx, u.enterprise.ID, u.guard.Principal().ID, id, day, u.today, write)
+	if cause := u.guard.UseError(); cause != nil {
+		return st.PayAssignment{}, rights, false, cause
+	}
+	if errors.Is(err, st.PayAssignmentDenied) {
+		return st.PayAssignment{}, rights, false, nil
+	}
 	if err != nil {
 		if f, ok := fault(err); ok && (f.Status == 403 || f.Status == 404) {
 			err = unavailable()
@@ -57,12 +73,9 @@ func (s *Store) awardTerm(ctx context.Context, u *unit, id, day string, write bo
 		return
 	}
 	rights, err = s.PayAccessControl.BasePayRights(ctx, u.guard.Principal().ID, payQueryTerm(term, u.today))
-	if err != nil {
-		return
-	}
-	if !rights.CanRead("read") {
-		err = unavailable()
-		return
+	allowed = err == nil && rights.CanRead("read")
+	if cause := u.guard.UseError(); cause != nil {
+		return st.PayAssignment{}, access.BasePayRights{}, false, cause
 	}
 	return
 }
@@ -74,12 +87,8 @@ func payQueryTerm(term st.PayAssignment, today string) access.QueryTerm {
 // Personal base pay accepts either complete route. Service admission obtains the
 // named term and today's original together under the existing transaction guard.
 func (s *Store) basePayTerm(ctx context.Context, u *unit, id, day string, write bool) (term st.PayAssignment, rights access.BasePayRights, salaryDuty bool, err error) {
-	term, rights, err = s.awardTerm(ctx, u, id, day, write)
-	if err == nil {
-		salaryDuty = true
-		return
-	}
-	if problem, ok := fault(err); !ok || problem.Status != 404 {
+	term, rights, salaryDuty, err = s.ordinaryPayAccess(ctx, u, id, day, write)
+	if err != nil || salaryDuty {
 		return
 	}
 	var fact access.HRServiceFact
@@ -130,6 +139,9 @@ func (s *Store) PayAccess(ctx context.Context, cred foundation.Credentials, id, 
 		ok = e == nil
 		return e
 	})
+	if err != nil {
+		return false, err
+	}
 	return
 }
 func (s *Store) payHead(ctx context.Context, u *unit, id string) (version string, err error) {
@@ -161,13 +173,10 @@ func (s *Store) readOriginal(ctx context.Context, u *unit, id, rev string, recei
 	if e != nil {
 		return c.PayAward{}, e
 	}
-	if !receipt && !rights.CanRead("history") {
-		return c.PayAward{}, unavailable()
-	}
-	if receipt && !rights.CanRead("history") && !r.Current {
-		return c.PayAward{}, unavailable()
-	}
 	history := rights.CanRead("history")
+	if !history && (!receipt || !r.Current) {
+		return c.PayAward{}, unavailable()
+	}
 	out, e := s.awardDetails(ctx, u, r, history, salaryDuty)
 	if e != nil || !history {
 		return out, e
@@ -190,6 +199,9 @@ func (s *Store) AwardOriginal(ctx context.Context, cred foundation.Credentials, 
 		v, e = s.readOriginal(ctx, u, id, rev, false)
 		return e
 	})
+	if err != nil {
+		return c.PayAward{}, err
+	}
 	return
 }
 func (s *Store) AwardReceipt(ctx context.Context, cred foundation.Credentials, key string) (v c.AwardReceipt, err error) {
@@ -201,6 +213,9 @@ func (s *Store) AwardReceipt(ctx context.Context, cred foundation.Credentials, k
 		v, e = s.readAwardReceipt(ctx, u, key)
 		return e
 	})
+	if err != nil {
+		return c.AwardReceipt{}, err
+	}
 	return
 }
 func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id string, query c.PayQuery) (out c.PayDetail, err error) {
@@ -233,6 +248,7 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 			return e
 		}
 		var originalPlan string
+		var originalOps []string
 		if query.Award != "" {
 			if !rights.CanRead("history") {
 				return unavailable()
@@ -245,8 +261,8 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 				return d.Conflict()
 			}
 			originalPlan = row.adoption.Basis.PlanID
-			canCorrect := rights.Write("correct", originalPlan, false)
-			canWithdraw := rights.Write("withdraw", originalPlan, false, "note")
+			originalOps = originalActions(rights, originalPlan)
+			canCorrect, canWithdraw := has(originalOps, "CORRECT"), has(originalOps, "WITHDRAW")
 			if !canCorrect && !canWithdraw || query.Action == "CORRECT" && !canCorrect || query.Action == "WITHDRAW" && !canWithdraw {
 				return unavailable()
 			}
@@ -309,7 +325,10 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 		if originalPlan == "" {
 			originalPlan = policyID
 		}
-		out.Actions = awardActions(rights, live, term.Active, originalPlan)
+		if query.Award == "" && originalPlan != "" && rights.CanRead("history") {
+			originalOps = originalActions(rights, originalPlan)
+		}
+		out.Actions = append(awardActions(rights, live, term.Active), originalOps...)
 		if query.Action == "FIRST" && has(out.Actions, "FIRST") {
 			out.Offer, e = s.acceptedOffer(ctx, u, term.Person, id, day, nil)
 			if e != nil {
@@ -322,8 +341,14 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 			return nil
 		}
 		var pending bool
-		if out.Candidates, e = s.awardCandidates(ctx, u, term, day, action, query.Plan, rights, &pending); e != nil {
-			return e
+		canChoose := term.Active && term.Grade != "" && has(out.Actions, strings.ToUpper(action))
+		if canChoose && action == "correct" {
+			canChoose = rights.MayWrite(action, true, awardCandidateFields(action)...)
+		}
+		if canChoose {
+			if out.Candidates, e = s.awardCandidates(ctx, u, term, day, action, query.Plan, rights, &pending); e != nil {
+				return e
+			}
 		}
 		out.CandidateCount = len(out.Candidates)
 		for i := range out.Candidates {
@@ -358,11 +383,14 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 			} else {
 				out.Message = "原计划或薪标在拟生效日已不适用"
 			}
-		case len(out.Candidates) == 0 && rights.MayWrite(action, true, awardCandidateFields(action)...):
+		case len(out.Candidates) == 0 && canChoose:
 			out.Message = "该日没有可采用的基本工资计划"
 		}
 		return nil
 	})
+	if err != nil {
+		return c.PayDetail{}, err
+	}
 	return
 }
 
@@ -424,5 +452,8 @@ func (s *Store) ResolveAward(ctx context.Context, cred foundation.Credentials, k
 		out.Outcome = "not_applied"
 		return u.tx.QueryRow(ctx, "SELECT confirmation::text FROM compensation.award_recovery WHERE instance_id=$1 AND subject_id=$2 AND submission_id=$3", s.Instance, subject, key).Scan(&out.Confirmation)
 	})
+	if err != nil {
+		return c.AwardResolution{}, err
+	}
 	return
 }

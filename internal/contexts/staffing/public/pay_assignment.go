@@ -5,6 +5,21 @@ import (
 	"context"
 )
 
+// These outcomes are for Go callers only. HTTP always sees the same fault.
+// A valid gap in a dated assignment is returned as inactive with NextChange.
+type assignmentProblem uint8
+
+const (
+	PayAssignmentAbsent assignmentProblem = iota + 1
+	PayAssignmentUnpublished
+	PayAssignmentDenied
+)
+
+func (p assignmentProblem) Error() string { return p.Unwrap().Error() }
+func (p assignmentProblem) Unwrap() error {
+	return foundation.Fail(404, "ASSIGNMENT_UNAVAILABLE", "所选任职不可用")
+}
+
 type PayAssignment struct {
 	CurrentGrade      string `json:"-"`
 	BU                string `json:"-"`

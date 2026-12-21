@@ -14091,6 +14091,8 @@ export interface components {
             token?: string;
         };
         AccessManagedGrant: {
+            /** @description 获准查看的所选授予现状及适用条件，不代表具体业务判定 */
+            explanation?: string;
             /** @description 本行当前适用或按原授予查回的实际角色配置号 */
             configId?: string;
             attribution?: components["schemas"]["AccessPayrollScope"];

@@ -58,7 +58,11 @@ func (s *Store) RaiseCandidates(ctx context.Context, cred f.Credentials, day, qu
 			return e
 		}
 		out = []c.RaiseCandidate{}
-		for person, label := range names {
+		for _, person := range ids {
+			label, visible := names[person]
+			if !visible {
+				continue
+			}
 			if !strings.Contains(strings.ToLower(label), strings.ToLower(strings.TrimSpace(query))) {
 				continue
 			}
@@ -70,8 +74,8 @@ func (s *Store) RaiseCandidates(ctx context.Context, cred f.Credentials, day, qu
 				if !p.Active {
 					continue
 				}
-				_, _, e = s.awardTerm(ctx, u, p.Assignment, day, false)
-				if problem, ok := fault(e); ok && (problem.Status == 403 || problem.Status == 404) {
+				_, _, allowed, e := s.ordinaryPayAccess(ctx, u, p.Assignment, day, false)
+				if e == nil && !allowed {
 					continue
 				}
 				if e != nil {
@@ -85,6 +89,9 @@ func (s *Store) RaiseCandidates(ctx context.Context, cred f.Credentials, day, qu
 		})
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
 	return
 }
 
@@ -130,6 +137,9 @@ func (s *Store) RaiseCycles(ctx context.Context, cred f.Credentials) (out []c.Ra
 		out, e = pgx.CollectRows(rows, func(r pgx.CollectableRow) (c.RaiseCycle, error) { return scanRaiseCycle(r) })
 		return e
 	})
+	if err != nil {
+		return nil, err
+	}
 	return
 }
 
@@ -271,6 +281,9 @@ func (s *Store) CreateRaise(ctx context.Context, cred f.Credentials, key string,
 		})
 		return e
 	})
+	if err != nil {
+		return c.RaiseReceipt{}, err
+	}
 	return
 }
 
@@ -281,31 +294,31 @@ func scanRaiseLine(r pgx.Row) (v c.RaiseLine, e error) {
 	e = r.Scan(&v.ID, &v.Assignment, &v.Person, &v.Number, &v.Basis.Source, &v.Basis.Award, &v.Basis.Revision, &v.Basis.Monthly, &v.Basis.Plan, &v.Basis.Issue)
 	return
 }
-func (s *Store) visibleRaiseLine(ctx context.Context, u *unit, cred f.Credentials, cycle c.RaiseCycle, v *c.RaiseLine) error {
-	_, rights, e := s.awardTerm(ctx, u, v.Assignment, cycle.Effective, false)
-	if e != nil {
-		return e
+func (s *Store) visibleRaiseLine(ctx context.Context, u *unit, cred f.Credentials, cycle c.RaiseCycle, v *c.RaiseLine) (bool, error) {
+	_, rights, allowed, e := s.ordinaryPayAccess(ctx, u, v.Assignment, cycle.Effective, false)
+	if e != nil || !allowed {
+		return false, e
 	}
 	v.CanReadOriginal = rights.CanRead("history")
 	v.CanConfirm = v.Basis.Issue == "" && rights.Write("adjust", v.Basis.Plan, true, awardWriteFields("adjust", c.ConfirmAward{})...)
 	if v.Basis.Revision != "" && !v.CanReadOriginal {
 		row, e := s.lookupAward(ctx, u, v.Basis.Award, v.Basis.Revision)
 		if e != nil {
-			return e
+			return false, e
 		}
 		if !row.Current {
-			return unavailable()
+			return false, nil
 		}
 	}
 	names, e := s.raiseNames(ctx, cred, []string{v.Person})
 	if e != nil {
-		return e
+		return false, e
 	}
 	v.Name = names[v.Person]
 	if v.Name == "" {
-		return unavailable()
+		return false, nil
 	}
-	return nil
+	return true, nil
 }
 func (s *Store) raisePools(ctx context.Context, u *unit, id string) ([]c.RaisePool, error) {
 	rows, e := u.tx.Query(ctx, "SELECT reference,measure,funded FROM compensation.raise_pool WHERE instance_id=$1 AND cycle_id=$2 ORDER BY reference", s.Instance, id)
@@ -364,8 +377,8 @@ func (s *Store) RaiseSheet(ctx context.Context, cred f.Credentials, id string) (
 			return e
 		}
 		for _, line := range lines {
-			e = s.visibleRaiseLine(ctx, u, cred, out.Cycle, &line)
-			if p, ok := fault(e); ok && (p.Status == 403 || p.Status == 404) {
+			visible, e := s.visibleRaiseLine(ctx, u, cred, out.Cycle, &line)
+			if e == nil && !visible {
 				continue
 			}
 			if e != nil {
@@ -388,6 +401,9 @@ func (s *Store) RaiseSheet(ctx context.Context, cred f.Credentials, id string) (
 		}
 		return nil
 	})
+	if err != nil {
+		return c.RaiseWorksheet{}, err
+	}
 	return
 }
 func (s *Store) readRaiseLine(ctx context.Context, u *unit, cred f.Credentials, cycle c.RaiseCycle, id string) (line c.RaiseLine, err error) {
@@ -401,7 +417,10 @@ func (s *Store) readRaiseLine(ctx context.Context, u *unit, cred f.Credentials, 
 	if err != nil {
 		return
 	}
-	err = s.visibleRaiseLine(ctx, u, cred, cycle, &line)
+	visible, err := s.visibleRaiseLine(ctx, u, cred, cycle, &line)
+	if err == nil && !visible {
+		err = unavailable()
+	}
 	return
 }
 func raiseImpact(cycle c.RaiseCycle, line c.RaiseLine, pools []c.RaisePool, parts []c.RaisePart) (impact c.RaiseImpact, charges map[string]int64, err error) {
@@ -466,6 +485,9 @@ func (s *Store) PreviewRaise(ctx context.Context, cred f.Credentials, id string,
 		out, _, e = raiseImpact(cycle, line, pools, in.Parts)
 		return e
 	})
+	if err != nil {
+		return c.RaiseImpact{}, err
+	}
 	return
 }
 func (s *Store) ReadRaiseReceipt(ctx context.Context, cred f.Credentials, key string) (out c.RaiseReceipt, err error) {
@@ -498,5 +520,8 @@ func (s *Store) ReadRaiseReceipt(ctx context.Context, cred f.Credentials, key st
 		}
 		return e
 	})
+	if err != nil {
+		return c.RaiseReceipt{}, err
+	}
 	return
 }

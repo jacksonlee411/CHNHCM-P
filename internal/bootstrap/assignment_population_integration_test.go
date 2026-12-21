@@ -18,6 +18,7 @@ func TestAssignmentPopulationReadScope(t *testing.T) {
 	admin := p.x.h.b
 	staff := p.runtime.Staffing.(staffapp.Service).Store.(*staffdb.Store)
 	staff.Clock = func() time.Time { return p.clock.Clock() }
+	defer pairDepartmentClock(&staff.Guard, &staff.Clock)()
 	reader := *p.queryManager
 	password := f.NewID()
 	reader.account = p.create("department-reader", p.owner, password)
@@ -42,6 +43,12 @@ func TestAssignmentPopulationReadScope(t *testing.T) {
 	reader.clerk.call("POST", "/api/v1/personnel/directory/query", planBody{"page": 1, "pageSize": 20}, "", 403)
 	reader.grant(reader.role("directory", "person", p.x.person), p.x.person, "duty", nil)
 	reader.directory(1, 1, 1)
+	readAssignment := func(id string, status int) {
+		t.Helper()
+		reader.clerk.call("GET", "/api/v1/assignments/"+id+"?businessAt=2026-12-01", nil, "", status)
+	}
+	readAssignment(p.main, 200)
+	readAssignment(p.secondary, 403)
 	check(p.main, 404)
 	amount := issue("basepay")
 	verifySalary := func(id string) {
@@ -63,6 +70,7 @@ func TestAssignmentPopulationReadScope(t *testing.T) {
 	admin.call("POST", "/api/v1/assignment-policies", planBody{"expectedVersion": policies["version"], "row": planBody{"id": f.NewID(), "category": "Employee", "purpose": "transfer", "mode": "JobOnly", "from": "2026-11-01"}}, f.NewID(), 200)
 	transfer("2026-12-17", p.x.dep)
 	reader.directory(1, 2, 2)
+	readAssignment(p.secondary, 200)
 	verifySalary(p.secondary)
 	history := issue("basepay.history")
 	original := check(p.secondary, 200)["current"].(planBody)

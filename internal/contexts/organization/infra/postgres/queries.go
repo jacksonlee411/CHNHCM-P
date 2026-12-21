@@ -206,17 +206,12 @@ func (u *unit) Detail(ctx context.Context, in org.DetailInput, ent org.Enterpris
 	}
 	history := in.SourceVersion != ""
 	fields := d.ReadFields
-	historyAllowed := false
-	for _, g := range u.guard.Grants() {
-		if g.Action == "bu.history.read" && ((g.ScopeKind == "enterprise" && g.ScopeID == ent.ID) || (g.ScopeKind == "bu" && g.ScopeID == in.ID)) {
-			historyAllowed = true
-		}
+	h, e := u.guard.Decide(ctx, access.Intent{Action: "bu.history.read", EnterpriseID: ent.ID, BUID: in.ID, Kind: "history", PermissionOnly: !history})
+	if e != nil {
+		return out, e
 	}
+	historyAllowed := h.Allowed
 	if history {
-		h, e := u.guard.Decide(ctx, access.Intent{Action: "bu.history.read", EnterpriseID: ent.ID, BUID: in.ID, Fields: []string{}, Kind: "history"})
-		if e != nil {
-			return out, e
-		}
 		if !h.Allowed {
 			return out, application.RejectRead(foundation.Fail(403, "ACCESS_DENIED", "当前权限不允许读取历史"))
 		}

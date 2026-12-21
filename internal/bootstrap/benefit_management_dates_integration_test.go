@@ -5,6 +5,7 @@ package bootstrap_test
 import (
 	"context"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -51,14 +52,14 @@ func TestBenefitManagementEffectiveDates(t *testing.T) {
 		issued, now, then := records[0], records[1], records[2]
 		grants := func(state string) a.ManagedGrant {
 			t.Helper()
-			view := viewMgmt(t, m.root, "grants?panel=grants&subject="+m.account+"&state="+state)
+			view := viewMgmt(t, m.root, "grants?panel=grants&subject="+m.account+"&state="+state+"&record="+id)
 			if len(view.Grants) != 1 || view.Grants[0].ID != id {
 				t.Fatalf("missing grant %s in %s: %+v", id, state, view.Grants)
 			}
 			return view.Grants[0]
 		}
 		row := grants("future")
-		if row.Role != role || row.ConfigID != then.ID || row.Scope != then.Scope || row.Fields != then.Fields || !row.CanRevoke {
+		if !strings.Contains(row.Explanation, "开始日") || row.Role != role || row.ConfigID != then.ID || row.Scope != then.Scope || row.Fields != then.Fields || !row.CanRevoke {
 			t.Fatalf("future grant used unrelated current scope: %+v", row)
 		}
 		impact := func(policy string, want int) {
@@ -90,6 +91,12 @@ func TestBenefitManagementEffectiveDates(t *testing.T) {
    CREATE FUNCTION benefit_test_clock.clock_timestamp() RETURNS timestamptz LANGUAGE sql VOLATILE AS $$
     SELECT (date_trunc('day',pg_catalog.clock_timestamp() AT TIME ZONE 'Asia/Shanghai') + interval '1 day') AT TIME ZONE 'Asia/Shanghai'
    $$`)
+		// Model a still signed-in administrator at the simulated midnight.
+		// Otherwise an arbitrary daytime run also crosses session expiry and
+		// correctly returns AUTH_REQUIRED before it can check the stale role.
+		f.exec(`UPDATE access.session SET idle_expires_at=$3::timestamptz+interval '10 minutes',
+			absolute_expires_at=$3::timestamptz+interval '1 hour'
+			WHERE instance_id=$1 AND principal_id=$2 AND revoked_at IS NULL`, f.instance, m.root.subject, future)
 		store := f.runtime.Management.(*accessdb.Store)
 		crossed := *store
 		var shifted string

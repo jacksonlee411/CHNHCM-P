@@ -345,6 +345,9 @@ func (s *Store) DeliveryReceipt(ctx context.Context, cred foundation.Credentials
 		}
 		return e
 	})
+	if err != nil {
+		return c.DeliveryReceipt{}, err
+	}
 	return
 }
 

@@ -53,14 +53,6 @@ func normalizeDate(v string, now time.Time) (string, error) {
 	}
 	return v, nil
 }
-func allowed(grants []access.Grant, action, enterprise, bu string) bool {
-	for _, g := range grants {
-		if g.Action == action && ((g.ScopeKind == "enterprise" && g.ScopeID == enterprise) || (g.ScopeKind == "bu" && g.ScopeID == bu && bu != "")) {
-			return true
-		}
-	}
-	return false
-}
 func (s Service) Context(ctx context.Context, c access.Credentials) (out org.Context, err error) {
 	var rejected error
 	err = s.Store.Within(ctx, c, func(u Unit) error {
@@ -73,18 +65,17 @@ func (s Service) Context(ctx context.Context, c access.Credentials) (out org.Con
 			return e1
 		}
 		g := u.Access()
-		hasRead := allowed(g.Grants(), "bu.read", e.ID, "")
-		for _, grant := range g.Grants() {
-			if grant.Action == "bu.read" && grant.ScopeKind == "bu" {
-				hasRead = true
-			}
-		}
-		if !hasRead {
-			rejected = permission()
-			_, e1 = g.Decide(ctx, access.Intent{Action: "bu.read", EnterpriseID: e.ID, Kind: "context", Fields: []string{}})
+		read, e1 := g.Decide(ctx, access.Intent{Action: "bu.read", EnterpriseID: e.ID, Kind: "context", Fields: []string{}})
+		if e1 != nil {
 			return e1
 		}
-		read, e1 := g.Decide(ctx, access.Intent{Action: "bu.read", EnterpriseID: e.ID, Kind: "context", Fields: []string{}})
+		if !read.Allowed {
+			rejected = permission()
+			return nil
+		}
+		// A BU-only reader can enter the list. Creation and the history
+		// capability here specifically require the enterprise-wide rights.
+		history, e1 := g.Decide(ctx, access.Intent{Action: "bu.history.read", EnterpriseID: e.ID, Kind: "capability", PermissionOnly: true})
 		if e1 != nil {
 			return e1
 		}
@@ -92,7 +83,15 @@ func (s Service) Context(ctx context.Context, c access.Credentials) (out org.Con
 		if e1 != nil {
 			return e1
 		}
-		out = org.Context{Enterprise: enterprisecheck.Display(e, now), CurrentDate: now.In(foundation.Shanghai).Format("2006-01-02"), DefaultEffectiveDate: foundation.DefaultEffectiveDate, Timezone: "Asia/Shanghai", NameMaxLength: domain.NameMaxLength, NameGuidance: domain.NameGuidance, CodeMaxLength: 40, Capabilities: org.Capabilities{AddWriteFields: []string{}, CorrectWriteFields: []string{}, DeactivateWriteFields: []string{}, ReactivateWriteFields: []string{}, Create: create.Allowed && allowed(g.Grants(), "bu.read", e.ID, ""), History: allowed(g.Grants(), "bu.history.read", e.ID, ""), ReadFields: read.ReadFields, WriteFields: create.WriteFields}}
+		canCreate := false
+		if create.Allowed {
+			enterpriseRead, err := g.Decide(ctx, access.Intent{Action: "bu.read", EnterpriseID: e.ID, Kind: "capability", PermissionOnly: true})
+			if err != nil {
+				return err
+			}
+			canCreate = enterpriseRead.Allowed
+		}
+		out = org.Context{Enterprise: enterprisecheck.Display(e, now), CurrentDate: now.In(foundation.Shanghai).Format("2006-01-02"), DefaultEffectiveDate: foundation.DefaultEffectiveDate, Timezone: "Asia/Shanghai", NameMaxLength: domain.NameMaxLength, NameGuidance: domain.NameGuidance, CodeMaxLength: 40, Capabilities: org.Capabilities{AddWriteFields: []string{}, CorrectWriteFields: []string{}, DeactivateWriteFields: []string{}, ReactivateWriteFields: []string{}, Create: canCreate, History: history.Allowed, ReadFields: read.ReadFields, WriteFields: create.WriteFields}}
 		return nil
 	})
 	if err == nil {

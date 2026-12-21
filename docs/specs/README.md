@@ -8,6 +8,8 @@
 
 ## X03 本地账号与授权
 
+先查 [032 HCM 平台授权业务规则总规范](x03/032-cross-module-responsibility-scope-matrix.md#platform-authorization)。按问题查[管理日和原件日期](../architecture/035-hcm-protected-data-and-access-scope.md#access-dates)、[单份授予如何适用](x03/028-local-account-and-authorization.md#grant-explanation)、[组合判定与工具选择](../adr/034-business-role-and-data-scope.md#platform-decision)、[动作与接入检查](x03/032-cross-module-responsibility-scope-matrix.md#authorization-admission)。[实测与限制](../verification/326-access-platform.md#delivery-review)
+
 028 拟定首位客户管理员的引导与恢复、可委派范围和逐份授予规则，并以部门与单岗位核编给出正常菜单、例外处理和验收样例。当前处于文档评审阶段。[028 客户管理员合同](x03/028-local-account-and-authorization.md) · [027 分阶段实施计划](../archive/plans/027-x03-local-access-rollout.md)
 
 确定员工、经理、HR、薪酬及核算经办人的职责，查 [032 HCM 业务角色目录](x03/032-cross-module-responsibility-scope-matrix.md#x03-duty-matrix)。按对象选择授权数据范围，查 [035 受保护对象和七类数据范围](../architecture/035-hcm-protected-data-and-access-scope.md#protected-records)。角色按日期调整和个人改派的区别、赋权表单以及主兼岗调薪样例分别见 [034 组合授权](../adr/034-business-role-and-data-scope.md)、[028 授予流程](x03/028-local-account-and-authorization.md#grant-data-scope)和 [031 同一任职的部门与实际职级](../archive/plans/031-assignment-base-pay-write-access.md#same-assignment-grade)。

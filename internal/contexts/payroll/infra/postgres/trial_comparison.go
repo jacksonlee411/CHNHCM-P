@@ -49,6 +49,9 @@ func (s *Store) CompareTrials(ctx context.Context, cred f.Credentials, id, previ
 		}
 		return nil
 	})
+	if err != nil {
+		return p.PayrollTrialComparison{}, nil, err
+	}
 	return
 }
 

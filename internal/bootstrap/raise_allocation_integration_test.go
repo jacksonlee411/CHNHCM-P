@@ -77,6 +77,8 @@ func TestSpringRaiseAllocation(t *testing.T) {
 	}
 	w.pool(w.ref, 50000, 450000, 0)
 	x.f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) VALUES($1,$2,$3,'adjust')", x.f.instance, x.b.subject, x.id)
+	failedKey := checkRaiseRollback(t, w)
+	w.pool(w.ref, 50000, 450000, 0)
 	type reply struct {
 		key  string
 		code int
@@ -85,10 +87,13 @@ func TestSpringRaiseAllocation(t *testing.T) {
 	}
 	ch := make(chan reply, 2)
 	start := make(chan struct{})
-	for _, b := range []*browser{x.b, x.f.login("admin", x.f.password)} {
+	for i, b := range []*browser{x.b, x.f.login("admin", x.f.password)} {
 		go func() {
 			<-start
 			key := f.NewID()
+			if i == 0 {
+				key = failedKey
+			}
 			code, v, e := b.response("POST", w.path, confirm, key)
 			ch <- reply{key, code, v, e}
 		}()

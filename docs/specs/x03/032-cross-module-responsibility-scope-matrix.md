@@ -2,6 +2,8 @@
 
 HR 负责人用本目录确定员工、经理和专业经办人能看什么、能办什么。安全管理员复用业务角色，为每名承担人指定实际管辖的记录。例如，两人同为基本工资经办员，可以分别负责运营部的计划 A 和研发部的计划 B。[034 组合授权](../../adr/034-business-role-and-data-scope.md) · [035 受保护对象与范围](../../architecture/035-hcm-protected-data-and-access-scope.md#protected-records) · [登记表](../../governance/registry.json)
 
+**平台授权标准**　[授权业务规则总规范](#platform-authorization) · [业务授予动作目录与验收入口](#authorization-admission) · [管理说明](028-local-account-and-authorization.md#grant-explanation) · [组合与工具选择](../../adr/034-business-role-and-data-scope.md#platform-decision) · [事实与取日](../../architecture/035-hcm-protected-data-and-access-scope.md#access-dates)
+
 ## 1 角色定义与个人分工
 
 <a id="x03-br-008"></a>
@@ -242,3 +244,122 @@ Oracle Fusion Cloud HCM 用数据角色组合工作职责与数据安全范围�
 按 [D 的 SH 样本](https://github.com/jacksonlee411/CHNHCM-P/issues/197#issuecomment-7738876668)，其他前置齐备。R 仅 G1 可见 P1 原岗 12,000 元这类独立收入行，不见 J2 的 8,000 元、全人净薪 18,046.50 元、跨组税款、可反推的岗位净额、计数、原号和链接。全组授权后能查工资扣项，查 T1、社保账户 U1-S、公积金账户 U1-H 原件仍须各自读权。仅授 U1-S 可看该户获权个人行，不返 U1-H 原号、全月合计或可反推的差额。P2 与 P1 即使同在 G1、U1-S 也不共享指定人员权限。
 
 仅撤办理，已获权原件仍能读，旧表单、动作回执及成功重送须按现权重新判定。撤读后拒绝依赖该读取的动作，清除旧详情、差异、缓存和受限工具提示。另一份有效且完整的授予仍可使用。两次请求竞争时，以同事务授权和实际提交顺序核结果。撤权先完成则工资、税、参缴、成功回执和事件全部零增。业务先完成则保留原件和原采用，撤权后不可凭旧链接取回受限内容。
+
+<a id="platform-authorization"></a>
+
+## 10 HCM 平台授权业务规则总规范
+
+一笔业务先回答四个问题。谁以什么职责办理，办哪项业务，涉及哪份记录和哪些字段，何时按什么事实判断。只有当前能用的一份完整许可覆盖相应目标，且该笔业务本身符合办理条件，才允许操作。可选对象、可读资料、可办动作、可再委派的权限分别判断。
+
+本节适用于接入 X03 的业务。第 1 至 4 节中的角色示例、目标分工及路线不自动成为已开通的权限。薪资组、一次输入、来源、常规净薪仍分别执行[第 6 节](#x03-payroll-group-batch1)、[第 7 节](#x03-payroll-input-batch2)、[第 9 节首授](#x03-br-022)及[独立办理](#x03-br-023)。下列例子用合成人员。落地范围按[接入表](#authorization-admission)和[验证记录](../../verification/326-access-platform.md#delivery-review)逐项核对。
+
+### 10.1 依据与采用范围
+
+| 可查原件 | 借鉴内容 | CHNHCM 的明确选择 |
+| --- | --- | --- |
+| [PeopleTools 8.63 用户、角色与权限列表](https://docs.oracle.com/en/applications/peoplesoft/peopletools/8.63/security-administration/security-basics.html)、[PeopleSoft HCM 9.2.056 安全集与访问类型](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/application-fundamentals/security-sets-security-access-types.html) | 职责和行数据范围分开配置。同一安全集采用多个访问类型时存在并集语义 | 角色复用，分配时给具体分工。同份所需条件同时满足，跨份只汇合完整结果。不能从部门许可和另一份计划许可拼出调薪权 |
+| [按人员和任职记录检查数据权限](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/application-fundamentals/querying-data-permission-security.html)、[安全访问类型](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/application-fundamentals/security-sets-security-access-types.html) | 可以按雇员记录检查权限，不同访问类型可有不同的未来数据规则 | 本项目按稳定人员、关系、任职和原件身份判断。历史与未来取日分别规定，不复制原厂键值或安全表 |
+| [代理的权限列表和角色](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/application-fundamentals/understanding-permission-lists-roles-delegation.html)、[代理管理](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/application-fundamentals/administering-delegations.html) | 代理关联具体事务及代理期限 | 限期代理单独发放和撤销。受委派管理员另核管理上限。未引入代理审批或代表他人登录 |
+| [Global Payroll 的元素和受薪人员权限](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-global-payroll/understanding-security.html)、[HR 查询与报表](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/peoplesoft-global-payroll/hr-security.html) | 工资项目权限与可查人员区分，报表也受范围约束 | 分开核制度、任职、金额、采用来源、结果及发布，按薪资组保护应齐备的整笔结果。扣缴及参缴另有责任主体 |
+| [NIST SP 800-162](https://csrc.nist.gov/pubs/sp/800/162/upd2/final)、[SP 800-53 Rev.5 的 AC-5 和 AC-6](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-53r5.pdf)、[OWASP 授权指南](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html) | 主体、对象、操作和环境条件，职责分离、最小权限、默认拒绝和逐请求复核 | 用下列十二项业务规则确定事实、范围和反例。按北京时间取日、同刻接替、整笔回滚都是项目规则。未作合规认证声明 |
+
+### 10.2 十二项规则和正反例
+
+<a id="x03-br-025"></a>
+
+**X03-BR-025 主体。** 按客户实例内当前账号与会话办理。账号归属只决定谁可管理该账号。甲可重置本部门普通账号的凭据，仍不能据此查看该人的工资。停用后旧会话不能继续办理。见 [028 账号边界](028-local-account-and-authorization.md#x03-br-002)。员工自助按本人关系另接入。
+
+<a id="x03-br-026"></a>
+
+**X03-BR-026 角色。** 角色规定动作、适用对象、字段及用途上限。个人授予给出实际责任。两名薪酬专员可复用同一角色、各管不同部门。只给了查询职责时，即使能打开资料也不能调薪。见[职责与范围](#x03-br-008)。菜单可见性只用于导航。
+
+<a id="x03-br-027"></a>
+
+**X03-BR-027 范围。** 使用业务拥有者确认的事实。可按具名对象或受支持的条件匹配。负责某部门可纳入该范围内的新任职，指定任职只认该份原身份。薪资组、扣缴范围和参缴账户分别发放。没有登记相应范围时不得扩大到整个企业。见 [035 范围](../../architecture/035-hcm-protected-data-and-access-scope.md#scope-dimensions)。经理下属范围按具体业务接入。
+
+<a id="x03-br-028"></a>
+
+**X03-BR-028 多任职。** 先分清人员、工作关系和任职。两岗均符合且具备相应读权时可查两岗。仅甲岗合格时不得用人员相同推知乙岗，不能显示可反推乙岗的总额。必须完整的试算或发布缺一项就停止。任职缺发布或事实错误不能借隐匿答复跳过。见[任职取值](../../architecture/035-hcm-protected-data-and-access-scope.md#assignment-read-outcomes)。
+
+<a id="x03-br-029"></a>
+
+**X03-BR-029 日期。** 以访问和提交时的有效授权为准。按部门管人时，用办理当天在北京的日期确认当前管理归属。12 月 16 日从甲调往乙，12 月 21 日查 11 月工资，若乙的经办人同时具备相应任职及历史金额读权，可查当时原件。甲不能仅凭 11 月的归属继续查。定向权限和工资期分摊按[各自口径](../../architecture/035-hcm-protected-data-and-access-scope.md#access-dates)核对。
+
+<a id="x03-br-030"></a>
+
+**X03-BR-030 字段。** 先核操作再逐字段展示。一般读取可以合并多份完整许可各自允许的字段。能读姓名和部门不代表能读证件明文或工资。一次更正同时改金额和生效日，须有一份适用许可同时覆盖所需修改。历史、差异、导出及汇总同样保护受限字段。见 [028 完整授予](028-local-account-and-authorization.md#x03-br-004)。
+
+<a id="x03-br-031"></a>
+
+**X03-BR-031 组合。** 同一目标的用途、动作、范围、必要字段和时间须同时满足。多个目标分别满足其合同，整笔缺项则不保存。完整本职和完整代理可独立办理，两份各少一项的授权不能补齐。已支持显式拒绝的业务在命中范围内优先执行拒绝，不外推至其他对象。没有适用许可时拒绝。见 [034 判定次序](../../adr/034-business-role-and-data-scope.md#platform-decision)。
+
+<a id="x03-br-032"></a>
+
+**X03-BR-032 委派与代理。** 管理者只能把可委派的完整分工交给获管账号，代理须在期限内。本职和代理分份保存。到期或收回后，仍可凭另一份有效本职办理。管理员本人能查工资不表示可以发放工资权限。见 [028 委派](028-local-account-and-authorization.md#x03-br-003)。
+
+<a id="x03-br-033"></a>
+
+**X03-BR-033 职责分离。** 管理授权、业务经办、复核、发布按实际动作发放。允许试算不授予封存或发布。能查工资结果不能据此维护税款或参缴。具体业务要求不同人办理时还须校验经办人身份。尚无通用的互斥角色配置，不能用动作拆分证明已实现双人复核。
+
+<a id="x03-br-034"></a>
+
+**X03-BR-034 查询与导出。** 按获权对象和字段产生候选、列表、数量和汇总。只能引用的业务管理单元可出现在选择器，不能因此打开完整档案。导出另验资格。固定名单成员失权时按原合同整次停止，不能静默缩小名单。双版工资对比另按每侧的原件分别核权。见[工资结果与差异](#x03-br-014)。
+
+<a id="x03-br-035"></a>
+
+**X03-BR-035 变动、收回和恢复。** 角色配置按日变化，个人按份生效或收回，组织变化按事实重新匹配。个人有效期含开始时刻、不含结束时刻。已用条件由另一份完整许可同刻接替可继续。期间一度失权，即使随后恢复，原办理也应停止并重新发起。旧页、回执和重送按现权处理，合法历史保留。见 [028 生效](028-local-account-and-authorization.md#x03-br-005)及[旧页重送](#x03-br-015)。
+
+<a id="x03-br-036"></a>
+
+**X03-BR-036 审计与诊断。** 在授权管理中查有权管理的该份授予、变更和影响。账号停用时可说明原授予仍生效，不能代被查人作出具体业务判定或展示其业务资料。保留真实变更、办理原件和必要回执，普通读取不新增逐笔授权审计。见 [028 管理说明](028-local-account-and-authorization.md#grant-explanation)及 [128 审计边界](../../adr/128-authorization-evidence-removal.md)。
+
+<a id="authorization-admission"></a>
+
+## 11 业务授予动作目录与验收入口
+
+下表列出[管理目录](../../../internal/contexts/access/application/management.go)中可选的业务动作。新增动作须在对应业务处写明谁能办、针对哪份记录、取哪一天和适用规则。每行只列主要规则，仍受全部适用条款和所属业务专项限制。业务角色、展示名称、菜单与调用由原目录提供。表内登记不生成授权，也不证明业务已联验。
+
+**授予资格另核。** 这里列的是可以配置的动作。按[首授规则](#x03-br-022)，累计、反向处理和新增税费职责只由实例根管理员发放。首办和其他专授条件按[第 8 节](#x03-first-business)及[管理上限](028-local-account-and-authorization.md#x03-br-003)执行。可委派的业务仍须逐份核管理归属、角色、范围、字段、期限及本次委派资格。动作在表内不代表当前管理员可以授出或转委派。
+
+| 经办人与用途 | 主要规则 | 对象与取日 | 动作标识 |
+| --- | --- | --- | --- |
+| 组织维护人选择业务管理单元 | [X03-BR-034](#x03-br-034) | 企业内的业务单元，按当前引用权限 | `bu.reference.read` |
+| 组织维护人查部门及选择上级 | [X03-BR-027](#x03-br-027) | 指定部门或按当前管理业务单元，历史另核 | `department.read` `department.history.read` `department.reference.read` |
+| 组织维护人导出部门 | [X03-BR-034](#x03-br-034) | 按当前范围核清单、字段及可导出资格 | `department.export` |
+| 组织维护人维护部门 | [X03-BR-031](#x03-br-031) | 以当前管理归属核办理范围，调动另核影响双方 | `department.create` `department.record.add` `department.record.correct` `department.reassign` `department.deactivate` `department.reactivate` `department.first.redate` `department.first.reclassify` `department.record.redate` `department.record.reclassify` `department.record.delete` `department.deactivation.redate` `department.deactivation.reclassify` `department.deactivation.delete` `department.reactivation.redate` `department.reactivation.reclassify` `department.reactivation.delete` |
+| 配置人员建立组织和基础资料 | [X03-BR-026](#x03-br-026) | 按对象核实例或企业范围，业务日定位对应记录 | `country.read` `country.history.read` `country.create` `legalentity.read` `legalentity.history.read` `legalentity.create` `bu.read` `bu.history.read` `bu.create` |
+| 配置人员维护用途和任职政策 | [X03-BR-029](#x03-br-029) | 本企业政策及用途，按日选用，检查与维护分开 | `legalpurpose.read` `legalpurpose.history.read` `legalpurpose.check` `legalpurpose.maintain` `assignmentpolicy.read` `assignmentpolicy.history.read` `assignmentpolicy.check` `assignmentpolicy.maintain` |
+| 职务配置人员维护职务体系 | [X03-BR-026](#x03-br-026) | 本企业职能、职族、职务和职级，按适用日办理 | `jobfunction.read` `jobfunction.history.read` `jobfunction.create` `jobfamily.read` `jobfamily.history.read` `jobfamily.create` `grade.create` `job.read` `job.history.read` `job.create` `job.record.add` |
+| 核编人员维护岗位额度 | [X03-BR-030](#x03-br-030) | 部门编制分配中的获权岗位及核编字段，按核编期间 | `staffingquota.read` `staffingquota.history.read` `staffingquota.create` `staffingquota.adjust` `staffingquota.correct` `staffingquota.redate` `staffingquota.delete` `staffingquota.withdraw` |
+| 人员管理员登记人员、办理首聘 | [X03-BR-031](#x03-br-031) | 按登记用途和首聘范围核对指定人员、入职日及必要字段 | `registration.register` `hire.check` `hire.direct` `hire.direct.history` |
+| 人事专员检索人员名录 | [X03-BR-025](#x03-br-025) | 按名录用途和人员范围识别对象，任职摘要另核 | `directory.read` `employment.directory` |
+| 人事专员查阅任职 | [X03-BR-028](#x03-br-028) | 按具体任职及用途判断，部门分工取今日实际归属 | `employment.read` |
+| HR 管理员维护服务范围、转交经办责任 | [X03-BR-032](#x03-br-032) | 按服务对象、办理日及移交双方，目录和分配分别核验 | `hrservicecatalog.read` `hrservicecatalog.maintain` `hrserviceobject.register` `hrserviceobject.transfer` `hrserviceobject.correct` `hrservice.assign` `hrservice.transfer.out` `hrservice.transfer.in` |
+| HR 服务人员经办关系、合同及任职 | [X03-BR-029](#x03-br-029) | 按今日服务事项和对象，原号查历史另核 | `hrservice.relationship.read` `hrservice.relationship.service.read` `hrservice.relationship.service.history` `hrservice.assignment.service.read` `hrservice.assignment.service.history` `hrservice.contract.read` `hrservice.contract.history` `hrservice.contract.maintain` `hrservice.assignment.read` `hrservice.assignment.maintain` |
+| HR 服务人员办理个人基本工资 | [X03-BR-030](#x03-br-030) | 按今日服务归属核工资事项，业务日另核计划与字段 | `hrservice.pay.read` `hrservice.pay.maintain` |
+| HR 服务人员查看和发布报表 | [X03-BR-034](#x03-br-034) | 当前服务对象与报告日分别核对，下载另核 | `hrservice.report.bydate` `hrservice.report.summary` `hrservice.report.detail` `hrservice.report.original` `hrservice.report.publish` `hrservice.report.export` `hrservice.report.download` |
+| 薪酬人员查阅制度原件 | [X03-BR-030](#x03-br-030) | 指定计划、职级或薪标，原件按相应日期和修订 | `compplan.read` `compplan.history.read` `graderate.read` `graderate.history.read` `grade.read` `grade.history.read` |
+| 薪酬配置人员维护计划和薪标 | [X03-BR-026](#x03-br-026) | 按企业和计划范围核业务日，引用只给必要字段 | `compplan.create` `compplan.correct` `graderate.reference` `graderate.create` |
+| 薪酬人员查阅个人基本工资 | [X03-BR-029](#x03-br-029) | 当前任职范围与个人工资读权同时满足，历史另核 | `basepay.read` `basepay.history` |
+| 薪酬人员办理基本工资 | [X03-BR-031](#x03-br-031) | 每份职责的部门、实际职级及计划上限同时满足，业务日核计划 | `basepay.first` `basepay.adjust` `basepay.correct` `basepay.withdraw` `basepay.use` |
+| 调薪经办人和奖金经办人 | [X03-BR-033](#x03-br-033) | 获权的周期、预算、人员及任职，按资格日和办理事项判断 | `raise.allocate` `raise.confirm` `raise.read` `raise.manage` `raise.budget` `bonus.read` `bonus.manage` `bonus.allocate` `bonus.grant` `bonus.budget` `bonus.performance` |
+| 工时及缺勤经办人 | [X03-BR-030](#x03-br-030) | 逐任职和确认月份核来源、确认与撤回 | `worktime.attendance` `worktime.absence` `worktime.attendance.read` `worktime.attendance.withdraw` `worktime.absence.read` `worktime.absence.withdraw` |
+| 福利经办人维护参与及费用 | [X03-BR-028](#x03-br-028) | 按人员查参与，按月份、扣费任职及原件查费用 | `benefits.enrollment.read` `benefits.enrollment.create` `benefits.enrollment.correct` `benefits.enrollment.delete` `benefits.deduction.read` `benefits.deduction.confirm` `benefits.deduction.correct` `benefits.deduction.withdraw` |
+| 工资管理员配置计薪归属 | [X03-BR-027](#x03-br-027) | 按工资定义、薪资组和适用期核配置和任职分配 | `payroll.configure` `payroll.group` `payroll.calendar` `payroll.assign` |
+| 工资经办人试算及读取结果 | [X03-BR-031](#x03-br-031) | 按原件或当期实际分摊逐组核对，任职、个人金额另核 | `payroll.read` `payroll.run` |
+| 计薪规则和输入经办人 | [X03-BR-030](#x03-br-030) | 按适用工资日历、元素和具体输入核字段与用途 | `payroll.rule.read` `payroll.rule.maintain` `payroll.input.read` `payroll.input.submit` `payroll.input.correct` `payroll.input.withdraw` |
+| 累计和工资更正经办人 | [X03-BR-035](#x03-br-035) | 以原归属、累计期间和相应事项核现权 | `payroll.reverse` `payroll.accumulator.read` `payroll.accumulator.configure` `payroll.accumulator.opening` `payroll.accumulator.correct` |
+| 税务经办人 | [X03-BR-033](#x03-br-033) | 按扣缴职责、人员和税款所属期，配置与原件分别核 | `tax.assess` `tax.setup.read` `tax.setup` `tax.read` `tax.identity` `tax.opening` `tax.correct` `tax.evaluate` `tax.recognize` |
+| 参缴经办人 | [X03-BR-033](#x03-br-033) | 按参缴职责、人员和费用所属期，核定与重核分开 | `contribution.assess` `contribution.setup.read` `contribution.setup` `contribution.read` `contribution.enroll` `contribution.determine` `contribution.reassess` |
+| 封存、发布、对账及成本经办人 | [X03-BR-033](#x03-br-033) | 核原工资结果的完整范围与当前对应事项权限 | `payroll.seal` `payroll.publish` `payment.reconcile` `cost.post` |
+
+### 11.1 四处接入的核对依据
+
+| 目录动作 | 正常入口操作 | 所属业务的 Go 调用 | 隔离库用例 |
+| --- | --- | --- | --- |
+| `bu.reference.read` | `departmentDepartmentReferences` | `organization/application/department/references.go` 的 `References` 调用 `referenceAuthorization` | `department_management_integration_test.go` 的 `TestDepartmentManagementCandidateAndActualHistory` |
+| `employment.read` | `readAssignmentInfo` | `staffing/infra/postgres/job_information.go` 的 `assignmentAt` 调用 `requireTerm` | `assignment_population_integration_test.go` 的 `TestAssignmentPopulationReadScope` |
+| `basepay.read` | `getBasePay` | `compensation/infra/postgres/award_read.go` 的 `ordinaryPayAccess` 调用 `BasePayRights` | `base_pay_scope_integration_test.go` 的 `TestBasePayScopeAssignmentAndDelegation` |
+| `payroll.run` | `runPayrollTrial` | `payroll/infra/postgres/trial.go` 的 `calculate` 调用 `requirePeriodRun` | `payroll_groups_integration_test.go` 的 `TestPayrollTwoCalendarTrial225` |
+
+[自动检查](../../../internal/bootstrap/access_catalog_test.go)对照规则、目录、接口、实际调用及用例声明。调用存在不证明所有分支都已核权。运行结论单列，未列为四处接入的动作只核登记。自助、经理、专用的非委派入口和未合入的五月选人不能据此计入验收。[专项计划](../../plans/326-access-platform.md)

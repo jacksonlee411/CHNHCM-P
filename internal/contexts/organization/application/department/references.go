@@ -122,13 +122,13 @@ func referenceRows(ctx context.Context, t d.Timeline, in org.DepartmentReference
 // References serves management-BU labels and qualification. Department parents
 // have their own cursor contract in Parents; there is no legacy paging branch.
 func (s Service) References(ctx context.Context, c access.Credentials, kind string, in org.DepartmentReferenceQuery) (out org.DepartmentReferences, err error) {
-	out = org.DepartmentReferences{Applicable: true, Items: []org.DepartmentReferenceCandidate{}, Page: in.Page, PageSize: in.PageSize}
 	if kind != "bu" {
-		return out, foundation.Fail(400, "M02_INVALID_INPUT", "引用查询种类无效")
+		return org.DepartmentReferences{}, foundation.Fail(400, "M02_INVALID_INPUT", "引用查询种类无效")
 	}
 	if err = validateReferenceInput(in, kind); err != nil {
-		return out, err
+		return org.DepartmentReferences{}, err
 	}
+	out = org.DepartmentReferences{Applicable: true, Items: []org.DepartmentReferenceCandidate{}, Page: in.Page, PageSize: in.PageSize}
 	q := in.Context
 	err = s.Store.WithinDepartment(ctx, c, func(u Unit) error {
 		ent, e := u.Enterprise(ctx, false)
@@ -309,6 +309,9 @@ func (s Service) References(ctx context.Context, c access.Credentials, kind stri
 		out.Items = all[start:min(start+in.PageSize, len(all))]
 		return nil
 	})
+	if err != nil {
+		return org.DepartmentReferences{}, err
+	}
 	return
 }
 

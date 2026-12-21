@@ -3,6 +3,7 @@ package postgres
 import (
 	"cmp"
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"time"
@@ -10,11 +11,13 @@ import (
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	d "chnhcm.local/chnhcm/internal/contexts/payroll/domain"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"github.com/jackc/pgx/v5"
 )
 
 type periodCandidate struct {
+	denied      bool
 	person      string
 	deliveries  []c.PeriodDelivery
 	active      []f.Period
@@ -158,7 +161,10 @@ func (s *Store) periodCandidates(ctx context.Context, u *unit, calendar p.PayPer
 	for _, id := range byPerson {
 		post := posts[id]
 		post.active, err = s.activeWindows(ctx, u, id, period)
-		if hidden(err) {
+		// Keep a denied contributor in the scope so no partial combined
+		// amount is shown. Missing M04 facts invalidate the whole set.
+		if errors.Is(err, st.PayAssignmentDenied) {
+			post.denied = true
 			post.current = !post.historyOnly
 			posts[id] = post
 			continue

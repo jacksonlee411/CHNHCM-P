@@ -15,7 +15,9 @@ func (g *guard) HRServiceReportPublishScopes(ctx context.Context, enterprise, da
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	g.refresh()
+	if err := g.refresh(); err != nil {
+		return nil, err
+	}
 	accepted := map[access.HRServiceReportScope]bool{}
 	add := func(scope access.HRServiceReportScope, term ...access.HRServiceUnregisteredReport) error {
 		if accepted[scope] {

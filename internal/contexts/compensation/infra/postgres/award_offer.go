@@ -111,6 +111,9 @@ func (s *Store) PreviewAwardOffer(ctx context.Context, cred foundation.Credentia
 		out = c.AwardOfferComparison{}
 		return s.writeAward(ctx, u, assignment, "", nil, in, nil, &out)
 	})
+	if err != nil {
+		return c.AwardOfferComparison{}, err
+	}
 	return
 }
 
