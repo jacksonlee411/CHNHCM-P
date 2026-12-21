@@ -16,7 +16,7 @@ import (
 // unions for identical matches are shared within this call; no proof is built.
 func (g *guard) DecideReads(ctx context.Context, inputs []access.ReadIntent) (access.ReadDecisions, error) {
 	defer foundation.BeginStage(ctx, "access.read_projection")()
-	if err := g.refresh(); err != nil {
+	if err := g.refreshActions("bu.read", "bu.reference.read", "department.read", "department.reference.read"); err != nil {
 		return access.ReadDecisions{}, err
 	}
 	if g.readActions == nil {

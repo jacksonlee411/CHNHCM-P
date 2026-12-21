@@ -239,6 +239,7 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 			return e
 		}
 		var originalPlan string
+		var originalOps []string
 		if query.Award != "" {
 			if !rights.CanRead("history") {
 				return unavailable()
@@ -251,8 +252,8 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 				return d.Conflict()
 			}
 			originalPlan = row.adoption.Basis.PlanID
-			canCorrect := rights.Write("correct", originalPlan, false)
-			canWithdraw := rights.Write("withdraw", originalPlan, false, "note")
+			originalOps = originalActions(rights, originalPlan)
+			canCorrect, canWithdraw := has(originalOps, "CORRECT"), has(originalOps, "WITHDRAW")
 			if !canCorrect && !canWithdraw || query.Action == "CORRECT" && !canCorrect || query.Action == "WITHDRAW" && !canWithdraw {
 				return unavailable()
 			}
@@ -315,7 +316,10 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 		if originalPlan == "" {
 			originalPlan = policyID
 		}
-		out.Actions = awardActions(rights, live, term.Active, originalPlan)
+		if query.Award == "" && originalPlan != "" && rights.CanRead("history") {
+			originalOps = originalActions(rights, originalPlan)
+		}
+		out.Actions = append(awardActions(rights, live, term.Active), originalOps...)
 		if query.Action == "FIRST" && has(out.Actions, "FIRST") {
 			out.Offer, e = s.acceptedOffer(ctx, u, term.Person, id, day, nil)
 			if e != nil {
@@ -328,8 +332,14 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 			return nil
 		}
 		var pending bool
-		if out.Candidates, e = s.awardCandidates(ctx, u, term, day, action, query.Plan, rights, &pending); e != nil {
-			return e
+		canChoose := term.Active && term.Grade != "" && has(out.Actions, strings.ToUpper(action))
+		if canChoose && action == "correct" {
+			canChoose = rights.MayWrite(action, true, awardCandidateFields(action)...)
+		}
+		if canChoose {
+			if out.Candidates, e = s.awardCandidates(ctx, u, term, day, action, query.Plan, rights, &pending); e != nil {
+				return e
+			}
 		}
 		out.CandidateCount = len(out.Candidates)
 		for i := range out.Candidates {
@@ -364,7 +374,7 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 			} else {
 				out.Message = "原计划或薪标在拟生效日已不适用"
 			}
-		case len(out.Candidates) == 0 && rights.MayWrite(action, true, awardCandidateFields(action)...):
+		case len(out.Candidates) == 0 && canChoose:
 			out.Message = "该日没有可采用的基本工资计划"
 		}
 		return nil

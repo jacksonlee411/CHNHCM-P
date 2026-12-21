@@ -355,9 +355,8 @@ const activePlanIDsAt = `SELECT p.plan_id::text
 
 func (s *Store) awardCandidates(ctx context.Context, u *unit, term st.PayAssignment, day, action, requestedPlan string, rights access.BasePayRights, pending *bool) ([]c.PayBasis, error) {
 	out := []c.PayBasis{}
-	if !term.Active || term.Grade == "" || !rights.MayWrite(action, true, awardCandidateFields(action)...) {
-		return out, nil
-	}
+	// The caller checked admission once, before reaching this lookup.
+	// Each concrete plan still requires the separate Write decision below.
 	rows, e := u.tx.Query(ctx, activePlanIDsAt, s.Instance, u.enterprise.ID, day)
 	if e != nil {
 		return nil, e

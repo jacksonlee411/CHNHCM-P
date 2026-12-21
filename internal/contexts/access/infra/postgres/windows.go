@@ -27,6 +27,7 @@ func (g *guard) selectAt(now time.Time) {
 	g.grants = nil
 	g.readActions = nil
 	g.boundary = time.Time{}
+	clear(g.scheduledActions)
 	for _, term := range g.windows {
 		next := term.until
 		if now.Before(term.from) {
@@ -34,8 +35,14 @@ func (g *guard) selectAt(now time.Time) {
 		} else if term.until.IsZero() || now.Before(term.until) {
 			g.grants = append(g.grants, term.permission)
 		}
-		if next.After(now) && (g.boundary.IsZero() || next.Before(g.boundary)) {
-			g.boundary = next
+		if next.After(now) {
+			if g.scheduledActions == nil {
+				g.scheduledActions = make(map[string]bool)
+			}
+			g.scheduledActions[term.permission.Action] = true
+			if g.boundary.IsZero() || next.Before(g.boundary) {
+				g.boundary = next
+			}
 		}
 	}
 }
@@ -61,6 +68,18 @@ func (g *guard) observe() (time.Time, error) {
 	}
 	g.lastObserved = at
 	return at, nil
+}
+
+// A plan or a single-action organization read only consults the named
+// actions. Changes to other actions are checked on their next use or at
+// the transaction boundary, never by issuing a clock query for each row.
+func (g *guard) refreshActions(actions ...string) error {
+	for _, action := range actions {
+		if g.scheduledActions[action] {
+			return g.refresh()
+		}
+	}
+	return g.useFailure
 }
 
 func (g *guard) refresh() error {

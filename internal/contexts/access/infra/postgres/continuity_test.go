@@ -206,7 +206,43 @@ func TestPlanProjectsRowsWithoutPerRowClock(t *testing.T) {
 			t.Fatal("unexpected per-row query", err)
 		}
 	}
+	for range 5 {
+		_, err := g.Decide(t.Context(), access.Intent{Action: "bu.export", Kind: "export", BUID: foundation.NewID(), EnterpriseID: ent, PermissionOnly: true})
+		if err != nil {
+			t.Fatal("unrelated action triggered clock query", err)
+		}
+	}
 	if g.ValidateUse() != context.Canceled {
 		t.Fatal("terminal clock query was skipped")
+	}
+}
+
+func TestDepartmentExportRetainsSelectedMember(t *testing.T) {
+	at := time.Now().Add(time.Minute)
+	cut := at.Add(time.Second)
+	ent, bu, dept := foundation.NewID(), foundation.NewID(), foundation.NewID()
+	target := access.DepartmentTarget{EnterpriseID: ent, DepartmentID: dept, ScopeFact: access.ScopeFact{
+		EvaluatedAt: at, BusinessDate: at.In(foundation.Shanghai).Format(time.DateOnly),
+		Mode: "current_record", ManagementBUID: bu, CurrentSourceVersion: foundation.NewID(),
+		RecordID: foundation.NewID(), Revision: foundation.NewID(),
+	}}
+	in := access.Intent{Action: string(access.DepartmentExport), Kind: "object", EnterpriseID: ent, DepartmentTarget: &target, PermissionOnly: true}
+	for _, tc := range []struct {
+		covered bool
+		bu      string
+	}{{true, bu}, {false, foundation.NewID()}} {
+		g := &guard{now: at, windows: []timedGrant{
+			{permission: access.Grant{Action: in.Action, ScopeKind: "department", ScopeID: dept}, until: cut},
+			{permission: access.Grant{Action: in.Action, ScopeKind: "department", ScopeID: foundation.NewID()}, until: cut},
+			{permission: access.Grant{Action: in.Action, ScopeKind: "bu", ScopeID: tc.bu}},
+		}}
+		g.selectAt(at)
+		d, err := g.Decide(t.Context(), in)
+		if err != nil || !d.Allowed {
+			t.Fatal("initial", err)
+		}
+		if err := g.validateUseAt(cut); (err == nil) != tc.covered {
+			t.Fatalf("covered=%t: %v", tc.covered, err)
+		}
 	}
 }

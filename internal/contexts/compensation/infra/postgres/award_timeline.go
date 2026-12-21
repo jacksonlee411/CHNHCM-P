@@ -108,7 +108,7 @@ func (s *Store) AwardTimeline(ctx context.Context, cred foundation.Credentials, 
 		if e != nil {
 			return e
 		}
-		out.Actions = awardActions(rights, len(nodes), !term.Cancelled, "")
+		out.Actions = awardActions(rights, len(nodes), !term.Cancelled)
 		var chosen *awardNode
 		for i := range nodes {
 			n := &nodes[i]
@@ -135,7 +135,9 @@ func (s *Store) AwardTimeline(ctx context.Context, cred foundation.Credentials, 
 		if e != nil {
 			return e
 		}
-		out.Actions = awardActions(rights, len(nodes), !term.Cancelled, award.adoption.Basis.PlanID)
+		if rights.CanRead("history") {
+			out.Actions = append(out.Actions, originalActions(rights, award.adoption.Basis.PlanID)...)
+		}
 		current, e := s.awardDetails(ctx, u, award, false, salaryDuty)
 		if e != nil {
 			return e
@@ -158,18 +160,30 @@ func (s *Store) AwardTimeline(ctx context.Context, cred foundation.Credentials, 
 	return
 }
 
-func awardActions(rights access.BasePayRights, count int, active bool, originalPlan string) []string {
+// Establish business eligibility before consulting the one applicable
+// form permission. An expired first-award duty cannot affect an adjustment.
+func awardActions(rights access.BasePayRights, count int, active bool) []string {
 	actions := []string{}
-	if rights.MayWrite("first", true, awardWriteFields("first", c.ConfirmAward{})...) && count == 0 && active {
-		actions = append(actions, "FIRST")
+	if !active {
+		return actions
 	}
-	if rights.MayWrite("adjust", true, awardWriteFields("adjust", c.ConfirmAward{})...) && count > 0 && active {
+	if count == 0 {
+		if rights.MayWrite("first", true, awardWriteFields("first", c.ConfirmAward{})...) {
+			actions = append(actions, "FIRST")
+		}
+	} else if rights.MayWrite("adjust", true, awardWriteFields("adjust", c.ConfirmAward{})...) {
 		actions = append(actions, "ADJUST")
 	}
-	if rights.CanRead("history") && rights.Write("correct", originalPlan, false) {
+	return actions
+}
+
+// The caller has already checked history on the selected original.
+func originalActions(rights access.BasePayRights, originalPlan string) []string {
+	var actions []string
+	if rights.Write("correct", originalPlan, false) {
 		actions = append(actions, "CORRECT")
 	}
-	if rights.CanRead("history") && rights.Write("withdraw", originalPlan, false, "note") {
+	if rights.Write("withdraw", originalPlan, false, "note") {
 		actions = append(actions, "WITHDRAW")
 	}
 	return actions

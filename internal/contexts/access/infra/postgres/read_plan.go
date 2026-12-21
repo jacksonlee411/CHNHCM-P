@@ -30,7 +30,7 @@ func (g *guard) planReads(ctx context.Context, enterprise string, at time.Time, 
 	if !foundation.ValidID(enterprise) || at.IsZero() || !slices.Contains([]access.ReadAction{access.DepartmentRead, access.DepartmentReference, access.DepartmentHistory, access.DepartmentExport, access.BURead, access.BUReference}, action) {
 		return access.ReadPlan{}, errors.New("invalid read plan purpose")
 	}
-	if err := g.refresh(); err != nil {
+	if err := g.refreshActions(string(action)); err != nil {
 		return access.ReadPlan{}, err
 	}
 	p := g.projectReads(enterprise, at, action)

@@ -335,20 +335,13 @@ func (s Service) ExportSelection(ctx context.Context, c access.Credentials, in o
 	return
 }
 
-// Export is a read action with its own plan under the same policy guard. The
-// source scope always comes from the captured current day, never a path date.
+// Fixed exports depend only on the selected departments. Retain each
+// concrete permission using the captured current-day scope, not a path date.
 func selectionExportAllowed(ctx context.Context, u Unit, read QueryCapture, day string, now time.Time, rows []listMember) (bool, error) {
 	if len(rows) == 0 {
 		return false, nil
 	}
-	planner, ok := u.Access().(access.ReadPlanner)
-	if !ok {
-		return false, foundation.Fail(503, "M02_DEPENDENCY_UNAVAILABLE", "部门资料暂时无法加载")
-	}
-	plan, err := planner.PlanReads(ctx, rows[0].t.Enterprise, now, access.DepartmentExport)
-	if err != nil {
-		return false, err
-	}
+	guard := u.Access()
 	current := read.ByDay[day]
 	allowed := true
 	for _, row := range rows {
@@ -357,7 +350,7 @@ func selectionExportAllowed(ctx context.Context, u Unit, read QueryCapture, day 
 			return false, foundation.Fail(503, "M02_DEPENDENCY_UNAVAILABLE", "部门列表暂时无法加载")
 		}
 		target := factOnDay(*t, now, day, "")
-		decision, e := planner.DecidePlan(ctx, plan, access.ReadIntent{Action: string(access.DepartmentExport), Kind: "object", EnterpriseID: plan.Enterprise, DepartmentTarget: &target})
+		decision, e := guard.Decide(ctx, access.Intent{Action: string(access.DepartmentExport), Kind: "object", EnterpriseID: row.t.Enterprise, DepartmentTarget: &target, PermissionOnly: true})
 		if e != nil {
 			return false, e
 		}

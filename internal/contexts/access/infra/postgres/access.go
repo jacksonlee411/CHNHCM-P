@@ -60,6 +60,7 @@ type guard struct {
 	readActions          map[string][]access.Grant
 	windows              []timedGrant
 	boundary             time.Time
+	scheduledActions     map[string]bool
 	checks               []func(*guard) bool
 	dependents           []*guard
 	changedWindow        bool
@@ -85,17 +86,25 @@ type sessionLife struct {
 	locked bool
 }
 
-func (g *guard) RecordSessionActivity(ctx context.Context) error {
-	if !g.sessionLife.locked {
-		err := g.tx.QueryRow(ctx, `SELECT least(idle_expires_at,absolute_expires_at) FROM access.session
+func (g *guard) lockSessionDeadline(ctx context.Context) error {
+	if g.sessionLife.locked {
+		return nil
+	}
+	err := g.tx.QueryRow(ctx, `SELECT least(idle_expires_at,absolute_expires_at) FROM access.session
  WHERE instance_id=$1 AND session_id=$2 AND revoked_at IS NULL FOR UPDATE`, g.p.InstanceID, g.p.SessionID).Scan(&g.sessionLife.until)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return denied()
-		}
-		if err != nil {
-			return err
-		}
-		g.sessionLife.locked = true
+	if errors.Is(err, pgx.ErrNoRows) {
+		return denied()
+	}
+	if err != nil {
+		return err
+	}
+	g.sessionLife.locked = true
+	return nil
+}
+
+func (g *guard) RecordSessionActivity(ctx context.Context) error {
+	if err := g.lockSessionDeadline(ctx); err != nil {
+		return err
 	}
 	err := generated.New(g.tx).TouchSession(ctx, generated.TouchSessionParams{
 		InstanceID: g.p.InstanceID, SessionID: g.p.SessionID, AccessedAt: stamp(g.now),
@@ -596,7 +605,13 @@ func (g *guard) Decide(ctx context.Context, in access.Intent) (access.Decision, 
 		in.HRService = &use
 	}
 	// Resolve the enterprise first. This lookup may itself have waited.
-	if err := g.refresh(); err != nil {
+	var err error
+	if len(in.Requirements) == 0 && (strings.HasPrefix(in.Action, "bu.") || strings.HasPrefix(in.Action, "department.")) {
+		err = g.refreshActions(in.Action)
+	} else {
+		err = g.refresh()
+	}
+	if err != nil {
 		return access.Decision{}, err
 	}
 	d := g.evaluate(in)
@@ -830,6 +845,11 @@ func (s *Store) Logout(ctx context.Context, c access.Credentials) error {
 		return e
 	}
 	if _, e = g.Decide(ctx, access.Intent{Action: "session.logout", Kind: "session", Fields: []string{}}); e != nil {
+		return e
+	}
+	// Logout deliberately ends its own session. Capture the live deadline
+	// under the same row lock before the session changes to revoked.
+	if e = g.(*guard).lockSessionDeadline(ctx); e != nil {
 		return e
 	}
 	if e = q.EndSession(ctx, generated.EndSessionParams{InstanceID: s.Instance, SessionID: g.Principal().SessionID}); e != nil {
