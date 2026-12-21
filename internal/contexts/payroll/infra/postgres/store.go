@@ -166,6 +166,11 @@ func (s *Store) term(ctx context.Context, u *unit, id string, write bool) (out s
 	}
 	return s.assignmentRights(ctx, u, id, write)
 }
+
+// Salary denial can hide a row only after the assignment and its
+// salary rights were checked successfully. Other failures stop a list.
+var errSalaryReadDenied = missing()
+
 func (s *Store) assignmentRights(ctx context.Context, u *unit, id string, write bool) (out st.PayAssignment, rights a.BasePayRights, err error) {
 	if !f.ValidID(id) {
 		return out, rights, missing()
@@ -187,7 +192,10 @@ func (s *Store) assignmentRights(ctx context.Context, u *unit, id string, write 
 		return
 	}
 	if !rights.CanRead("read") {
-		err = missing()
+		if cause := u.guard.UseError(); cause != nil {
+			return st.PayAssignment{}, a.BasePayRights{}, cause
+		}
+		err = errSalaryReadDenied
 		return
 	}
 	return

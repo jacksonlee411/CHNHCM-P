@@ -1418,11 +1418,11 @@
       "scope": "内置及客户指定管理员、管理归属与委派上限、按日角色及逐份授撤。规定按记录对象分配个人责任范围的目标表单，以及首批部门、单岗和定向查询的现有边界。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-09",
-        "reviewer": "A 分支组织三位未参与实施的独立代理逐轮评审，逐项复核，最后连续两轮无重大。",
-        "scope": "具名组封存与发布职责的角色、管理委派、授予、稳定身份、原件全组判定及企业对照。",
+        "date": "2026-12-21",
+        "reviewer": "独立项目评审代理 access_review，未参与编写、实施或整改",
+        "scope": "326 第 8 节方案三轮独评。第 11 节按管理权限查看所选授予的原状态、适用条件与会话边界。实施后结果分列。",
         "result": "accepted",
-        "evidence": "docs/verification/223-payroll-group-settlement-access.md"
+        "evidence": "docs/verification/326-access-platform.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -1542,7 +1542,7 @@
       "owner_branch": "wt-dev-a",
       "owner_role": "X03 授权维护者牵头，组织、人事、薪酬及工资核算业务维护者共同维护各自范围",
       "owner": null,
-      "status": "in_review",
+      "status": "active",
       "type": "business_spec",
       "modules": [
         "X03",
@@ -1558,14 +1558,14 @@
         "X05",
         "X06"
       ],
-      "scope": "按员工、经理、HR、人事、薪酬、核算和安全职责列明业务动作与对象，按 035 分配实际数据范围。第 6 节由 321 第 1 批 F 明确按具名薪资组读工资原行、试算、撤回及合计裁剪，不改变 223 的封存及发单分工。第 7、8 节由 F 补充第二批输入与来源、空库首办和人员用途，独评及验证另见 520 报告。 第 9 节由 C 负责第三批工资、扣缴和参缴的授撤与现权。",
+      "scope": "按员工、经理、HR、人事、薪酬、核算和安全职责列明业务动作与对象，按 035 分配实际数据范围。第 6 节由 321 第 1 批 F 明确按具名薪资组读工资原行、试算、撤回及合计裁剪，不改变 223 的封存及发单分工。第 7、8 节由 F 补充第二批输入与来源、空库首办和人员用途，独评及验证另见 520 报告。 第 9 节由 C 负责第三批工资、扣缴和参缴的授撤与现权。 第 10、11 节是平台授权规则与业务授予目录接入入口。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-11",
-        "reviewer": "独立项目评审者 review_f321，D 核收本批方案",
-        "scope": "仅 032 第 6 节和对应 519 的 321 第 1 批 F，方案、实施后各三轮。032 前批的整笔读权、封存与独立发布评审原证据由 223 报告保留。",
+        "date": "2026-12-21",
+        "reviewer": "独立项目评审代理 access_review，未参与编写、实施或整改",
+        "scope": "整份 032 第 1 至 11 节。角色职责、既有薪酬和工资授权合同、平台通用业务规则、业务授予目录与四项接入验证的边界。文档采纳与产品验收分别判定。",
         "result": "accepted",
-        "evidence": "docs/verification/519-payroll-group-access.md"
+        "evidence": "docs/verification/326-access-platform.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -1620,11 +1620,11 @@
       "scope": "界定角色的业务职责、可用对象和权限上限，以及每份授予的实际数据范围、角色生效及存量授权边界。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-02",
-        "reviewer": "Codex 主代理按用户确认方向走读本次方案条款",
-        "scope": "角色的对象及字段上限、单份实际范围、三种生效变化及存量边界。",
+        "date": "2026-12-21",
+        "reviewer": "独立项目评审代理 access_review，未参与编写、实施或整改",
+        "scope": "326 第 8 节方案三轮独评。第 6 节普通判定、授权期间、只读候选和工具评估。实施后结果分列。",
         "result": "accepted",
-        "evidence": "docs/verification/035-authorization-scope-design-review.md"
+        "evidence": "docs/verification/326-access-platform.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -1653,11 +1653,11 @@
       "scope": "按受保护记录规定七类责任范围、取值和事实归属，明确字段、日期、逐份组合、定向授权和接入边界。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-03",
-        "reviewer": "Codex 按用户授权评审",
-        "scope": "核算动作按企业、计薪任职及工资组发布的现状，以及逐份分配主体、配置和组的评估样例。",
+        "date": "2026-12-21",
+        "reviewer": "独立项目评审代理 access_review，未参与编写、实施或整改",
+        "scope": "326 第 8 节方案三轮独评。第 5、6 节当前管理归属、业务日期及逐份任职查询结果。实施后结果分列。",
         "result": "accepted",
-        "evidence": "docs/verification/033-grant-form-keyboard.md"
+        "evidence": "docs/verification/326-access-platform.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -6407,7 +6407,7 @@
       "review": {
         "date": "2026-12-21",
         "reviewer": "独立项目评审代理 access_review，未参与编写、实施或整改",
-        "scope": "第一项，已使用授权的连续有效性、组织读取、任职、基本工资及定向读取范围。后续阶段另评。",
+        "scope": "326 第 8 节方案三轮独评。第一项及第 8 节集中接续，覆盖授权业务规则、共用判定、授予说明、批量读取和业务接入。实施后结果分列。",
         "result": "accepted",
         "evidence": "docs/verification/326-access-platform.md"
       },
@@ -40815,6 +40815,7 @@
         "related_documents": [
           "CHNHCM-326",
           "CHNHCM-028",
+          "CHNHCM-032",
           "CHNHCM-034",
           "CHNHCM-035"
         ],
@@ -40823,11 +40824,11 @@
         "date": "2026-12-21",
         "base_commit": "a87124ec654bc11ee48042b7e714c02d49aaa6b2",
         "working_tree": "dirty",
-        "change_description": "D 权限专项第一项，连续授权及既有查询、任职、基本工资和定向读取。",
-        "environment": "D 固定树，Go 与隔离 PostgreSQL 18.6。",
-        "scope": "X03 在同一请求中的时段、管理日和已用条件，M02、M04、M09、M10 相关消费者。",
+        "change_description": "D 集中建设授权平台，核实连续授权、字段、管理归属、逐岗读取、管理说明和接入检查。",
+        "environment": "D 固定树，Go、隔离 PostgreSQL 18.6 和 Chromium 临时实例。",
+        "scope": "X03 平台规则、管理入口、普通授权和只读范围，M02、M04、M09、M10 相关使用方。",
         "purpose": "acceptance",
-        "conclusion": "第一项方案通过三轮独评，实施后通过五轮独评。完整预检与集成情况另记。",
+        "conclusion": "第一项方案三轮、实施后五轮独评通过。接续方案三轮、实施后六轮独评通过。032 整份采纳，本次核对四个业务入口和授予说明。",
         "evidence_access": "repository",
         "results": [
           {
@@ -40837,6 +40838,26 @@
           },
           {
             "check": "第一项实施后独评及原问题复核",
+            "result": "passed",
+            "evidence": "docs/verification/326-access-platform.md"
+          },
+          {
+            "check": "接续方案三轮独评和整改复核",
+            "result": "passed",
+            "evidence": "docs/verification/326-access-platform.md"
+          },
+          {
+            "check": "032 第 1 至 11 节整份业务标准采纳",
+            "result": "passed",
+            "evidence": "docs/verification/326-access-platform.md"
+          },
+          {
+            "check": "接续实施后六轮独评及逐项复核",
+            "result": "passed",
+            "evidence": "docs/verification/326-access-platform.md"
+          },
+          {
+            "check": "接续分段通过 41 个隔离库用例、目录检查及 9 项浏览器验证",
             "result": "passed",
             "evidence": "docs/verification/326-access-platform.md"
           }

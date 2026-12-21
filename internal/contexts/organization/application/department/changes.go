@@ -245,5 +245,8 @@ func (s Service) Changes(ctx context.Context, c access.Credentials, in org.Depar
 		out.Items = all[start:min(start+q.PageSize, len(all))]
 		return nil
 	})
+	if err != nil {
+		return org.DepartmentChanges{}, err
+	}
 	return
 }

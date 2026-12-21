@@ -104,8 +104,8 @@ func (s *Store) projectBonusService(ctx context.Context, u *unit, b *c.BonusBasi
 		k := key{src.fact.Assignment, history || src.day < u.today}
 		result, ok := checked[k]
 		if !ok {
-			term, r, err := s.awardTerm(ctx, u, k.assignment, src.day, false)
-			if issue, ok := fault(err); ok && (issue.Status == 403 || issue.Status == 404) {
+			term, r, allowed, err := s.ordinaryPayAccess(ctx, u, k.assignment, src.day, false)
+			if err == nil && !allowed {
 				checked[k] = result
 				continue
 			}

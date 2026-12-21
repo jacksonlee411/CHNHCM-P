@@ -44,6 +44,9 @@ func (s *Store) BonusCycles(ctx context.Context, cred f.Credentials) (out []c.Bo
 		})
 		return err
 	})
+	if e != nil {
+		return nil, e
+	}
 	return
 }
 
@@ -72,9 +75,25 @@ func (s *Store) bonusLine(ctx context.Context, u *unit, cycle, id string) (v c.B
 	}
 	return
 }
+
+// Only an explicit denial can hide a bonus line. Incomplete assignment
+// data uses the same HTTP status but must abort the entire read.
+var (
+	errBonusFieldsHidden = denied()
+	errBonusPostHidden   = unavailable()
+)
+
+func bonusBasisHidden(err error) bool {
+	return errors.Is(err, errBonusFieldsHidden) || errors.Is(err, errBonusPostHidden)
+}
+
 func (s *Store) readBonusBasis(ctx context.Context, u *unit, cycle c.BonusCycle, b c.BonusBasis, historical bool) error {
-	if err := u.requireBonus(ctx, "performance"); err != nil {
+	allowed, err := u.bonusAllowed(ctx, "performance")
+	if err != nil {
 		return err
+	}
+	if !allowed {
+		return errBonusFieldsHidden
 	}
 	fields, e := u.decision(ctx, "compplan.read", nil)
 	if e != nil {
@@ -82,30 +101,30 @@ func (s *Store) readBonusBasis(ctx context.Context, u *unit, cycle c.BonusCycle,
 	}
 	for _, field := range []string{"scope", "components", "amount", "percentage"} {
 		if !fields.Allowed || !has(fields.ReadFields, field) {
-			return denied()
+			return errBonusFieldsHidden
 		}
 	}
 	checked := map[string]bool{}
 	for _, post := range b.Posts {
 		checked[post.Assignment] = true
-		_, rights, e := s.awardTerm(ctx, u, post.Assignment, cycle.Qualification, false)
+		_, rights, allowed, e := s.ordinaryPayAccess(ctx, u, post.Assignment, cycle.Qualification, false)
 		if e != nil {
 			return e
 		}
-		if historical && !rights.CanRead("history") {
-			return unavailable()
+		if !allowed || historical && !rights.CanRead("history") {
+			return errBonusPostHidden
 		}
 	}
 	for _, month := range b.Service {
 		if checked[month.Assignment] {
 			continue
 		}
-		_, rights, err := s.awardTerm(ctx, u, month.Assignment, month.Day, false)
+		_, rights, allowed, err := s.ordinaryPayAccess(ctx, u, month.Assignment, month.Day, false)
 		if err != nil {
 			return err
 		}
-		if historical && !rights.CanRead("history") {
-			return unavailable()
+		if !allowed || historical && !rights.CanRead("history") {
+			return errBonusPostHidden
 		}
 		checked[month.Assignment] = true
 	}
@@ -148,19 +167,19 @@ func (s *Store) BonusSheet(ctx context.Context, cred f.Credentials, id string, p
 		}
 		for _, line := range lines {
 			err := s.readBonusBasis(ctx, u, v.Cycle, line.Basis, false)
-			if failure, ok := fault(err); ok && (failure.Status == 403 || failure.Status == 404) {
+			if bonusBasisHidden(err) {
 				continue
 			}
 			if err != nil {
 				return err
 			}
 			if line.CurrentGrant != nil {
-				post, _, e := s.awardTerm(ctx, u, line.CurrentGrant.Assignment, v.Cycle.Effective, false)
+				post, _, allowed, e := s.ordinaryPayAccess(ctx, u, line.CurrentGrant.Assignment, v.Cycle.Effective, false)
 				if e != nil {
-					if failure, ok := fault(e); ok && (failure.Status == 403 || failure.Status == 404) {
-						continue
-					}
 					return e
+				}
+				if !allowed {
+					continue
 				}
 				line.CurrentGrant.RecordNumber = post.RecordNumber
 				if slices.Contains(v.Actions, "grant") {
@@ -238,6 +257,9 @@ func (s *Store) BonusSheet(ctx context.Context, cred f.Credentials, id string, p
 		}
 		return nil
 	})
+	if e != nil {
+		return c.BonusWorksheet{}, e
+	}
 	return
 }
 func (s *Store) BonusHistory(ctx context.Context, cred f.Credentials, id, line string) (v []c.BonusBasis, e error) {
@@ -272,6 +294,9 @@ func (s *Store) BonusHistory(ctx context.Context, cred f.Credentials, id, line s
 		}
 		return nil
 	})
+	if e != nil {
+		return nil, e
+	}
 	return
 }
 
@@ -296,6 +321,9 @@ func (s *Store) BonusPreview(ctx context.Context, cred f.Credentials, id string,
 		}
 		return s.projectBonusService(ctx, u, &v, sources, false)
 	})
+	if e != nil {
+		return c.BonusBasis{}, e
+	}
 	return
 }
 
@@ -363,6 +391,9 @@ func (s *Store) BonusAction(ctx context.Context, cred f.Credentials, id, key str
 		}
 		return s.readBonusReceipt(ctx, u, out)
 	})
+	if e != nil {
+		return c.BonusReceipt{}, e
+	}
 	return
 }
 
@@ -416,12 +447,12 @@ func (s *Store) createBonus(ctx context.Context, u *unit, in c.BonusCommand) (ou
 	}
 	for _, person := range ids {
 		var sources bonusServiceSources
-		basis, err := s.bonusBasis(ctx, u, cycle, c.BonusCommand{Person: person}, &sources)
-		if fault, ok := fault(err); ok && fault.Status == 404 {
-			continue
-		}
+		basis, err := s.findBonusBasis(ctx, u, cycle, c.BonusCommand{Person: person}, &sources)
 		if err != nil {
 			return out, err
+		}
+		if len(basis.Posts) == 0 {
+			continue
 		}
 		participants := []string{""}
 		if cycle.Participation == "ASSIGNMENT" {
@@ -666,6 +697,9 @@ func (s *Store) BonusReceipt(ctx context.Context, cred f.Credentials, key string
 		}
 		return s.readBonusReceipt(ctx, u, v)
 	})
+	if e != nil {
+		return c.BonusReceipt{}, e
+	}
 	return
 }
 func (s *Store) BonusGrants(ctx context.Context, assignment string, period f.Period) ([]c.BonusGrant, error) {

@@ -2,6 +2,9 @@ package department
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -63,5 +66,58 @@ func TestDepartmentScopeUsesActualInheritedBU(t *testing.T) {
 		if fact.ManagementBUID != tc.bu || fact.RecordID != "child-original" || fact.Revision != "child-revision" || PositionScope(timeline, now).ManagementBUID != tc.bu {
 			t.Fatalf("scope on %s: %+v", tc.day, fact)
 		}
+	}
+}
+
+type referenceBatchGuard struct {
+	access.Guard
+	sizes []int
+	stop  error
+}
+
+func (g *referenceBatchGuard) DecideReads(_ context.Context, in []access.ReadIntent) (access.ReadDecisions, error) {
+	g.sizes = append(g.sizes, len(in))
+	if len(g.sizes) > 1 && g.stop != nil {
+		return access.ReadDecisions{}, g.stop
+	}
+	out := access.ReadDecisions{}
+	for _, r := range in {
+		if r.Action != "bu.reference.read" || r.Kind != "reference" {
+			return out, errors.New("unexpected non-reference action")
+		}
+		out.Index = append(out.Index, len(out.Values))
+		out.Values = append(out.Values, access.Decision{Allowed: r.BUID != "unit-1023", ReadFields: []string{r.BUID}})
+	}
+	return out, nil
+}
+func TestBUReferenceAcrossBatches(t *testing.T) {
+	ctx := context.Background()
+	s := d.Snapshot{}
+	for i := 0; i < 1026; i++ {
+		s.BusinessUnits = append(s.BusinessUnits, d.BusinessUnit{ID: fmt.Sprintf("unit-%d", i)})
+	}
+	g := &referenceBatchGuard{}
+	run := func() (Unit, error) {
+		return referenceAuthorization(ctx, projectedReadUnit{guard: g}, s, "enterprise", time.Now(), "bu")
+	}
+	u, err := run()
+	if err != nil || !slices.Equal(g.sizes, []int{1024, 2}) {
+		t.Fatal(g.sizes, err)
+	}
+	for i, bu := range s.BusinessUnits {
+		in := access.Intent{EnterpriseID: "enterprise", BUID: bu.ID, Action: "bu.reference.read", Kind: "reference"}
+		result, err := u.Access().Decide(ctx, in)
+		if err != nil || result.Allowed != (i != 1023) || !slices.Equal(result.ReadFields, []string{bu.ID}) {
+			t.Fatal(i, result, err)
+		}
+		in.EnterpriseID = "changed"
+		if _, err = u.Access().Decide(ctx, in); err == nil {
+			t.Fatal("reused a reference from another enterprise")
+		}
+	}
+	g.sizes = nil
+	g.stop = errors.New("authorization changed")
+	if partial, err := run(); partial != nil || !errors.Is(err, g.stop) || len(g.sizes) != 2 {
+		t.Fatal("partial references after revocation", err)
 	}
 }

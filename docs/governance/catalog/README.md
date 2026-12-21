@@ -40,7 +40,6 @@
 | [027 X03 本地账号与首批业务授权实施计划](../../archive/plans/027-x03-local-access-rollout.md) | in_review | completed | 物理归档 | [§3 主体与角色版本在业务事务内的加锁顺序 → 013 §6.1.2](../../specs/m02/013-m02-technical-design.md#612-守卫粒度与事务顺序) |
 | [028 X03 客户管理员首批账号与授权合同](../../specs/x03/028-local-account-and-authorization.md) | in_review | — | 原位 | — |
 | [031 薪酬经办职责与管理范围实施方案](../../archive/plans/031-assignment-base-pay-write-access.md) | in_review | completed | 物理归档 | — |
-| [032 HCM 业务角色与职责目录](../../specs/x03/032-cross-module-responsibility-scope-matrix.md) | in_review | — | 原位 | — |
 | [033 X03 权限管理静态原型图设计计划](../../archive/plans/033-access-management-prototype-design.md) | in_review | completed | 物理归档 | — |
 | [034 业务角色与数据范围的组合授权](../../adr/034-business-role-and-data-scope.md) | in_review | — | 原位 | — |
 | [035 HCM 受保护数据对象与访问范围合同](../../architecture/035-hcm-protected-data-and-access-scope.md) | in_review | — | 原位 | — |
@@ -167,7 +166,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
-| 326、028、034、035 | [CHNHCM-326 权限平台第一项验证](../../verification/326-access-platform.md) | 2026-12-21 草稿 | 第一项方案通过三轮独评，实施后通过五轮独评。完整预检与集成情况另记。 | 本仓报告 |
+| 326、028、032、034、035 | [CHNHCM-326 权限平台与授权规则验证](../../verification/326-access-platform.md) | 2026-12-21 草稿 | 第一项方案三轮、实施后五轮独评通过。接续方案三轮、实施后六轮独评通过。032 整份采纳，本次核对四个业务入口和授予说明。 | 本仓报告 |
 | 321、320、413、414、003 | [CHNHCM-321 第三批任职与参缴实施复验](../../verification/321-regular-contribution-implementation.md) | 2026-12-16 定稿 | 实施四轮十三重九普均独立核销，末两轮无重大。范围 2 提供方通过，联合版本按实际覆盖另列。 [后续记录](../../verification/321-regular-contribution-retest.md) | 本仓报告 |
 | 044、045、321、322、323、043 | [主体资格覆盖、日历排除与首次工资菜单实测](../../verification/045-first-payroll-menus.md) | 2026-12-15 定稿 | 六份原试算查回一致。原库双档核回执、保存中撤读、历史范围、职级读五写四、日历重读和办理焦点。 | 本仓报告 |
 | 044、045、321、322、323、310、308 | [空库首薪准备的主数据实测](../../verification/044-first-payroll-master-data.md) | 2026-12-15 定稿 | 无说明写权的职级首建、原版重送、受限反例和原址重启复验通过。 | 本仓报告 |

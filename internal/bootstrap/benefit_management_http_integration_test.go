@@ -3,6 +3,7 @@
 package bootstrap_test
 
 import (
+	"encoding/json"
 	"maps"
 	"reflect"
 	"testing"
@@ -14,7 +15,7 @@ import (
 func TestBenefitManagementHTTP321(t *testing.T) {
 	const day, month = "2027-06-12", "2027-06"
 	x := newPayrollNamed(t, "MONTH", "福利双岗办理")
-	side := x.secondPost("2027-05-01")
+	side := x.secondPost("2027-05-10")
 	person, post := x.sample.person, x.id
 	other := x.b.call("POST", "/api/v1/persons", planBody{"submissionId": f.NewID(), "name": "无岗福利办理"}, "", 200)["id"].(string)
 	source := func(id string) any {
@@ -105,7 +106,7 @@ func TestBenefitManagementHTTP321(t *testing.T) {
 	}
 	employment := m.role("employment", "enterprise", m.enterprise)
 	m.grant(employment, post, "duty", nil)
-	m.grant(employment, side.id, "duty", nil)
+	sideEmployment := m.grant(employment, side.id, "duty", nil)
 	costRole := func(name, id, action string, r, w []string) string {
 		return role(name, a.PayrollSourceScope, id, action, r, w)
 	}
@@ -398,5 +399,41 @@ func TestBenefitManagementHTTP321(t *testing.T) {
 		t.Fatal("整份更正未采用新依据")
 	}
 	want(7)
+	// The second post is not active on May 1. Its later May deduction is
+	// visible for tracing only, never as an active confirmation source.
+	trace := newPayCost321(x, person, side.id, "2027-05-12")
+	trace.basis.Effective.From = "2027-05-10"
+	trace.confirm(12000)
+	posts := func(enrollment string) string { return ep(person) + "/" + enrollment + "/posts?day=2027-05-01" }
+	readPosts := func() []planBody {
+		t.Helper()
+		res, err := m.clerk.client.Get(x.f.server.URL + posts(trace.in.Enrollment))
+		must(t, err)
+		defer res.Body.Close()
+		if res.StatusCode != 200 {
+			t.Fatalf("original post returned %d", res.StatusCode)
+		}
+		var rows []planBody
+		must(t, json.NewDecoder(res.Body).Decode(&rows))
+		return rows
+	}
+	if got := readPosts(); len(got) != 2 || got[0]["assignmentId"] != post || got[1]["assignmentId"] != side.id || got[1]["originalOnly"] != true || got[1]["assignmentSource"] != nil {
+		t.Fatal("missing traceable original or original usable as current", got)
+	}
+	m.revoke(sideEmployment)
+	if got := readPosts(); len(got) != 1 || got[0]["assignmentId"] != post {
+		t.Fatal("denied original changed current candidates", got)
+	}
+	// Supply a synthetic M13 basis referencing a missing M04 identity.
+	// No change is made to the staffing publications.
+	missingPost := newPayCost321(x, person, post, "2027-05-12")
+	missingPost.in.Assignment = f.NewID()
+	missingPost.basis.ID = missingPost.in.Assignment
+	missingPost.confirm(12000)
+	if got := call("GET", posts(missingPost.in.Enrollment), nil, "", 404); got["code"] != "ASSIGNMENT_UNAVAILABLE" {
+		t.Fatal("missing deduction assignment returned partial candidates", got)
+	}
+	want(9)
+
 	t.Logf("人 %s 甲 %s 乙 %s 参与 %s 费用 %s 零 %s 120 %s 单位零 %s 140 %s 撤回 %s 申请 %s 再确认 %s", person, post, side.id, row["id"], zero["id"], zero["revision"], first["revision"], same["revision"], last["revision"], removedCost["revision"], request["requestId"], again["revision"])
 }

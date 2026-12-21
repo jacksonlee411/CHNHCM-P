@@ -1,8 +1,5 @@
 import { nestedTypes, openCatalog } from './catalog-support';
-import { execFileSync, spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { chromium } from '@playwright/test';
 import { test, expect, type Page } from './fixtures';
 import { namedMenu308, seed308 } from './staffing308-support';
 import { localConnection } from '../../scripts/local-runtime.mjs';
@@ -702,6 +699,25 @@ async function journey(p: Page, changeRole = false) {
     }
     await expect(grants.filter({ hasText: '生效中' })).toHaveCount(2);
     expect((await clerk.request.get('/api/v1/departments')).status()).toBe(200);
+    const inspectDuty = grants.filter({ hasText: '本职' }).getByRole('link').first();
+    await inspectDuty.click();
+    const explanation = p.getByText('这份授予如何适用', { exact: true });
+    await explanation.focus();
+    let requests = 0;
+    const observe = (request: { url(): string }) => {
+      if (new URL(request.url()).pathname.startsWith('/api/v1/access/')) requests++;
+    };
+    p.on('request', observe);
+    await explanation.press('Enter');
+    const conditions = p.getByText(/账号已启用。此份许可生效中。/);
+    await expect(conditions).toBeVisible();
+    await conditions.scrollIntoViewIfNeeded();
+    await expect(conditions).toBeInViewport();
+    p.off('request', observe);
+    expect(requests).toBe(0);
+    expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await click(p, '返回业务授予');
+    await expect(inspectDuty).toBeFocused();
     await expect(
       grants.getByRole('button', { name: '采用新版本' }),
     ).toHaveCount(0);
@@ -793,6 +809,8 @@ async function journey(p: Page, changeRole = false) {
     );
     await event.getByRole('button', { name: '查看这份授予' }).click();
     await expect(p.getByRole('heading', { name: '授予明细' })).toBeVisible();
+    await explanation.click();
+    await expect(p.getByText(/此份授予已撤销，其他授予仍各自判断/)).toBeVisible();
     await click(p, '返回变更日志');
     await expect(
       p.getByRole('button', { name: '查看这份授予' }).first(),
@@ -836,74 +854,13 @@ test('027 T04 管理员开户、调整角色和逐份撤销', async ({ page }) =
 test('027 T04 管理员关键流程原生 200%', async () => {
   test.setTimeout(150000);
   bootstrap();
-  let n = 3900 + (process.pid % 1000);
-  while (
-    existsSync('/tmp/.X11-unix/X' + n) ||
-    existsSync('/tmp/.X' + n + '-lock')
-  )
-    n++;
-  const env = { ...process.env, DISPLAY: ':' + n };
-  const x = spawn(
-    'Xvfb',
-    [
-      env.DISPLAY,
-      '-screen',
-      '0',
-      '1920x1200x24',
-      '-nolisten',
-      'tcp',
-      '-nolisten',
-      'unix',
-    ],
-    { env, detached: true, stdio: 'ignore' },
-  );
-  let b;
+  const browser = await nativeZoomBrowser(false, 1280);
   try {
-    await expect
-      .poll(() => {
-        try {
-          execFileSync('xdpyinfo', [], { env, stdio: 'ignore', timeout: 1000 });
-          return true;
-        } catch {
-          return false;
-        }
-      })
-      .toBe(true);
-    b = await chromium.launch({
-      headless: false,
-      env,
-      args: [
-        '--window-size=1280,1039',
-        '--window-position=0,0',
-        '--ozone-platform=x11',
-      ],
-    });
-    const c = await b.newContext({
-      baseURL: localConnection().webOrigin,
-      viewport: null,
-      deviceScaleFactor: undefined,
-    });
-    const p = await c.newPage();
-    await login(p, loginName);
-    const zoom = (steps: number) =>
-      execFileSync(
-        'python3',
-        [
-          'docs/verification/data/100-ui-baseline/native-zoom.py',
-          String(steps),
-        ],
-        { env, stdio: 'pipe' },
-      );
-    zoom(0);
-    await calibrateDesktopWindow(p);
-    zoom(5);
-    await expect
-      .poll(() => p.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]))
-      .toEqual([640, 450, 2]);
-    await journey(p);
+    await login(browser.page, loginName);
+    await expect(async () => browser.setZoom(2)).toPass({ timeout: 10000 });
+    await journey(browser.page);
   } finally {
-    await b?.close();
-    if (x.pid && x.exitCode === null) process.kill(-x.pid, 'SIGTERM');
+    await browser.close();
   }
 });
 

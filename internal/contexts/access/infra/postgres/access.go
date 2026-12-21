@@ -57,7 +57,7 @@ type guard struct {
 	tx                   pgx.Tx
 	p                    access.Principal
 	grants               []access.Grant
-	readActions          map[string][]access.Grant
+	readIndex            readGrantIndex
 	windows              []timedGrant
 	boundary             time.Time
 	scheduledActions     map[string]bool
@@ -493,8 +493,7 @@ func (g *guard) evaluate(in access.Intent) access.Decision {
 		today := g.now.In(foundation.Shanghai).Format(time.DateOnly)
 		return access.Decision{Allowed: app.ServiceFactAllowed(g.grants, g.p.InstanceID, today, in.Action, *in.HRService)}
 	}
-	d := access.Decision{ReadFields: []string{}, WriteFields: []string{}}
-	read, write := map[string]bool{}, map[string]bool{}
+	var fields domain.FieldUnion
 	scopeValid := validIntentScope(in, "")
 	for _, grant := range g.grants {
 		match := scopeValid && g.matchesGrant(grant, in)
@@ -504,16 +503,12 @@ func (g *guard) evaluate(in access.Intent) access.Decision {
 		if (in.Kind == "list" || in.Kind == "context") && in.Action == "bu.read" && grant.Action == in.Action && grant.ScopeKind == "bu" {
 			match = true
 		}
-		if match && domain.ContainsAll(grant.WriteFields, in.Fields) {
-			d.Allowed = true
-			for _, f := range grant.ReadFields {
-				read[f] = true
-			}
-			for _, f := range grant.WriteFields {
-				write[f] = true
-			}
+		if match {
+			fields.Include(grant.ReadFields, grant.WriteFields, in.Fields)
 		}
 	}
+	d := access.Decision{}
+	d.Allowed, d.ReadFields, d.WriteFields = fields.Result(in.Action)
 	if in.Kind == "session" || in.Kind == "resolve-own" {
 		d.Allowed = true
 	}
@@ -531,22 +526,6 @@ func (g *guard) evaluate(in access.Intent) access.Decision {
 		}
 		d.Allowed = d.Allowed && complete
 	}
-	// Stored grants still authorize access to their original receipts. Only current
-	// field identifiers are advertised to callers and used to project data.
-	delete(read, "englishName")
-	delete(write, "englishName")
-	if !strings.HasPrefix(in.Action, "country.") {
-		delete(read, "nameEn")
-		delete(write, "nameEn")
-	}
-	for f := range read {
-		d.ReadFields = append(d.ReadFields, f)
-	}
-	for f := range write {
-		d.WriteFields = append(d.WriteFields, f)
-	}
-	sort.Strings(d.ReadFields)
-	sort.Strings(d.WriteFields)
 	return d
 }
 

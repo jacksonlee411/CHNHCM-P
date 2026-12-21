@@ -80,5 +80,8 @@ func (s Service) Preview(ctx context.Context, c access.Credentials, id string, i
 		out.Impact = result.Impact
 		return nil
 	})
+	if err != nil {
+		return org.DepartmentPreview{}, err
+	}
 	return
 }

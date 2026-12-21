@@ -24459,6 +24459,7 @@ components:
       type: object
       additionalProperties: false
       properties:
+        explanation: {type: string, description: 获准查看的所选授予现状及适用条件，不代表具体业务判定}
         configId: {type: string, description: 本行当前适用或按原授予查回的实际角色配置号}
         attribution: {$ref: '#/components/schemas/AccessPayrollScope'}
         hrService: {$ref: '#/components/schemas/AccessHRServiceSelection'}

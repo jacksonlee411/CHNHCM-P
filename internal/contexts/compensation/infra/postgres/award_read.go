@@ -45,11 +45,27 @@ func (s *Store) lookupAward(ctx context.Context, u *unit, id, rev string) (award
 	return v, e
 }
 func (s *Store) awardTerm(ctx context.Context, u *unit, id, day string, write bool) (term st.PayAssignment, rights access.BasePayRights, err error) {
+	term, rights, allowed, err := s.ordinaryPayAccess(ctx, u, id, day, write)
+	if err == nil && !allowed {
+		err = unavailable()
+	}
+	return
+}
+
+// Only a completed denial can exclude a candidate or start the alternative
+// service route. Missing facts and other errors stop this read.
+func (s *Store) ordinaryPayAccess(ctx context.Context, u *unit, id, day string, write bool) (term st.PayAssignment, rights access.BasePayRights, allowed bool, err error) {
 	if !foundation.ValidDate(day) {
 		err = d.Invalid("effectiveDate", "请输入有效日期")
 		return
 	}
 	term, err = s.Assignments.PayAssignment(ctx, u.enterprise.ID, u.guard.Principal().ID, id, day, u.today, write)
+	if cause := u.guard.UseError(); cause != nil {
+		return st.PayAssignment{}, rights, false, cause
+	}
+	if errors.Is(err, st.PayAssignmentDenied) {
+		return st.PayAssignment{}, rights, false, nil
+	}
 	if err != nil {
 		if f, ok := fault(err); ok && (f.Status == 403 || f.Status == 404) {
 			err = unavailable()
@@ -57,12 +73,9 @@ func (s *Store) awardTerm(ctx context.Context, u *unit, id, day string, write bo
 		return
 	}
 	rights, err = s.PayAccessControl.BasePayRights(ctx, u.guard.Principal().ID, payQueryTerm(term, u.today))
-	if err != nil {
-		return
-	}
-	if !rights.CanRead("read") {
-		err = unavailable()
-		return
+	allowed = err == nil && rights.CanRead("read")
+	if cause := u.guard.UseError(); cause != nil {
+		return st.PayAssignment{}, access.BasePayRights{}, false, cause
 	}
 	return
 }
@@ -74,12 +87,8 @@ func payQueryTerm(term st.PayAssignment, today string) access.QueryTerm {
 // Personal base pay accepts either complete route. Service admission obtains the
 // named term and today's original together under the existing transaction guard.
 func (s *Store) basePayTerm(ctx context.Context, u *unit, id, day string, write bool) (term st.PayAssignment, rights access.BasePayRights, salaryDuty bool, err error) {
-	term, rights, err = s.awardTerm(ctx, u, id, day, write)
-	if err == nil {
-		salaryDuty = true
-		return
-	}
-	if problem, ok := fault(err); !ok || problem.Status != 404 {
+	term, rights, salaryDuty, err = s.ordinaryPayAccess(ctx, u, id, day, write)
+	if err != nil || salaryDuty {
 		return
 	}
 	var fact access.HRServiceFact

@@ -102,7 +102,7 @@ func (s *Store) bonusChanges(ctx context.Context, u *unit, cycle c.BonusCycle, l
 		return nil
 	}
 	err := s.readBonusBasis(ctx, u, cycle, line.Basis, true)
-	if failure, ok := fault(err); ok && (failure.Status == 403 || failure.Status == 404) {
+	if bonusBasisHidden(err) {
 		return nil
 	}
 	if err != nil {
@@ -126,8 +126,8 @@ func (s *Store) bonusChanges(ctx context.Context, u *unit, cycle c.BonusCycle, l
 		return err
 	}
 	for _, v := range changes {
-		post, rights, e := s.awardTerm(ctx, u, v.Grant.Assignment, cycle.Effective, false)
-		if failure, ok := fault(e); ok && (failure.Status == 403 || failure.Status == 404) {
+		post, rights, allowed, e := s.ordinaryPayAccess(ctx, u, v.Grant.Assignment, cycle.Effective, false)
+		if e == nil && !allowed {
 			continue
 		}
 		if e != nil {
@@ -154,8 +154,8 @@ func (s *Store) bonusPayAssignments(ctx context.Context, u *unit, cycle c.BonusC
 		if !post.Active || post.Cancelled || line.Participant != "" && line.Participant != post.Assignment {
 			continue
 		}
-		_, _, e := s.awardTerm(ctx, u, post.Assignment, cycle.Effective, false)
-		if failure, ok := fault(e); ok && (failure.Status == 403 || failure.Status == 404) {
+		_, _, allowed, e := s.ordinaryPayAccess(ctx, u, post.Assignment, cycle.Effective, false)
+		if e == nil && !allowed {
 			continue
 		}
 		if e != nil {

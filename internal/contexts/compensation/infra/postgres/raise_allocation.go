@@ -253,5 +253,8 @@ func (s *Store) ApplyRaise(ctx context.Context, cred f.Credentials, id, key stri
 		}
 		return e
 	})
+	if err != nil {
+		return c.RaiseReceipt{}, err
+	}
 	return
 }

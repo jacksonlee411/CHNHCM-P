@@ -414,6 +414,9 @@ func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccou
 		v.Total, v.Page, v.Grants = len(grants), page, grants[start:end]
 		for i := range v.Grants {
 			g := &v.Grants[i]
+			if q.Record == g.ID {
+				g.Explanation = app.GrantExplanation(a.State, *g)
+			}
 			addBinding(g.Role, g.Scope, g.Fields)
 			g.Role, g.ConfigID = displayRole(g.Role, g.State)
 			if slices.Contains(v.Accounts[0].Options, "assign") && g.State != "expired" && g.State != "revoked" {

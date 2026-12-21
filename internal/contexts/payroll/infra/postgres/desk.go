@@ -12,6 +12,7 @@ import (
 
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"github.com/jackc/pgx/v5"
 )
@@ -174,6 +175,9 @@ func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (ou
 		}
 		return nil
 	})
+	if err != nil {
+		return p.Desk{}, err
+	}
 	return
 }
 
@@ -219,8 +223,11 @@ type deskCandidate struct {
 // Determine row membership before counting or paginating. A visible historical
 // trial keeps its row even after cancellation of the employment or pay award.
 func (s *Store) candidate(ctx context.Context, u *unit, id string, calendar p.PayPeriod, span f.Period, post periodCandidate, hasTrial bool) (candidate deskCandidate, visible bool, err error) {
+	if post.denied {
+		return candidate, false, nil
+	}
 	term, rights, e := s.assignmentRights(ctx, u, id, false)
-	if hidden(e) {
+	if errors.Is(e, st.PayAssignmentDenied) || errors.Is(e, errSalaryReadDenied) {
 		return candidate, false, nil
 	}
 	if e != nil {

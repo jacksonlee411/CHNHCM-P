@@ -105,6 +105,7 @@
 !/specs/m10/325-regular-net-pay-integration-contract.md
 !/specs/m12/413-regular-contribution-rules.md
 !/specs/m12/414-regular-contribution-contract.md
+!/specs/x03/032-cross-module-responsibility-scope-matrix.md
 !/specs/x03/519-payroll-group-access-contract.md
 !/specs/x03/520-payroll-input-access-contract.md
 !/specs/x06/039-hr-service-attribution-report.md

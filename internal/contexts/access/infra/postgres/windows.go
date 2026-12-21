@@ -25,7 +25,7 @@ type timedGrant struct {
 
 func (g *guard) selectAt(now time.Time) {
 	g.grants = nil
-	g.readActions = nil
+	g.readIndex = nil
 	g.boundary = time.Time{}
 	clear(g.scheduledActions)
 	for _, term := range g.windows {

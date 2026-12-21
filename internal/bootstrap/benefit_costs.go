@@ -11,6 +11,7 @@ import (
 	"chnhcm.local/chnhcm/internal/contexts/benefits/domain"
 	db "chnhcm.local/chnhcm/internal/contexts/benefits/infra/postgres"
 	b "chnhcm.local/chnhcm/internal/contexts/benefits/public"
+	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 )
 
@@ -127,20 +128,25 @@ func (api *API) benefitPosts(ctx context.Context, u enrollmentSession, r *http.R
 	}
 	u.assignment, u.month = id, day[:7]
 	prior, err := api.originalBenefitPost(ctx, u, r.PathValue("enrollmentId"), day)
-	var unavailable *f.Fault
-	if errors.As(err, &unavailable) && (unavailable.Status == 403 || unavailable.Status == 404) {
-		return out, nil
+	if err != nil {
+		return nil, err
 	}
 	if prior != nil {
 		out = append(out, *prior)
 	}
-	return out, err
+	return out, nil
 }
 
 func (api *API) originalBenefitPost(ctx context.Context, u enrollmentSession, enrollment, day string) (*benefitPost, error) {
 	post, err := api.Runtime.settlement.assignmentAt(ctx, u.assignmentSession, day, false)
-	if err != nil || post.Person != u.who.PersonID {
+	if errors.Is(err, st.PayAssignmentDenied) {
+		return nil, nil
+	}
+	if err != nil {
 		return nil, err
+	}
+	if post.Person != u.who.PersonID {
+		return nil, benefitMissing()
 	}
 	u.post = post
 	d, err := a.PayrollOriginEntry(ctx, u.guard, a.DeductionRead, u.originTarget(api.Runtime.Instance, "deduction"))
@@ -156,11 +162,14 @@ func (api *API) originalBenefitPost(ctx context.Context, u enrollmentSession, en
 			continue
 		}
 		if _, err = api.costView(ctx, u.assignmentSession, cost, true); err != nil {
+			if errors.Is(err, errBenefitCostHidden) {
+				return nil, nil
+			}
 			return nil, err
 		}
 		return &benefitPost{ID: u.assignment, Number: post.RecordNumber, Historical: true}, nil
 	}
-	return nil, nil
+	return nil, benefitMissing()
 }
 
 func (api *API) currentParticipation(ctx context.Context, u assignmentSession, person, id string) (b.Enrollment, error) {
@@ -292,6 +301,8 @@ func (api *API) benefitCostOriginal(ctx context.Context, u assignmentSession, r 
 	return api.costView(ctx, u, row, true)
 }
 
+var errBenefitCostHidden = benefitDenied()
+
 func (api *API) costView(ctx context.Context, u assignmentSession, row b.PersonalCost, managed bool) (*managedCostView, error) {
 	target := u.originTarget(api.Runtime.Instance, "deduction")
 	fact, err := personalCostFact(target, row)
@@ -313,7 +324,7 @@ func (api *API) costView(ctx context.Context, u assignmentSession, row b.Persona
 		return nil, err
 	}
 	if !d.Allowed || !slices.Contains(d.ReadFields, a.DeductionAmountField) {
-		return nil, benefitDenied()
+		return nil, errBenefitCostHidden
 	}
 	saved, err := api.Runtime.benefits.store.CostOriginal(ctx, row.ID, row.Revision)
 	if err != nil {

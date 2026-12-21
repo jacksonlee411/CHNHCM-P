@@ -82,6 +82,7 @@ type ManagedAccount struct {
 }
 
 type ManagedGrant struct {
+	Explanation string              `json:"explanation,omitempty"`
 	ConfigID    string              `json:"configId,omitempty"`
 	HRService   *HRServiceSelection `json:"hrService,omitempty"`
 	Attribution *PayrollScope       `json:"attribution,omitempty"`

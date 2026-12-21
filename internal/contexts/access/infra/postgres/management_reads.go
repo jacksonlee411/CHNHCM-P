@@ -522,7 +522,7 @@ func (s *Store) ManagementView(ctx context.Context, c access.Credentials, q acce
 	m.showStatutoryLabels = m.root && q.Area != "accounts"
 	v, e = m.view(q)
 	if e != nil {
-		return v, e
+		return access.ManagementView{}, e
 	}
 	// A migrated policy version can be shared by country and non-country roles.
 	// Grant details follow their own binding. A shared version shows common fields.
@@ -581,7 +581,10 @@ func (s *Store) ManagementView(ctx context.Context, c access.Credentials, q acce
 			def.Read, def.Write = publicPolicyFields(def.Read, country), publicPolicyFields(def.Write, country)
 		}
 	}
-	return v, m.finish(g)
+	if err = m.finish(g); err != nil {
+		return access.ManagementView{}, err
+	}
+	return v, nil
 }
 
 func publicPolicyFields(fields []string, country bool) []string {

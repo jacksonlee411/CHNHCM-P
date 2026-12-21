@@ -771,6 +771,7 @@ func TestPayrollCostComparison321(t *testing.T) {
 		}
 	}
 	both(r)
+	checkComparisonFailure(t, x, r, first, second)
 	cost.confirm(14000)
 	for _, pair := range [][2]string{{first, second}, {second, first}} {
 		v := read(r, pair[0], pair[1])
@@ -779,6 +780,7 @@ func TestPayrollCostComparison321(t *testing.T) {
 		}
 	}
 	r.call("GET", payrollAPI+"/trials/"+first, nil, "", 404)
+	checkComparisonFailure(t, x, r, first, second)
 	both(x.b)
 	t.Log("仅四月费用更正后五月仍可读", first, second)
 }
