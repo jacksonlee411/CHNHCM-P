@@ -127,6 +127,9 @@ func (s *Store) within(ctx context.Context, cred f.Credentials, action string, f
 			return e
 		}
 		if e = fn(ctx, u); e != nil {
+			if cause := g.UseError(); cause != nil {
+				return cause
+			}
 			return e
 		}
 		// A passive permission check must not extend an idle session.
@@ -220,5 +223,8 @@ func (s *Store) Menu(ctx context.Context, cred f.Credentials, id string) (out p.
 		}
 		return nil
 	})
+	if err != nil {
+		return p.Access{}, err
+	}
 	return
 }

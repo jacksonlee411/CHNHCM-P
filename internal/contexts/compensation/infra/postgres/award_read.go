@@ -164,13 +164,10 @@ func (s *Store) readOriginal(ctx context.Context, u *unit, id, rev string, recei
 	if e != nil {
 		return c.PayAward{}, e
 	}
-	if !receipt && !rights.CanRead("history") {
-		return c.PayAward{}, unavailable()
-	}
-	if receipt && !rights.CanRead("history") && !r.Current {
-		return c.PayAward{}, unavailable()
-	}
 	history := rights.CanRead("history")
+	if !history && (!receipt || !r.Current) {
+		return c.PayAward{}, unavailable()
+	}
 	out, e := s.awardDetails(ctx, u, r, history, salaryDuty)
 	if e != nil || !history {
 		return out, e

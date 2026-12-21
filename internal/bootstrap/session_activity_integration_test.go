@@ -126,3 +126,52 @@ func TestSessionActivityFailureRollsBackBusinessAndWithholdsResponse(t *testing.
 		}
 	}
 }
+
+func TestSessionRenewalWhileExportWaits326(t *testing.T) {
+	f := fresh(t)
+	b := f.login("admin", f.password)
+	u, e := url.Parse(f.server.URL)
+	must(t, e)
+	c := access.Credentials{Token: b.client.Jar.Cookies(u)[0].Value}
+	store := f.runtime.Organization.(application.Service).Store.(*orgdb.Store)
+	for _, otherRequest := range []bool{true, false} {
+		var deadline time.Time
+		must(t, f.admin.QueryRow(f.ctx, "UPDATE access.session SET idle_expires_at=clock_timestamp()+interval '2 seconds' WHERE principal_id=$1 RETURNING idle_expires_at", b.subject).Scan(&deadline))
+		err := pgx.BeginFunc(f.ctx, f.runtime.Pool, func(tx pgx.Tx) error {
+			g, err := store.Guard(f.ctx, tx, c)
+			if err != nil {
+				return err
+			}
+			if err = g.RecordExport(f.ctx, foundation.NewID(), "bu.export", "business_unit", []string{"code"}, 1); err != nil {
+				return err
+			}
+			if otherRequest {
+				err = pgx.BeginFunc(f.ctx, f.runtime.Pool, func(other pgx.Tx) error {
+					otherGuard, err := store.Guard(f.ctx, other, c)
+					if err != nil {
+						return err
+					}
+					return otherGuard.RecordSessionActivity(f.ctx)
+				})
+				if err != nil {
+					return err
+				}
+			}
+			if _, err = tx.Exec(f.ctx, "SELECT pg_sleep(greatest(0,extract(epoch from ($1::timestamptz-clock_timestamp())))::double precision+0.03)", deadline); err != nil {
+				return err
+			}
+			return g.RecordSessionActivity(f.ctx)
+		})
+		if otherRequest {
+			must(t, err)
+		} else {
+			var failure *foundation.Fault
+			if !errors.As(err, &failure) || failure.Status != 401 {
+				t.Fatalf("expired export renewed itself: %v", err)
+			}
+		}
+		if f.scalar("SELECT count(*) FROM access.security_event WHERE actor_subject_id=$1 AND action='bu.export'", b.subject) != 1 {
+			t.Fatal("wrong number of successful exports")
+		}
+	}
+}

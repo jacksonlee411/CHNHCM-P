@@ -81,10 +81,16 @@ func (api *API) withAssignmentRequest(r *http.Request, allowQueryRevision bool, 
 			subject: g.Principal().ID, operator: g.Principal().Login, today: today,
 		})
 		if e != nil {
+			if cause := g.UseError(); cause != nil {
+				return cause
+			}
 			return e
 		}
 		return g.RecordSessionActivity(ctx)
 	})
+	if err != nil {
+		return nil, err
+	}
 	return out, err
 }
 

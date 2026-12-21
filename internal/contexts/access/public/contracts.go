@@ -112,6 +112,9 @@ type Guard interface {
 	// this transaction, after business work and immediately before commit. No
 	// further business locks may be acquired after this session-row update.
 	RecordSessionActivity(context.Context) error
+	// UseError reports a prior infrastructure or authorization failure without
+	// issuing SQL. Boolean field checks must not obscure the cause on abort.
+	UseError() error
 	ValidateUse() error
 	OperatorSnapshot(context.Context) (OperatorSnapshot, error)
 	// PolicyVersion is the version locked by this transaction for its principal.

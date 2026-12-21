@@ -1,11 +1,14 @@
 package postgres
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"chnhcm.local/chnhcm/internal/foundation"
+	"github.com/jackc/pgx/v5"
 )
 
 func TestEmploymentDayAndIndependentGrant(t *testing.T) {
@@ -147,5 +150,29 @@ func TestHistoryFieldsCannotBeStitched(t *testing.T) {
 		if got := salaryAllowed(tc.rules, use, time.Now()); got != tc.want {
 			t.Errorf("%s: got %t", tc.name, got)
 		}
+	}
+}
+
+type brokenClock struct {
+	pgx.Tx
+	err error
+}
+
+func (b brokenClock) QueryRow(context.Context, string, ...any) pgx.Row { return b }
+func (b brokenClock) Scan(...any) error                                { return b.err }
+
+func TestTimedDecisionKeepsClockError(t *testing.T) {
+	boom := errors.New("clock unavailable")
+	at := time.Now()
+	end := at.Add(time.Hour)
+	g := &guard{tx: brokenClock{err: boom}, now: at, requestContext: t.Context()}
+	set := directedRules{today: []queryRule{{action: "basepay.read", fields: []string{"amount"}, until: &end}}}
+	if set.authorize(g, func(rules []queryRule, now time.Time) bool {
+		return salaryAllowed(rules, salaryUse{action: "read"}, now)
+	}) {
+		t.Fatal("confirmed without the database clock")
+	}
+	if g.UseError() != boom || g.ValidateUse() != boom {
+		t.Fatal("lost database failure")
 	}
 }

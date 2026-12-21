@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -72,7 +73,7 @@ func TestRetainedReadContinuity(t *testing.T) {
 
 func TestSessionDeadlineIncludesOrdinaryReads(t *testing.T) {
 	end := time.Now().Add(time.Minute)
-	g := &guard{sessionUntil: end}
+	g := &guard{sessionLife: &sessionLife{until: end}}
 	if err := g.validateUseAt(end.Add(-time.Microsecond)); err != nil {
 		t.Fatal(err)
 	}
@@ -141,5 +142,71 @@ func TestChangedFieldIsRetainedIndependently(t *testing.T) {
 		if g.validateUseAt(cut) == nil {
 			t.Fatal("lost required field at the endpoint")
 		}
+	}
+}
+
+func TestReadPlanRetainsVisibleUnion(t *testing.T) {
+	at := time.Now().Add(time.Minute)
+	cut := at.Add(time.Second)
+	ent, dept := foundation.NewID(), foundation.NewID()
+	grant := func(fields ...string) access.Grant {
+		return access.Grant{Action: "department.read", ScopeKind: "department", ScopeID: dept, ReadFields: fields}
+	}
+	g := &guard{now: at, windows: []timedGrant{
+		{permission: grant("code", "name", "englishName"), until: cut},
+		{permission: grant("code"), from: cut},
+		{permission: grant("name"), from: cut},
+	}}
+	g.selectAt(at)
+	p, err := g.PlanReads(t.Context(), ent, at, access.DepartmentRead)
+	if err != nil || len(p.Fields) != 2 {
+		t.Fatal(p.Fields, err)
+	}
+	if err := g.validateUseAt(cut); err != nil {
+		t.Fatal("same visible union was lost", err)
+	}
+}
+
+func TestPayrollUseFreezesOriginalGroup(t *testing.T) {
+	at := time.Now().Add(time.Minute)
+	cut := at.Add(time.Second)
+	a, b := foundation.NewID(), foundation.NewID()
+	fact := access.PayrollAttribution{Payer: foundation.NewID(), Definition: foundation.NewID(), Group: a}
+	grant := func(group string) access.Grant {
+		return access.Grant{Action: "payroll.read", ScopeKind: "payroll_attribution", ReadFields: []string{"amount"}, Attribution: &access.PayrollScope{Payer: access.ScopeValue{ID: fact.Payer}, Definition: access.ScopeValue{ID: fact.Definition}, Groups: []access.ScopeValue{{ID: group}}}}
+	}
+	g := &guard{now: at, windows: []timedGrant{{permission: grant(a), until: cut}, {permission: grant(b)}}}
+	g.selectAt(at)
+	d, err := g.Decide(t.Context(), access.Intent{Action: "payroll.read", Kind: "payroll-target", EnterpriseID: foundation.NewID(), Attribution: &fact})
+	if err != nil || !d.Allowed {
+		t.Fatal("initial", err)
+	}
+	fact.Group = b
+	if g.validateUseAt(cut) == nil {
+		t.Fatal("another group replaced the original payroll target")
+	}
+}
+
+func TestPlanProjectsRowsWithoutPerRowClock(t *testing.T) {
+	at := time.Now().Add(time.Minute)
+	ent := foundation.NewID()
+	g := &guard{now: at, windows: []timedGrant{
+		{permission: access.Grant{Action: "bu.read", ScopeKind: "enterprise", ScopeID: ent, ReadFields: []string{"name"}}},
+		{permission: access.Grant{Action: "bu.create", ScopeKind: "enterprise", ScopeID: ent}, from: at.Add(time.Hour)},
+	}}
+	g.selectAt(at)
+	p, err := g.PlanReads(t.Context(), ent, at, access.BURead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.tx = brokenClock{err: context.Canceled}
+	for range 5 {
+		d, err := g.DecidePlan(t.Context(), p, access.ReadIntent{Action: "bu.read", Kind: "object", EnterpriseID: ent, BUID: foundation.NewID()})
+		if err != nil || !d.Allowed {
+			t.Fatal("unexpected per-row query", err)
+		}
+	}
+	if g.ValidateUse() != context.Canceled {
+		t.Fatal("terminal clock query was skipped")
 	}
 }

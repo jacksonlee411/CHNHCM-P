@@ -1,15 +1,16 @@
 package postgres
 
 import (
-	app "chnhcm.local/chnhcm/internal/contexts/access/application"
 	"errors"
 	"maps"
 	"slices"
 	"time"
 
+	app "chnhcm.local/chnhcm/internal/contexts/access/application"
 	"chnhcm.local/chnhcm/internal/contexts/access/domain"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"chnhcm.local/chnhcm/internal/foundation"
+	"github.com/jackc/pgx/v5"
 )
 
 type buQueryUse struct {
@@ -99,6 +100,24 @@ func coversDecision(now, used access.Decision) bool {
 // ValidateUse runs after all waits in the original transaction. If a window
 // closed while a caller used a decision, the caller must roll back its writes.
 func (g *guard) ValidateUse() error {
+	if g.useFailure != nil {
+		return g.useFailure
+	}
+	if g.tx != nil && g.sessionLife != nil && !g.sessionLife.locked {
+		// Passive requests do not extend idle time. Read the current limit
+		// in this transaction, including a renewal already visible to it.
+		var at time.Time
+		err := g.tx.QueryRow(g.requestContext, `SELECT clock_timestamp(),least(idle_expires_at,absolute_expires_at)
+ FROM access.session WHERE instance_id=$1 AND session_id=$2 AND revoked_at IS NULL`, g.p.InstanceID, g.p.SessionID).Scan(&at, &g.sessionLife.until)
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = denied()
+		}
+		if err != nil {
+			g.useFailure = err
+			return err
+		}
+		return g.validateUseAt(at)
+	}
 	at, err := g.observe()
 	if err != nil {
 		return err
@@ -120,7 +139,7 @@ func (g *guard) validateUseAt(now time.Time) (err error) {
 			return err
 		}
 	}
-	if !g.sessionUntil.IsZero() && !now.Before(g.sessionUntil) {
+	if g.sessionLife != nil && !now.Before(g.sessionLife.until) {
 		return denied()
 	}
 	for _, check := range g.queryChecks {
@@ -135,7 +154,7 @@ func (g *guard) checkProjection() error {
 	// A BU selection binds the effective membership and field projection. An
 	// equivalent grant or a change to a different action leaves it valid.
 	for _, used := range g.buReadPlans {
-		live, _ := g.projectReads(used.Enterprise, used.At, used.Action, false)
+		live := g.projectReads(used.Enterprise, used.At, used.Action)
 		if sameReadSet(used.Allowed, live.Allowed) && maps.EqualFunc(used.Fields, live.Fields, sameReadSet) {
 			continue
 		}
