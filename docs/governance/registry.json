@@ -6384,6 +6384,37 @@
       "archive": null,
       "type": "technical_design",
       "scope": "首薪准备的正式装载、业务授权与版本交接，主体资格覆盖和工资日历排除的菜单接入、原件查回、撤权与跨段验证。"
+    },
+    {
+      "id": "CHNHCM-326",
+      "title": "权限平台建设与业务接入",
+      "path": "docs/plans/326-access-platform.md",
+      "owner_branch": "wt-dev-d",
+      "owner_role": "D 统筹与集成",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "X03",
+        "M01",
+        "M02",
+        "M04",
+        "M09",
+        "M10"
+      ],
+      "scope": "由 D 集中建设现有权限平台。先核已用授权连续有效及任职读取，再按业务结果接入范围查询和管理员诊断。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-21",
+        "reviewer": "独立项目评审代理 access_review，未参与编写、实施或整改",
+        "scope": "第一项，已使用授权的连续有效性、组织读取、任职、基本工资及定向读取范围。后续阶段另评。",
+        "result": "accepted",
+        "evidence": "docs/verification/326-access-platform.md"
+      },
+      "execution_status": "in_progress",
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
     }
   ],
   "first_slice": {
@@ -40777,6 +40808,36 @@
         ],
         "limitations": [
           "仅核对写作规则和模板，未变更产品功能或改写历史记录。"
+        ]
+      },
+      {
+        "path": "docs/verification/326-access-platform.md",
+        "related_documents": [
+          "CHNHCM-326",
+          "CHNHCM-028",
+          "CHNHCM-034",
+          "CHNHCM-035"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-21",
+        "base_commit": "a87124ec654bc11ee48042b7e714c02d49aaa6b2",
+        "working_tree": "dirty",
+        "change_description": "D 权限专项第一项，连续授权及既有查询、任职、基本工资和定向读取。",
+        "environment": "D 固定树，Go 与隔离 PostgreSQL 18.6。",
+        "scope": "X03 在同一请求中的时段、管理日和已用条件，M02、M04、M09、M10 相关消费者。",
+        "purpose": "acceptance",
+        "conclusion": "第一项方案通过三轮独评。实施验证另记。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "第一项方案独评及整改复核",
+            "result": "passed",
+            "evidence": "docs/verification/326-access-platform.md"
+          }
+        ],
+        "limitations": [
+          "无容量结论，未合入的五月选人、专用入口及其他阶段另验。"
         ]
       }
     ]

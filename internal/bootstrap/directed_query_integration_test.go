@@ -203,6 +203,7 @@ func (m *queryManager) checkDepartedAssignment(x assignmentFixture, term, path, 
 	departmentOnly.grant(m.role("basepay", "department", x.dep), term, "duty", nil)
 	receipt := depart()
 	clock := m.runtime.Compensation.(*compdb.Store)
+	defer pairDepartmentClock(&clock.Guard, &clock.Clock)()
 	current := clock.Clock
 	defer func() { clock.Clock = current }()
 	after, err := time.ParseInLocation(time.DateOnly, firstInactive, foundation.Shanghai)

@@ -84,6 +84,9 @@ func (s *Store) AwardSelection(ctx context.Context, cred foundation.Credentials,
 		}
 		return nil
 	})
+	if err != nil {
+		return c.AwardSelection{}, err
+	}
 	return
 }
 
@@ -149,6 +152,9 @@ func (s *Store) AwardTimeline(ctx context.Context, cred foundation.Credentials, 
 		out.PolicyPeriods, e = s.awardPolicyPeriods(ctx, u, term, period, award.adoption.Basis.PlanID, visibility)
 		return e
 	})
+	if err != nil {
+		return c.PayTimeline{}, err
+	}
 	return
 }
 

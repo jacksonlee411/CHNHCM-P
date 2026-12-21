@@ -50,6 +50,7 @@ type guard struct {
 	query                []queryRule
 	queryChecks          []func(time.Time) bool
 	managementDayChecked bool
+	departmentCalendar   func(time.Time) string
 	departmentPaths      map[[2]string][]string
 	sessionUntil         time.Time
 	policyVersion        int64
@@ -62,6 +63,8 @@ type guard struct {
 	checks               []func(*guard) bool
 	dependents           []*guard
 	changedWindow        bool
+	lastObserved         time.Time
+	useFailure           error
 	buReadPlans          []buQueryUse
 	exportRecorded       bool
 	now                  time.Time
@@ -255,7 +258,7 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 			return nil, err
 		}
 	}
-	g.selectAt(time.Now())
+	g.selectAt(now)
 	// A nested call may run inside a pgx savepoint. Authenticate it separately
 	// and retain its time-sensitive decisions until the physical transaction commits.
 	if parent, ok := ctx.Value(guardContextKey{}).(*guard); ok && parent.tx.Conn() == tx.Conn() {
@@ -542,7 +545,6 @@ func (g *guard) Decide(ctx context.Context, in access.Intent) (access.Decision, 
 	if err := ctx.Err(); err != nil {
 		return access.Decision{}, err
 	}
-	g.refresh()
 	payrollAccess := access.PayrollAccessIntent(in)
 	benefitEnrollment := access.BenefitEnrollmentIntent(in)
 	if app.StatutoryIntent(in) || app.IsGroupDuty(in.Action) || payrollAccess || benefitEnrollment || in.ReportScope != nil || in.UnregisteredService != nil {
@@ -597,6 +599,10 @@ func (g *guard) Decide(ctx context.Context, in access.Intent) (access.Decision, 
 		use := *in.HRService
 		in.HRService = &use
 	}
+	// Resolve the enterprise first. This lookup may itself have waited.
+	if err := g.refresh(); err != nil {
+		return access.Decision{}, err
+	}
 	d := g.evaluate(in)
 	if d.Allowed && in.UnregisteredService != nil {
 		allowed, err := g.store.EmploymentQuery(g.Bind(ctx), g.tx, g.p.ID, "read", in.UnregisteredService.Term, false)
@@ -613,10 +619,9 @@ func (g *guard) Decide(ctx context.Context, in access.Intent) (access.Decision, 
 	}
 	if d.Allowed && !g.boundary.IsZero() {
 		used := d
-		if app.IsRegularDuty(in.Action) {
-			used.ReadFields = slices.Clone(d.ReadFields)
-			used.WriteFields = slices.Clone(d.WriteFields)
-		}
+		used.ReadFields = slices.Clone(d.ReadFields)
+		used.WriteFields = slices.Clone(d.WriteFields)
+		in = snapshotTargets(in)
 		g.checks = append(g.checks, func(current *guard) bool { return coversDecision(current.evaluate(in), used) })
 	}
 	return d, nil
@@ -1101,4 +1106,25 @@ func initializeDepartmentGrants(batch *pgx.Batch, instance, enterprise, subject 
 	if !readOnly {
 		queueDevelopmentGrant(batch, instance, subject, "enterprise", enterprise, "replenishment.maintain", []string{"rule"}, []string{"rule"})
 	}
+}
+
+// A caller can reuse its request buffers after Decide. Keep the targets and
+// write requirements that the original decision actually checked.
+func snapshotTargets(in access.Intent) access.Intent {
+	in.Fields = slices.Clone(in.Fields)
+	if in.DepartmentTarget != nil {
+		v := *in.DepartmentTarget
+		in.DepartmentTarget = &v
+	}
+	if in.AffectedScope != nil {
+		v := *in.AffectedScope
+		in.AffectedScope = &v
+	}
+	in.Requirements = slices.Clone(in.Requirements)
+	for i, r := range in.Requirements {
+		// evaluate only checks the direct requirements.
+		r.Requirements = nil
+		in.Requirements[i] = snapshotTargets(r)
+	}
+	return in
 }

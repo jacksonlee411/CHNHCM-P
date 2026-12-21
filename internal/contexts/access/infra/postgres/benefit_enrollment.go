@@ -63,7 +63,9 @@ func (s *Store) BenefitEnrollmentPeople(ctx context.Context, cred access.Credent
 }
 
 func (g *guard) benefitEnrollmentPersonIDs(ctx context.Context, enterprise string) ([]string, error) {
-	g.refresh()
+	if err := g.refresh(); err != nil {
+		return nil, err
+	}
 	seen := make(map[string]bool)
 	var ids []string
 	for _, grant := range g.grants {

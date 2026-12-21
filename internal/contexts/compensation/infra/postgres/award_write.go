@@ -60,6 +60,9 @@ func (s *Store) ConfirmAward(ctx context.Context, cred foundation.Credentials, a
 		}
 		return s.writeAward(ctx, u, assignment, key, digest, in, &out, nil)
 	})
+	if err != nil {
+		return c.AwardReceipt{}, err
+	}
 	return
 }
 

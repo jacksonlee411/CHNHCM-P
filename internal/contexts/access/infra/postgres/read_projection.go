@@ -16,7 +16,9 @@ import (
 // unions for identical matches are shared within this call; no proof is built.
 func (g *guard) DecideReads(ctx context.Context, inputs []access.ReadIntent) (access.ReadDecisions, error) {
 	defer foundation.BeginStage(ctx, "access.read_projection")()
-	g.refresh()
+	if err := g.refresh(); err != nil {
+		return access.ReadDecisions{}, err
+	}
 	if g.readActions == nil {
 		g.readActions = map[string][]access.Grant{}
 		for _, grant := range g.grants {
@@ -83,6 +85,8 @@ func (g *guard) DecideReads(ctx context.Context, inputs []access.ReadIntent) (ac
 		}
 		if !g.boundary.IsZero() && results.Values[index].Allowed {
 			decision := results.Values[index]
+			decision.ReadFields = slices.Clone(decision.ReadFields)
+			decision.WriteFields = slices.Clone(decision.WriteFields)
 			if in.DepartmentTarget != nil {
 				target := *in.DepartmentTarget
 				in.DepartmentTarget = &target

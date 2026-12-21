@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"chnhcm.local/chnhcm/internal/contexts/access/domain"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"chnhcm.local/chnhcm/internal/foundation"
 )
@@ -29,12 +30,14 @@ func (g *guard) planReads(ctx context.Context, enterprise string, at time.Time, 
 	if !foundation.ValidID(enterprise) || at.IsZero() || !slices.Contains([]access.ReadAction{access.DepartmentRead, access.DepartmentReference, access.DepartmentHistory, access.DepartmentExport, access.BURead, access.BUReference}, action) {
 		return access.ReadPlan{}, errors.New("invalid read plan purpose")
 	}
-	g.refresh()
+	if err := g.refresh(); err != nil {
+		return access.ReadPlan{}, err
+	}
 	p, used := g.projectReads(enterprise, at, action, sameResult == nil && !g.boundary.IsZero())
 	if sameResult != nil && !g.boundary.IsZero() {
-		g.buReadPlans = append(g.buReadPlans, buQueryUse{p, sameResult})
+		g.buReadPlans = append(g.buReadPlans, buQueryUse{snapshotPlan(p), sameResult})
 	} else {
-		g.retainProjection(used)
+		g.retainReadProjection(used, enterprise)
 	}
 	return p, nil
 }
@@ -95,7 +98,9 @@ func (g *guard) DecidePlan(ctx context.Context, p access.ReadPlan, r access.Read
 	if p.Origin != g || p.Instance != g.p.InstanceID || p.Subject != g.p.ID || p.Session != g.p.SessionID || p.Enterprise != r.EnterpriseID || string(p.Action) != r.Action || !slices.Contains([]string{"object", "reference"}, r.Kind) {
 		return access.Decision{}, errors.New("read plan binding differs")
 	}
-	if err := g.ValidateUse(); err != nil {
+	// Recheck time-sensitive plans. Timeless row projections need no
+	// separate clock round trip. The owner always validates before delivery.
+	if err := g.refresh(); err != nil {
 		return access.Decision{}, err
 	}
 	out := access.Decision{ReadFields: []string{}, WriteFields: []string{}}
@@ -120,4 +125,38 @@ func (g *guard) DecidePlan(ctx context.Context, p access.ReadPlan, r access.Read
 	}
 	slices.Sort(out.ReadFields)
 	return out, nil
+}
+
+// A broader grant can keep a compiled read projection valid. Newly eligible
+// rows cannot enter this fixed plan. BU selections use sameResult separately.
+func (g *guard) retainReadProjection(used []access.Grant, enterprise string) {
+	if len(used) == 0 {
+		return
+	}
+	g.checks = append(g.checks, func(current *guard) bool {
+		for _, old := range used {
+			if !slices.ContainsFunc(current.grants, func(live access.Grant) bool {
+				covers := live.ScopeKind == "enterprise" && live.ScopeID == enterprise || live.ScopeKind == old.ScopeKind && live.ScopeID == old.ScopeID
+				return covers && live.Action == old.Action && domain.ContainsAll(live.ReadFields, old.ReadFields)
+			}) {
+				return false
+			}
+		}
+		return true
+	})
+}
+
+func snapshotPlan(p access.ReadPlan) access.ReadPlan {
+	clone := func(s access.ReadSet) access.ReadSet {
+		s.BUs = slices.Clone(s.BUs)
+		s.Departments = slices.Clone(s.Departments)
+		return s
+	}
+	p.Allowed = clone(p.Allowed)
+	fields := make(map[string]access.ReadSet, len(p.Fields))
+	for name, set := range p.Fields {
+		fields[name] = clone(set)
+	}
+	p.Fields = fields
+	return p
 }

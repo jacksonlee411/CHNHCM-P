@@ -130,6 +130,9 @@ func (s *Store) PayAccess(ctx context.Context, cred foundation.Credentials, id, 
 		ok = e == nil
 		return e
 	})
+	if err != nil {
+		return false, err
+	}
 	return
 }
 func (s *Store) payHead(ctx context.Context, u *unit, id string) (version string, err error) {
@@ -190,6 +193,9 @@ func (s *Store) AwardOriginal(ctx context.Context, cred foundation.Credentials, 
 		v, e = s.readOriginal(ctx, u, id, rev, false)
 		return e
 	})
+	if err != nil {
+		return c.PayAward{}, err
+	}
 	return
 }
 func (s *Store) AwardReceipt(ctx context.Context, cred foundation.Credentials, key string) (v c.AwardReceipt, err error) {
@@ -201,6 +207,9 @@ func (s *Store) AwardReceipt(ctx context.Context, cred foundation.Credentials, k
 		v, e = s.readAwardReceipt(ctx, u, key)
 		return e
 	})
+	if err != nil {
+		return c.AwardReceipt{}, err
+	}
 	return
 }
 func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id string, query c.PayQuery) (out c.PayDetail, err error) {
@@ -363,6 +372,9 @@ func (s *Store) BasePay(ctx context.Context, cred foundation.Credentials, id str
 		}
 		return nil
 	})
+	if err != nil {
+		return c.PayDetail{}, err
+	}
 	return
 }
 
@@ -424,5 +436,8 @@ func (s *Store) ResolveAward(ctx context.Context, cred foundation.Credentials, k
 		out.Outcome = "not_applied"
 		return u.tx.QueryRow(ctx, "SELECT confirmation::text FROM compensation.award_recovery WHERE instance_id=$1 AND subject_id=$2 AND submission_id=$3", s.Instance, subject, key).Scan(&out.Confirmation)
 	})
+	if err != nil {
+		return c.AwardResolution{}, err
+	}
 	return
 }

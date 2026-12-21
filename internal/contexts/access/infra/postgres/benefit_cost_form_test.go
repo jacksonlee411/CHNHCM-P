@@ -120,6 +120,12 @@ func TestBenefitCostFormEmployerRead(t *testing.T) {
 			if tc.keep && err != nil || !tc.keep && (!errors.As(err, &fault) || fault.Status != 403 || fault.Code != "ACCESS_DENIED") {
 				t.Fatalf("commit expected allowed=%v, err=%v", tc.keep, err)
 			}
+			// Inspect the new projection in a fresh request. Reusing a failed
+			// transaction must never make its previous result deliverable again.
+			windows := g.windows
+			g = guardFor()
+			g.windows = windows
+			g.selectAt(end)
 			if ok, err := a.BenefitCostFormEmployerRead(ctx, g, target, a.PersonalDeduction); ok != tc.keep || err != nil {
 				t.Fatalf("after expiry read=%v err=%v", ok, err)
 			}

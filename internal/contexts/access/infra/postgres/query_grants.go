@@ -136,12 +136,6 @@ func hasQueryWindow(rules []queryRule) bool {
 	})
 }
 
-func (g *guard) rememberQuery(rules []queryRule, check func(time.Time) bool) {
-	if hasQueryWindow(rules) {
-		g.queryChecks = append(g.queryChecks, check)
-	}
-}
-
 // M04 supplies one assignment's current department and grade. The same
 // department tree is reused for all assignments read in this transaction.
 func (s *Store) matchesResponsibility(ctx context.Context, g *guard, scope *access.PayScope, t access.QueryTerm) (bool, error) {
@@ -182,30 +176,21 @@ func (s *Store) EmploymentQuery(ctx context.Context, tx pgx.Tx, actor, action st
 	if e != nil {
 		return false, e
 	}
-	var match []queryRule
+	var applicable []queryRule
 	for _, r := range rules {
-		if r.action == "employment."+action && r.matches(t, capability) && domain.ContainsAll(r.fields, []string{"arrangement", "basis"}) && domain.ContainsAll(r.fields, fields) {
-			if r.scope == "assignment_population" && !(capability && t == (access.QueryTerm{})) {
-				ok, err := s.matchesResponsibility(ctx, g, r.payScope, t)
-				if err != nil {
-					return false, err
-				}
-				if !ok {
-					continue
-				}
-				g.rememberManagementDay()
-			}
-			match = append(match, r)
+		if r.action != "employment."+action {
+			continue
+		}
+		if r.deny || domain.ContainsAll(r.fields, []string{"arrangement", "basis"}) && domain.ContainsAll(r.fields, fields) {
+			applicable = append(applicable, r)
 		}
 	}
-	live := func(now time.Time) bool {
-		return slices.ContainsFunc(match, func(r queryRule) bool { return r.live(now) })
+	set, err := s.directedRules(ctx, g, applicable, t, capability, false)
+	if err != nil {
+		return false, err
 	}
-	allowed := live(g.now)
-	if allowed {
-		g.rememberQuery(match, live)
-	}
-	return allowed, nil
+	allowed := set.authorize(g, employmentAllowed)
+	return allowed, g.useFailure
 }
 
 func directoryGrants(rules []queryRule, now time.Time) []access.PersonGrant {

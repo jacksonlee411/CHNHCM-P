@@ -107,6 +107,12 @@ func TestBenefitCostSameAssignmentAndCurrentFields(t *testing.T) {
 			if err := g.ValidateUse(); (err != nil) != tc.reject {
 				t.Fatalf("expected commit rejection=%v, got %v", tc.reject, err)
 			}
+			// Inspect the new projection in a fresh request. Reusing a failed
+			// transaction must never make its previous result deliverable again.
+			windows := g.windows
+			g = guardFor()
+			g.windows = windows
+			g.selectAt(end)
 			d, err = tc.read(g)
 			if err != nil || d.Allowed != tc.keepPersonal || tc.keepPersonal && !slices.Equal(d.ReadFields, p) {
 				t.Fatalf("after expiry: %+v %v", d, err)

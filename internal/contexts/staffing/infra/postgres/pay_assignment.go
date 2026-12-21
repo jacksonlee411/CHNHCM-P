@@ -82,6 +82,7 @@ func (s *Store) payAssignment(ctx context.Context, enterprise, subject, id, day,
 	}
 	var allowed bool
 	if serviceRead == nil {
+		query.DepartmentIsCurrent = true
 		allowed, e = s.EmploymentQuery(ctx, tx, subject, "read", query, false)
 	} else if !a.Cancelled && a.Period.Includes(currentDay) && currentDepartment != "" {
 		allowed, e = serviceRead(query, a.Employment)

@@ -63,6 +63,13 @@ func salaryPlanAllowed(rules []queryRule, u salaryUse, now time.Time) bool {
 				if r.deny {
 					return false
 				}
+				// Migration 00069 stored amount for both original read actions.
+				// A managed history role also requires the history field.
+				if u.action == "read" || u.action == "history" {
+					if !slices.Contains(r.fields, "amount") || u.action == "history" && !r.imported && !slices.Contains(r.fields, "awardHistory") {
+						continue
+					}
+				}
 				legacyAction = true
 			}
 			if r.imported && r.action == "basepay.use" && (r.plan == "" || r.plan == u.plan) {
@@ -74,10 +81,10 @@ func salaryPlanAllowed(rules []queryRule, u salaryUse, now time.Time) bool {
 			continue
 		}
 		if u.action == "read" || u.action == "history" {
+			if action && r.deny {
+				return false
+			}
 			if r.scope == "assignment_population" && r.payScope.PlanMode == "none" && action && slices.Contains(r.fields, "amount") && (u.action == "read" || slices.Contains(r.fields, "awardHistory")) {
-				if r.deny {
-					return false
-				}
 				complete = true
 			}
 			continue
@@ -117,36 +124,20 @@ func (s *Store) basePayRights(ctx context.Context, subject string, t access.Quer
 	if err != nil {
 		return out, err
 	}
-	var matched, directed []queryRule
-	loaded := false
+	var applicable []queryRule
 	for _, r := range rules {
-		if !strings.HasPrefix(r.action, "basepay.") || !r.matches(t, false) {
-			continue
+		if strings.HasPrefix(r.action, "basepay.") {
+			applicable = append(applicable, r)
 		}
-		if scope := r.payScope; scope != nil {
-			ok, err := s.matchesResponsibility(ctx, g, scope, t)
-			if err != nil {
-				return out, err
-			}
-			if !ok {
-				continue
-			}
-			loaded = true
-		}
-		if r.payScope == nil && r.imported {
-			directed = append(directed, r)
-		}
-		matched = append(matched, r)
 	}
-	retain := func(rules []queryRule, check func(time.Time) bool) bool {
-		if !check(g.now) {
-			return false
-		}
-		g.rememberQuery(rules, check)
-		return true
+	matched, err := s.directedRules(ctx, g, applicable, t, false, true)
+	if err != nil {
+		return out, err
 	}
-	assess := func(rules []queryRule, u salaryUse) bool {
-		return retain(rules, func(now time.Time) bool { return salaryAllowed(rules, u, now) })
+	directed := matched.importedOnly()
+	assess := func(set directedRules, u salaryUse) bool {
+		u.fields = slices.Clone(u.fields)
+		return set.authorize(g, func(rules []queryRule, now time.Time) bool { return salaryAllowed(rules, u, now) })
 	}
 	if service != nil {
 		return servicePayRights(ctx, g, enterprise, t, *service, func(use salaryUse) bool {
@@ -155,11 +146,7 @@ func (s *Store) basePayRights(ctx context.Context, subject string, t access.Quer
 		})
 	}
 	out.ReadAccess = func(action string) bool {
-		allowed := (action == "read" || action == "history") && assess(matched, salaryUse{action: action})
-		if allowed && loaded {
-			g.rememberManagementDay()
-		}
-		return allowed
+		return (action == "read" || action == "history") && assess(matched, salaryUse{action: action})
 	}
 	out.MayWrite = func(action string, adopt bool, fields ...string) bool {
 		return slices.Contains(salaryWriteActions, action) && assess(matched, salaryUse{action: action, adopt: adopt, fields: fields})
@@ -168,20 +155,12 @@ func (s *Store) basePayRights(ctx context.Context, subject string, t access.Quer
 		if !foundation.ValidID(plan) || !slices.Contains(salaryWriteActions, action) {
 			return false
 		}
-		if !assess(matched, salaryUse{action: action, plan: plan, adopt: adopt, fields: fields}) {
-			return false
-		}
-		if loaded {
-			// A new management day needs fresh M04/M02 facts. Roll back a request
-			// that has waited across midnight so it can be retried on the new day.
-			g.rememberManagementDay()
-		}
-		return true
+		return assess(matched, salaryUse{action: action, plan: plan, adopt: adopt, fields: fields})
 	}
 	out.MayWriteAllowance = func(plan string) bool {
-		return retain(directed, func(now time.Time) bool {
+		return directed.authorize(g, func(rules []queryRule, now time.Time) bool {
 			return slices.ContainsFunc(salaryWriteActions, func(action string) bool {
-				return salaryAllowed(directed, salaryUse{action: action, plan: plan, adopt: true}, now)
+				return salaryAllowed(rules, salaryUse{action: action, plan: plan, adopt: true}, now)
 			})
 		})
 	}

@@ -18,6 +18,7 @@ func TestAssignmentPopulationReadScope(t *testing.T) {
 	admin := p.x.h.b
 	staff := p.runtime.Staffing.(staffapp.Service).Store.(*staffdb.Store)
 	staff.Clock = func() time.Time { return p.clock.Clock() }
+	defer pairDepartmentClock(&staff.Guard, &staff.Clock)()
 	reader := *p.queryManager
 	password := f.NewID()
 	reader.account = p.create("department-reader", p.owner, password)

@@ -83,7 +83,11 @@ func (s *Store) within(ctx context.Context, cred f.Credentials, action string, f
 		if e != nil {
 			return e
 		}
-		u := &unit{guard: g, action: action, cred: cred, operator: g.Principal().Login, tx: tx, subject: g.Principal().ID, enterprise: ent.ID, today: time.Now().In(f.Shanghai).Format(time.DateOnly)}
+		var today string
+		if err := tx.QueryRow(ctx, "SELECT (clock_timestamp() AT TIME ZONE 'Asia/Shanghai')::date::text").Scan(&today); err != nil {
+			return err
+		}
+		u := &unit{guard: g, action: action, cred: cred, operator: g.Principal().Login, tx: tx, subject: g.Principal().ID, enterprise: ent.ID, today: today}
 		for _, act := range []string{"read", "configure", "run", "group", "assign", "calendar"} {
 			d, e := g.Decide(ctx, a.Intent{Action: "payroll." + act, Kind: "payroll-entry", EnterpriseID: ent.ID})
 			if e != nil {
@@ -174,7 +178,7 @@ func (s *Store) assignmentRights(ctx context.Context, u *unit, id string, write 
 	}
 	rights, err = s.PayAccess.BasePayRights(ctx, u.subject, a.QueryTerm{
 		Assignment: id, Person: out.Person, Employer: out.Employer,
-		Department: out.CurrentDepartment, CurrentDepartment: out.CurrentDepartment,
+		Department: out.CurrentDepartment, CurrentDepartment: out.CurrentDepartment, CurrentDay: u.today, DirectedOnly: true,
 	})
 	if err != nil {
 		return
