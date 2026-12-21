@@ -160,3 +160,46 @@ func snapshotPlan(p access.ReadPlan) access.ReadPlan {
 	p.Fields = fields
 	return p
 }
+
+// ReadFixedDepartments uses a plan to constrain the SQL query, then binds
+// its projection only to the captured identities. An unselected department
+// changing visibility cannot change membership in a fixed export.
+func (g *guard) ReadFixedDepartments(ctx context.Context, enterprise string, at time.Time, capture func(access.ReadPlan) ([]access.DepartmentTarget, error)) ([]access.Decision, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if !foundation.ValidID(enterprise) || at.IsZero() || capture == nil {
+		return nil, errors.New("invalid fixed department read")
+	}
+	if err := g.refreshActions(string(access.DepartmentRead)); err != nil {
+		return nil, err
+	}
+	p := g.projectReads(enterprise, at, access.DepartmentRead)
+	next := g.boundary
+	targets, err := capture(snapshotPlan(p))
+	if err != nil {
+		return nil, err
+	}
+	if !next.Equal(g.boundary) || len(targets) == 0 {
+		return nil, access.ErrReadScopeChanged
+	}
+	out := make([]access.Decision, 0, len(targets))
+	for _, target := range targets {
+		r := access.ReadIntent{Action: string(access.DepartmentRead), Kind: "object", EnterpriseID: enterprise, DepartmentTarget: &target}
+		d, err := g.DecidePlan(ctx, p, r)
+		if err != nil {
+			return nil, err
+		}
+		if !d.Allowed {
+			return nil, foundation.Fail(403, "ACCESS_DENIED", "当前授权不允许读取所选部门")
+		}
+		if !next.IsZero() {
+			used := d
+			used.ReadFields = slices.Clone(d.ReadFields)
+			in := r.Intent()
+			g.checks = append(g.checks, func(current *guard) bool { return coversDecision(current.evaluate(in), used) })
+		}
+		out = append(out, d)
+	}
+	return out, nil
+}

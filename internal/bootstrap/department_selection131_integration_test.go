@@ -16,9 +16,11 @@ import (
 	"testing"
 	"time"
 
+	accessdb "chnhcm.local/chnhcm/internal/contexts/access/infra/postgres"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	dep "chnhcm.local/chnhcm/internal/contexts/organization/application/department"
 	"chnhcm.local/chnhcm/internal/foundation"
+	"github.com/jackc/pgx/v5"
 )
 
 // Decorate only the real transaction's capture boundary. No fact or permission
@@ -389,5 +391,69 @@ func TestDepartmentSelection131PartialRevocationNeverExportsRemainder(t *testing
 				t.Fatal("partial revocation emitted remainder", action, reply.status)
 			}
 		})
+	}
+}
+
+// The selected department stays readable through its management unit. A
+// proxy for a different unit or the selected department itself can expire.
+func TestFixedDepartmentExportReadCoverage326(t *testing.T) {
+	f := fresh(t)
+	b := f.login("admin", f.password)
+	create := func(code string) (string, string) {
+		bu := b.call("POST", "/api/v1/business-units", createBody(code, "2026-01-01"), foundation.NewID(), 201)["buId"].(string)
+		id := b.call("POST", "/api/v1/departments", departmentCreateBody(code+"_D", bu), foundation.NewID(), 201)["departmentId"].(string)
+		return bu, id
+	}
+	bu, a := create("FIXED326A")
+	other, bID := create("FIXED326B")
+	var binding access.VersionBinding
+	must(t, f.admin.QueryRow(f.ctx, `SELECT r.role_id,r.fields_id FROM access.bound_permission p JOIN access.grant_revision r USING(instance_id,grant_id) WHERE p.principal_id=$1 AND p.action='department.read'`, b.subject).Scan(&binding.Role, &binding.Fields))
+	body := map[string]any{"query": map[string]any{}, "selection": map[string]any{"mode": "explicit", "ids": []string{a}}, "page": 1, "pageSize": 20}
+	first := b.call("POST", "/api/v1/departments/selection/start", body, "", 200)["summary"].(map[string]any)
+	req := map[string]any{"query": body["query"], "draftId": first["draftId"], "expectedRevision": first["revision"]}
+	service := f.runtime.Department.(dep.Service)
+	original := service.Store
+	for _, tc := range []struct {
+		proxy, kept string
+		status      int
+	}{{bID, bu, 200}, {a, bu, 200}, {a, other, 403}} {
+		f.exec("UPDATE access.subject_grant SET scope_kind='bu',scope_id=$2 WHERE principal_id=$1 AND action='department.read'", b.subject, tc.kept)
+		var now time.Time
+		must(t, f.admin.QueryRow(f.ctx, "SELECT clock_timestamp()").Scan(&now))
+		start, end := now.Add(-time.Minute), now.Add(4*time.Second)
+		binding.Scope = foundation.NewID()
+		must(t, pgx.BeginFunc(f.ctx, f.admin, func(tx pgx.Tx) error {
+			scope := access.PolicyVersion{Kind: "scope", ID: binding.Scope, DefinitionID: foundation.NewID(), Number: 1, ScopeKind: "department", ScopeID: tc.proxy}
+			if e := accessdb.PublishVersion(f.ctx, tx, f.instance, b.subject, foundation.NewID(), scope); e != nil {
+				return e
+			}
+			_, e := accessdb.ChangeAssignment(f.ctx, tx, f.instance, access.AssignmentChange{Operation: "issue", ID: foundation.NewID(), RequestID: foundation.NewID(), Subject: b.subject, Actor: b.subject, Source: "proxy", Purpose: "department", Binding: binding, ValidFrom: &start, ValidUntil: &end})
+			return e
+		}))
+		validated, release := make(chan struct{}), make(chan struct{})
+		service.Store = selection131ValidatedStore{original, validated, release}
+		f.runtime.Department = service
+		done := make(chan selection131Reply, 1)
+		go func() { done <- selection131HTTP(f.ctx, b, "/api/v1/departments/export", req) }()
+		select {
+		case result := <-done:
+			t.Fatal("export ended before validation", result.status, result.err)
+		case <-validated:
+		case <-time.After(8 * time.Second):
+			close(release)
+			t.Fatal("validation did not finish")
+		}
+		must(t, f.admin.QueryRow(f.ctx, "SELECT clock_timestamp()").Scan(&now))
+		if !now.Before(end) {
+			close(release)
+			t.Fatal("proxy expired before export validation")
+		}
+		time.Sleep(end.Sub(now) + 20*time.Millisecond)
+		close(release)
+		reply := <-done
+		must(t, reply.err)
+		if reply.status != tc.status || reply.status == 200 && (reply.headers.Get("X-Selected-Count") != "1" || !bytes.Contains(reply.data, []byte("FIXED326A_D")) || bytes.Contains(reply.data, []byte("FIXED326B_D"))) || reply.status == 403 && reply.headers.Get("Content-Disposition") != "" {
+			t.Fatalf("selected proxy=%t, want %d got %d, count=%s", tc.proxy == a, tc.status, reply.status, reply.headers.Get("X-Selected-Count"))
+		}
 	}
 }

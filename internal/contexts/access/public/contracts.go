@@ -125,6 +125,10 @@ type Guard interface {
 	HRServiceReportPublishScopes(context.Context, string, string, ...HRServiceUnregisteredReport) ([]HRServiceReportScope, error)
 	// PlanBUQuery revalidates a change in effective read rights against the original query facts.
 	PlanBUQuery(ctx context.Context, enterprise string, at time.Time, sameResult func(ReadPlan) bool) (ReadPlan, error)
+	// ReadFixedDepartments captures a draft's complete membership under a read
+	// plan. The capture function only loads facts, without another decision.
+	// Returned decisions correspond to those exact targets in capture order.
+	ReadFixedDepartments(ctx context.Context, enterprise string, at time.Time, capture func(ReadPlan) ([]DepartmentTarget, error)) ([]Decision, error)
 	RecordExport(ctx context.Context, requestID, action, objectType string, fields []string, rows int) error
 	Decide(context.Context, Intent) (Decision, error)
 	// DecideReads evaluates read-only projections under this same guarded policy.

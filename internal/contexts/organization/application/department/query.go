@@ -70,12 +70,8 @@ func queryKey(in org.DepartmentListInput, subject string) string {
 }
 
 func queryRows(ctx context.Context, u Unit, in org.DepartmentListInput, extent QueryExtent) (out org.DepartmentList, rows []listMember, captured QueryCapture, now time.Time, err error) {
-	return queryRowsIDs(ctx, u, in, extent, nil)
-}
-
-func queryRowsIDs(ctx context.Context, u Unit, in org.DepartmentListInput, extent QueryExtent, ids []string) (out org.DepartmentList, rows []listMember, captured QueryCapture, now time.Time, err error) {
 	if in.Filter != nil && in.Filter.Field == "departmentPath" {
-		return pathRows(ctx, u, in, extent, ids)
+		return pathRows(ctx, u, in, extent, nil)
 	}
 	ent, err := u.Enterprise(ctx, false)
 	if err != nil {
@@ -98,7 +94,7 @@ func queryRowsIDs(ctx context.Context, u Unit, in org.DepartmentListInput, exten
 		err = denied()
 		return
 	}
-	captured, err = u.CaptureQuery(ctx, QueryRequest{Plan: plan, Input: in, Extent: extent, OnlyIDs: ids})
+	captured, err = u.CaptureQuery(ctx, QueryRequest{Plan: plan, Input: in, Extent: extent})
 	if err != nil {
 		return
 	}
@@ -114,17 +110,24 @@ func queryRowsIDs(ctx context.Context, u Unit, in org.DepartmentListInput, exten
 
 func projectQuery(ctx context.Context, u Unit, in org.DepartmentListInput, plan access.ReadPlan, captured QueryCapture, ent org.Enterprise, now time.Time) (rows []listMember, err error) {
 	planner := u.Access().(access.ReadPlanner)
-	ent.Name = captured.EnterpriseName
-	ent.Names = nil
 	current := captured.ByDay[plan.Day]
 	guard, err := capturedAuthorization(ctx, u, current, plan, planner)
 	if err != nil {
 		return
 	}
-	p := newProjector(ctx, projectedReadUnit{Unit: u, guard: guard}, current, ent, now)
+	return projectRows(ctx, projectedReadUnit{Unit: u, guard: guard}, in, plan, captured, ent, now, func(_ int, id string) (uint16, bool) {
+		return guard.objectMask(id), guard.objectDecision(id).Allowed
+	})
+}
+
+func projectRows(ctx context.Context, u Unit, in org.DepartmentListInput, plan access.ReadPlan, captured QueryCapture, ent org.Enterprise, now time.Time, fields func(int, string) (uint16, bool)) (rows []listMember, err error) {
+	ent.Name = captured.EnterpriseName
+	ent.Names = nil
+	current := captured.ByDay[plan.Day]
+	p := newProjector(ctx, u, current, ent, now)
 	p.pathSnapshots = captured.ByDay
 	rows = make([]listMember, 0, len(captured.PageIDs))
-	for _, id := range captured.PageIDs {
+	for i, id := range captured.PageIDs {
 		if err = ctx.Err(); err != nil {
 			return
 		}
@@ -134,12 +137,12 @@ func projectQuery(ctx context.Context, u Unit, in org.DepartmentListInput, plan 
 			return
 		}
 		r := d.ScopeRecord(*t, plan.Day)
-		decision := guard.objectDecision(id)
-		if r == nil || !decision.Allowed {
+		mask, allowed := fields(i, id)
+		if r == nil || !allowed {
 			err = foundation.Fail(503, "M02_DEPENDENCY_UNAVAILABLE", "部门列表暂时无法加载")
 			return
 		}
-		v := listMember{t: t, r: r, fields: guard.objectMask(id)}
+		v := listMember{t: t, r: r, fields: mask}
 		if v.has("status") {
 			status := d.Status(*t, plan.Day)
 			v.status = &status

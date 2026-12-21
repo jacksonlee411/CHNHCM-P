@@ -259,42 +259,71 @@ func (s Service) ExportSelection(ctx context.Context, c access.Credentials, in o
 			return e
 		}
 		u := selectionUnit{raw, now}
-		plan, e := selectionPlan(ctx, u)
+		ent, e := u.Enterprise(ctx, false)
 		if e != nil {
 			return e
-		}
-		draft, e := u.ReadDraft(ctx, in.DraftID, in.ExpectedRevision, plan.Day, queryKey(q, plan.Instance+":"+plan.Subject))
-		if e != nil {
-			return e
-		}
-		ids, e := u.DraftMembers(ctx, draft)
-		if e != nil {
-			return e
-		}
-		if len(ids) == 0 {
-			return foundation.Fail(400, "M02_EMPTY_SELECTION", "请先选择部门")
 		}
 		current, e := selectionQuery(org.DepartmentSelectionQuery{}, q.Sort, 1, 20)
 		if e != nil {
 			return e
 		}
-		list, rows, read, _, e := queryRowsIDs(ctx, u, current, QuerySelection, ids)
+		var plan access.ReadPlan
+		var read QueryCapture
+		decisions, e := u.Access().ReadFixedDepartments(ctx, ent.ID, now, func(p access.ReadPlan) ([]access.DepartmentTarget, error) {
+			plan = p
+			if !p.Allowed.All && len(p.Allowed.BUs) == 0 && len(p.Allowed.Departments) == 0 {
+				return nil, denied()
+			}
+			draft, e := u.ReadDraft(ctx, in.DraftID, in.ExpectedRevision, p.Day, queryKey(q, p.Instance+":"+p.Subject))
+			if e != nil {
+				return nil, e
+			}
+			ids, e := u.DraftMembers(ctx, draft)
+			if e != nil {
+				return nil, e
+			}
+			if len(ids) == 0 {
+				return nil, foundation.Fail(400, "M02_EMPTY_SELECTION", "请先选择部门")
+			}
+			read, e = u.CaptureQuery(ctx, QueryRequest{Plan: p, Input: current, Extent: QuerySelection, OnlyIDs: ids})
+			if e != nil {
+				return nil, e
+			}
+			if len(read.PageIDs) != len(ids) {
+				return nil, denied()
+			}
+			facts := read.ByDay[p.Day]
+			targets := make([]access.DepartmentTarget, 0, len(ids))
+			for _, id := range read.PageIDs {
+				t := facts.Department(id)
+				if t == nil {
+					return nil, foundation.Fail(503, "M02_DEPENDENCY_UNAVAILABLE", "部门列表暂时无法加载")
+				}
+				targets = append(targets, factOnDay(*t, now, p.Day, ""))
+			}
+			return targets, nil
+		})
 		if e != nil {
 			return e
 		}
-		if len(rows) != len(ids) {
+		// Read referenced names and paths only as each is used. They are
+		// evaluated with today's management facts even for historical paths.
+		rows, e := projectRows(ctx, u, current, plan, read, ent, now, func(i int, _ string) (uint16, bool) {
+			return readMask(decisions[i].ReadFields), decisions[i].Allowed
+		})
+		if e != nil {
+			return e
+		}
+		if len(rows) != len(decisions) {
 			return denied()
 		}
 		if q.ScopeDepartmentID != "" {
-			currentFacts := read.ByDay[list.BusinessAt]
-			reads, e := capturedAuthorization(ctx, u, currentFacts, plan, u.Access().(access.ReadPlanner))
-			if e != nil {
-				return e
-			}
-			// All captured departments are selected identities or necessary path
-			// references. Check those references without reapplying live scope.
-			for _, fact := range currentFacts.Departments {
-				ref := reads.referenceDecision(fact.ID, "department")
+			for _, t := range read.ByDay[plan.Day].Departments {
+				target := factOnDay(t, now, plan.Day, "")
+				ref, e := u.Access().Decide(ctx, intent(target, string(access.DepartmentReference), "reference", nil))
+				if e != nil {
+					return e
+				}
 				if !ref.Allowed || !slices.Contains(ref.ReadFields, "code") || !slices.Contains(ref.ReadFields, "name") {
 					return denied()
 				}
@@ -312,7 +341,7 @@ func (s Service) ExportSelection(ctx context.Context, c access.Credentials, in o
 				return denied()
 			}
 		}
-		allowed, e := selectionExportAllowed(ctx, u, read, list.BusinessAt, now, rows)
+		allowed, e := selectionExportAllowed(ctx, u, read, plan.Day, now, rows)
 		if e != nil {
 			return e
 		}
@@ -329,7 +358,7 @@ func (s Service) ExportSelection(ctx context.Context, c access.Credentials, in o
 		if e = file.Seal(); e != nil {
 			return e
 		}
-		out = org.DepartmentExport{File: file, Count: len(rows), BusinessAt: list.BusinessAt}
+		out = org.DepartmentExport{File: file, Count: len(rows), BusinessAt: plan.Day}
 		return nil
 	})
 	return
