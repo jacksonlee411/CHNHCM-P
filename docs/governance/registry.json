@@ -40827,11 +40827,16 @@
         "environment": "D 固定树，Go 与隔离 PostgreSQL 18.6。",
         "scope": "X03 在同一请求中的时段、管理日和已用条件，M02、M04、M09、M10 相关消费者。",
         "purpose": "acceptance",
-        "conclusion": "第一项方案通过三轮独评。实施验证另记。",
+        "conclusion": "第一项方案通过三轮独评，实施后通过五轮独评。完整预检与集成情况另记。",
         "evidence_access": "repository",
         "results": [
           {
             "check": "第一项方案独评及整改复核",
+            "result": "passed",
+            "evidence": "docs/verification/326-access-platform.md"
+          },
+          {
+            "check": "第一项实施后独评及原问题复核",
             "result": "passed",
             "evidence": "docs/verification/326-access-platform.md"
           }
