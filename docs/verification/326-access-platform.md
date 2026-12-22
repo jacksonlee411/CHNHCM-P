@@ -1188,3 +1188,11 @@ D 从主线 `266113196` 提交 [PR #214](https://github.com/jacksonlee411/CHNHCM
 按 137 第 6 节先诊断，同一树重新建库，核对原选择参数、单进程、零重试和企业前置。首次启动中断，回收后重建。整片 31 项在 8.4 分钟内通过。该库另记两次查询权限版本时的并发更新冲突。报表的[事务处理](../../internal/contexts/analytics/infra/postgres/report.go)遇可重试并发冲突会重开事务、重新查权。经独立复核，现有材料不能确定三例同因、错误授权或执行机故障。临时环境已回收。
 
 [同次补验](https://github.com/jacksonlee411/CHNHCM-P/issues/212#issuecomment-7948188424)中，[第 42 片](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51023932666/job/157576243124)31 项均通过，原三项分别用时 18.7、12.6 和 59.1 秒。但全部作业原件在同次尝试中另列三条同名未获配记录。[浏览器汇总](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51023932666/job/157586208558)因不能唯一确定作业而失败，未取得合并证据。保留首败和同名记录，不再重复补同一片。更新本节后按现行检查策略重新核验完整交付范围，结果续记 [#212](https://github.com/jacksonlee411/CHNHCM-P/issues/212)。
+
+### 11.18 名录查阅截止与首次查询的先后
+
+[第五次正式检查](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51043383462)重新派发全部 27 个集成和 48 个浏览器分片。[集成第 6 片](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51043383462/job/157608594433)在 TestPersonnelDirectoryRetentionBoundary 首次识别人员时未得到预期的一人。此前同例[第二次](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/50996869273/job/157448986788)及[第三次](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51013282276/job/157503435212)通过，均不能代替本轮验证。
+
+[用例](../../internal/bootstrap/personnel_directory_capacity_integration_test.go)原先把合成人员的普通查阅截止设在 800 毫秒后，才取得本次名录授权。如果此时已到期，首次查询就必须隐去人员，不能再预期先识别一人。[打开名录](../../internal/contexts/personnel/infra/postgres/read.go)先取权和查询时点，人员资料分别在识别及分页时读取。D 在临时测试副本中只给打开名录前的准备增加一秒等待，原版复现同一处失败。远程日志没有记录首次取权的实际时刻，不能据此断言远程耗时。
+
+调整后仍用真实数据库时钟、同一份合成资料、同一事务及原 800 毫秒。取得首次查询时点后、读取候选前设定截止，两次查询均读取这一截止。首次核人员身份，等到同一截止已过，再按首次查询核人数、人员、任职和导航。重新打开名录时核候选为空，行数、总数和位置均为零。未改变产品规则、超时或重试。增加同样一秒等待的隔离对照通过。普通构建、独立复核及正式检查结果续记 [#212](https://github.com/jacksonlee411/CHNHCM-P/issues/212)。
