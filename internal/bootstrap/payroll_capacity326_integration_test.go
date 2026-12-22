@@ -15,82 +15,23 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	paydb "chnhcm.local/chnhcm/internal/contexts/payroll/infra/postgres"
-	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// No connection argument is accepted. Each measurement builds its own new
-// testcontainer, application and synthetic staff through the ordinary ports.
-type trace326 struct {
-	sql, calls, positions, save, drop, release, txStart, txTime atomic.Int64
-}
-
-func (t *trace326) TraceQueryStart(ctx context.Context, c *pgx.Conn, q pgx.TraceQueryStartData) context.Context {
-	t.calls.Add(1)
-	t.sql.Add(1)
-	switch {
-	case q.SQL == "begin":
-		t.txStart.Store(time.Now().UnixNano())
-	case q.SQL == "savepoint x03_candidate":
-		t.save.Add(1)
-	case q.SQL == "release savepoint x03_candidate":
-		t.release.Add(1)
-	case q.SQL == "rollback to savepoint x03_candidate; release savepoint x03_candidate":
-		t.sql.Add(1)
-		t.drop.Add(1)
-		t.release.Add(1)
-	case q.SQL == "rollback to savepoint x03_candidate":
-		t.drop.Add(1)
-	case q.SQL == "commit":
-		return context.WithValue(ctx, commit326{}, t.txStart.Load())
-	}
-	return ctx
-}
-
-type commit326 struct{}
-
-func (t *trace326) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryEndData) {
-	if start, ok := ctx.Value(commit326{}).(int64); ok {
-		t.txTime.Store(time.Now().UnixNano() - start)
-	}
-}
-
-type observedPosts326 struct {
-	st.PayAssignments
-	trace *trace326
-}
-
-func (o observedPosts326) PayAssignment(ctx context.Context, enterprise, subject, id, day, today string, writing bool) (st.PayAssignment, error) {
-	o.trace.positions.Add(1)
-	return o.PayAssignments.PayAssignment(ctx, enterprise, subject, id, day, today, writing)
-}
 func cpu326() int64 {
 	var usage syscall.Rusage
 	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &usage); err != nil {
 		panic(err)
 	}
 	return (usage.Utime.Nano() + usage.Stime.Nano()) / 1000
-}
-func (x *payrollCase) observe326(t *trace326) func() {
-	store := x.f.runtime.Payroll.(*paydb.Store)
-	original := store.Pool
-	config := original.Config()
-	config.ConnConfig.Tracer = t
-	pool, err := pgxpool.NewWithConfig(x.f.ctx, config)
-	must(x.t, err)
-	posts := store.Assignments
-	store.Assignments = observedPosts326{posts, t}
-	store.Pool = pool
-	return func() { store.Assignments = posts; store.Pool = original; pool.Close() }
 }
 
 // Freeze only the synthetic database created in this test. Every arm is
@@ -174,10 +115,21 @@ func (m *queryManager) enter326(payer string) {
 
 // Optional observer, separate from timed requests. Counters are cluster
 // statistics for the isolated database, not statements attributed to a user.
-func (x *payrollCase) counters326() (int64, int64) {
-	var scans, reads int64
-	must(x.t, x.f.admin.QueryRow(x.f.ctx, "SELECT coalesce(sum(seq_tup_read),0)::bigint,coalesce(sum(idx_tup_fetch),0)::bigint FROM pg_stat_user_tables").Scan(&scans, &reads))
-	return scans, reads
+type reads326 struct{ scan, index int64 }
+
+func (x *payrollCase) counters326() map[string]reads326 {
+	rows, err := x.f.admin.Query(x.f.ctx, "SELECT schemaname||'.'||relname,coalesce(seq_tup_read,0),coalesce(idx_tup_fetch,0) FROM pg_stat_user_tables")
+	must(x.t, err)
+	defer rows.Close()
+	all := map[string]reads326{}
+	for rows.Next() {
+		var name string
+		var v reads326
+		must(x.t, rows.Scan(&name, &v.scan, &v.index))
+		all[name] = v
+	}
+	must(x.t, rows.Err())
+	return all
 }
 func (x *payrollCase) observeWaits326() func() (int, int) {
 	ctx, cancel := context.WithCancel(x.f.ctx)
@@ -209,19 +161,19 @@ func (x *payrollCase) observeWaits326() func() (int, int) {
 }
 func TestAccessCapacity326(t *testing.T) {
 	n, e := strconv.Atoi(os.Getenv("D326_CANDIDATES"))
-	if e != nil || !slices.Contains([]int{20, 84, 1000}, n) {
-		t.Fatal("set D326_CANDIDATES to 20, 84 or 1000")
+	if e != nil || !slices.Contains([]int{20, 84, 1000, 2000, 10000}, n) {
+		t.Fatal("set D326_CANDIDATES to 20, 84, 1000, 2000 or 10000")
 	}
 	mode, variant := os.Getenv("D326_DENIAL"), os.Getenv("D326_VARIANT")
 	if mode != "employment" && mode != "balance" && mode != "both" {
 		t.Fatal("set D326_DENIAL to employment, balance or both")
 	}
 	if variant != "" && variant != "base" && n == 20 {
-		t.Fatal("variants require 84 or 1000 candidates")
+		t.Fatal("variants require at least 84 candidates")
 	}
 	variants := strings.Split(variant, ",")
 	for _, v := range variants {
-		if !slices.Contains([]string{"", "base", "history", "roles", "sparse", "pages", "posts", "first", "spaced", "last"}, v) || v == "spaced" && n != 1000 {
+		if !slices.Contains([]string{"", "base", "history", "tenure", "layers", "roles", "sparse", "pages", "posts", "first", "spaced", "last"}, v) || v == "spaced" && n != 1000 {
 			t.Fatal("invalid distribution", v)
 		}
 	}
@@ -267,7 +219,7 @@ func TestAccessCapacity326(t *testing.T) {
 		m := staff[0].periodClerkFor(fmt.Sprintf("合成人员%04d", numbers[staff[0].sample.person]))
 		names := map[string]string{}
 		for pos, y := range staff[:want] {
-			if pos > 0 {
+			if pos > 0 && variant != "layers" {
 				m.employment326(y)
 			}
 			m.exec("SELECT access.import_query_grant($1,$2,$3,'migration','directory.read',ARRAY['name','number'],ARRAY[$4::uuid],NULL,NULL,NULL,NULL,false,NULL,NULL,NULL)", m.instance, m.account, f.NewID(), y.sample.person)
@@ -279,18 +231,40 @@ func TestAccessCapacity326(t *testing.T) {
 		m.issue326(read, east)
 		m.issue326(read, west)
 		m.issue326(m.payrollRole("东组累计", "payroll.accumulator.read"), east)
+		var team string
+		if variant == "layers" {
+			// The first employee has the clerk's original directed grant.
+			// Everyone else in the visible group relies on the department.
+			deps := x.departments326()
+			team = deps[2]
+			x.moveTo326(staff[:want], deps[1], "2025-03-01")
+			role := m.role("employment", "assignment_population", m.instance)
+			scope := &a.PayScope{Departments: []a.ScopeValue{{ID: deps[1], Children: true}}, PlanMode: "none", Grades: []a.ScopeValue{}, Plans: []a.ScopeValue{}}
+			m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: m.account, Role: role.ID, ConfigID: role.ID, Source: "duty", PayScope: scope}, 200)
+		}
 		common := maps.Clone(names)
 		x.snapshot326(prefix+"A", false)
 		switch variant {
+		case "layers":
+			x.moveTo326(staff[:want], team, "2025-04-01")
 		case "pages":
 			staff[20].membership(east, may326, "末位改入东组", revisions[20])
-		case "history":
+		case "history", "tenure":
+			if variant == "tenure" {
+				x.moveHistory326(staff)
+			}
 			for i, y := range staff {
 				group := west
 				if i < want {
 					group = east
 				}
-				y.membership(group, "2025-04-01", "四月原段", revisions[i])
+				revision := y.membership(group, "2025-04-01", "四月原段", revisions[i])
+				if variant == "tenure" && (i == 0 || i == len(staff)-1) {
+					for month := 11; month >= 1; month-- {
+						from := time.Date(2025, 4, 1, 0, 0, 0, 0, time.UTC).AddDate(0, -month, 0)
+						revision = y.membership(group, from.Format(time.DateOnly), "历史分段", revision["revision"].(string))
+					}
+				}
 			}
 		case "posts":
 			// Each admitted employee has one more active post on the final day.
@@ -432,10 +406,46 @@ func TestAccessCapacity326(t *testing.T) {
 							visible := selection(index)
 							x.measure326(t, m, denial, variant, round, size(index), visible, labels, observer, original[index], series[observe])
 							series[observe].verified += 11 * ((len(visible) + 19) / 20)
+							if observe && index == 1 && round == 1 {
+								x.explainRoster326(t, m, observer, size(index))
+							}
 						}()
 					}
 				}
 			})
+		}
+	}
+}
+
+func (x *payrollCase) departments326() []string {
+	b := x.b
+	policies := b.call("GET", "/api/v1/assignment-policies", nil, "", 200)
+	b.call("POST", "/api/v1/assignment-policies", planBody{"expectedVersion": policies["version"], "row": planBody{"id": f.NewID(), "category": "Employee", "purpose": "transfer", "mode": "JobOnly", "from": "2024-01-01"}}, f.NewID(), 200)
+	deps := []string{x.sample.dep}
+	for _, code := range []string{"DISTRICT326", "TEAM326"} {
+		row := departmentCreateBody(code, x.sample.bu)
+		row["effectiveDate"], row["parentDepartmentId"] = "2024-01-01", deps[len(deps)-1]
+		deps = append(deps, b.call("POST", "/api/v1/departments", row, f.NewID(), 201)["departmentId"].(string))
+	}
+
+	return deps
+}
+func (x *payrollCase) moveTo326(staff []*payrollCase, department, day string) {
+	for _, y := range staff {
+		path := "/api/v1/assignments/" + y.id
+		head := x.b.call("GET", path+"?businessAt="+day, nil, "", 200)["sourceVersion"]
+		x.b.call("POST", path+"/transfers", planBody{"expectedSourceVersion": head, "businessDate": day, "department": department, "job": x.sample.job, "notice": "部门调动"}, f.NewID(), 200)
+	}
+}
+
+// The first admitted and last excluded employees each move every month
+// for a year before the selected month.
+func (x *payrollCase) moveHistory326(staff []*payrollCase) {
+	deps := x.departments326()
+	for _, y := range []*payrollCase{staff[0], staff[len(staff)-1]} {
+		for k := range 12 {
+			day := time.Date(2024, 5, 1, 0, 0, 0, 0, time.UTC).AddDate(0, k, 0).Format(time.DateOnly)
+			x.moveTo326([]*payrollCase{y}, deps[1+k%2], day)
 		}
 	}
 }
@@ -445,9 +455,24 @@ func verifyArm326(t *testing.T, m *queryManager, n, count, want, index int, vari
 	if got := m.scalar("SELECT count(DISTINCT person_id) FROM payroll.membership_period WHERE instance_id=$1 AND purpose='REGULAR' AND period && daterange('2025-05-01','2025-06-01','[)')", m.instance); got != count {
 		t.Fatalf("expected %d candidates got %d", count, got)
 	}
-	if variant == "history" || variant == "posts" || variant == "roles" {
+	if variant == "layers" {
+		if got := m.scalar("SELECT count(*) FROM staffing.employment_action WHERE instance_id=$1 AND kind='Transfer'", m.instance); got != want*(index+1) {
+			t.Fatal("部门调动数量", got)
+		}
+		if got := m.scalar("SELECT count(*) FROM access.query_permission WHERE instance_id=$1 AND principal_id=$2 AND action='employment.read' AND assignment_id IS NOT NULL", m.instance, m.account); got != 1 && got != 1+n-want {
+			t.Fatal("定向任职授权数", got)
+		}
+	}
+	if variant == "history" || variant == "tenure" || variant == "posts" || variant == "roles" {
 		extra := index == 1
-		if variant == "history" {
+		if variant == "history" || variant == "tenure" {
+			if variant == "tenure" {
+				moves := m.scalar("SELECT count(*) FROM staffing.employment_action WHERE instance_id=$1 AND kind='Transfer'", m.instance)
+				old := m.scalar("SELECT count(*) FROM payroll.membership_period WHERE instance_id=$1 AND purpose='REGULAR' AND lower(period)<'2025-04-01'", m.instance)
+				if extra && (moves != 24 || old != 22) || !extra && (moves != 0 || old != 0) {
+					t.Fatal("历史调动和早期归组分段", moves, old)
+				}
+			}
 			if got := m.scalar("SELECT count(*) FROM payroll.membership_period WHERE instance_id=$1 AND purpose='REGULAR' AND period @> '2025-04-01'::date", m.instance); extra && got != n || !extra && got != 0 {
 				t.Fatal("earlier assignments", got)
 			}
@@ -479,10 +504,10 @@ func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant st
 	payer := x.sample.entity
 	pages := (want + 19) / 20
 	var finish func() (int, int)
-	var scan, idx int64
+	var start map[string]reads326
 	if observer != nil {
 		time.Sleep(1200 * time.Millisecond)
-		scan, idx = x.counters326()
+		start = x.counters326()
 		finish = x.observeWaits326()
 	}
 	finalized := false
@@ -491,8 +516,19 @@ func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant st
 		if finish != nil {
 			checks, waits := finish()
 			time.Sleep(1200 * time.Millisecond)
-			after, fetches := x.counters326()
-			t.Logf("observations=%d lock_samples=%d seq_rows=%d index_fetches=%d", checks, waits, after-scan, fetches-idx)
+			var scans, fetches int64
+			for name, v := range x.counters326() {
+				read, idx := v.scan-start[name].scan, v.index-start[name].index
+				if read < 0 || idx < 0 {
+					t.Fatal("测量期间表统计重置", name)
+				}
+				scans += read
+				fetches += idx
+				if read+idx >= 1000 {
+					t.Logf("relation=%s scan=%d fetched=%d", name, read, idx)
+				}
+			}
+			t.Logf("observations=%d lock_samples=%d seq_rows=%d index_fetches=%d", checks, waits, scans, fetches)
 		}
 		if !maps.Equal(before, x.ledger("")) {
 			t.Fatal("授权查询改变工资事实")
@@ -519,6 +555,9 @@ func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant st
 			if observer != nil {
 				runtime.ReadMemStats(&a)
 				cpu = cpu326()
+				observer.mu.Lock()
+				clear(observer.timings)
+				observer.mu.Unlock()
 				observer.sql.Store(0)
 				observer.calls.Store(0)
 				observer.positions.Store(0)
@@ -563,6 +602,21 @@ func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant st
 				t.Fatalf("名单、次序、姓名或编号、办理资格或分页错误 page=%d sample=%d ms=%.3f %s", page, i, ms, details)
 			}
 			if observer != nil {
+				observer.reconcile(t, i == 0)
+				if variant == "layers" {
+					observer.mu.Lock()
+					visited := observer.timings["department"].statements
+					observer.mu.Unlock()
+					depth := 2
+					if round == 1 || round == 2 {
+						depth = 3
+					}
+					// Each retained or rolled-back candidate has its own
+					// subtransaction. Root-only staff need one head.
+					if expected := count + (depth-1)*want; visited != expected {
+						t.Fatalf("实查部门版本 %d，应为 %d", visited, expected)
+					}
+				}
 				extra := observer.save.Load() - int64(count)
 				if observer.release.Load() != observer.save.Load() || (extra != 1 && extra != 2) || observer.drop.Load() != int64(count-want)+extra-1 {
 					t.Fatalf("候选数与保存点不一致 page=%d sample=%d ms=%.3f %s", page, i, ms, details)
@@ -582,5 +636,38 @@ func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant st
 		slices.Sort(samples)
 		q := func(v float64) float64 { return samples[int(math.Ceil(float64(len(samples))*v))-1] }
 		t.Logf("verified mode=%s variant=%s round=%d candidates=%d page=%d observed=%t planned=11 ok=11 repeat=10 p50=%.3f p95=%.3f p99=%.3f", mode, variant, round+1, count, page+1, observer != nil, q(.5), q(.95), q(.99))
+	}
+}
+
+// Check only the shared lock budget on a disposable cluster. This is
+// deliberately separate from the HTTP test. Even a successful reservation
+// says nothing about latency, correctness or the rest of the transaction.
+func TestAccessLockBudget326(t *testing.T) {
+	fx := fresh(t)
+	if fx.container == nil {
+		t.Fatal("需要隔离数据库")
+	}
+	db := fx.runtime.Pool
+	ctx := fx.ctx
+	var connections, locks int
+	must(t, db.QueryRow(ctx, "SELECT current_setting('max_connections')::int,current_setting('max_locks_per_transaction')::int").Scan(&connections, &locks))
+	t.Logf("connections=%d locks_per_transaction=%d", connections, locks)
+	for _, n := range []int{1000, 2000, 10000} {
+		tx, err := db.Begin(ctx)
+		must(t, err)
+		served, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared(k) FROM generate_series(1::bigint,$1::bigint) AS k", n)
+		must(t, tx.Rollback(ctx))
+		if err != nil {
+			if e, ok := err.(interface{ SQLState() string }); ok && e.SQLState() == "53200" {
+				t.Logf("requested=%d lock_budget_insufficient sqlstate=53200", n)
+				must(t, db.Ping(ctx))
+				return
+			}
+			t.Fatal(err)
+		}
+		if served.RowsAffected() != int64(n) {
+			t.Fatal("锁数量", served.RowsAffected())
+		}
+		t.Logf("reserved=%d rollback=ok", n)
 	}
 }

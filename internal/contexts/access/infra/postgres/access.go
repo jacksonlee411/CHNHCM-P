@@ -42,6 +42,7 @@ type Store struct {
 }
 type guard struct {
 	censusChecked        bool
+	employmentByPost     map[string][]queryRule
 	special              []timedGrant
 	hireTargets          map[string]hireTarget
 	sourceEnterprise     string
@@ -594,6 +595,8 @@ func (g *guard) Decide(ctx context.Context, in access.Intent) (access.Decision, 
 		in.HRService = &use
 	}
 	// Resolve the enterprise first. This lookup may itself have waited.
+	// Payroll may already have used a different duty at entry. Refresh
+	// it before a term denial can short-circuit final validation.
 	var err error
 	if len(in.Requirements) == 0 && (strings.HasPrefix(in.Action, "bu.") || strings.HasPrefix(in.Action, "department.")) {
 		err = g.refreshActions(in.Action)

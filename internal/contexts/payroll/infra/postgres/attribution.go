@@ -110,7 +110,67 @@ type membershipWindow struct {
 	span f.Period
 }
 
+// The initial census has already checked the latest revisions. Fetch
+// shares only when the ordinary employment check has passed. Selecting
+// people does not consume calendars, payment histories or monetary lines.
+func (s *Store) choiceMembershipWindows(ctx context.Context, u *unit, id string, span f.Period) ([]membershipWindow, error) {
+	rows, err := u.tx.Query(ctx, `SELECT m.revision::text,lower(m.period * daterange($3::date,$4::date,'[)'))::text,
+ upper(m.period * daterange($3::date,$4::date,'[)'))::text,greatest(o.shares_count,0),
+ coalesce(a.position1,0),coalesce(a.group_id::text,''),coalesce(a.employer_id::text,''),coalesce(a.percent::text,'')
+ FROM payroll.membership_period m JOIN payroll.membership_original o USING(instance_id,revision)
+ LEFT JOIN payroll.membership_share a USING(instance_id,revision)
+ WHERE m.instance_id=$1 AND m.assignment_id=$2 AND m.purpose='REGULAR' AND m.period && daterange($3::date,$4::date,'[)')
+ ORDER BY lower(m.period),a.position1`, s.Instance, id, span.From, span.Until)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var windows []membershipWindow
+	left := 0
+	for rows.Next() {
+		var w membershipWindow
+		var share p.AssignedShare
+		var count, pos int
+		if err = rows.Scan(&w.m.Revision, &w.span.From, &w.span.Until, &count, &pos, &share.Group, &share.Employer, &share.Percent); err != nil {
+			return nil, err
+		}
+		// The original projection decodes absent, null and empty lists
+		// as zero shares. Preserve their place in allocationWindows so
+		// that earlier gaps and invalid shares still take precedence.
+		if pos == 0 && count == 0 && left == 0 {
+			windows = append(windows, w)
+			continue
+		}
+		if pos == 1 {
+			if left != 0 || count <= 0 {
+				return nil, missing()
+			}
+			windows = append(windows, w)
+			left = count
+		}
+		if left < 1 || len(windows) == 0 {
+			return nil, missing()
+		}
+		current := &windows[len(windows)-1]
+		if current.m.Revision != w.m.Revision || current.span != w.span || pos != len(current.m.Shares)+1 || pos+left-1 != count {
+			return nil, missing()
+		}
+		current.m.Shares = append(current.m.Shares, share)
+		left--
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	if left != 0 {
+		return nil, missing()
+	}
+	return windows, nil
+}
+
 func (s *Store) membershipWindows(ctx context.Context, u *unit, id string, span f.Period) ([]membershipWindow, error) {
+	if u.choiceGroups != nil && span.Until != "" {
+		return s.choiceMembershipWindows(ctx, u, id, span)
+	}
 	rows, e := u.tx.Query(ctx, `SELECT payroll.membership_original_value(instance_id,revision),lower(period * daterange($3::date,nullif($4,'')::date,'[)'))::text,coalesce(upper(period * daterange($3::date,nullif($4,'')::date,'[)'))::text,'')
  FROM payroll.membership_period WHERE instance_id=$1 AND assignment_id=$2 AND purpose='REGULAR' AND period && daterange($3::date,nullif($4,'')::date,'[)') ORDER BY lower(period)`, s.Instance, id, span.From, span.Until)
 	if e != nil {
@@ -121,16 +181,30 @@ func (s *Store) membershipWindows(ctx context.Context, u *unit, id string, span 
 		return
 	})
 }
+
+type choiceGroupKey struct {
+	id   string
+	span f.Period
+}
+
 func (s *Store) groupWindows(ctx context.Context, u *unit, id string, span f.Period) ([]groupWindow, error) {
+	key := choiceGroupKey{id, span}
+	if value, ok := u.choiceGroups[key]; ok {
+		return value, nil
+	}
 	rows, e := u.tx.Query(ctx, `SELECT payroll.group_original_value(instance_id,revision),lower(period * daterange($3::date,nullif($4,'')::date,'[)'))::text,coalesce(upper(period * daterange($3::date,nullif($4,'')::date,'[)'))::text,'')
  FROM payroll.group_period WHERE instance_id=$1 AND group_id=$2 AND period && daterange($3::date,nullif($4,'')::date,'[)') ORDER BY lower(period)`, s.Instance, id, span.From, span.Until)
 	if e != nil {
 		return nil, e
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (v groupWindow, e error) {
+	windows, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (v groupWindow, e error) {
 		e = r.Scan(&v.group, &v.span.From, &v.span.Until)
 		return
 	})
+	if err == nil && u.choiceGroups != nil {
+		u.choiceGroups[key] = windows
+	}
+	return windows, err
 }
 
 func (u *unit) permitsAttributions(ctx context.Context, action, id string, facts []a.PayrollAttribution) (bool, error) {

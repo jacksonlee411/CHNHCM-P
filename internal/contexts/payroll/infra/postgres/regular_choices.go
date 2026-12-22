@@ -446,6 +446,8 @@ func (s *Store) balanceChoices(ctx context.Context, u *unit, q p.RegularBrowse) 
 		if len(roster) != len(ids) {
 			return nil, missing()
 		}
+	} else if reader, ok := s.Assignments.(st.IndividualPayReader); ok {
+		ctx = reader.IndividualPayReads(ctx, span, u.today)
 	}
 	for i := range people {
 		c := &people[i]
@@ -483,6 +485,9 @@ func (s *Store) balanceChoices(ctx context.Context, u *unit, q p.RegularBrowse) 
 			}
 		}
 	}
+	// The parent holds payroll/config across all candidates. A group
+	// projection is independent of the assignment's access decision.
+	u.choiceGroups = make(map[choiceGroupKey][]groupWindow)
 	for _, c := range people {
 		person, posts := c.person, c.posts
 		if len(posts) == 0 {
