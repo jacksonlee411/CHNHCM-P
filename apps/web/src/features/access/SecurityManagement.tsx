@@ -606,7 +606,9 @@ function ManagementDetail({
       else next.delete(k);
     }
     if (next.toString() === params.toString()) data.refresh();
-    else setParams(next);
+    // Remove the previous inquiry form before another Enter can submit
+    // its old subject type under the new URL.
+    else setParams(next, { flushSync: 'inquiryKind' in values });
   };
   useEffect(() => {
     if (!v) return;

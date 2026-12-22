@@ -64,14 +64,14 @@ func TestRegularSourceCommandsHTTP(t *testing.T) {
 		must(t, db.admin.QueryRow(db.ctx, "SELECT last_seen_at FROM access.session WHERE instance_id=$1 AND principal_id=$2 AND token_digest=$3", db.instance, m.account, digest[:]).Scan(&at))
 		return at
 	}
+	deadline := func() time.Time {
+		var v time.Time
+		must(t, db.admin.QueryRow(db.ctx, "SELECT idle_expires_at FROM access.session WHERE instance_id=$1 AND principal_id=$2 AND token_digest=$3", db.instance, m.account, digest[:]).Scan(&v))
+		return v
+	}
 	probe := func(t *testing.T, domain string, allow, canWrite bool) {
 		t.Helper()
 		before := stamp()
-		deadline := func() time.Time {
-			var v time.Time
-			must(t, db.admin.QueryRow(db.ctx, "SELECT idle_expires_at FROM access.session WHERE instance_id=$1 AND principal_id=$2 AND token_digest=$3", db.instance, m.account, digest[:]).Scan(&v))
-			return v
-		}
 		expires := deadline()
 		defer func() {
 			if !before.Equal(stamp()) || !expires.Equal(deadline()) {
@@ -278,10 +278,10 @@ func TestRegularSourceCommandsHTTP(t *testing.T) {
 					t.Fatal("replay changed original")
 				}
 				var receipt c.Receipt
-				beforeRead := stamp()
+				beforeRead, expires := stamp(), deadline()
 				request(t, m.clerk, base+key, "", nil, 200, &receipt)
-				if !stamp().After(beforeRead) {
-					t.Fatal("active read did not record activity", tc.domain)
+				if !stamp().Equal(beforeRead) || !deadline().Equal(expires) {
+					t.Fatal("passive receipt changed session activity", tc.domain)
 				}
 				if receipt.RequestID != key || receipt.Action != action || receipt.Original.Kind != tc.kind || receipt.Original.ID != id || receipt.Original.Revision != rev {
 					t.Fatal("bad receipt", receipt)

@@ -865,10 +865,9 @@ func TestPayrollInactiveRulesPreserveFormalCorrection129(t *testing.T) {
 	prepare := func() planBody {
 		return x.b.call("POST", root+"prepare", planBody{"periodId": period}, foundation.NewID(), 200)
 	}
-	confirm := func(c planBody, status int) planBody {
-		return x.b.call("POST", root+"confirm", planBody{"periodId": period, "candidateId": c["id"]}, foundation.NewID(), status)
-	}
-	old := confirm(prepare(), 200)
+	// Both original publications predate the regular net-pay workflow.
+	// The fixture checks rejection of a new seal before restoring each one.
+	old := x.importPriorPublication(prepare()["id"].(string))
 	m := newQueryManager(x.f, x.sample.bu)
 	grantCalculationRole(m, x.b.subject, a.PayrollRuleRead, []string{a.PayrollRuleField}, nil, x.group)
 	grantCalculationRole(m, x.b.subject, a.PayrollRuleMaintain, nil, []string{a.PayrollRuleField}, x.group)
@@ -878,7 +877,7 @@ func TestPayrollInactiveRulesPreserveFormalCorrection129(t *testing.T) {
 	}}}, foundation.NewID(), 200)
 	x.award("CORRECT", day, "8100", award)
 	x.assess226(month, "8100", "0")
-	corrected := confirm(prepare(), 200)
+	corrected := x.importPriorPublication(prepare()["id"].(string))
 	if corrected["previous"] != old["id"] || corrected["grossCents"] != float64(810000) {
 		t.Fatal("月排除的非金额判据不阻塞既有 221 更正", old["id"], corrected)
 	}
@@ -892,7 +891,8 @@ func TestPayrollInactiveRulesPreserveFormalCorrection129(t *testing.T) {
 		"target": planBody{"assignmentId": x.id, "periodId": period, "calendarId": calendar, "elementId": item, "businessAt": "2027-04-20"}}, foundation.NewID(), 200)
 	x.assess226(month, "8130", "0")
 	open := prepare()
-	if open["grossCents"] != float64(813000) || confirm(open, 409)["message"] != "本批新增计薪规则、一次输入及福利扣费仅作开放核对" ||
+	rejected := x.b.call("POST", root+"confirm", planBody{"periodId": period, "candidateId": open["id"]}, foundation.NewID(), 409)
+	if open["grossCents"] != float64(813000) || rejected["message"] != "本批新增计薪规则、一次输入及福利扣费仅作开放核对" ||
 		x.f.scalar("SELECT count(*) FROM payroll.sealed_result") != 2 {
 		t.Fatal("生效的一次金额应进入开放候选，保留原正式系列", open["grossCents"])
 	}

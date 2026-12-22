@@ -84,7 +84,12 @@ func regularGuardMux(rt *Runtime, decorate func(a.Guard, pgx.Tx) a.Guard) http.H
 		if err != nil {
 			return nil, err
 		}
-		return decorate(g, tx), nil
+		// Retain the real workspace precheck while injecting a fault only
+		// at the final validation or commit.
+		return struct {
+			a.Guard
+			a.CandidateReader
+		}{decorate(g, tx), g.(a.CandidateReader)}, nil
 	}
 	reg.payroll = &payroll
 	return RegularTestMux(&Runtime{regular: reg, Pool: rt.Pool, Instance: rt.Instance})

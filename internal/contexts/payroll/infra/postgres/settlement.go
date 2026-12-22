@@ -488,11 +488,13 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 			if link.proposal != "" {
 				return s.confirmRegular(ctx, u, id, v, head, link)
 			}
+			// Only the candidate and its authorized predecessor can explain
+			// this refusal. A newer head may cover a different pay group.
+			if v.Previous == head.ID && openOnlyBatch2(v, head) {
+				return v, conflict("本批新增计薪规则、一次输入及福利扣费仅作开放核对")
+			}
 			if !v.BonusOnly {
 				return v, notRegular()
-			}
-			if openOnlyBatch2(v, head) {
-				return v, conflict("本批新增计薪规则、一次输入及福利扣费仅作开放核对")
 			}
 			if v.Previous != head.ID {
 				return v, conflict("上一确认结果已变化，请重新核算")

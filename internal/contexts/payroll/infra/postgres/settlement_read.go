@@ -337,7 +337,7 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 						return e
 					}
 				}
-				if v.CanCancel && sourcesVisible && !v.NeedsRecalculation && head.ID == v.Previous && (link.proposal != "" || v.BonusOnly && !openOnlyBatch2(v, head)) {
+				if v.CanCancel && sourcesVisible && !v.NeedsRecalculation && head.ID == v.Previous && (link.proposal != "" || v.BonusOnly) {
 					v.CanConfirm, e = settlementActionAvailable(s.authorizeSettlementTrials(ctx, u, head.Trials, link.proposal == ""))
 					if e != nil {
 						return e

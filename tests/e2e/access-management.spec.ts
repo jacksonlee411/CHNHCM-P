@@ -693,6 +693,9 @@ async function journey(p: Page, changeRole = false) {
     const search = p.getByLabel('搜索姓名或人员编号', { exact: true });
     await search.fill(name);
     await search.press('Enter');
+    await expect(p).toHaveURL(url =>
+      url.searchParams.get('personQuery') === name && url.searchParams.get('inquiryKind') === 'directory');
+    await expect(p.getByRole('combobox', { name: '查阅内容', exact: true })).toHaveValue('directory');
     const who = p.getByRole('button', { name: new RegExp(name) });
     await who.focus();
     await who.press('Enter');
@@ -1991,6 +1994,7 @@ for (const zoom of [1, 2]) {
         await role.selectOption(single);
       };
       const tabToActions = async () => {
+        const preview = p.getByRole('button', { name: '预览影响', exact: true });
         // Chromium gives each segment of the two native date-time inputs its own Tab stop.
         await p.getByLabel('授予来源').focus();
         await p.keyboard.press('Tab');
@@ -2000,6 +2004,9 @@ for (const zoom of [1, 2]) {
           for (let i = 0; i < 12 && await field.evaluate(el => el === document.activeElement); i++)
             await p.keyboard.press('Tab');
         }
+        await expect(preview).toBeFocused();
+        await expect(preview).toBeInViewport();
+        await p.keyboard.press('Tab');
         await expect(issue).toBeFocused();
         await expect(issue).toBeInViewport();
         await p.keyboard.press('Tab');
@@ -2008,7 +2015,11 @@ for (const zoom of [1, 2]) {
         await p.keyboard.press('Shift+Tab');
         await expect(issue).toBeFocused();
         await p.keyboard.press('Shift+Tab');
+        await expect(preview).toBeFocused();
+        await p.keyboard.press('Shift+Tab');
         await expect(until).toBeFocused();
+        await p.keyboard.press('Tab');
+        await expect(preview).toBeFocused();
         await p.keyboard.press('Tab');
         await expect(issue).toBeFocused();
       };

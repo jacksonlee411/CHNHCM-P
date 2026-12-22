@@ -438,7 +438,6 @@ export async function lockedSource(page: Page, admin: Page) {
   const background = await nativeTab(page);
   const updated = [before[0], before[1] + 1, before[2] + 1];
   let held: Route | undefined;
-  let saved;
   const refocus = async (allowed: boolean) => {
     const [request] = await Promise.all([
       page.waitForRequest(r => {
@@ -542,23 +541,24 @@ export async function lockedSource(page: Page, admin: Page) {
     held = undefined;
     const response = await sent.response();
     expect(response?.status()).toBe(200);
-    saved = { result: await response!.json(), command: sent.postDataJSON() };
+    const saved = { result: await response!.json(), command: sent.postDataJSON() };
     expect(saved.result).toMatchObject({ id: first.result.id, revision: committed });
+    // Keep the native tab pair stable until the foreground result has received focus.
+    expect(saved.command).toMatchObject({ action: 'correct', sourceRevision: first.result.revision,
+      expectedRevision: first.result.revision, elements: [{ name: '保持原稿', method: 'ADOPTED_AMOUNT', sourceComponentId: active.id }] });
+    expect(saved.result.revision).not.toBe(first.result.revision);
+    await expect(page.locator('#payroll-result')).toHaveText(saved.result.revision);
+    await expect(page.locator('#payroll-result')).toBeFocused();
+    await expect(page.getByText(/正在等待保存结果|取消编辑后重新办理/)).toHaveCount(0);
+    await expect(page.getByText(active.id, { exact: true })).toBeVisible();
+    expect(writes).toHaveLength(1);
+    expect(x.counts('calculation_program')).toEqual(updated);
+    console.info('043 已展开及保存中禁用', first.result.revision, saved.result.revision, active.id, writes.length);
   } finally {
     // Preserve the original failure even if the browser has already closed.
     await held?.abort().catch(() => {});
     await background.close();
   }
-  expect(saved.command).toMatchObject({ action: 'correct', sourceRevision: first.result.revision,
-    expectedRevision: first.result.revision, elements: [{ name: '保持原稿', method: 'ADOPTED_AMOUNT', sourceComponentId: active.id }] });
-  expect(saved.result.revision).not.toBe(first.result.revision);
-  await expect(page.locator('#payroll-result')).toHaveText(saved.result.revision);
-  await expect(page.locator('#payroll-result')).toBeFocused();
-  await expect(page.getByText(/正在等待保存结果|取消编辑后重新办理/)).toHaveCount(0);
-  await expect(page.getByText(active.id, { exact: true })).toBeVisible();
-  expect(writes).toHaveLength(1);
-  expect(x.counts('calculation_program')).toEqual(updated);
-  console.info('043 已展开及保存中禁用', first.result.revision, saved.result.revision, active.id, writes.length);
 }
 
 export async function expiredSource(page: Page, admin: Page) {

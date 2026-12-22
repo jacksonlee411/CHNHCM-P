@@ -270,7 +270,7 @@ export async function returnDuringPayrollPeriodChange(page: Page, period: string
   }
 }
 
-export async function deskRow(page: Page, name: string, id: string, month = '2027-04') {
+export async function deskRow(page: Page, name: string, id: string, month = '2027-04', observeDetail?: () => Promise<void>) {
   await payrollMenu(page, '工资工作台');
   const period = page.getByRole('combobox', { name: '工资期', exact: true });
   await expect(period).toHaveText(/\d{4}-\d{2}/, { timeout: 30_000 });
@@ -308,7 +308,9 @@ export async function deskRow(page: Page, name: string, id: string, month = '202
   }).toPass({ timeout: 30_000 });
   await link.focus();
   await expect(link).toBeFocused();
-  await link.press('Enter');
+  // The detail request starts on Enter, after the separate menu, period
+  // and authorized list queries have completed.
+  await Promise.all([observeDetail?.(), link.press('Enter')]);
   await expect(page).toHaveURL(new RegExp('assignment=' + id));
   await expect(page.getByRole('heading', { name: /本期(基本)?工资输入/ })).toBeVisible();
 }

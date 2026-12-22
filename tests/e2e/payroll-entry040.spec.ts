@@ -2548,10 +2548,19 @@ async function forecastMenu({ page }: { page: Page }, info: TestInfo) {
   const enter = async (candidate: boolean) => {
     if (candidate) {
       await page.goto(origin);
-      await page.getByLabel('选择候选').selectOption(b.candidate);
-      await expect(page.getByLabel('选择候选')).toHaveValue(b.candidate);
+      const chooseCandidate = async (id: string) => {
+        // Both candidates have the same summary. Changing the selection
+        // navigates and reloads the settlement before returning keyboard focus.
+        const choice = page.getByLabel('选择候选');
+        await choice.selectOption(id);
+        await expect(page).toHaveURL(url => url.searchParams.get('candidate') === id);
+        await expect(choice).toHaveValue(id);
+        await expect(choice).toBeFocused();
+      };
+      await chooseCandidate(b.candidate);
       await expect(link(page, '按候选查累计预测')).toHaveCount(0);
-      await page.getByLabel('选择候选').selectOption(a.candidate);
+      await chooseCandidate(a.candidate);
+      await expect(link(page, '按候选查累计预测')).toBeVisible();
       await expect(button(page, '确认封存')).toHaveCount(0);
       await present('拟发与扣缴依据').press('Enter');
       await expect(present(a.revision)).toBeVisible();
@@ -2591,13 +2600,21 @@ async function forecastMenu({ page }: { page: Page }, info: TestInfo) {
     await expect(page.getByLabel('截至账序')).toHaveCount(0);
     await expect(query).toBeVisible();
   };
+  // The source list also shows this revision and the same Back label.
+  // Wait for the actual forecast before changing the response or history.
+  const checkForecast = async () => {
+    await expect(page).toHaveURL(url => url.pathname === '/payroll/balances' &&
+      url.searchParams.get('forecast') === pathUnderTest && url.searchParams.get('revision') === a.revision);
+    await expect(page.getByRole('heading', { name: '工资累计', exact: true, level: 1 })).toBeVisible();
+    await expect(present(a.revision)).toBeVisible();
+  };
   const focusWindow = () => page.evaluate(() => window.dispatchEvent(new Event('focus')));
   for (const candidate of [false, true]) {
     pathUnderTest = candidate ? 'candidate' : 'proposal';
     const original = await enter(candidate);
     const back = button(page, candidate ? '返回工资封存与更正' : '返回拟发清单');
     await original.press('Enter');
-    await expect(present(a.revision)).toBeVisible();
+    await checkForecast();
     await expect(present(b.id)).toHaveCount(0);
     await choose();
     const code = page.getByLabel('指标代码');
@@ -2652,11 +2669,11 @@ async function forecastMenu({ page }: { page: Page }, info: TestInfo) {
       await expect(present('第 2 页')).toBeVisible();
     }
     await page.goForward();
-    await expect(present(a.revision)).toBeVisible();
+    await checkForecast();
     await page.goBack();
     await expect(original).toBeFocused();
     await original.press('Enter');
-    await expect(present(a.revision)).toBeVisible();
+    await checkForecast();
     const slow = slowReturn = gate();
     await page.goBack();
     await slow.entered.promise;
@@ -2668,7 +2685,7 @@ async function forecastMenu({ page }: { page: Page }, info: TestInfo) {
     await expect(exit).toBeFocused();
 
     await original.press('Enter');
-    await expect(present(a.revision)).toBeVisible();
+    await checkForecast();
     await choose();
     const old = delayed = gate();
     await query.press('Enter');
@@ -2692,7 +2709,7 @@ async function forecastMenu({ page }: { page: Page }, info: TestInfo) {
     await focusWindow();
     await expect(original).toBeVisible();
     await original.press('Enter');
-    await expect(present(a.revision)).toBeVisible();
+    await checkForecast();
     failList = true;
     await back.press('Enter');
     await expect(page.locator(candidate ? '#settlement-read-error' : '#proposals-unavailable')).toBeFocused();
@@ -2703,14 +2720,14 @@ async function forecastMenu({ page }: { page: Page }, info: TestInfo) {
   await page.goto(origin);
   const sole = link(page, '按候选查累计预测');
   await sole.press('Enter');
-  await expect(present(a.revision)).toBeVisible();
+  await checkForecast();
   await expect(present('拟发任职')).toHaveCount(0);
   await page.reload();
-  await expect(present(a.revision)).toBeVisible();
+  await checkForecast();
   await page.goBack();
   await expect(sole).toBeFocused();
   await page.goForward();
-  await expect(present(a.revision)).toBeVisible();
+  await checkForecast();
   await choose();
   await query.press('Enter');
   await expect(intervalTotal('19,874.50')).toBeVisible();

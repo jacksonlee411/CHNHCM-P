@@ -108,6 +108,26 @@ func (s *monthlyPosts) StatutoryPeriods(ctx context.Context, id string, period f
 	return rows, e
 }
 
+// Inject after the real bulk read. Embedding the staffing store alone
+// promotes its PayPopulation method, bypassing a StatutoryPeriods probe.
+type monthlyRoster struct {
+	*monthlyPosts
+	perPerson bool
+}
+
+func (s *monthlyRoster) PayPopulation(ctx context.Context, ids []string, period f.Period, today string) (context.Context, []st.StatutoryEntry, error) {
+	next, entries, err := s.Store.PayPopulation(ctx, ids, period, today)
+	if err != nil || period != (f.Period{From: "2025-07-01", Until: "2025-08-01"}) || len(entries) == 0 || entries[0].Err != nil {
+		return next, entries, err
+	}
+	s.calls++
+	if s.perPerson {
+		entries[0] = st.StatutoryEntry{Err: s.failure}
+		return next, entries, nil
+	}
+	return ctx, nil, s.failure
+}
+
 type monthlyIdentity struct {
 	people.StatutoryIdentities
 	failure error
@@ -461,21 +481,31 @@ func (x *payrollCase) checkBalanceRosterFailures(store *paydb.Store, http jointT
 	private := f.Fail(409, "PRIVATE_ROSTER", "private-roster")
 	expired := f.Fail(401, "AUTH_REQUIRED", "private-expiry")
 	for _, cause := range []error{private, f.Fail(404, "M10_UNAVAILABLE", "private-absence"), f.Fail(403, "M10_FORBIDDEN", "private-denial"), expired, errors.Join(private, expired), errors.Join(expired, private)} {
-		posts := &monthlyPosts{Store: orig.(*staffdb.Store), failure: cause}
-		store.BalancePosts = posts
-		want, code := 503, "M10_VERIFICATION"
-		if cause == expired {
-			want, code = 401, "AUTH_REQUIRED"
-		}
-		got, err := store.RegularChoices(db.ctx, cred, q)
-		var fault *f.Fault
-		if !errors.As(err, &fault) || fault.Status != want || fault.Code != code || !errors.Is(err, cause) || posts.calls != 1 || !reflect.DeepEqual(got, p.RegularPage[p.RegularChoice]{}) {
-			t.Fatal("balance unavailable", err, got, posts.calls)
-		}
-		var result f.Fault
-		raw := http(b, path, "", nil, &result, want)
-		if result.Code != code || posts.calls != 2 || bytes.Contains(raw, []byte("private-")) || bytes.Contains(raw, []byte(person)) || bytes.Contains(raw, []byte("items")) {
-			t.Fatal("balance leaked", string(raw), posts.calls)
+		for _, pathKind := range []string{"individual", "batch", "entry"} {
+			posts := &monthlyPosts{Store: orig.(*staffdb.Store), failure: cause}
+			if pathKind == "individual" {
+				type individual interface {
+					st.StatutorySources
+					st.StatutoryCandidates
+				}
+				store.BalancePosts = struct{ individual }{posts}
+			} else {
+				store.BalancePosts = &monthlyRoster{monthlyPosts: posts, perPerson: pathKind == "entry"}
+			}
+			want, code := 503, "M10_VERIFICATION"
+			if cause == expired {
+				want, code = 401, "AUTH_REQUIRED"
+			}
+			got, err := store.RegularChoices(db.ctx, cred, q)
+			var fault *f.Fault
+			if !errors.As(err, &fault) || fault.Status != want || fault.Code != code || !errors.Is(err, cause) || posts.calls != 1 || !reflect.DeepEqual(got, p.RegularPage[p.RegularChoice]{}) {
+				t.Fatal("balance unavailable", pathKind, err, got, posts.calls)
+			}
+			var result f.Fault
+			raw := http(b, path, "", nil, &result, want)
+			if result.Code != code || posts.calls != 2 || bytes.Contains(raw, []byte("private-")) || bytes.Contains(raw, []byte(person)) || bytes.Contains(raw, []byte("items")) {
+				t.Fatal("balance leaked", pathKind, string(raw), posts.calls)
+			}
 		}
 	}
 	store.BalancePosts = orig

@@ -26,10 +26,9 @@ func TestAnnualBonusToPayable(t *testing.T) {
 	prepare := func(single bool) planBody {
 		return x.b.call("POST", x.term+"/settlement/prepare", planBody{"periodId": period, "bonusOnly": single}, f.NewID(), 200)
 	}
-	confirm := func(result planBody, code int) planBody {
-		return x.b.call("POST", x.term+"/settlement/confirm", planBody{"candidateId": result["id"], "periodId": period}, f.NewID(), code)
-	}
-	initial := confirm(prepare(false), 200)
+	// The original regular pay predates the net-pay workflow. Reject a
+	// fresh publication first, then restore and replay that original.
+	initial := x.importPriorPublication(prepare(false)["id"].(string))
 	if initial["grossCents"] != 1500000.0 {
 		t.Fatal("原工资", initial)
 	}
@@ -209,7 +208,7 @@ func TestAnnualBonusToPayable(t *testing.T) {
 		switch response.status {
 		case 200:
 			success++
-			if response.body["netDeltaCents"] != 2000000.0 {
+			if response.body["candidateId"] != single["id"] || response.body["netDeltaCents"] != 2000000.0 {
 				t.Fatal("应付奖金差额", response.body)
 			}
 		case 409:

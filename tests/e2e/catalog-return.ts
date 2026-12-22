@@ -146,6 +146,18 @@ export async function nestedReturns(page: Page) {
       await expect(page.getByRole('button', { name: '办理与历史', exact: true })).toHaveAttribute('aria-pressed', 'true');
       expect(new URL(page.url()).searchParams.get('page')).toBe(String(pageNo));
       await checkReturn(page, row, before);
+      if (!revoke && item.key === 'payrollJournalLine' && before.grid > 0) {
+        // Force the virtualizer to replace the focused row during restoration.
+        // No user input has intervened. The replacement must regain focus.
+        const original = await row.elementHandle();
+        try {
+          await page.locator('.MuiDataGrid-virtualScroller').evaluate(el => { el.scrollTop = el.scrollHeight; });
+          await expect.poll(() => original.evaluate(el => el.isConnected)).toBe(false);
+          await checkReturn(page, row, before);
+        } finally {
+          await original.dispose();
+        }
+      }
       console.log(JSON.stringify({ key: item.key, page: pageNo, size, revoke, before, after: await scrollPosition(page) }));
     });
     if (item.key === 'component') {
