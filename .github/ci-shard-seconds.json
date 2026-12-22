@@ -68,7 +68,7 @@
     "payroll-trial043.spec.ts": 494,
     "payroll-units043.spec.ts": 404,
     "payroll-worktime043.spec.ts": 835,
-    "payroll045.spec.ts": 1578,
+    "payroll045.spec.ts": 1697,
     "payroll223.spec.ts": 425,
     "payroll225.spec.ts": 753,
     "payroll226.spec.ts": 866,
@@ -285,7 +285,7 @@
     "payroll-trial043.spec.ts": "2fe65b602f2ebf9547be5b7173a7c8441445272fe141bcad5375452b5982c242",
     "payroll-units043.spec.ts": "fc3992bd287be742af61d60fefbd4d4bf19d05dae4c901642012a238c4ae797d",
     "payroll-worktime043.spec.ts": "72a8bb83dc60922db257bfb9e79cbd710fdfc727d1ff0ca7a9656192fa2f0db3",
-    "payroll045.spec.ts": "d0e46a93a9d798e2fdcc18c1b85cc07c2942990be3776e18aa4ee12f97943bd7",
+    "payroll045.spec.ts": "c66d658d3e0513df2d5505b79a14ea194fbf74545e0b60654004243ded135632",
     "payroll223.spec.ts": "e848f744b9fbaea46b940dbd0ac759c38b53f8499ea343eee9a586244a86d08e",
     "payroll225.spec.ts": "fcd387af63a4329cc63758e9bb65f1592b80b0805900852f0e977b70e20b3e87",
     "payroll226.spec.ts": "fa35737411bfeee5528498fe0e2bbba59074a0f3efafd75cbe747acc0705d803",
@@ -581,7 +581,8 @@
     "payroll045.spec.ts": {
       "045 实口 040 上海单岗菜单首笔净薪": 780,
       "045 实口 040 准备重送迟到与撤读": 390,
-      "045 实口 040 目录逐项按权办理及返回": 408
+      "045 实口 040 目录逐项按权办理及返回": 408,
+      "045 实口 326 税收身份和参缴原件更正": 119
     },
     "payroll225.spec.ts": {
       "036 计薪归属授予、跨页取消与单岗试算 1440×900": 174,

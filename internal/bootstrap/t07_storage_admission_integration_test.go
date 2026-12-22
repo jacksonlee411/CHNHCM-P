@@ -604,6 +604,10 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
  EXECUTE format('ALTER TABLE payroll.candidate_trial ALTER CONSTRAINT %I NOT DEFERRABLE',fk);
  END $$`},
 		{"disabled_bonus_exclusion", "ALTER TABLE payroll.candidate_trial DISABLE TRIGGER exclude_bonus_adoption", "ALTER TABLE payroll.candidate_trial ENABLE TRIGGER exclude_bonus_adoption"},
+		{"missing_transfer_version", "DELETE FROM public.goose_db_version WHERE version_id=159", "INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(159,true)"},
+		{"missing_transfer_proof", "ALTER TABLE tax.tax_identity RENAME COLUMN housing_average_2024_proof TO absent_proof", "ALTER TABLE tax.tax_identity RENAME COLUMN absent_proof TO housing_average_2024_proof"},
+		{"unpaired_transfer_proof", "ALTER TABLE tax.tax_identity RENAME CONSTRAINT housing_average_2024_evidence TO absent_pair", "ALTER TABLE tax.tax_identity RENAME CONSTRAINT absent_pair TO housing_average_2024_evidence"},
+		{"writable_transfer_proof", "GRANT UPDATE(housing_average_2024_proof) ON tax.tax_identity TO chnhcm_app", "REVOKE UPDATE(housing_average_2024_proof) ON tax.tax_identity FROM chnhcm_app"},
 		{"missing_adoption_version", "DELETE FROM public.goose_db_version WHERE version_id=140", "INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(140,true)"},
 		{"missing_additional_version", "DELETE FROM public.goose_db_version WHERE version_id=139", "INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(139,true)"},
 		{"mutable_trial_payer", "ALTER TABLE payroll.trial_payer_adoption DISABLE TRIGGER immutable_fact", "ALTER TABLE payroll.trial_payer_adoption ENABLE TRIGGER immutable_fact"},

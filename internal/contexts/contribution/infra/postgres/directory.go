@@ -457,8 +457,12 @@ func (s *Store) personChoices(ctx context.Context, g access.Guard, in p.Browse, 
 					return nil, err
 				}
 				v.Capabilities["determine"] = p.Capability{Allowed: allowed}
-				if !supportsDeclaredYear(post, 2024) {
-					v.Capabilities["create"] = p.Capability{}
+				if write.Allowed && !supportsDeclaredYear(post, 2024) {
+					canCreate, err := s.canEnrollTransfer(ctx, g, account, post, fact)
+					if err != nil {
+						return nil, err
+					}
+					v.Capabilities["create"] = p.Capability{Allowed: canCreate}
 				}
 			}
 			list = append(list, v)
@@ -468,6 +472,32 @@ func (s *Store) personChoices(ctx context.Context, g access.Guard, in p.Browse, 
 		}
 	}
 	return list, nil
+}
+
+// A selector is dated to one day. A transfer declaration needs the
+// entire month, with the same authorized publication as the selector.
+func (s *Store) canEnrollTransfer(ctx context.Context, g access.Guard, account record, post st.StatutoryPeriod, fact scope) (bool, error) {
+	period, err := monthPeriod(fact.period.From[:7])
+	if err != nil || !covers(account.Period, period) || post.RecordNumber != 0 || post.TermFrom != period.From {
+		return false, nil
+	}
+	fact.period = period
+	if _, err := s.check(ctx, g, fact, "enroll"); err != nil {
+		return false, capabilityError(err)
+	}
+	_, uses, err := s.employments(ctx, g, account.Authority, account.Account.Employer, post.Person, post.Assignment, period)
+	if err != nil {
+		return false, capabilityError(err)
+	}
+	for _, u := range uses {
+		if u.post.Assignment == post.Assignment {
+			if u.post.Source != post.Source || u.post.Employment != post.Employment {
+				return false, verificationFailure{}
+			}
+			return s.supportsDeclaration(ctx, u.post, period, 2025)
+		}
+	}
+	return false, verificationFailure{}
 }
 
 func daySpan(day time.Time) f.Period {

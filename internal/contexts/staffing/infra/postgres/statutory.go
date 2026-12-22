@@ -403,3 +403,64 @@ func (s *Store) confirmVacancy(ctx context.Context, person string, period f.Peri
 	}
 	return true, nil
 }
+
+var _ st.StatutoryTransfers = (*Store)(nil)
+
+// TransferredEmployment requires the actual rehire link. Never infer a
+// transfer just from a new post, or from two jobs sharing a boundary.
+// The caller's StatutoryPeriods retains the same person lock even for an
+// empty current month. Resolve the new job at the supplied publication.
+func (s *Store) TransferredEmployment(ctx context.Context, v st.StatutoryPeriod, start string) (bool, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, id := range []string{s.Instance, v.Person, v.Assignment, v.Employment, v.Employer, v.Source} {
+		if !f.ValidID(id) {
+			return false, nil
+		}
+	}
+	if !f.ValidDate(start) || v.RecordNumber != 0 {
+		return false, nil
+	}
+	// Resolve the published entry first. A known first hire is different
+	// from a rehire whose recorded predecessor cannot be established.
+	var kind, action, revision string
+	var linked, begins bool
+	err = tx.QueryRow(ctx, `SELECT a.kind,coalesce(r.entry_rehire_of_action::text,''),coalesce(r.entry_rehire_of_revision::text,''),
+ coalesce(r.entry_rehire_of_is_object,false),lower(t.period)=$7::date AND lower(e.period)=$7::date AND r.business_date=$7::date
+ FROM staffing.assignment t
+ JOIN staffing.employment e ON (e.instance_id,e.id,e.person_id)=(t.instance_id,t.employment_id,t.person_id)
+ JOIN staffing.assignment_member m ON (m.instance_id,m.assignment_id,m.version)=(t.instance_id,t.id,$3)
+ JOIN staffing.employment_action a ON (a.instance_id,a.id,a.assignment_id,a.employment_id)=(m.instance_id,m.action_id,t.id,e.id)
+ JOIN staffing.employment_revision_details r ON (r.instance_id,r.action_id,r.revision)=(m.instance_id,m.action_id,m.revision)
+ WHERE t.instance_id=$1 AND t.id=$2 AND t.person_id=$4 AND e.id=$5 AND e.employer_id=$6 AND t.record_number=0
+ AND a.kind IN ('Hire','Rehire')`, s.Instance, v.Assignment, v.Source, v.Person, v.Employment, v.Employer, start).Scan(&kind, &action, &revision, &linked, &begins)
+	if err != nil || kind != "Rehire" || !begins {
+		return false, err
+	}
+	if !linked || !f.ValidID(action) || !f.ValidID(revision) {
+		return false, pgx.ErrNoRows
+	}
+	// Replaying an earlier department change can publish a different
+	// Leave revision. Require the referenced publication and current
+	// member to establish the same exit, without equating their IDs.
+	var ok bool
+	err = tx.QueryRow(ctx, `SELECT old.employer_id<>$5 AND x.first_inactive=$6::date
+ FROM staffing.employment_action a
+ JOIN staffing.employment old ON (old.instance_id,old.id)=(a.instance_id,a.employment_id)
+ JOIN staffing.employment_exit x ON (x.instance_id,x.action_id,x.employment_id)=(a.instance_id,a.id,old.id)
+ JOIN staffing.assignment_exit stop ON (stop.instance_id,stop.assignment_id,stop.action_id,stop.first_inactive)=(a.instance_id,a.assignment_id,a.id,x.first_inactive)
+ JOIN staffing.employment_revision_publication pub ON (pub.instance_id,pub.assignment_id,pub.action_id,pub.revision)=(a.instance_id,a.assignment_id,a.id,$3)
+ JOIN staffing.assignment_member original ON (original.instance_id,original.assignment_id,original.version,original.action_id,original.revision)
+    =(pub.instance_id,pub.assignment_id,pub.version,pub.action_id,pub.revision)
+ JOIN staffing.assignment_head h ON (h.instance_id,h.assignment_id)=(a.instance_id,a.assignment_id)
+ JOIN staffing.assignment_member active ON (active.instance_id,active.assignment_id,active.version,active.action_id)
+    =(h.instance_id,h.assignment_id,h.version,a.id)
+ JOIN staffing.action_exit_evidence saved ON (saved.instance_id,saved.action_id,saved.revision,saved.fact_first_inactive)=(a.instance_id,a.id,pub.revision,x.first_inactive)
+ JOIN staffing.action_exit_evidence current_exit ON (current_exit.instance_id,current_exit.action_id,current_exit.revision,current_exit.fact_first_inactive)
+    =(a.instance_id,a.id,active.revision,x.first_inactive)
+ WHERE a.instance_id=$1 AND a.id=$2 AND a.kind='Leave' AND old.person_id=$4
+ AND lower(old.period)<x.first_inactive AND saved.is_object AND current_exit.is_object`, s.Instance, action, revision, v.Person, v.Employer, start).Scan(&ok)
+	return ok, err
+}

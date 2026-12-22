@@ -24,7 +24,7 @@ func (s *Store) requireActiveAdoption(ctx context.Context, result string) error 
 // Do not return on the first difference: a later proof, allocation or guard
 // may be unavailable, in which case no conclusion can be delivered.
 func (s *Store) CheckAdoption(ctx context.Context, result string) error {
-	changed, err := s.adoptionState(ctx, result)
+	changed, err := s.adoptionState(ctx, result, nil)
 	if err != nil {
 		return adoptionFailure(err)
 	}
@@ -34,7 +34,37 @@ func (s *Store) CheckAdoption(ctx context.Context, result string) error {
 	return nil
 }
 
-func (s *Store) adoptionState(ctx context.Context, result string) (bool, error) {
+// CheckTaxAdoption returns the employee proof lines actually used by
+// this taxable result. The original remains verifiable after a correction.
+// A carried allocation belongs to an earlier taxable result in the chain.
+func (s *Store) CheckTaxAdoption(ctx context.Context, result string) (p.AllocationResult, bool, error) {
+	var booked p.AllocationResult
+	changed, err := s.adoptionState(ctx, result, &booked)
+	if err != nil {
+		return p.AllocationResult{}, false, adoptionFailure(err)
+	}
+	projected, err := taxEvidence(booked.Quote)
+	if err != nil {
+		return p.AllocationResult{}, false, adoptionFailure(err)
+	}
+	var fresh []p.ObligationLine
+	for _, line := range projected.Lines {
+		if line.EmployeeCents == 0 {
+			continue
+		}
+		i := slices.IndexFunc(booked.Lines, func(a p.Allocation) bool { return a.Obligation == line.ID })
+		if i < 0 || booked.Lines[i].Original != "" {
+			return p.AllocationResult{}, false, adoptionFailure(missing())
+		}
+		if !booked.Lines[i].Carried {
+			fresh = append(fresh, line)
+		}
+	}
+	projected.Lines = fresh
+	return p.AllocationResult{Result: result, Previous: booked.Previous, Proposal: booked.Proposal, ProposalVersion: booked.ProposalVersion, Quote: projected}, changed, nil
+}
+
+func (s *Store) adoptionState(ctx context.Context, result string, adopted *p.AllocationResult) (bool, error) {
 	s = s.checkIdentities()
 	if _, err := s.enterprise(ctx, s.guard); err != nil {
 		return false, err
@@ -89,6 +119,19 @@ func (s *Store) adoptionState(ctx context.Context, result string) (bool, error) 
 	if err != nil {
 		return false, err
 	}
+	// The current census has taken the person lock. Validate the transfer
+	// on each adopted publication, independently of today's enrollment.
+	// A new publication is allowed to supersede an earlier complete one.
+	if !posts.vacant {
+		if err = s.verifyOriginalTransfer(ctx, q, posts.head); err != nil {
+			return false, err
+		}
+	}
+	if len(posts.original) > 0 {
+		if err = s.verifyOriginalTransfer(ctx, original.Quote, posts.original); err != nil {
+			return false, err
+		}
+	}
 	same, err := s.compareSources(ctx, now, q, uses)
 	if err != nil {
 		return false, err
@@ -113,7 +156,24 @@ func (s *Store) adoptionState(ctx context.Context, result string) (bool, error) 
 	if err = accessFailure(s.guard.ValidateUse()); err != nil {
 		return false, err
 	}
+	if adopted != nil {
+		*adopted = original.AllocationResult
+	}
 	return changed, nil
+}
+
+func (s *Store) verifyOriginalTransfer(ctx context.Context, q p.QuoteResult, uses []use) error {
+	if len(q.Lines) == 0 {
+		return missing()
+	}
+	if !q.Lines[0].Transferred {
+		return nil
+	}
+	post, err := originalPost(uses, q.Obligation.Person, q.Obligation.Assignment)
+	if err != nil {
+		return err
+	}
+	return s.verifyAdoptedIncome(ctx, post, q.Lines[0].Period, 2025)
 }
 
 func (s *Store) verifiedUses(ctx context.Context, b p.Obligation) ([]use, error) {
@@ -457,7 +517,7 @@ func (s *Store) verifyCurrentLine(ctx context.Context, b p.Obligation, l p.Oblig
  WHERE er.id=$10 AND er.revision=$5 AND er.category='enrollment'
  AND ar.id=$11 AND ar.revision=$6 AND ar.category='account' AND pr.category='policy'
  AND e.person_id=$12 AND e.assignment_id=$13 AND e.kind=$14 AND t.kind=e.kind AND t.region=$15
- AND e.declared_cents=$29 AND t.employee_bps=$30 AND t.employer_bps=$31
+ AND e.declared_cents=$29 AND t.employee_bps=$30 AND t.employer_bps=$31 AND e.income_year=CASE WHEN $32::boolean THEN 2025 ELSE 2024 END
  AND t.published<=(clock_timestamp() AT TIME ZONE 'Asia/Shanghai')::date
  AND (nullif($8,'') IS NULL OR EXISTS(
  SELECT FROM live qr JOIN contribution.proof q ON q.instance_id=$1 AND q.revision=qr.revision
@@ -472,7 +532,7 @@ func (s *Store) verifyCurrentLine(ctx context.Context, b p.Obligation, l p.Oblig
 		s.Instance, b.Authority, l.Period.From, l.Period.Until, l.EnrollmentVersion, l.AccountVersion, l.PolicyVersion, l.Proof.Revision,
 		l.Policy, l.Enrollment, l.Account, b.Person, b.Assignment, l.Kind, b.Region, l.Proof.ID, l.Proof.Status, l.Proof.AmountCents,
 		l.Proof.Origin, l.Proof.Event, l.Proof.Line, l.Proof.SourceVersion, l.Proof.BusinessDay, l.Proof.PaidOn,
-		l.ID, l.PayrollCents, l.CollectedCents, l.ReservedCents, l.DeclaredCents, l.EmployeeBPS, l.EmployerBPS).Scan(&valid)
+		l.ID, l.PayrollCents, l.CollectedCents, l.ReservedCents, l.DeclaredCents, l.EmployeeBPS, l.EmployerBPS, l.Transferred).Scan(&valid)
 	if err != nil {
 		return dependencyFailure(err)
 	}

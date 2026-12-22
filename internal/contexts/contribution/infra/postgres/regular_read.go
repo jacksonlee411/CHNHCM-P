@@ -180,7 +180,7 @@ func (s *Store) originalQuote(ctx context.Context, person, month, revision strin
 	tx, _ := dbtx.Require(ctx)
 	rows, e := tx.Query(ctx, `SELECT a.id::text,l.revision::text,coalesce(l.previous::text,''),a.kind,a.account_id::text,e.account_version::text,
  er.id::text,e.revision::text,pr.id::text,t.revision::text,l.base_version::text,e.assignment_id::text,e.eligibility,
- e.declared_cents,l.base_cents,l.employee_cents,l.employer_cents,l.delta_cents,l.employer_delta_cents,
+ e.income_year=2025,e.declared_cents,l.base_cents,l.employee_cents,l.employer_cents,l.delta_cents,l.employer_delta_cents,
  t.employee_bps,t.employer_bps,l.payroll_cents,l.collected_cents,l.reserved_cents,coalesce(l.proof_version::text,''),
  EXISTS(SELECT FROM contribution.reservation_review v WHERE v.instance_id=l.instance_id AND v.revision=l.revision)
  FROM contribution.obligation_line l JOIN contribution.obligation_account a ON a.instance_id=l.instance_id AND a.id=l.obligation_id
@@ -198,7 +198,7 @@ func (s *Store) originalQuote(ctx context.Context, person, month, revision strin
 		var disputed bool
 		l := p.ObligationLine{Period: period}
 		err := row.Scan(&l.ID, &l.Revision, &l.Previous, &l.Kind, &l.Account, &l.AccountVersion, &l.Enrollment, &l.EnrollmentVersion, &l.Policy, &l.PolicyVersion,
-			&l.BaseVersion, &l.Assignment, &l.Status, &l.DeclaredCents, &l.BaseCents, &l.EmployeeCents, &l.EmployerCents, &l.DeltaCents, &l.EmployerDeltaCents,
+			&l.BaseVersion, &l.Assignment, &l.Status, &l.Transferred, &l.DeclaredCents, &l.BaseCents, &l.EmployeeCents, &l.EmployerCents, &l.DeltaCents, &l.EmployerDeltaCents,
 			&l.EmployeeBPS, &l.EmployerBPS, &l.PayrollCents, &l.CollectedCents, &l.ReservedCents, &l.Proof.Revision, &disputed)
 		if disputed {
 			l.Status = "pending"
@@ -223,7 +223,7 @@ func (s *Store) originalQuote(ctx context.Context, person, month, revision strin
 	var amount, other int64
 	for i := range lines {
 		l := &lines[i]
-		if l.Kind != kinds[i] || l.Assignment != head.Assignment {
+		if l.Kind != kinds[i] || l.Assignment != head.Assignment || l.Transferred != lines[0].Transferred {
 			return zero, malformed()
 		}
 		amount += l.EmployeeCents

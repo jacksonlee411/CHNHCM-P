@@ -18,6 +18,8 @@ import (
 )
 
 type assessmentBasis struct {
+	HousingAverage2024   *int64          `json:"housingAverage2024,omitempty"`
+	HousingProof2024     string          `json:"housingProof2024,omitempty"`
 	annual               []p.SourceSlice // pre-union order for verification of complete earlier digests
 	Plan                 p.Plan
 	Input                d.Proposal
@@ -66,7 +68,7 @@ func (s *RegularStore) rules(ctx context.Context, b *assessmentBasis) error {
 	rows, err := tx.Query(ctx, `WITH active AS (SELECT r.* FROM tax.source_record r
  WHERE r.instance_id=$1 AND r.scope_id=$2 AND r.period @> $3::date AND r.action<>'delete'
  AND NOT EXISTS(SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision))
- SELECT i.assignment_id::text,i.assignment_source::text,i.revision::text,w.revision::text,w.region,t.revision::text,t.monthly_expense,
+ SELECT i.assignment_id::text,i.assignment_source::text,i.revision::text,w.revision::text,w.region,t.revision::text,t.monthly_expense,i.housing_average_2024_cents,coalesce(i.housing_average_2024_proof,''),
  to_char(lower(pr.period),'YYYY-MM-DD'),coalesce(to_char(upper(pr.period),'YYYY-MM-DD'),'')
  FROM active ir JOIN tax.tax_identity i USING(instance_id,revision)
  JOIN active wr ON wr.revision=i.registration_revision JOIN tax.withholding_registration w ON (w.instance_id,w.revision)=(wr.instance_id,wr.revision)
@@ -78,7 +80,7 @@ func (s *RegularStore) rules(ctx context.Context, b *assessmentBasis) error {
 	}
 	var post, source string
 	_, err = pgx.CollectExactlyOneRow(rows, func(row pgx.CollectableRow) (int, error) {
-		return 0, row.Scan(&post, &source, &b.Input.IdentityRevision, &b.Registration, &b.Region, &b.Policy.Revision, &b.Policy.MonthlyExpense, &b.Policy.Effective.From, &b.Policy.Effective.Until)
+		return 0, row.Scan(&post, &source, &b.Input.IdentityRevision, &b.Registration, &b.Region, &b.Policy.Revision, &b.Policy.MonthlyExpense, &b.HousingAverage2024, &b.HousingProof2024, &b.Policy.Effective.From, &b.Policy.Effective.Until)
 	})
 	if errors.Is(err, pgx.ErrTooManyRows) {
 		return pending()
@@ -137,11 +139,15 @@ func (s *RegularStore) proofs(ctx context.Context, b *assessmentBasis) ([]d.Appl
 	b.Contributions = cb
 	b.Input.ContributionVersion = cb.Revision
 	b.Input.ContributionKeys = slices.Clone(cb.Expected)
-	for _, c := range cb.Proofs {
+	for i, c := range cb.Proofs {
 		if c.Person != l.Person || c.Month != b.Plan.Month || !f.ValidID(c.Account) || !f.ValidID(c.Obligation) || !f.ValidID(c.Revision) ||
 			!f.ValidID(c.ProofRevision) || c.Kind == "" || c.Origin == "" || !f.ValidDate(c.BusinessDay) || c.BusinessDay > b.Input.Date || c.BusinessDay[:7] != c.Month || c.Status == "paid" && c.PaidOn != c.BusinessDay || c.Event == "" || c.Line == "" || c.SourceVersion == "" {
 			return nil, pending()
 		}
+		if err := b.applyHousingLimit(&c); err != nil {
+			return nil, err
+		}
+		b.Contributions.Proofs[i].Limit = c.Limit
 		// A monthly opening without detailed insurance lines reserves its
 		// entire special deduction month. Do not infer a remaining allowance.
 		var overlap bool
@@ -287,4 +293,19 @@ func (s *RegularStore) resolve(ctx context.Context, in p.EvaluateRequest) (asses
 		return b, pending()
 	}
 	return b, s.checkChain(ctx, l, nil)
+}
+
+func (b *assessmentBasis) applyHousingLimit(c *ContributionProof) error {
+	if !c.TransferHousing {
+		return nil
+	}
+	if c.Kind != "housing" || c.Status != "paid" || c.PaidOn != c.BusinessDay || b.HousingAverage2024 == nil || b.HousingProof2024 == "" {
+		return pending()
+	}
+	limit, err := d.TransferHousingLimit(b.Region, c.Month, b.Input.Date, c.BusinessDay, *b.HousingAverage2024, c.Limit, c.Paid)
+	if err != nil {
+		return pending()
+	}
+	c.Limit = limit
+	return nil
 }

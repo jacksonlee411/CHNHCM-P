@@ -25,7 +25,7 @@ export const sourceFields: Record<SourcePage, Fields> = {
     ['accountId', '经办账户', 'reference'], ['accountVersion', '账户修订', 'reference'],
     ['personId', '人员', 'reference'], ['assignmentId', '任职', 'reference'], ['assignmentSource', '任职版本', 'reference'],
     ['kind', '险种或缴存项目', insurance], ['eligibility', '参缴资格', { enrolled: '参缴', exempt: '免缴' }],
-    ['incomeSource', '收入来源记录', 'reference'], ['incomeYear', '收入年度', 'year'], ['declaredCents', '申报基数', 'money'],
+    ['incomeSource', '收入来源记录', 'reference'], ['incomeYear', '收入年度（2024 上年月均、2025 调入首月）', 'year'], ['declaredCents', '申报基数', 'money'],
   ],
   proofs: [
     ['enrollmentId', '参缴登记', 'reference'], ['enrollmentVersion', '登记修订', 'reference'],
@@ -37,6 +37,8 @@ export const sourceFields: Record<SourcePage, Fields> = {
   identities: [
     ['assignmentId', '任职', 'reference'], ['registrationRevision', '扣缴登记修订', 'reference'],
     ['residence', '税收身份', { resident: '居民个人' }], ['expenseMethod', '费用减除方式', { monthly: '按月' }], ['evidence', '身份依据'],
+    ['housingAverage2024Cents', '调入首月公积金扣除用的 2024 年月均工资', 'money'],
+    ['housingProof2024', '月均工资证明号及版本'],
   ],
   deductions: [
     ['category', '扣除类别'], ['item', '扣除项目'], ['beneficiary', '受益人'], ['proofId', '证明号'],
@@ -144,7 +146,9 @@ export function sourceCommand(page: SourcePage, draft: SourceDraft, source?: Sou
       return { member: row.member, sign: Number(row.sign) };
     }),
   };
-  const detail = serialize(values, sourceFields[page]);
+  const fields = sourceFields[page].filter(([key]) =>
+    (key !== 'housingAverage2024Cents' && key !== 'housingProof2024') || values[key]?.trim());
+  const detail = serialize(values, fields);
   if (page === 'enrollments') {
     delete detail.incomeSource;
     if (source && 'enrollment' in source && source.enrollment?.incomeSource)

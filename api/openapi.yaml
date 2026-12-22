@@ -18949,7 +18949,7 @@ components:
         kind: {type: string}
         eligibility: {type: string}
         incomeSource: {type: string, description: 首次登记省略，更正仅可省略或沿用原号。}
-        incomeYear: {type: integer}
+        incomeYear: {type: integer, description: 2024 表示本单位上年度月均工资，2025 仅表示上海 7 或 8 月整月调入本单位的首月工资。}
         declaredCents: {type: integer, format: int64}
     ContributionEnrollment:
       type: object
@@ -18964,7 +18964,7 @@ components:
         kind: {type: string}
         eligibility: {type: string}
         incomeSource: {type: string}
-        incomeYear: {type: integer}
+        incomeYear: {type: integer, description: 2024 表示本单位上年度月均工资，2025 仅表示上海 7 或 8 月整月调入本单位的首月工资。}
         declaredCents: {type: integer, format: int64}
     ContributionProofInput:
       type: object
@@ -19156,6 +19156,8 @@ components:
         registrationRevision: {type: string, format: uuid}
         residence: {type: string}
         expenseMethod: {type: string}
+        housingAverage2024Cents: {type: integer, format: int64, description: 调入首月公积金扣税核限的本人 2024 年月均工资，单位分。}
+        housingProof2024: {type: string, minLength: 1, maxLength: 500, description: 与上年度月均工资同时登记的证明号及版本。}
         evidence: {type: string}
     TaxPolicy:
       type: object

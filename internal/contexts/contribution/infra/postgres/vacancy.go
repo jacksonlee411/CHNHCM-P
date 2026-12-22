@@ -13,7 +13,6 @@ import (
 // Never pass an empty current roster off as an eligible new assessment.
 type adoptionPosts struct {
 	original, head []use
-	bearing        st.StatutoryPeriod
 	vacant         bool
 }
 
@@ -40,20 +39,53 @@ func (s *Store) verifyVacancy(ctx context.Context, g access.Guard, authority, em
 	if !empty {
 		return verificationFailure{}
 	}
-	for _, u := range saved.head {
-		if u.post.Assignment == assignment {
-			saved.bearing = u.post
-			break
+	// Check applicability on the adopted placement intervals, even when
+	// today's census no longer supplies any BU or location.
+	for _, version := range versions {
+		for _, u := range version {
+			if _, err = s.purposes(ctx, g, authority, u.post.Period, u.post.BU, u.post.Location); err != nil {
+				return err
+			}
 		}
 	}
-	post := saved.bearing
-	if post.Assignment != assignment || post.Employer != employer {
-		return verificationFailure{}
+	saved.vacant = true
+	return nil
+}
+
+// Use the same verified original for a still-active transfer and a
+// wholly vacant month. An assignment_use has no person column.
+func originalPost(uses []use, person, assignment string) (st.StatutoryPeriod, error) {
+	for _, u := range uses {
+		if u.post.Assignment == assignment {
+			post := u.post
+			post.Person = person
+			return post, nil
+		}
 	}
+	return st.StatutoryPeriod{}, verificationFailure{}
+}
+
+func (s *Store) verifyAdoptedIncome(ctx context.Context, post st.StatutoryPeriod, period f.Period, incomeYear int) error {
 	// A clipped adoption is not evidence for the declared annual basis.
 	// Its published assignment and employment were verified in validateUses.
 	year := f.Period{From: "2024-01-01", Until: "2025-01-01"}
-	spans, err := source.OriginalPayPeriods(ctx, assignment, post.Source, year)
+	if incomeYear == 2025 {
+		ok, err := s.checkTransfer(ctx, post, period)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return verificationFailure{}
+		}
+		year = period
+	} else if incomeYear != 2024 {
+		return verificationFailure{}
+	}
+	source, ok := s.Posts.(st.StatutoryVacancies)
+	if !ok {
+		return verificationFailure{}
+	}
+	spans, err := source.OriginalPayPeriods(ctx, post.Assignment, post.Source, year)
 	if err != nil {
 		return dependencyFailure(err)
 	}
@@ -68,15 +100,5 @@ func (s *Store) verifyVacancy(ctx context.Context, g access.Guard, authority, em
 		return verificationFailure{}
 	}
 
-	// Check applicability on the adopted placement intervals, even when
-	// today's census no longer supplies any BU or location.
-	for _, version := range versions {
-		for _, u := range version {
-			if _, err = s.purposes(ctx, g, authority, u.post.Period, u.post.BU, u.post.Location); err != nil {
-				return err
-			}
-		}
-	}
-	saved.vacant = true
 	return nil
 }

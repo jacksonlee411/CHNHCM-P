@@ -63,3 +63,10 @@ type StatutoryVacancies interface {
 	StatutoryMonthVacant(ctx context.Context, person string, period foundation.Period, assignments []string) (bool, error)
 	OriginalPayPeriods(ctx context.Context, assignment, source string, period foundation.Period) ([]foundation.Period, error)
 }
+
+// StatutoryTransfers confirms the origin of a particular published main
+// assignment under the person's census lock. The previous employer and
+// their records never leave staffing.
+type StatutoryTransfers interface {
+	TransferredEmployment(context.Context, StatutoryPeriod, string) (bool, error)
+}

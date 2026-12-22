@@ -27,6 +27,7 @@ type QuoteResult struct {
 }
 
 type ObligationLine struct {
+	Transferred                                                                            bool `json:"transferred,omitempty"`
 	ID, Revision, Previous, Kind, Account, AccountVersion, Enrollment, EnrollmentVersion   string
 	Policy, PolicyVersion, BaseVersion, Assignment, Status                                 string
 	Period                                                                                 foundation.Period

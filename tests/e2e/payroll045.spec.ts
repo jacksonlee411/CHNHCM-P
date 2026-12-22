@@ -1012,3 +1012,182 @@ async function payrollCatalog(page: Page) {
 
 test('045 实口 040 目录逐项按权办理及返回 1440×900', async ({ page }) => payrollCatalog(page));
 native200Test('045 实口 040 目录逐项按权办理及返回 原生 200%', async ({ page }) => payrollCatalog(page));
+
+// A separate synthetic payroll month checks the source editors without
+// changing the recorded four-calendar comparison or its independent amounts.
+async function sourceMenus326(page: Page, manager: Page, info: TestInfo, width: number) {
+  page.setDefaultTimeout(25_000);
+  manager.setDefaultTimeout(25_000);
+  const name = '修订核对' + randomUUID().slice(0, 6);
+  const s = await regular045(manager, page, name);
+  const day = s.month + '-01';
+  const byLabel = (label: string) => page.getByLabel(new RegExp('^' + label));
+  async function findDay() {
+    await byLabel('查询日期').fill(day);
+    await button(page, '查询').press('Enter');
+    await expect(page).toHaveURL(/businessAt=2025-07-01/);
+  }
+  async function choose(label: string, text: string) {
+    const group = page.getByRole('group', { name: label + '查询结果', exact: true });
+    const option = group.getByRole('button').filter({ hasText: text });
+    await expect(option).toHaveCount(1);
+    await option.press('Enter');
+  }
+  async function selectSource(label: string, value: string) {
+    await choose('经办账户', '社保');
+    await choose('人员', name);
+    await choose(label, value);
+  }
+  const shown = (label: string) => page.locator('.object-detail-field')
+    .filter({ has: page.getByText(label, { exact: true }) }).locator('.object-field-value');
+  async function capture(id: string) {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    const file = info.outputPath('326-' + id + '-' + width + '.png');
+    await captureDesktopWindow(page, file, width, 900);
+    await info.attach('326 ' + id, { path: file, contentType: 'image/png' });
+  }
+  async function save(path: string) {
+    const [response] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/' + path),
+      button(page, '保存').press('Enter'),
+    ]);
+    const body = await response.json();
+    expect(response.status(), body.code ?? body.message).toBe(200);
+    const sent = response.request().postDataJSON();
+    expect(sent.action).toBe('correct');
+    expect(body.previous).toBe(sent.expectedRevision);
+    await expect(page).toHaveURL(new RegExp('revision=' + body.revision));
+    await expect(button(page, '更正记录')).toBeVisible();
+    return { sent, body };
+  }
+  await use045(page, s.logins.tax);
+  await regularMenu045(page, '个税扣缴', '税收身份');
+  await findDay();
+  await page.getByRole('link').filter({ hasText: s.personId }).press('Enter');
+  await expect(shown('身份依据')).toHaveText('合成身份');
+  await expect(button(page, '更正记录')).toHaveCount(0);
+  const identityURL = page.url();
+  await use045(page, await s.identityCorrector());
+  await regularMenu045(page, '个税扣缴', '税收身份');
+  await findDay();
+  await page.getByRole('link').filter({ hasText: s.personId }).press('Enter');
+  await expect(page).toHaveURL(identityURL);
+  await button(page, '更正记录').press('Enter');
+  const average = byLabel('调入首月公积金扣除用的 2024 年月均工资');
+  const proof = byLabel('月均工资证明号及版本');
+  await average.fill('10000.00');
+  await expect(proof).toHaveJSProperty('required', true);
+  await button(page, '保存').press('Enter');
+  await expect(proof).toBeFocused();
+  await proof.fill('合成证明 2024 年第 1 版');
+  await capture('税收身份');
+  const tax = await save('tax/identities');
+  expect(tax.sent.identity).toMatchObject({ housingAverage2024Cents: 1000000, housingProof2024: '合成证明 2024 年第 1 版' });
+  await expect(shown('调入首月公积金扣除用的 2024 年月均工资')).toHaveText('10000.00元');
+  await expect(shown('月均工资证明号及版本')).toHaveText('合成证明 2024 年第 1 版');
+
+  // Republish the same post. The employee and original registration
+  // stay the same. No historical registration or proof is mutated.
+  await use045(manager, 'admin');
+  // A location registration republishes just this assignment without
+  // changing the employee transfer policy shared by other cases.
+  const moved = '2025-08-11';
+  const countries = await request(manager, 'GET', '/api/v1/country-regions?q=CN');
+  const cn = countries.body.items.find((r: { code: string }) => r.code === 'CN');
+  const areas = await request(manager, 'GET', '/api/v1/geo-areas?q=310115');
+  expect(areas.status, areas.body.message).toBe(200);
+  const pudong = areas.body.items.find((r: { code: string }) => r.code === '310115');
+  expect(pudong).toBeDefined();
+  const suffix = randomUUID().slice(0, 7);
+  const location = await request(manager, 'POST', '/api/v1/locations', {
+    code: 'LP' + suffix, name: '参缴工作地点' + suffix, countryRegionId: cn.id,
+    geoAreaId: pudong.id, addressLine: '合成地址', effectiveDate: moved, operationType: 'CREATE', operationReason: 'NEW_LOCATION',
+  }, randomUUID());
+  expect(location.status, location.body.message).toBe(201);
+  const path = '/api/v1/assignments/' + s.assignmentId + '?businessAt=' + moved;
+  const previous = (await request(manager, 'GET', path)).body.sourceVersion;
+  await postAwardFixture(manager, 'assignments/' + s.assignmentId + '/location-changes', {
+    expectedSourceVersion: previous, businessDate: moved, location: location.body.locationId,
+  });
+  const fresh = (await request(manager, 'GET', path)).body.sourceVersion;
+  expect(fresh).toMatch(uuid);
+  expect(fresh).not.toBe(previous);
+  await use045(page, s.logins.social);
+  await regularMenu045(page, '参缴', '参保与缴存登记');
+  await findDay();
+  await page.locator('a[href*="revision=' + s.enrollmentRevisions[0] + '"]').press('Enter');
+  await expect(link(page, '参缴证明')).toHaveAttribute('href', new RegExp('enrollmentVersion=' + s.enrollmentRevisions[0]));
+  const returnURL = page.url();
+  await link(page, '参缴证明').press('Enter');
+  await page.getByRole('link').filter({ hasText: 'pension' }).press('Enter');
+  await expect(button(page, '更正记录')).toBeVisible();
+  const receipt = new URL(page.url()).searchParams;
+  expect(receipt.get('enrollmentVersion')).toBe(s.enrollmentRevisions[0]);
+  const prior = await request(page, 'GET', '/api/v1/contribution/proofs/' + receipt.get('id') + '?revision=' + receipt.get('revision'));
+  expect(prior.status).toBe(200);
+  const proofPage = page;
+  page = await proofPage.context().newPage();
+  await page.goto(new URL('/', proofPage.url()).href);
+  await regularMenu045(page, '参缴', '参保与缴存登记');
+  await findDay();
+  await page.locator('a[href*="revision=' + s.enrollmentRevisions[0] + '"]').press('Enter');
+  await button(page, '更正记录').press('Enter');
+  await expect(shown('任职版本')).toHaveText(previous);
+  await selectSource('任职', s.assignmentId);
+  await expect(shown('任职版本')).toHaveText(fresh);
+  const declared = byLabel('申报基数');
+  await declared.fill('10200.00');
+  await button(page, '保留原版本').press('Enter');
+  await expect(shown('任职版本')).toHaveText(previous);
+  await expect(declared).toHaveValue('10200.00');
+  await declared.fill('10000.00');
+  await selectSource('任职', s.assignmentId);
+  await expect(shown('任职版本')).toHaveText(fresh);
+  await capture('参缴登记');
+  const enrollment = await save('contribution/enrollments');
+  expect(enrollment.sent.enrollment).toMatchObject({ assignmentId: s.assignmentId, assignmentSource: fresh, declaredCents: 1000000 });
+  await page.close();
+  page = proofPage;
+  await page.bringToFront();
+  const old = prior.body;
+  const unchanged = await request(page, 'POST', '/api/v1/contribution/proofs', {
+    action: 'correct', id: old.id, expectedRevision: old.revision, authorityId: old.authorityId,
+    from: old.from, until: old.until, proof: { ...old.proof, enrollmentVersion: enrollment.body.revision },
+  }, randomUUID());
+  expect(unchanged.status).toBe(409);
+  expect(unchanged.body.code).toBe('CONTRIBUTION_CHANGED');
+  await button(page, '更正记录').press('Enter');
+  await expect(shown('登记修订')).toHaveText(s.enrollmentRevisions[0]);
+  await selectSource('参缴登记', '养老保险');
+  await expect(shown('登记修订')).toHaveText(enrollment.body.revision);
+  const sourceVersion = randomUUID();
+  await byLabel('来源版本').fill(sourceVersion);
+  await capture('参缴证明');
+  const evidence = await save('contribution/proofs');
+  expect(evidence.sent.proof).toMatchObject({ sourceVersion, eventId: old.proof.eventId, lineId: old.proof.lineId,
+    enrollmentId: enrollment.body.id, enrollmentVersion: enrollment.body.revision });
+  expect(new URL(page.url()).searchParams.has('enrollmentVersion')).toBe(false);
+  await expect(shown('登记修订')).toHaveText(enrollment.body.revision);
+  await button(page, '返回参保与缴存登记').press('Enter');
+  await expect(page).toHaveURL(returnURL);
+  await expect(shown('任职版本')).toHaveText(previous);
+  await link(page, '返回列表').press('Enter');
+  await expect(byLabel('查询日期')).toHaveValue(day);
+}
+
+for (const width of [1440, 1280]) {
+  test('045 实口 326 税收身份和参缴原件更正 ' + (width === 1440 ? '1440×900' : '原生 200%'), async ({ page: manager }, info) => {
+    test.setTimeout(600_000);
+    const desktop = await nativeZoomBrowser(true, width);
+    try {
+      await desktop.page.goto('/');
+      await calibrateDesktopWindow(desktop.page, width);
+      await desktop.setZoom(width === 1440 ? 1 : 2);
+      expect(await desktop.page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]))
+        .toEqual(width === 1440 ? [1440, 900, 1] : [640, 450, 2]);
+      await sourceMenus326(desktop.page, manager, info, width);
+    } finally {
+      await desktop.close();
+    }
+  });
+}

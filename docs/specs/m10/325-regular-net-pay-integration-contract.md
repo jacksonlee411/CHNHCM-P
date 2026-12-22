@@ -27,6 +27,12 @@ D 按 [321 §4.3](../../plans/321-mainland-payroll-peoplesoft-roadmap.md#batch3-
 - 分撤读、试算、封存、评估、所得确认，覆盖正常入口、直达、历史、导出、回执及同号重送。受限原号不可枚举，可读无动作拒办，已获权但原版失效或同号异载冲突。先核现权再回执。撤权先提交时三域及成功回执零新增，办理先提交时保留合法原件，撤后不得越权读。按 [同因排查](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7739276267)，根管理员兼有国家职责时，无关角色、范围及字段三种版本锁各自不阻塞首授，必要版本必须串行并终检。非根和代理另验实际管理依据。纯主体配置不得附带人员。个人业务全员只接受显式全范围，选择、首建、原件、前后稿及提交均核真实人员任职、用途、责任主体、作用段和目录版，实例相同不证明归属。仅撤动作时业务原件仍按读权查，命令回执另核动作和读。按 [520](../x03/520-payroll-input-access-contract.md) 原归属回归。
 - A 仅用同构建受权投影，按 [012](../m02/012-m02-functional-and-interaction-design.md#m02-ui-viewport-matrix) 核四态、跨期切换、断联按号查回、旧响应、取消与焦点。受限链接和浏览器返回均需重判。失效单据保留获权原版，禁止沿旧稿重发。
 
+### 1.3 上海调入首月的纳税身份与实缴原件
+
+仅适用 [326 第 10.4 节](../../plans/326-access-platform.md#104-上海换单位后首月缴费与工资追加) 的完整调入月。依据[财税〔2006〕10 号](https://shanghai.chinatax.gov.cn/zcfw/zcfgk/grsds/200610/t288889.html)，单位和个人公积金的税前限额各自按本人上一年度月平均工资的 12% 核实。M11 在新扣缴主体的个人纳税身份上成对保存本人 2024 年月均工资和证明号及版本。两字段分别为 housingAverage2024Cents 和 housingProof2024，金额单位为分。维护、原号、改后修订和历史照原身份权限，非调入样本可留空，迁移 00159 不回填。证明由获权经办人登记，系统不直接向前单位核实真伪。
+
+上海样本仅处理上年月均不高于 36,921 元、两方限额能精确到分、双方等额、个人足缴且首次计划所得日与实际缴付日相同的情形。其他地区、超出范围、需要补计应税所得或资料不足均不按本例继续。个人月均工资 10,000 元时双方各限 1,200 元，调入实缴各 1,100 元，按 1,100 元扣除。若月均 7,400 元，任何一方缴 1,100 元都超过 888 元的限额。缴存基数、纳税限额、实缴额和所属单位分别保存，核定原件须留实际适用限额，不以实缴额冒充限额。仍按实际到账和所得原件确认，按原承诺复核身份、参缴及缴付修订，旧单位原账不转入。
+
 ## 2 封存资格及金额
 
 按 [F 逐源交件](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7739035384)和 [D 核定边界](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7739092087)。[现行写口](../../../internal/contexts/payroll/infra/postgres/settlement.go)的 `openOnlyBatch2` 同看本版与前版的 InputRevision、AdoptedAmountAffected、Benefit、Calculation。[读取判断](../../../internal/contexts/payroll/infra/postgres/settlement_read.go)与提交须同判。保留原保护，仅新建、可证明由同版服务端完整重建且全部成员满足条件的常规结果才走新路径。

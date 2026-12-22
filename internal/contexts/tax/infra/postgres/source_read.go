@@ -51,7 +51,7 @@ func (s *RegularStore) Source(ctx context.Context, kind, id, rev string) (p.Sour
 		v.Registration = x
 	case "identity":
 		x := new(p.Identity)
-		err = tx.QueryRow(ctx, `SELECT assignment_id::text,registration_revision::text,residence,expense_method,evidence FROM tax.tax_identity WHERE instance_id=$1 AND revision=$2`, s.Instance, rev).Scan(&x.Assignment, &x.Registration, &x.Residence, &x.Method, &x.Evidence)
+		err = tx.QueryRow(ctx, `SELECT assignment_id::text,registration_revision::text,residence,expense_method,evidence,housing_average_2024_cents,coalesce(housing_average_2024_proof,'') FROM tax.tax_identity WHERE instance_id=$1 AND revision=$2`, s.Instance, rev).Scan(&x.Assignment, &x.Registration, &x.Residence, &x.Method, &x.Evidence, &x.HousingAverage2024, &x.HousingProof2024)
 		v.Identity = x
 	case "policy":
 		x := new(p.Policy)
