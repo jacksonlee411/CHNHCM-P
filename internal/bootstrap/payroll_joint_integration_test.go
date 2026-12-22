@@ -647,7 +647,12 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 	for _, action := range []string{"payroll.read", "payroll.reverse", "payroll.accumulator.read", "payroll.accumulator.configure", "payroll.accumulator.opening", "payroll.accumulator.correct"} {
 		role := manager.payrollRole("独立反向 "+action, action)
 		scope := &a.PayrollScope{Payer: a.ScopeValue{ID: entity}, Definition: a.ScopeValue{ID: x.group["definitionId"].(string)}, Groups: []a.ScopeValue{{ID: x.group["id"].(string)}}}
-		manager.cmd(manager.root, a.ManagementCommand{Operation: "grant.issue", Subject: manager.account, Role: role, ConfigID: role, Source: "duty", Attribution: scope}, 200)
+		issued := manager.cmd(manager.root, a.ManagementCommand{Operation: "grant.issue", Subject: manager.account, Role: role, ConfigID: role, Source: "duty", Attribution: scope}, 200)
+		if nextEmployer && action == "payroll.accumulator.read" {
+			// Compare the actual T2 assignments of duty, without submitting
+			// wage, contribution or withholding originals to the manager.
+			checkStatutoryDiagnosis326(m, subject, taxRead, accountReads, manager.account, issued["target"].(string), x.group["id"].(string))
+		}
 		if secondGroup != nil {
 			scope := &a.PayrollScope{Payer: a.ScopeValue{ID: secondPayer}, Definition: a.ScopeValue{ID: secondGroup["definitionId"].(string)}, Groups: []a.ScopeValue{{ID: secondGroup["id"].(string)}}}
 			manager.cmd(manager.root, a.ManagementCommand{Operation: "grant.issue", Subject: manager.account, Role: role, ConfigID: role, Source: "duty", Attribution: scope}, 200)

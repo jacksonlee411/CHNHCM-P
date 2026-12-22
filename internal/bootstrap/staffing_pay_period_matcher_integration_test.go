@@ -256,6 +256,11 @@ func (p payDayProbe) gapsAndMissing(main, side string, month f.Period) {
 		WHERE (m.instance_id,m.assignment_id,m.version)=(h.instance_id,h.assignment_id,h.version)
 		AND h.instance_id=$1 AND h.assignment_id=$2 AND (a.instance_id,a.id)=(m.instance_id,m.action_id)
 		AND a.kind='AdditionalAssignment'`, side, 1)
+	terms, err := p.runtime.Hires.(*staffdb.Store).GrantTerms(bound, "enterprise", p.instance, side, "2027-04-12", true)
+	must(t, err)
+	if len(terms) != 1 || !terms[0].MissingPlacement || terms[0].Department == "" {
+		t.Fatal("缺起任成员但有安置的任职不应通过管理核对")
+	}
 	p.reject(bound, side, month, false)
 	must(t, tx.Rollback(ctx))
 	fresh := p.begin()

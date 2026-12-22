@@ -701,7 +701,7 @@ async function journey(p: Page, changeRole = false) {
     await expect(who).toBeVisible();
     // This person has no assignment. Reuse the same search while switching
     // both ways, and verify the server used the selected kind each time.
-    for (const source of ['employment', 'directory']) {
+    for (const source of ['employment', 'basepay', 'basepay-history', 'directory']) {
       const [response] = await Promise.all([
         p.waitForResponse(r => {
           const url = new URL(r.url());
@@ -714,7 +714,7 @@ async function journey(p: Page, changeRole = false) {
       expect(response.status()).toBe(200);
       await expect(subjectKind).toHaveValue(source);
       await expect(search).toHaveValue(name);
-      if (source === 'employment') {
+      if (source !== 'directory') {
         await expect(p.getByText('没有符合条件的记录', { exact: true })).toBeVisible();
         await expect(who).toHaveCount(0);
       } else await expect(who).toBeVisible();
@@ -932,10 +932,11 @@ test('027 T04 管理员开户、调整角色和逐份撤销', async ({ page }) =
 test('027 T04 管理员关键流程原生 200%', async () => {
   test.setTimeout(150000);
   bootstrap();
-  const browser = await nativeZoomBrowser(false, 1280);
+  const browser = await nativeZoomBrowser(true, 1280);
   try {
     await login(browser.page, loginName);
-    await expect(async () => browser.setZoom(2)).toPass({ timeout: 10000 });
+    await calibrateDesktopWindow(browser.page);
+    await browser.setZoom(2);
     await journey(browser.page);
   } finally {
     await browser.close();
@@ -1088,11 +1089,21 @@ test('027 T04 委派管理员仅见获管归属，撤去职责后旧表单和直
       if (entry.id === wider) withdrawn = assigned;
       await rootCommand({ operation: 'grant.issue', subject: recipient, ...binding, source: 'duty' });
     }
+    async function limitedGrants(operator: Page) {
+      await menu(operator, '授权', 'grants');
+      await operator.getByLabel('搜索登录名或显示名').fill(permitted);
+      await click(operator, '查询');
+      await operator.getByRole('link', { name: permitted, exact: true }).click();
+      await expect(operator.locator('.access-grant').filter({ hasText: '甲办事上限' + tag })).toBeVisible();
+      await expect(operator.getByRole('tab', { name: '实际查阅权限' })).toHaveCount(0);
+      const denied = await request(operator, 'GET',
+        '/api/v1/access/grants?subject=' + recipient + '&panel=diagnosis&source=basepay-history&q=' + tag);
+      expect(denied.status).toBe(403);
+      expect(denied.body).not.toHaveProperty('diagnosis');
+      expect(denied.body).not.toHaveProperty('inquiry');
+    }
     await limited.goto('/');
-    await menu(limited, '授权', 'grants');
-    await limited.getByLabel('搜索登录名或显示名').fill(permitted);
-    await click(limited, '查询');
-    await limited.getByRole('link', { name: permitted, exact: true }).click();
+    await limitedGrants(limited);
     const widerRow = limited.locator('.access-grant').filter({ hasText: widerName });
     const retained = limited.locator('.access-grant').filter({ hasText: '甲办事上限' + tag });
     const revoke = widerRow.getByRole('button', { name: '撤销此份授予' });
@@ -1130,7 +1141,17 @@ test('027 T04 委派管理员仅见获管归属，撤去职责后旧表单和直
     } finally {
       release();
     }
-
+    const zoomed = await nativeZoomBrowser(true);
+    try {
+      await login(zoomed.page, loginId);
+      await calibrateDesktopWindow(zoomed.page);
+      await zoomed.setZoom(2);
+      await limitedGrants(zoomed.page);
+      await expect(zoomed.page.getByText(widerName, { exact: false })).toHaveCount(0);
+      await captureDesktopWindow(zoomed.page, test.info().outputPath('limited-200.png'), 1280, 900);
+    } finally {
+      await zoomed.close();
+    }
   } finally {
     await limitedContext.close();
     await rootContext.close();
@@ -1496,18 +1517,34 @@ for (const zoom of [1, 2])
       await saveSalary(sample.assignment, 'FIRST', first, '12000');
       await saveSalary(secondary, 'FIRST', first, '8000');
       if (zoom === 1) await saveSalary(secondary, 'ADJUST', alternateDate, '12500');
-      const nativeManager = zoom === 2 ? await nativeZoomBrowser() : undefined;
-      const nativeClerk = zoom === 2 ? await nativeZoomBrowser() : undefined;
+      const population = '分页' + tag;
+      const roster = new Set<string>();
+      for (let i = 0; i < 21; i++) {
+        const person = await request(page, 'POST', '/api/v1/persons', {
+          submissionId: randomUUID(), name: population + String(i).padStart(2, '0'),
+          primaryDocument: { kind: 'passport', number: 'SYN-' + randomUUID() },
+        });
+        expect(person.status, person.body.message).toBe(200);
+        const post = await postAwardFixture(page, 'hires', {
+          person: person.body.id, employer: sample.employerId, job: sample.jobId,
+          department: sample.departmentId, arrival: entry, notice: '跨页查阅验证',
+        });
+        roster.add('inquiry-' + post.assignment);
+      }
+      const nativeManager = zoom === 2 ? await nativeZoomBrowser(true) : undefined;
+      const nativeClerk = zoom === 2 ? await nativeZoomBrowser(true) : undefined;
       try {
         const manager =
           nativeManager?.page ??
           (await browser.newPage({ viewport: { width: 1440, height: 900 } }));
         manager.setDefaultTimeout(14000);
         await login(manager, loginName);
-        if (nativeManager)
-          await expect(async () => nativeManager.setZoom(2)).toPass({
-            timeout: 10000,
-          });
+        if (nativeManager) {
+          await calibrateDesktopWindow(manager);
+          await nativeManager.setZoom(2);
+        }
+        expect(await manager.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]))
+          .toEqual(zoom === 2 ? [640, 450, 2] : [1440, 900, 1]);
         const user = 'pay-' + tag;
         await menu(manager, '账号', 'accounts');
         await click(manager, '开户');
@@ -1567,6 +1604,12 @@ for (const zoom of [1, 2])
           ['任职安排', '任职依据'],
         );
         await publish(payRole, ['查看任职的个人基本工资'], ['工资金额']);
+        const historyRole = '工资历史-' + tag;
+        await publish(
+          historyRole,
+          ['查看任职的个人基本工资', '查看个人工资核定历史'],
+          ['工资金额', '核定历史'],
+        );
         async function accountGrants(operator: Page) {
           await menu(operator, '授权', 'grants');
           const filter = operator.getByLabel('搜索登录名或显示名');
@@ -1627,10 +1670,12 @@ for (const zoom of [1, 2])
           (await browser.newPage({ viewport: { width: 1440, height: 900 } }));
         clerk.setDefaultTimeout(14000);
         await login(clerk, user);
-        if (nativeClerk)
-          await expect(async () => nativeClerk.setZoom(2)).toPass({
-            timeout: 10000,
-          });
+        if (nativeClerk) {
+          await calibrateDesktopWindow(clerk);
+          await nativeClerk.setZoom(2);
+        }
+        expect(await clerk.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]))
+          .toEqual(zoom === 2 ? [640, 450, 2] : [1440, 900, 1]);
         const directory = async () =>
           await request(clerk, 'POST', '/api/v1/personnel/directory/query', {
             page: 1,
@@ -1659,6 +1704,107 @@ for (const zoom of [1, 2])
         });
         await issue(termRole, secondary);
         const duty = await issue(payRole, secondary);
+        const [context] = await Promise.all([
+          clerk.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/access/context'),
+          clerk.reload(),
+        ]);
+        expect(context.status()).toBe(200);
+        if (nativeClerk) {
+          await click(clerk, '打开导航');
+          const drawer = clerk.locator('#navigation-drawer');
+          const settings = drawer.getByRole('button', { name: '设置', exact: true });
+          if ((await settings.getAttribute('aria-expanded')) !== 'true') await settings.click();
+          await expect(drawer.getByRole('button', { name: '组织配置', exact: true })).toBeVisible();
+          await expect(drawer.getByRole('button', { name: '安全管理', exact: true })).toHaveCount(0);
+          await clerk.keyboard.press('Escape');
+          await expect(drawer).toBeHidden();
+        } else {
+          await expect(clerk.getByRole('button', { name: '组织配置', exact: true })).toBeVisible();
+          await expect(clerk.getByRole('button', { name: '安全管理', exact: true })).toHaveCount(0);
+        }
+        const self = (await request(clerk, 'GET', '/api/v1/session')).body.subjectId;
+        const management = await request(clerk, 'GET',
+          '/api/v1/access/grants?subject=' + self + '&panel=diagnosis&source=basepay-history&record=' + secondary);
+        expect(management.status).toBe(403);
+        expect(management.body).not.toHaveProperty('diagnosis');
+        expect(management.body).not.toHaveProperty('inquiry');
+        let diagnosisStep = 0;
+        async function diagnose(kind: 'basepay' | 'basepay-history', id: string, message: string) {
+          await manager.getByRole('tab', { name: '实际查阅权限', exact: true }).press('Enter');
+          const purpose = manager.getByRole('combobox', { name: '查阅内容', exact: true });
+          await purpose.selectOption(kind);
+          await expect(manager).toHaveURL(new RegExp('inquiryKind=' + kind + '(&|$)'));
+          const find = manager.getByLabel('搜索姓名或人员编号', { exact: true });
+          await find.fill(sample.name);
+          await find.press('Enter');
+          const choice = manager.locator('#inquiry-' + id);
+          await expect(choice).toContainText(id === secondary ? '兼岗' : '主岗');
+          await choice.press('Enter');
+          const result = manager.locator('#inquiry-result');
+          await expect(result).toBeFocused();
+          await expect(result).toContainText(message);
+          await expect(result).not.toContainText(/8,?000|12,?500/);
+          await expect(result).toBeInViewport({ ratio: 1 });
+          expect(await manager.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+          const header = manager.locator('.app-header');
+          // At 640 CSS pixels the shared layout scrolls the document.
+          if (zoom === 1) await expect(header).toBeInViewport({ ratio: 1 });
+          await expect(header.getByRole('button', { name: '退出' })).toBeVisible();
+          const bounds = await result.evaluate(el => {
+            const bar = document.querySelector('.app-header')!;
+            const bounds = bar.getBoundingClientRect();
+            const fixed = getComputedStyle(bar).position === 'fixed';
+            return [fixed, bounds.top + scrollY, el.getBoundingClientRect().top >= bounds.bottom];
+          });
+          expect(bounds).toEqual([zoom === 1, 0, true]);
+          const path = test.info().outputPath(`diagnosis-${zoom * 100}-${++diagnosisStep}.png`);
+          if (nativeManager) await captureDesktopWindow(manager, path, 1280, 900);
+          else await manager.screenshot({ path });
+          await test.info().attach(kind + '-' + message, { path, contentType: 'image/png' });
+          const back = manager.getByRole('button', { name: '返回查询结果' });
+          await manager.keyboard.press('Tab');
+          await expect(back).toBeFocused();
+          await expect(back).toBeInViewport({ ratio: 1 });
+          await back.press('Enter');
+          await expect(choice).toBeFocused();
+          await expect(find).toHaveValue(sample.name);
+          await manager.getByRole('tab', { name: '业务授予', exact: true }).press('Enter');
+          await expect(manager.getByRole('button', { name: '授予权限', exact: true })).toBeVisible();
+        }
+        await manager.getByRole('tab', { name: '实际查阅权限', exact: true }).press('Enter');
+        await manager.getByRole('combobox', { name: '查阅内容', exact: true }).selectOption('basepay-history');
+        await expect(manager).toHaveURL(/inquiryKind=basepay-history(&|$)/);
+        const query = manager.getByLabel('搜索姓名或人员编号', { exact: true });
+        await query.fill(population);
+        await query.press('Enter');
+        const results = manager.locator('button[id^="inquiry-"]');
+        await expect(results).toHaveCount(20);
+        const firstPage = await results.evaluateAll(rows => rows.map(row => row.id));
+        const pager = manager.locator('#inquiry-query');
+        await pager.getByRole('button', {name: '下一页'}).press('Enter');
+        await expect(results).toHaveCount(1);
+        await expect(pager).toBeFocused();
+        const last = await results.first().getAttribute('id');
+        expect(new Set([...firstPage, last])).toEqual(roster);
+        await results.first().press('Enter');
+        await expect(manager.locator('#inquiry-result')).toContainText('任职查阅未通过');
+        await manager.getByRole('button', { name: '返回查询结果' }).press('Enter');
+        await expect(results).toHaveCount(1);
+        await expect(results.first()).toBeFocused();
+        await expect(results.first()).toHaveAttribute('id', last!);
+        await expect(query).toHaveValue(population);
+        await pager.getByRole('button', {name: '上一页'}).press('Enter');
+        await expect(results).toHaveCount(20);
+        expect(await results.evaluateAll(rows => rows.map(row => row.id))).toEqual(firstPage);
+        await manager.getByRole('tab', { name: '业务授予', exact: true }).press('Enter');
+        await expect(manager.getByRole('button', { name: '授予权限', exact: true })).toBeVisible();
+        await diagnose('basepay', secondary, '已取得此项查阅权限');
+        await diagnose('basepay', sample.assignment, '任职查阅未通过');
+        await diagnose('basepay-history', secondary, '基本工资历史查阅未通过');
+        const history = await issue(historyRole, secondary);
+        await diagnose('basepay-history', secondary, '已取得此项查阅权限');
+        await revoke(history);
+        await diagnose('basepay-history', secondary, '基本工资历史查阅未通过');
         expect((await directory()).body).toMatchObject({
           people: 1,
           assignments: 1,
@@ -1814,7 +1960,15 @@ for (const zoom of [1, 2])
           await expect(draft.getByLabel('授予来源')).toHaveValue('proxy');
           await expect(draft.getByLabel('代理到期')).toHaveValue(until);
           await expect(termPicker).toHaveValue('');
+          // The rejected draft reloads the department, including the other
+          // employees used for paging. Check the original person again.
+          const search = draft.getByLabel('姓名或人员编号');
+          await expect(search).toHaveValue('');
+          await expect(termPicker.locator('option')).toHaveCount(21);
+          await expect(termPicker.locator('option[value="' + secondary + '"]')).toHaveCount(0);
+          await search.fill(sample.name);
           await expect(termPicker.locator('option')).toHaveCount(2);
+          await expect(termPicker.locator('option').last()).toHaveAttribute('value', sample.assignment);
           await termPicker.selectOption(sample.assignment);
           await save(manager);
           await expect(draft).toHaveCount(0);

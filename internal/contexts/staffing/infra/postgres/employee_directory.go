@@ -79,7 +79,7 @@ func (s *Store) directory(ctx context.Context, c f.Credentials, q h.AssignmentQu
 		serviceList := personnel && out.BusinessAt == today && hasServiceArrangement(u.guard)
 		rows, e := u.tx.Query(ctx, `SELECT h.version,t.id,t.person_id,t.employment_id,t.record_number,d.department_id,e.employer_id,
  d.adopted_department_name,d.adopted_job_name,coalesce(d.adopted_position_name,''),lower(t.period)::text,
- coalesce(ended.first_inactive::text,upper(t.period)::text,''),coalesce(s.department_id::text,''),coalesce(s.grade_id::text,'')`+queryTermSource+`
+ coalesce(ended.first_inactive::text,upper(t.period)::text,''),coalesce(s.department_id::text,''),`+queryPublishedGrade+queryTermSource+`
  JOIN staffing.assignment_placement_details d ON (d.instance_id,d.assignment_id,d.version)=(t.instance_id,t.id,h.version)
  WHERE t.instance_id=$1 AND $4 AND (d.period @> $6::date OR ($5 AND lower(t.period)>$6::date AND d.period @> lower(t.period)))
  AND ($3='' OR t.person_id=NULLIF($3,'')::uuid) ORDER BY t.person_id,t.record_number,lower(t.period),t.id`, s.Instance, today, q.Person, ok || serviceList, personnel, out.BusinessAt)

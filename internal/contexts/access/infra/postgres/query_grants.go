@@ -195,6 +195,15 @@ func (s *Store) EmploymentQuery(ctx context.Context, tx pgx.Tx, actor, action st
 	return s.employmentDecision(ctx, g, rules, action, t, capability, fields...)
 }
 func (s *Store) employmentDecision(ctx context.Context, g *guard, rules []queryRule, action string, t access.QueryTerm, capability bool, fields ...string) (bool, error) {
+	set, err := s.employmentRules(ctx, g, rules, action, t, capability, fields...)
+	if err != nil {
+		return false, err
+	}
+	allowed := set.authorize(g, employmentAllowed)
+	return allowed, g.useFailure
+}
+
+func (s *Store) employmentRules(ctx context.Context, g *guard, rules []queryRule, action string, t access.QueryTerm, capability bool, fields ...string) (directedRules, error) {
 	var applicable []queryRule
 	purpose := "employment." + action
 	for i := range rules {
@@ -208,12 +217,7 @@ func (s *Store) employmentDecision(ctx context.Context, g *guard, rules []queryR
 			applicable = append(applicable, *r)
 		}
 	}
-	set, err := s.directedRules(ctx, g, applicable, t, capability, false)
-	if err != nil {
-		return false, err
-	}
-	allowed := set.authorize(g, employmentAllowed)
-	return allowed, g.useFailure
+	return s.directedRules(ctx, g, applicable, t, capability, false)
 }
 
 func directoryGrants(rules []queryRule, now time.Time) []access.PersonGrant {

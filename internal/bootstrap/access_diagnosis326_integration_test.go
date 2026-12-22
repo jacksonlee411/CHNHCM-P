@@ -6,7 +6,10 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
+	"github.com/jackc/pgx/v5/pgconn"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -342,6 +345,10 @@ func TestTargetDiagnosis326(t *testing.T) {
 		verify("缺少相应的有效业务职责")
 		role := m.role(purpose, "enterprise", m.enterprise)
 		cmd := a.ManagementCommand{Operation: "grant.issue", Subject: m.account, Source: "duty", Role: role.ID, Scope: role.Scope, Fields: role.Fields, QueryTarget: target, TargetVersion: found.Inquiry[0].Version}
+		scheduled := cmd
+		starts := time.Now().Add(time.Hour)
+		scheduled.From = &starts
+		preview(scheduled, "生效时的任职和职责范围尚未确认")
 		preview(cmd, "新增查阅权限")
 		verify("缺少相应的有效业务职责")
 		id := m.grant(role, target, "duty", nil)
@@ -670,4 +677,254 @@ func TestManagementReceiptWindow326(t *testing.T) {
 	checkNoResult(t, value, err, nil)
 	value, err = m.runtime.Management.Manage(m.ctx, creds, cmd)
 	checkNoResult(t, value, err, nil)
+}
+
+func TestBasePayDiagnosis326(t *testing.T) {
+	const day = "2026-11-01"
+	x := setupDatedAssignment(t, day, "基本工资查阅示例")
+	policy := x.h.b.call("GET", "/api/v1/assignment-policies", nil, "", 200)
+	x.h.b.call("POST", "/api/v1/assignment-policies", planBody{"expectedVersion": policy["version"], "row": planBody{"id": f.NewID(), "category": "Employee", "purpose": "secondary", "mode": "JobOnly", "from": day}}, f.NewID(), 200)
+	m := newQueryManager(x.h.f, x.bu)
+	main := x.hire["assignment"].(string)
+	other := x.h.b.call("POST", "/api/v1/departments", departmentCreateBody("SECOND", x.bu), f.NewID(), 201)["departmentId"].(string)
+	path := "/api/v1/assignments/" + main
+	term := x.h.b.call("GET", path+"?businessAt="+day, nil, "", 200)
+	side := x.h.b.call("POST", path+"/additional-assignments", planBody{"expectedSourceVersion": term["sourceVersion"], "from": "2026-11-02", "parallel": false, "job": x.job, "department": other, "notice": "跨部门兼岗"}, f.NewID(), 200)["assignment"].(string)
+	grants := "grants?subject=" + m.account
+	check := func(post string, amount, history bool, why string) {
+		t.Helper()
+		status := 404
+		if amount {
+			status = 200
+		}
+		m.clerk.call("GET", "/api/v1/compensation/assignments/"+post+"/base-pay/context?businessAt=2026-11-02", nil, "", status)
+		realHistory, err := x.h.f.runtime.Compensation.PayHistoryAccess(x.h.f.ctx, resultCredentials(t, m.clerk), post)
+		must(t, err)
+		if realHistory != history {
+			t.Fatalf("历史权限=%v，应为 %v", realHistory, history)
+		}
+		for _, purpose := range []string{"basepay", "basepay-history"} {
+			want := amount
+			if purpose == "basepay-history" {
+				want = history
+			}
+			query := grants + "&panel=diagnosis&source=" + purpose
+			v := viewMgmt(t, m.root, query+"&record="+post)
+			if len(v.Inquiry) != 1 || v.Inquiry[0].ID != post || len(v.Grants) != 0 || strings.Contains(v.Diagnosis, "已取得此项查阅权限") != want || (!want && !strings.Contains(v.Diagnosis, why)) {
+				t.Fatalf("%s 权限核对不符，预期 %v %s，实际 %s", purpose, want, why, v.Diagnosis)
+			}
+			m.clerk.call("GET", "/api/v1/access/"+query+"&record="+post, nil, "", 403)
+		}
+	}
+	search := viewMgmt(t, m.root, grants+"&panel=diagnosis&source=basepay-history&q=工资查阅示例")
+	if len(search.Inquiry) != 2 || search.Diagnosis != "" {
+		t.Fatal("主兼岗搜索错漏")
+	}
+	emp := m.role("employment", "enterprise", m.enterprise)
+	current := m.role("basepay", "department", x.dep)
+	pay := m.grant(current, main, "duty", nil)
+	check(main, false, false, "任职查阅未通过")
+	employment := m.grant(emp, main, "duty", nil)
+	m.grant(emp, side, "duty", nil)
+	check(main, true, false, "历史查阅未通过")
+	check(side, false, false, "金额查阅未通过")
+	add := func(action string, deny bool, until *time.Time) {
+		id := f.NewID()
+		_, e := m.admin.Exec(m.ctx, "SELECT access.import_query_grant($1,$2,$3,'migration',$4,ARRAY['amount'],NULL,NULL,NULL,$5,NULL,$6,NULL,NULL,$7)", m.instance, m.account, id, action, main, deny, until)
+		if !deny {
+			must(t, e)
+			return
+		}
+		var constraint *pgconn.PgError
+		if !errors.As(e, &constraint) || constraint.Code != "23514" || constraint.ConstraintName != "pay_scope_predicate" || m.scalar("SELECT count(*) FROM access.grant_assignment WHERE grant_id=$1", id) != 0 {
+			t.Fatal("非法的定向拒绝应在入库时整笔拦截", e)
+		}
+	}
+	add("basepay.history", false, nil)
+	check(main, true, true, "")
+	cmd := a.ManagementCommand{Instance: m.instance, Request: f.NewID(), Operation: "grant.revoke", Subject: m.account, ID: pay, Revision: 1}
+	raw, err := json.Marshal(m.root.call("POST", "/api/v1/access/preview", cmd, "", 200))
+	must(t, err)
+	if strings.Count(string(raw), "失去查阅权限") != 2 || !strings.Contains(string(raw), "基本工资历史") {
+		t.Fatalf("预览须同时说明金额和历史 %s", raw)
+	}
+	check(main, true, true, "")
+	for _, policy := range [][2]string{{"fields", current.Fields}, {"scope", current.Scope}} {
+		impact := viewMgmt(t, m.root, "roles?object="+policy[1]+"&panel=references&state=impact").Impact
+		if impact == nil || impact.Token == "" || impact.Grants != 1 {
+			t.Fatal("金额查阅职责的引用不符", policy[0], impact)
+		}
+		disable := a.ManagementCommand{Instance: m.instance, Request: f.NewID(), Operation: "version.disable", Version: &a.Definition{Kind: policy[0]}, ID: policy[1], Revision: 1, ImpactToken: impact.Token}
+		result, e := json.Marshal(m.root.call("POST", "/api/v1/access/preview", disable, "", 200))
+		must(t, e)
+		text := string(result)
+		if strings.Count(text, "失去查阅权限") != 2 || !strings.Contains(text, "基本工资历史") || !strings.Contains(text, "基本工资金额") || strings.Contains(text, "缺少可核对的具体对象") {
+			t.Fatalf("停用 %s 须预览同岗金额及历史查阅的变化 %s", policy[0], result)
+		}
+		check(main, true, true, "")
+	}
+	m.revoke(pay)
+	check(main, false, false, "金额查阅未通过")
+	until := time.Now().Add(-time.Second)
+	add("basepay.read", false, &until)
+	check(main, false, false, "金额查阅未通过")
+	end := time.Now().Add(time.Hour)
+	proxy := m.grant(current, main, "proxy", &end)
+	check(main, true, true, "")
+	// The storage contract rejects a directed amount denial. Check
+	// the rejection here and the kernel's deny priority separately.
+	add("basepay.read", true, nil)
+	check(main, true, true, "")
+	m.revoke(proxy)
+	otherPay := m.role("basepay.history", "enterprise", m.enterprise)
+	otherGrant := m.grant(otherPay, side, "duty", nil)
+	check(main, false, false, "代理已撤回")
+	check(side, true, true, "")
+	m.revoke(otherGrant)
+	// The selected clerk still has the history rule. Wait at the
+	// administrator's final session update while amount access ends.
+	waitExpiry := func(role a.Definition, post string, continuous bool) {
+		t.Helper()
+		var boundary time.Time
+		must(t, m.admin.QueryRow(m.ctx, "SELECT clock_timestamp()+interval '4 seconds'").Scan(&boundary))
+		m.grant(role, post, "proxy", &boundary)
+		tx, e := m.admin.Begin(m.ctx)
+		must(t, e)
+		defer tx.Rollback(m.ctx)
+		_, e = tx.Exec(m.ctx, "SELECT session_id FROM access.session WHERE instance_id=$1 AND principal_id=$2 FOR UPDATE", m.instance, m.root.subject)
+		must(t, e)
+		type receipt struct {
+			status int
+			data   planBody
+			err    error
+		}
+		done := make(chan receipt, 1)
+		go func() {
+			status, data, err := m.root.response("GET", "/api/v1/access/"+grants+"&panel=diagnosis&source=basepay-history&record="+main, nil, "")
+			done <- receipt{status, data, err}
+		}()
+		waitForBlockedTransaction(t, m.fixture, tx.Conn().PgConn().PID())
+		var waiting bool
+		must(t, tx.QueryRow(m.ctx, "SELECT clock_timestamp()<$1::timestamptz AND EXISTS(SELECT FROM pg_stat_activity WHERE pg_backend_pid()=ANY(pg_blocking_pids(pid)) AND query ILIKE '%FROM access.session%FOR UPDATE%')", boundary).Scan(&waiting))
+		if !waiting {
+			t.Fatal("金额权限到期前未等到最终会话更新")
+		}
+		_, e = tx.Exec(m.ctx, "SELECT pg_sleep_until($1::timestamptz)", boundary)
+		must(t, e)
+		must(t, tx.Commit(m.ctx))
+		got := <-done
+		must(t, got.err)
+		if continuous {
+			if got.status != 200 || !strings.Contains(got.data["diagnosis"].(string), "已取得此项查阅权限") {
+				t.Fatalf("始终有权，诊断不应失效 %d %v", got.status, got.data["code"])
+			}
+			return
+		}
+		if got.status != 403 || got.data["code"] != "ACCESS_DENIED" || got.data["inquiry"] != nil || got.data["diagnosis"] != nil {
+			t.Fatal("金额权限到期后不应交付旧历史查阅结论", got.status, got.data["code"])
+		}
+	}
+	waitExpiry(current, main, false)
+	check(main, false, false, "代理已到期")
+	both := m.grant(otherPay, main, "duty", nil)
+	waitExpiry(otherPay, side, true)
+	waitExpiry(current, main, true)
+	check(main, true, true, "")
+	detail := viewMgmt(t, m.root, grants+"&record="+both)
+	found := false
+	for _, g := range detail.Grants {
+		if g.ID == both {
+			if !strings.Contains(strings.Join(g.Diagnosis, " "), "基本工资历史") {
+				t.Fatal("缺少历史查阅依据", g.Diagnosis)
+			}
+			found = true
+		} else if len(g.Diagnosis) != 0 {
+			t.Fatal("其他授予不应带出诊断")
+		}
+	}
+	if !found {
+		t.Fatal("未定位所选授予")
+	}
+	m.revoke(employment)
+	check(main, false, false, "任职查阅未通过")
+
+	// An ended secondary assignment no longer has a current department.
+	// Complete directed grants still cover its published historical segment.
+	m.grant(otherPay, side, "duty", nil)
+	oldPath := "/api/v1/assignments/" + side
+	oldHead := x.h.b.call("GET", oldPath+"?businessAt=2026-11-05", nil, "", 200)
+	x.h.b.call("POST", oldPath+"/end", planBody{"expectedSourceVersion": oldHead["sourceVersion"], "date": "2026-11-05", "meaning": "last-active", "notice": "兼岗结束"}, f.NewID(), 200)
+	check(side, true, true, "")
+	ended := viewMgmt(t, m.root, grants+"&panel=diagnosis&source=basepay-history&record="+side)
+	if ended.Inquiry[0].DepartmentName != "" || ended.Inquiry[0].Last != "2026-11-05" {
+		t.Fatal("离岗后沿用原部门")
+	}
+}
+
+func TestInquiryPages326(t *testing.T) {
+	x := jointPayrollNamed(t, "合成人员0000")
+	for i := 1; i <= 21; i++ {
+		x.hire326(i)
+	}
+	m := newQueryManager(x.f, x.sample.bu)
+	path := "grants?subject=" + m.account + "&panel=diagnosis&source=basepay-history&q=合成人员"
+	first := viewMgmt(t, m.root, path)
+	second := viewMgmt(t, m.root, path+"&page=1")
+	if len(first.Inquiry) != 20 || len(second.Inquiry) != 2 || first.Total != 22 || second.Total != 22 || second.Page != 1 {
+		t.Fatalf("查询跨页人数 %d %d %d %d", len(first.Inquiry), len(second.Inquiry), first.Total, second.Total)
+	}
+	seen := map[string]bool{}
+	for _, row := range append(first.Inquiry, second.Inquiry...) {
+		if row.ID == "" || seen[row.ID] {
+			t.Fatal("翻页重复或缺失任职")
+		}
+		seen[row.ID] = true
+	}
+	selected := second.Inquiry[0].ID
+	single := viewMgmt(t, m.root, path+"&page=1&record="+selected)
+	if len(single.Inquiry) != 1 || single.Inquiry[0].ID != selected || !strings.Contains(single.Diagnosis, "任职查阅未通过") {
+		t.Fatal("第二页查阅的任职不符")
+	}
+	if !reflect.DeepEqual(second.Inquiry, viewMgmt(t, m.root, path+"&page=1").Inquiry) || !reflect.DeepEqual(first.Inquiry, viewMgmt(t, m.root, path).Inquiry) {
+		t.Fatal("返回后结果顺序变化")
+	}
+}
+
+// A duty is not evidence that payroll, enrollment and tax originals
+// were supplied. Inspect the real grants used by the new employer.
+func checkStatutoryDiagnosis326(m *managementFixture, subject, taxRead string, contributions []string, paySubject, balance, group string) {
+	t := m.t
+	t.Helper()
+	check := func(account, id, action string, expected ...string) a.ManagedGrant {
+		t.Helper()
+		view := viewMgmt(t, m.root, "grants?subject="+account+"&panel=grants&record="+id)
+		for _, g := range view.Grants {
+			if g.ID != id {
+				continue
+			}
+			note := strings.Join(g.Diagnosis, " ")
+			if g.Subject != account || g.State != "active" || !slices.Contains(g.Actions, action) || !strings.Contains(note, "无法确认具体办理结果") || strings.Contains(note, "已取得此项查阅权限") {
+				t.Fatalf("授予明细不得把角色当作办理结论 %s %s", action, note)
+			}
+			for _, word := range expected {
+				if !strings.Contains(note, word) {
+					t.Fatalf("%s 明细未提示核对%s", action, word)
+				}
+			}
+			return g
+		}
+		t.Fatalf("未返回所选授予 %s", action)
+		return a.ManagedGrant{}
+	}
+	check(subject, taxRead, "tax.read", "扣缴主体", "所得月份", "税账", "扣缴登记", "原件")
+	if len(contributions) != 2 || contributions[0] == contributions[1] {
+		t.Fatal("应分别登记社保和住房公积金账户")
+	}
+	for _, id := range contributions {
+		check(subject, id, "contribution.read", "经办账户", "参缴月", "凭据", "个人缴费依据", "单位承担金额")
+	}
+	seen := check(paySubject, balance, "payroll.accumulator.read", "支付主体", "薪资组", "所属月", "归组分摊", "累计查阅")
+	if seen.Attribution == nil || len(seen.Attribution.Groups) != 1 || seen.Attribution.Groups[0].ID != group {
+		t.Fatal("明细未对应指定薪资组")
+	}
 }

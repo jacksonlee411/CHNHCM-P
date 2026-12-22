@@ -373,12 +373,17 @@ func TestBenefitEnrollmentPersonAccess(t *testing.T) {
 		t.Logf("dual person=%s main=%s side=%s enrollment=%s revision=%s request=%s", x.person, main, side, original.ID, original.Revision, request.Request)
 	})
 	recognition := m.role("employment", "enterprise", m.enterprise)
-	for _, id := range []string{main, side} {
-		path := "/api/v1/benefits/assignments/" + id + "/personal-costs?month=2027-04"
-		m.clerk.call("GET", path, nil, "", 404)
-		m.grant(recognition, id, "duty", nil)
-		m.clerk.call("GET", path, nil, "", 403)
-	}
+	t.Run("M13 部分入口", func(t *testing.T) {
+		// A person-based enrollment never grants the cost of either post.
+		mainPath := "/api/v1/benefits/assignments/" + main + "/personal-costs?month=2027-04"
+		sidePath := "/api/v1/benefits/assignments/" + side + "/personal-costs?month=2027-04"
+		m.clerk.call("GET", mainPath, nil, "", 404)
+		m.grant(recognition, main, "duty", nil)
+		m.clerk.call("GET", mainPath, nil, "", 403)
+		m.clerk.call("GET", sidePath, nil, "", 404)
+		m.grant(recognition, side, "duty", nil)
+		m.clerk.call("GET", sidePath, nil, "", 403)
+	})
 	if got := m.clerk.call("GET", payrollAPI+"/access", nil, "", 200); got["read"] == true || got["configure"] == true {
 		t.Fatalf("participation gave access to payroll: %v", got)
 	}

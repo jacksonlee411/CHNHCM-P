@@ -38,6 +38,7 @@ type manager struct {
 	checking                            bool
 	showStatutoryLabels                 bool
 	authorityUntil                      time.Time
+	inquiryChecks                       []func(time.Time) bool
 	targetUntil                         map[definitionKey]*time.Time
 	caps                                []app.ManagementCeiling
 	versions                            map[definitionKey]access.Definition
@@ -282,10 +283,15 @@ func (m *manager) verifyFinish(g access.Guard) error {
 // Passive receipt reads share the same time and permission checks without
 // recording activity or advancing the session's idle deadline.
 func (m *manager) verifyCurrent(g access.Guard) error {
-	if m.selectionDay != "" || !m.authorityUntil.IsZero() {
+	if m.selectionDay != "" || !m.authorityUntil.IsZero() || len(m.inquiryChecks) > 0 {
 		var now time.Time
 		if err := m.tx.QueryRow(m.ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
 			return err
+		}
+		for _, check := range m.inquiryChecks {
+			if !check(now) {
+				return managementDenied()
+			}
 		}
 		if !m.selectionCurrent(now) {
 			return changedManagement()

@@ -6,10 +6,15 @@ import (
 	"time"
 
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
+	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 )
+
+// Grant candidates, directory counts, report rows and point reads all use
+// the published grade. An orphaned storage column never supplies authority.
+const queryPublishedGrade = `coalesce(s.published_grade->>'id','')`
 
 // The published assignment head supplies today's department. Historical segments
 // and the original arrival department never extend a department-based grant.
@@ -39,10 +44,10 @@ func (s *Store) GrantTerms(ctx context.Context, kind, scope, id, day string, pro
 		}
 	}
 	rows, e := tx.Query(ctx, `SELECT t.id,t.person_id,e.employer_id,h.version,t.record_number,lower(t.period)::text,
- coalesce(ended.first_inactive,upper(t.period))::text,coalesce(s.department_id::text,''),coalesce(s.adopted_department_name,''),coalesce(s.grade_id::text,''),
- s.department_id IS NULL AND NOT EXISTS(SELECT FROM staffing.assignment_segment seg
+ coalesce(ended.first_inactive,upper(t.period))::text,coalesce(s.department_id::text,''),coalesce(s.adopted_department_name,''),`+queryPublishedGrade+`,
+ s.grade_id::text IS DISTINCT FROM (s.published_grade->>'id') OR s.department_id IS NULL AND NOT EXISTS(SELECT FROM staffing.assignment_segment seg
  WHERE (seg.instance_id,seg.assignment_id,seg.version)=(t.instance_id,t.id,h.version)
- AND seg.period && t.period) AND NOT EXISTS(SELECT FROM staffing.assignment_member am
+ AND seg.period && daterange(lower(t.period),coalesce(ended.first_inactive,upper(t.period)),'[)')) AND NOT EXISTS(SELECT FROM staffing.assignment_member am
  JOIN staffing.employment_action ea ON (ea.instance_id,ea.id)=(am.instance_id,am.action_id)
  WHERE (am.instance_id,am.assignment_id,am.version)=(h.instance_id,h.assignment_id,h.version) AND ea.kind='CancelHire')`+queryTermSource+
 		`WHERE t.instance_id=$1 AND ($3::uuid IS NULL OR t.id=$3) AND (CASE $4::text WHEN 'enterprise' THEN true WHEN 'person' THEN t.person_id=$5::uuid
@@ -55,7 +60,7 @@ func (s *Store) GrantTerms(ctx context.Context, kind, scope, id, day string, pro
 	if e != nil {
 		return nil, e
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (access.TermIdentity, error) {
+	terms, e := pgx.CollectRows(rows, func(row pgx.CollectableRow) (access.TermIdentity, error) {
 		var t access.TermIdentity
 		var until *string
 		err := row.Scan(&t.ID, &t.Person, &t.Employer, &t.Version, &t.Record, &t.From, &until, &t.Department, &t.DepartmentName, &t.CurrentGrade, &t.MissingPlacement)
@@ -68,6 +73,57 @@ func (s *Store) GrantTerms(ctx context.Context, kind, scope, id, day string, pro
 		}
 		return t, err
 	})
+	if e != nil || !protect || id == "" || len(terms) != 1 || terms[0].MissingPlacement {
+		return terms, e
+	}
+	ok, err := s.grantPublication(ctx, tx, terms[0], day)
+	if err != nil {
+		return nil, err
+	}
+	terms[0].MissingPlacement = !ok
+	return terms, nil
+}
+
+// A valid gap or a past departure removes today's department but not the
+// identity. A missing founding revision cannot establish even a directed grant.
+func (s *Store) grantPublication(ctx context.Context, tx pgx.Tx, t access.TermIdentity, day string) (bool, error) {
+	a, err := scanPayIdentity(tx.QueryRow(ctx, payIdentitySQL+" AND t.id=$2 FOR SHARE OF h", s.Instance, t.ID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if a.Assignment != t.ID || a.Person != t.Person || a.Employer != t.Employer || a.SourceVersion != t.Version || !f.ValidID(a.SourceVersion) {
+		return false, nil
+	}
+	if t.Department == "" {
+		return true, nil
+	}
+	if a.Cancelled || !a.Period.Includes(day) {
+		return false, nil
+	}
+	var job string
+	err = tx.QueryRow(ctx, `SELECT job_id FROM staffing.assignment_placement_details
+ WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period @> $4::date AND department_id=$5`, s.Instance, t.ID, t.Version, day, t.Department).Scan(&job)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	ent, err := s.Organization.StaffingEnterprise(ctx, false)
+	if err != nil {
+		return false, err
+	}
+	publication, err := s.publishedPayJob(ctx, tx, ent.ID, job)
+	if err == nil {
+		err = applyPublishedJob(&st.PayAssignment{}, publication, day)
+	}
+	if errors.Is(err, st.PayAssignmentUnpublished) {
+		return false, nil
+	}
+	return err == nil, err
 }
 func nullableQueryID(id string) any {
 	if id == "" {
@@ -90,7 +146,7 @@ func (u *unit) termQuery(ctx context.Context, action, assignment, person, employ
 		term.CurrentDay = u.now.In(f.Shanghai).Format(time.DateOnly)
 		current, found := u.queryTerms[assignment]
 		if !found {
-			err := u.tx.QueryRow(ctx, `SELECT coalesce(s.department_id::text,''),coalesce(s.grade_id::text,'')`+queryTermSource+` WHERE t.instance_id=$1 AND t.id=$3`, u.store.Instance, term.CurrentDay, assignment).Scan(&current.department, &current.grade)
+			err := u.tx.QueryRow(ctx, `SELECT coalesce(s.department_id::text,''),`+queryPublishedGrade+queryTermSource+` WHERE t.instance_id=$1 AND t.id=$3`, u.store.Instance, term.CurrentDay, assignment).Scan(&current.department, &current.grade)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return false, nil
 			}

@@ -162,6 +162,9 @@ export function useBenefitCommand(
   const feedback = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (busy || !feedback.current) return;
+    // The receipt link is usable while its local reference is being cleared.
+    // Keep the user's next keystroke on the link when cleanup finishes.
+    if (receipt?.result && feedback.current.contains(document.activeElement)) return;
     const invalid =
       field &&
       feedback.current

@@ -260,7 +260,9 @@ func (s *Store) manage(ctx context.Context, c access.Credentials, in access.Mana
 				return v, err
 			}
 			changes := m.previewChanges(snap.before, after)
-			if e = m.compareTargets(&changes, snap.checks); e != nil {
+			if m.root && in.Operation == "grant.issue" && in.QueryTarget != "" && in.From != nil && in.From.After(snap.at) {
+				changes.Notes = append(changes.Notes, "授权尚未生效，生效时的任职和职责范围尚未确认。")
+			} else if e = m.compareTargets(&changes, snap.checks); e != nil {
 				return v, e
 			}
 			day := snap.at.In(foundation.Shanghai).Format(time.DateOnly)

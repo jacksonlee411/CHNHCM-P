@@ -13,7 +13,7 @@ import (
 var _ st.HRServiceReportLookup = (*Store)(nil)
 var _ st.HRServiceReportPopulation = (*Store)(nil)
 
-const reportTermSource = `SELECT t.person_id,t.employment_id,t.id,coalesce(t.bu_id::text,''),h.version,a.id,m.revision,e.employer_id,s.department_id,coalesce(s.grade_id::text,'')` + queryTermSource + `
+const reportTermSource = `SELECT t.person_id,t.employment_id,t.id,coalesce(t.bu_id::text,''),h.version,a.id,m.revision,e.employer_id,s.department_id,` + queryPublishedGrade + queryTermSource + `
 		JOIN staffing.employment_action a ON (a.instance_id,a.assignment_id)=(t.instance_id,t.id)
 			AND a.kind IN ('Hire','ParallelEmployment','AdditionalAssignment','Rehire')
 		JOIN staffing.assignment_member m ON (m.instance_id,m.assignment_id,m.version,m.action_id)=(t.instance_id,t.id,h.version,a.id)

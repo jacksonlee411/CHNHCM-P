@@ -124,20 +124,13 @@ func (s *Store) basePayRights(ctx context.Context, subject string, t access.Quer
 	if err != nil {
 		return out, err
 	}
-	var applicable []queryRule
-	for _, r := range rules {
-		if strings.HasPrefix(r.action, "basepay.") {
-			applicable = append(applicable, r)
-		}
-	}
-	matched, err := s.directedRules(ctx, g, applicable, t, false, true)
+	matched, err := s.salaryRules(ctx, g, rules, t)
 	if err != nil {
 		return out, err
 	}
 	directed := matched.importedOnly()
 	assess := func(set directedRules, u salaryUse) bool {
-		u.fields = slices.Clone(u.fields)
-		return set.authorize(g, func(rules []queryRule, now time.Time) bool { return salaryAllowed(rules, u, now) })
+		return set.salaryDecision(g, u)
 	}
 	if service != nil {
 		return servicePayRights(ctx, g, enterprise, t, *service, func(use salaryUse) bool {
@@ -204,4 +197,20 @@ func servicePayRights(ctx context.Context, g access.Guard, enterprise string, te
 	out.MayWriteAllowance = func(string) bool { return false }
 	out.WriteAllowance = func(string, string, bool) bool { return false }
 	return out, nil
+}
+
+// The ordinary salary reader and management inquiry must match the
+// same assignments, population scopes, fields, and dated denials.
+func (s *Store) salaryRules(ctx context.Context, g *guard, rules []queryRule, t access.QueryTerm) (directedRules, error) {
+	var applicable []queryRule
+	for _, r := range rules {
+		if strings.HasPrefix(r.action, "basepay.") {
+			applicable = append(applicable, r)
+		}
+	}
+	return s.directedRules(ctx, g, applicable, t, false, true)
+}
+func (set directedRules) salaryDecision(g *guard, u salaryUse) bool {
+	u.fields = slices.Clone(u.fields)
+	return set.authorize(g, func(rules []queryRule, now time.Time) bool { return salaryAllowed(rules, u, now) })
 }
