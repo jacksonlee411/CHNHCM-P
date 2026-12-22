@@ -35,6 +35,32 @@ func TestBenefitManagementEffectiveDates(t *testing.T) {
 	issue := func(id string) a.ManagementCommand {
 		return a.ManagementCommand{Operation: "grant.issue", Role: id, ConfigID: id, Subject: m.account, Source: "duty"}
 	}
+	t.Run("same number of fields with a new employer amount", func(t *testing.T) {
+		fields := []string{a.DeductionAmountField, "sourceAudit"}
+		role := publish("福利费用核对", "enterprise", m.enterprise, a.DeductionRead, fields, "", "1900-01-01", 0)
+		charge := issue(role)
+		charge.Subject = m.create("benefit-fields326", m.owner, foundation.NewID())
+		grant := m.cmd(m.root, charge, 200)["target"].(string)
+		cmd := a.ManagementCommand{Instance: m.instance, Request: foundation.NewID(), Operation: "role.add", Revision: 1,
+			Version:   &a.Definition{Kind: "role", DefinitionID: role, Name: "福利费用核对", EffectiveOn: tomorrow, Actions: []string{a.DeductionRead}},
+			NewScope:  &a.Definition{Kind: "scope", Name: "福利费用核对范围", TargetKind: "enterprise", TargetID: m.enterprise},
+			NewFields: &a.Definition{Kind: "fields", Name: "福利费用核对字段", Read: []string{a.DeductionAmountField, a.EmployerAmountField}}}
+		result := m.root.call("POST", "/api/v1/access/preview", cmd, "", 200)
+		var before, after bool
+		for _, raw := range result["changes"].([]any) {
+			line := raw.(string)
+			if !strings.Contains(line, "福利个人扣费金额") {
+				continue
+			}
+			audit, employer := strings.Contains(line, "来源经办记录"), strings.Contains(line, "福利单位承担金额")
+			before = before || strings.Contains(line, "变更前") && audit && !employer
+			after = after || strings.Contains(line, "变更后") && !audit && employer
+		}
+		if !before || !after || len(viewMgmt(t, m.root, "roles?object="+role).RoleRecords) != 1 {
+			t.Fatal("预览须分别说明取消的经办记录和新增的单位承担金额，保留原配置", result)
+		}
+		m.cmd(m.root, a.ManagementCommand{Operation: "grant.revoke", Subject: charge.Subject, ID: grant, Revision: 1}, 200)
+	})
 	t.Run("future grant follows first covered configuration", func(t *testing.T) {
 		other := x.h.b.call("POST", "/api/v1/persons", planBody{"submissionId": foundation.NewID(), "name": "合成福利授权乙"}, "", 200)["id"].(string)
 		fields := []string{a.BenefitEnrollmentOptionField, a.BenefitEnrollmentPeriodField}

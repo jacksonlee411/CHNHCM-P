@@ -3,6 +3,7 @@ package public
 import (
 	"chnhcm.local/chnhcm/internal/foundation"
 	"context"
+	"errors"
 )
 
 // These outcomes are for Go callers only. HTTP always sees the same fault.
@@ -18,6 +19,17 @@ const (
 func (p assignmentProblem) Error() string { return p.Unwrap().Error() }
 func (p assignmentProblem) Unwrap() error {
 	return foundation.Fail(404, "ASSIGNMENT_UNAVAILABLE", "所选任职不可用")
+}
+
+// PayAssignmentFailure keeps composite provider failures out of the
+// ordinary absence/denial path, even if their first cause carries a 404.
+func PayAssignmentFailure(err error) error {
+	for cause := err; cause != nil; cause = errors.Unwrap(cause) {
+		if _, mixed := cause.(interface{ Unwrap() []error }); mixed {
+			return errors.Join(foundation.Fail(503, "ASSIGNMENT_VERIFICATION", "任职资料暂时无法核实"), err)
+		}
+	}
+	return err
 }
 
 type PayAssignment struct {

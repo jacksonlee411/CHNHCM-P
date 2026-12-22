@@ -1,0 +1,79 @@
+import { SavedForecast } from './ListedProposals';
+import type { ForecastOrigin } from './ForecastLink';
+import type { ForecastScope } from './forecastModel';
+import { Alert, Button } from '@mui/material';
+import { Link } from 'react-router-dom';
+import { api, unwrap, type Models } from '@chnhcm/api-client';
+import { ObjectDetailField, ObjectDetailSection, recordedTime } from '@chnhcm/ui';
+import { useOriginalRead } from './regularReads';
+import { settlementLink } from './SettlementForm';
+import { readProposal, type PeriodScope } from './proposalRequests';
+import { yuan } from './settlementAmount';
+
+type Receipt = Models['CommandReceipt'];
+export function ProposalSummary({ value }: { value: Models['IncomeProposal'] }) {
+  return <ObjectDetailSection title="拟发清单原件">
+    <ObjectDetailField label="人员">{value.personId}</ObjectDetailField>
+    <ObjectDetailField label="任职">{value.assignmentId}</ObjectDetailField>
+    <ObjectDetailField label="工资期">{value.periodId}</ObjectDetailField>
+    <ObjectDetailField label="清单号">{value.id}</ObjectDetailField>
+    <ObjectDetailField label="修订">{value.revision}</ObjectDetailField>
+    <ObjectDetailField label="拟发日">{value.plannedPaymentDate}</ObjectDetailField>
+    <ObjectDetailField label="拟发顺序">{value.plannedOrder}</ObjectDetailField>
+    <ObjectDetailField label="应发">{yuan(value.grossCents)}</ObjectDetailField>
+    <ObjectDetailField label="个人拟扣">{yuan(value.personalCents)}</ObjectDetailField>
+    <ObjectDetailField label="记录时刻"><time dateTime={value.recordedAt}>{recordedTime(value.recordedAt)}</time></ObjectDetailField>
+    {value.previousResultId && <ObjectDetailField label="前一封存结果">{value.previousResultId}</ObjectDetailField>}
+    <details><summary>试算与追加原件</summary>
+      {value.trialIds.map(id => <ObjectDetailField key={id} label="试算号">{id}</ObjectDetailField>)}
+      {value.additionalInputIds?.map(id => <ObjectDetailField key={id} label="追加输入">{id}</ObjectDetailField>)}
+    </details>
+  </ObjectDetailSection>;
+}
+
+// Direct responses are scoped to the submitting editor. For a request left by
+// an earlier visit, select only what the receipt itself identifies.
+export function SavedWage({ receipt, scope, previous, forecast }: {
+  receipt: Receipt; scope?: PeriodScope; previous?: string; forecast?: ForecastOrigin & { scope: ForecastScope };
+}) {
+  const view = useOriginalRead('payroll', JSON.stringify([receipt, scope, previous]), async () => {
+    const original = receipt.original;
+    const assignmentId = receipt.assignmentId ?? scope?.assignmentId;
+    const periodId = receipt.periodId ?? scope?.periodId;
+    const personId = receipt.personId ?? scope?.personId;
+    if (!assignmentId || !periodId) throw Error('当前无法定位原工资期与任职。');
+    if (original.kind === 'proposal') return { proposal: await readProposal({ assignmentId, periodId, personId }, original) };
+    const desk = unwrap(await api.GET('/api/v1/payroll/assignments/{assignmentId}/settlement', {
+      params: { path: { assignmentId }, query: { periodId } },
+    }));
+    const candidate = original.kind === 'candidate';
+    const rows = (candidate ? desk.candidates : desk.results)?.filter(row => row.id === original.id);
+    if (original.revision !== original.id || rows?.length !== 1 || !rows[0].regular || rows[0].month !== desk.month ||
+        rows[0].periodId !== periodId || (personId && rows[0].personId !== personId) ||
+        (previous && receipt.action === 'cancel' && original.id !== previous) ||
+        (previous && receipt.action === 'confirm' && rows[0].candidateId !== previous) ||
+        (previous && receipt.action === 'reverse' && rows[0].regular.reverses !== previous) ||
+        (receipt.proposalId && receipt.proposalId !== rows[0].regular.proposalId) ||
+        (receipt.proposalRevision && receipt.proposalRevision !== rows[0].regular.proposalRevision))
+      throw Error('当前无法核对原工资结果。');
+    const locator = { assignment: assignmentId, period: periodId, month: desk.month };
+    const link = candidate && rows[0].state !== 'PENDING' ? undefined :
+      settlementLink({ ...locator, [candidate ? 'candidate' : 'result']: original.id }, 'results');
+    return { link, row: rows[0] };
+  });
+  if (view.error) return <Alert severity="warning" tabIndex={-1}
+    ref={node => { if (forecast?.visit.point?.receipt?.requestId === receipt.requestId) forecast?.visit.restore(node); }}
+    action={<Button onClick={view.invalidate}>重读原件</Button>}>
+    已保存，当前无法读取对应原件。
+  </Alert>;
+  if (!view.data) return null;
+  if (view.data.proposal) return <div data-forecast-area="" style={{ display: 'contents' }}>
+    <ProposalSummary value={view.data.proposal} />
+    {forecast && <SavedForecast {...forecast} receipt={receipt} value={view.data.proposal} />}
+  </div>;
+  return <Alert severity="success" action={view.data.link && <Button component={Link}
+    state={{ fromPayroll: true, returnLabel: '返回上一页' }} to={view.data.link}>查看工资原件</Button>}>
+    {receipt.action === 'cancel' ? '已取消候选' : receipt.action === 'confirm' ? '已确认封存' :
+      receipt.action === 'reverse' ? '已反向处理' : '已保存候选'} · {view.data.row.id}
+  </Alert>;
+}

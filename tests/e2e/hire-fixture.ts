@@ -99,7 +99,7 @@ export async function seed(
   page: Page,
   withDocument = true,
   employerFrom = '2027-04-01',
-  options: { name?: string; familyId?: string; gradeId?: string; arrival?: string } = {},
+  options: { name?: string; familyId?: string; gradeId?: string; arrival?: string; setupFrom?: string } = {},
 ) {
   const arrival = options.arrival ?? '2027-04-01';
   const suffix = randomUUID().slice(0, 8),
@@ -107,11 +107,12 @@ export async function seed(
     department = '研发' + suffix,
     employer = '用人单位' + suffix,
     job = '专员' + suffix;
-  const bu = await apiBU(page, '管理单元' + suffix);
-  const dep = await apiDepartment(page, bu.id, { name: department });
-  const family = options.familyId ? { id: options.familyId } : await seed308(page, 'jobfamily');
+  const bu = await apiBU(page, '管理单元' + suffix, options.setupFrom);
+  const dep = await apiDepartment(page, bu.id, { name: department, date: options.setupFrom });
+  const family = options.familyId ? { id: options.familyId } : await seed308(page, 'jobfamily', undefined, { date: options.setupFrom });
   const positionJob = await seed308(page, 'job', family.id, {
     name: job,
+    date: options.setupFrom,
     gradeIds: options.gradeId ? [options.gradeId] : undefined,
   });
   const send = async (path: string, input: object, status: number) => {

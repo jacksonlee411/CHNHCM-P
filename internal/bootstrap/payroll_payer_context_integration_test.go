@@ -110,7 +110,7 @@ func TestPayrollPayerContext321(t *testing.T) {
 		t.Fatal(changes)
 	}
 	for _, v := range []any{
-		m.clerk.call("GET", receipt, nil, "", 200)["result"],
+		m.clerk.passiveReceipt326(receipt)["result"],
 		x.b.call("GET", path+"/revisions/"+deleted["revision"].(string), nil, "", 200),
 		m.clerk.call("POST", path, req, key, 200),
 	} {

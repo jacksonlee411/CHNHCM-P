@@ -138,9 +138,6 @@ func TestPersonnelDirectoryRetentionBoundary(t *testing.T) {
 	tx, err := f.admin.BeginTx(f.ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	must(t, err)
 	defer tx.Rollback(f.ctx)
-	var cutoff time.Time
-	err = tx.QueryRow(f.ctx, `update personnel.person set ordinary_until=clock_timestamp()+interval '800 milliseconds' where instance_id=$1 and person_id=$2 returning ordinary_until`, f.instance, x.person).Scan(&cutoff)
-	must(t, err)
 	service := f.runtime.Personnel.(interface {
 		OpenDirectory(context.Context, foundation.Credentials, person.Query) (person.DirectoryLookup, error)
 	})
@@ -148,24 +145,40 @@ func TestPersonnelDirectoryRetentionBoundary(t *testing.T) {
 	ctx := dbtx.With(f.ctx, tx)
 	lookup, err := service.OpenDirectory(ctx, creds, query)
 	must(t, err)
+	// OpenDirectory captures the authorized instant, not the personnel rows.
+	// Set the synthetic deadline after that instant and before either projection.
+	// Both lookups read the same deadline, regardless of authorization latency.
+	var cutoff time.Time
+	err = tx.QueryRow(ctx, `update personnel.person set ordinary_until=clock_timestamp()+interval '800 milliseconds' where instance_id=$1 and person_id=$2 returning ordinary_until`, f.instance, x.person).Scan(&cutoff)
+	must(t, err)
 	recognized, _, err := lookup.Candidates([]string{x.person})
 	must(t, err)
-	if len(recognized) != 1 {
+	if len(recognized) != 1 || recognized[0].ID != x.person {
 		t.Fatal("到期前无法识别人")
 	}
 	_, err = tx.Exec(ctx, `select pg_sleep(greatest(0,extract(epoch from ($1::timestamptz-clock_timestamp()))))`, cutoff)
 	must(t, err)
+	var expired bool
+	must(t, tx.QueryRow(ctx, `select ordinary_until=$3 and ordinary_until<=clock_timestamp() from personnel.person where instance_id=$1 and person_id=$2`, f.instance, x.person, cutoff).Scan(&expired))
+	if !expired {
+		t.Fatal("分页前未跨过同一普通查阅截止时刻")
+	}
 	keys := []person.DirectoryKey{{Person: x.person, ID: x.hire["assignment"].(string)}}
 	before, err := lookup.Page(keys, keys[0].ID)
 	must(t, err)
-	if before.Total != 1 || before.Nav.Position != 1 {
+	if before.Total != 1 || before.Nav.Position != 1 || len(before.Rows) != 1 || before.Rows[0].ID != x.person || before.Rows[0].Key != keys[0].ID {
 		t.Fatal("一次查询的行与导航发生变化", before)
 	}
 	fresh, err := service.OpenDirectory(ctx, creds, query)
 	must(t, err)
+	remaining, _, err := fresh.Candidates([]string{x.person})
+	must(t, err)
+	if len(remaining) != 0 {
+		t.Fatal("新查询仍能识别已到期人员")
+	}
 	after, err := fresh.Page(keys, keys[0].ID)
 	must(t, err)
-	if after.Total != 0 || after.Nav.Position != 0 {
+	if after.Total != 0 || after.Nav.Position != 0 || len(after.Rows) != 0 {
 		t.Fatal("新查询泄露过期身份", after)
 	}
 }

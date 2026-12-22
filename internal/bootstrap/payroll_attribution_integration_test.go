@@ -63,7 +63,13 @@ func TestPayrollAttribution036(t *testing.T) {
 	managerID := m.create("036-manager", m.owner, m.password)
 	manager := fx.login("036-manager", m.password)
 	for _, g := range []planBody{primary, secondary} {
-		m.cmd(m.root, a.ManagementCommand{Operation: "mandate.issue", Subject: managerID, Limit: &a.ManagementLimit{Role: role, ConfigID: role, Owner: m.owner, Rights: []string{"assign"}, Attribution: scope(g)}}, 200)
+		issued := m.cmd(m.root, a.ManagementCommand{Operation: "mandate.issue", Subject: managerID, Limit: &a.ManagementLimit{Role: role, ConfigID: role, Owner: m.owner, Rights: []string{"assign"}, Attribution: scope(g)}}, 200)
+		in := a.ManagementCommand{Instance: m.instance, Request: f.NewID(), Operation: "mandate.revoke", Subject: managerID, ID: issued["target"].(string)}
+		got, err := json.Marshal(m.root.call("POST", "/api/v1/access/preview", in, "", 200))
+		must(t, err)
+		if !strings.Contains(string(got), g["code"].(string)) || strings.Contains(string(got), "仍有另一份") || strings.Contains(string(got), "036-OTHER") {
+			t.Fatal("委派预览没有准确区分薪资组", string(got))
+		}
 	}
 	cmd := func(who string, attr *a.PayrollScope) a.ManagementCommand {
 		return a.ManagementCommand{Operation: "grant.issue", Subject: who, Source: "duty", Role: role, ConfigID: role, Attribution: attr}
@@ -101,6 +107,7 @@ func TestPayrollAttribution036(t *testing.T) {
 		return v["target"].(string)
 	}
 	primaryGrant := issue(manager, cmd(m.account, scope(primary)))
+	previewCoverage326(t, m.managementFixture, m.account, primaryGrant, false, "036-A")
 	issue(manager, cmd(xu.account, scope(secondary)))
 	desk := payrollAPI + "/workbench?period=" + period
 	rows := func(b *browser, path string) []any { return b.call("GET", path, nil, "", 200)["terms"].([]any) }
@@ -293,7 +300,7 @@ func TestPayrollAttribution036(t *testing.T) {
 		t.Fatal("缺封存权仍新增结果")
 	}
 	fx.exec("INSERT INTO access.subject_grant SELECT instance_id,gen_random_uuid(),principal_id,scope_kind,scope_id,'payroll.seal',read_fields,write_fields FROM access.subject_grant WHERE principal_id=$1 AND action='payroll.publish'", m.account)
-	sealed := m.clerk.call("POST", main.term+"/settlement/confirm", confirm, f.NewID(), 200)
+	sealed := main.importPriorAs(m.clerk, prepare["id"].(string), f.NewID())
 	publish := payrollAPI + "/results/" + sealed["id"].(string) + "/publish"
 	fx.exec("DELETE FROM access.subject_grant WHERE principal_id=$1 AND action='payroll.publish'", m.account)
 	m.clerk.call("POST", publish, planBody{}, f.NewID(), 403)
@@ -471,13 +478,30 @@ func TestPayrollAttribution036(t *testing.T) {
 			if fmt.Sprint(again["trials"]) != fmt.Sprint(r.body["trials"]) || !maps.Equal(after, counts()) {
 				t.Fatal("有权同号重送未返回原件")
 			}
+			// The primary remains runnable throughout. Neither submission
+			// form may identify the stored form before checking the side job.
+			sideKey := f.NewID()
+			one := planBody{"periodId": period}
+			m.clerk.call("POST", side.term+"/trials", one, sideKey, 200)
+			baseline := counts()
+			cross := func(expected int) {
+				t.Helper()
+				m.clerk.call("POST", main.term+"/trials", one, key, expected)
+				m.clerk.call("POST", batchPath, batch, sideKey, expected)
+				if !maps.Equal(baseline, counts()) {
+					t.Fatal("试算跨类型同号重送新增了结果")
+				}
+			}
+			cross(409)
 			m.revoke(restore)
 			reader := cmd(m.account, scope(secondary))
 			reader.Role, reader.ConfigID = readRole, readRole
 			readGrant := issue(m.root, reader)
 			m.clerk.call("GET", batchPath+"/"+key, nil, "", 200)
 			m.clerk.call("POST", batchPath, batch, key, 403)
+			cross(403)
 			m.revoke(readGrant)
+			cross(403)
 			m.clerk.call("GET", batchPath+"/"+key, nil, "", 404)
 			m.clerk.call("GET", original, nil, "", 404)
 			run(xu.clerk, side)
@@ -586,7 +610,7 @@ func TestPayrollCorrectionScope036(t *testing.T) {
 	seal := func(gross string) planBody {
 		x.assess226("2027-04", gross, "0")
 		pending := x.b.call("POST", x.term+"/settlement/prepare", planBody{"periodId": period}, f.NewID(), 200)
-		return x.b.call("POST", x.term+"/settlement/confirm", planBody{"periodId": period, "candidateId": pending["id"]}, f.NewID(), 200)
+		return x.importPriorPublication(pending["id"].(string))
 	}
 	first := seal("8000")
 	member := first["trials"].([]any)[0].(planBody)["lines"].([]any)[0].(planBody)["member"].(planBody)

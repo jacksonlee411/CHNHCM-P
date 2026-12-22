@@ -82,6 +82,9 @@ type ManagedAccount struct {
 }
 
 type ManagedGrant struct {
+	Actions     []string            `json:"actions,omitempty"`
+	ActionNames []string            `json:"actionNames,omitempty"`
+	Diagnosis   []string            `json:"diagnosis,omitempty"`
 	Explanation string              `json:"explanation,omitempty"`
 	ConfigID    string              `json:"configId,omitempty"`
 	HRService   *HRServiceSelection `json:"hrService,omitempty"`
@@ -145,9 +148,11 @@ type VersionImpact struct {
 	Token      string             `json:"token,omitempty"`
 }
 type ManagementView struct {
-	CanReadObjectCatalog bool         `json:"canReadObjectCatalog,omitempty"`
-	RoleRecords          []Definition `json:"roleRecords,omitempty"`
-	Today                string       `json:"today,omitempty"`
+	Inquiry              []QueryCandidate `json:"inquiry,omitempty"`
+	Diagnosis            string           `json:"diagnosis,omitempty"`
+	CanReadObjectCatalog bool             `json:"canReadObjectCatalog,omitempty"`
+	RoleRecords          []Definition     `json:"roleRecords,omitempty"`
+	Today                string           `json:"today,omitempty"`
 
 	ProxyDays int            `json:"proxyDays,omitempty"`
 	Panel     string         `json:"panel,omitempty"`
@@ -215,7 +220,13 @@ type ManagementResult struct {
 	Subject   string    `json:"subject,omitempty"`
 	At        time.Time `json:"at"`
 }
+type ManagementPreview struct {
+	Changes []string `json:"changes"`
+	Notes   []string `json:"notes,omitempty"`
+}
+
 type Management interface {
+	PreviewManagement(context.Context, Credentials, ManagementCommand) (ManagementPreview, error)
 	ScopeCandidates(context.Context, Credentials, ScopeSearch) (ScopePage, error)
 	QueryTargets(context.Context, Credentials, string, string, string, string, string, int) (QueryCandidates, error)
 	ManagementView(context.Context, Credentials, ManagementQuery) (ManagementView, error)
@@ -237,25 +248,32 @@ type RecoveryCommand struct {
 
 // TermIdentity contains only the identification needed to distinguish a grant target.
 type TermIdentity struct {
-	ID             string `json:"id"`
-	Person         string `json:"person,omitempty"`
-	Employer       string `json:"-"`
-	Version        string `json:"version,omitempty"`
-	Record         int    `json:"record"`
-	Department     string `json:"-"`
-	DepartmentName string `json:"departmentName,omitempty"`
-	From           string `json:"from,omitempty"`
-	Last           string `json:"last,omitempty"`
+	MissingPlacement bool   `json:"-"`
+	CurrentGrade     string `json:"-"`
+	ID               string `json:"id"`
+	Person           string `json:"person,omitempty"`
+	Employer         string `json:"-"`
+	Version          string `json:"version,omitempty"`
+	Record           int    `json:"record"`
+	Department       string `json:"-"`
+	DepartmentName   string `json:"departmentName,omitempty"`
+	From             string `json:"from,omitempty"`
+	Last             string `json:"last,omitempty"`
 }
 type QueryCandidate struct {
 	TermIdentity
-	Name   string `json:"name"`
-	Number string `json:"number"`
+	// A reference directory may use just one of several loaded labels.
+	OrdinaryUntil *time.Time `json:"-"`
+	Name          string     `json:"name"`
+	Number        string     `json:"number"`
 }
 type QueryCandidates struct {
-	Rows  []QueryCandidate `json:"rows"`
-	Total int              `json:"total"`
-	Page  int              `json:"page"`
+	// Earliest finite retention deadline among all matches contributing to
+	// Total and page order. Internal only, including when Rows is empty.
+	OrdinaryUntil *time.Time       `json:"-"`
+	Rows          []QueryCandidate `json:"rows"`
+	Total         int              `json:"total"`
+	Page          int              `json:"page"`
 }
-type GrantPeople func(ctx context.Context, instance string, ids []string, search string, offset, limit int, protect bool) ([]QueryCandidate, int, error)
+type GrantPeople func(ctx context.Context, instance string, ids []string, search string, offset, limit int, protect bool) (QueryCandidates, error)
 type GrantTerms func(ctx context.Context, kind, scope, id, day string, protect bool) ([]TermIdentity, error)

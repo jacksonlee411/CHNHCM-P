@@ -141,12 +141,13 @@ function TargetField({
 }) {
   const sourceScope = 'payroll_source_assignment';
   const selectEnrollmentPerson = d.targetKind === benefitEnrollmentScope;
+  const additional = d.targetKind === 'additional_job';
   const direct = d.targetKind === 'direct_hire';
   const hireOptions = (kind: string) => (view.targets ?? []).filter(t => t.kind === kind)
     .map(t => ({id: t.id, name: targetName(view, t.id, kind)}));
   const selectPerson = d.targetKind === 'person' || selectEnrollmentPerson;
   const selectAssignment = d.targetKind === sourceScope;
-  const targets = (view.targets ?? []).filter(t => !isStatutory(t.kind) && !['person', sourceScope, benefitEnrollmentScope, 'direct_hire'].includes(t.kind));
+  const targets = (view.targets ?? []).filter(t => !isStatutory(t.kind) && !['person', sourceScope, benefitEnrollmentScope, 'direct_hire', 'additional_job'].includes(t.kind));
   const personSearch = selectEnrollmentPerson ? 'benefit-enrollment-person-search' : 'person-search';
   const optionId = (kind?: string, id?: string) => {
     if (isSelectionScope(kind)) return kind;
@@ -154,16 +155,16 @@ function TargetField({
     return id;
   };
   return (<>
-    <Pick title="业务目标" required value={isStatutory(d.targetKind) ? d.targetKind : direct ? 'direct-hire' : selectPerson ? personSearch : selectAssignment ? 'source-assignment-search' : optionId(d.targetKind, d.targetId)}
+    <Pick title="业务目标" required value={isStatutory(d.targetKind) ? d.targetKind : additional ? 'additional-job' : direct ? 'direct-hire' : selectPerson ? personSearch : selectAssignment ? 'source-assignment-search' : optionId(d.targetKind, d.targetId)}
       options={[...targets.map(t => ({
         id: optionId(t.kind, t.id)!, name: isSelectionScope(t.kind) || t.kind === 'instance' ? t.name : label(t.kind) + ' · ' + targetName(view, t.id, t.kind),
-      })), ...(targets.some(t => t.kind === 'instance') ? [{id:'direct-hire', name:label('direct_hire')}, ...choices(Object.keys(statutoryKinds))] : []),
+      })), ...(targets.some(t => t.kind === 'instance') ? [{id:'direct-hire', name:label('direct_hire')}, {id:'additional-job', name:label('additional_job')}, ...choices(Object.keys(statutoryKinds))] : []),
       {id: 'person-search', name: '指定人员'}, {id: 'benefit-enrollment-person-search', name: label(benefitEnrollmentScope)},
       {id: 'source-assignment-search', name: label(sourceScope)}]}
       change={id => {
         const target = targets.find(t => optionId(t.kind, t.id) === id);
         const searchKinds: Record<string, string> = {
-          'person-search': 'person', 'direct-hire': 'direct_hire',
+          'person-search': 'person', 'direct-hire': 'direct_hire', 'additional-job': 'additional_job',
           'benefit-enrollment-person-search': benefitEnrollmentScope,
           'source-assignment-search': sourceScope,
         };
@@ -171,13 +172,13 @@ function TargetField({
         change({...d, targetId: target?.id, targetKind: kind, statutoryAt: undefined, statutoryPersonId: undefined, hirePersonId: undefined, hireEmployerId: undefined, hireDepartmentId: undefined});
       }}/>
     {isStatutory(d.targetKind) && <StatutoryFields key={d.targetKind} csrf={csrf} d={d} view={view} kind={d.targetKind} change={change}/>}
-    {direct && <>
-      <QueryTargetPicker role="person-scope" value={d.hirePersonId} title="首聘人员"
+    {(direct || additional) && <>
+      <QueryTargetPicker key={d.targetKind} role="person-scope" value={d.hirePersonId} title={additional ? "兼岗人员" : "首聘人员"}
         selectedLabel={d.hirePersonId ? targetName(view, d.hirePersonId, 'person') : undefined}
         change={p => change({...d, hirePersonId: p?.id})}/>
       <Pick title="用人单位" required value={d.hireEmployerId} options={hireOptions('employer')}
         change={hireEmployerId => change({...d, hireEmployerId})}/>
-      <Pick title="首聘部门" required value={d.hireDepartmentId} options={hireOptions('department')}
+      <Pick title={additional ? "兼岗授权部门" : "首聘部门"} required value={d.hireDepartmentId} options={hireOptions('department')}
         change={hireDepartmentId => change({...d, hireDepartmentId})}/>
     </>}
     {selectPerson && <QueryTargetPicker key={personSearch}
@@ -428,7 +429,8 @@ export function ManagementFields({
       const population = kind === 'assignment_population';
       const binding={hrService:undefined, attribution:attributed?emptyPayrollScope():undefined, configId:role?.payDuty || isSelectionScope(kind) || isPinnedSource(kind, role) ? role?.configId : undefined,payScope: role?.payDuty || population ? emptyPayScope(population) : undefined,role:id,scope:role?.scope ?? '',fields:role?.fields ?? ''};
       if(mandate && l) patch({limit:{...l,...binding}});
-      else patch({...binding,purpose:undefined,queryTarget:undefined,targetVersion:undefined});
+      else patch({...binding,purpose:undefined,queryTarget:undefined,targetVersion:undefined,
+        ...(kind === 'additional_job' ? {source:'duty'} : {})});
     };
     const purposes = Array.from(
       new Set(selected?.actions?.map((a) => a.split('.')[0])),
@@ -547,7 +549,7 @@ export function ManagementFields({
                     title="授予来源"
                     value={d.source}
                     required
-                    options={choices(['duty', 'proxy'])}
+                    options={choices(version(v, 'scope', bound?.scope)?.targetKind === 'additional_job' ? ['duty'] : ['duty', 'proxy'])}
                     change={(source) => patch({ source })}
                   />
                   <MomentInput

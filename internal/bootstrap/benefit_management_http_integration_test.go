@@ -95,6 +95,9 @@ func TestBenefitManagementHTTP321(t *testing.T) {
 		t.Fatal("缺结束日期提示")
 	}
 	row := enroll(person, enrollKey)
+	if original := m.clerk.passiveReceipt326(ep(person) + "/receipts/enroll/" + enrollKey); original["revision"] != row["revision"] {
+		t.Fatal("福利参与原号未返回原修订")
+	}
 	if call("POST", ep(person)+"/receipts/enroll/"+enrollKey+"/resolve", nil, "", 200)["revision"] != row["revision"] {
 		t.Fatal("查回参与失败")
 	}
@@ -135,7 +138,11 @@ func TestBenefitManagementHTTP321(t *testing.T) {
 	}
 	receipt := func(id, op string, key any, status int) planBody {
 		t.Helper()
-		return call("GET", base(id)+"/receipts/"+op+"/"+key.(string)+"?month="+month, nil, "", status)
+		path := base(id) + "/receipts/" + op + "/" + key.(string) + "?month=" + month
+		if status == 200 {
+			return m.clerk.passiveReceipt326(path)
+		}
+		return call("GET", path, nil, "", status)
 	}
 	want := func(count int) {
 		t.Helper()

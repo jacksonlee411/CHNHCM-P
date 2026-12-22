@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	p "chnhcm.local/chnhcm/internal/contexts/contribution/public"
@@ -316,6 +317,37 @@ type scanTx135 struct {
 type scanRow135 struct {
 	pgx.Row
 	tx *scanTx135
+}
+
+// M04 now reads dated placements as a result set. Count distinct
+// assignments, not the preliminary keys or two segments of one post.
+type placementRows135 struct {
+	pgx.Rows
+	tx       *scanTx135
+	previous string
+}
+
+func (tx *scanTx135) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	rows, err := tx.Tx.Query(ctx, sql, args...)
+	if err != nil || !strings.Contains(sql, "FROM staffing.assignment_placement_details") {
+		return rows, err
+	}
+	return &placementRows135{Rows: rows, tx: tx}, nil
+}
+
+func (r *placementRows135) Scan(dst ...any) error {
+	if err := r.Rows.Scan(dst...); err != nil {
+		return err
+	}
+	id := *dst[0].(*string)
+	if id != r.previous {
+		r.previous = id
+		r.tx.nth--
+		if r.tx.nth == 0 {
+			return r.tx.failure
+		}
+	}
+	return nil
 }
 
 func (tx *scanTx135) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {

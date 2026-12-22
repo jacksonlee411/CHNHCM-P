@@ -36,7 +36,7 @@ func (s *Store) CalculationRuleReceipt(ctx context.Context, cred f.Credentials, 
 	if !f.ValidID(key) {
 		return out, missing()
 	}
-	err = s.within(ctx, cred, "calculation-rules", func(ctx context.Context, u *unit) error {
+	err = s.withinReceipt(ctx, cred, "calculation-rules", func(ctx context.Context, u *unit) error {
 		value, _, err := s.ruleReceipt(ctx, u, key)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return missing()
@@ -50,7 +50,7 @@ func (s *Store) CalculationRuleReceipt(ctx context.Context, cred f.Credentials, 
 		out = p.CalculationRuleReceipt{Request: key, Result: value}
 		return nil
 	})
-	return
+	return committedResult(out, err)
 }
 
 func ruleDigest(in p.CalculationProgramCommand, original *p.CalculationProgram) ([]byte, error) {
@@ -117,5 +117,5 @@ func (s *Store) SaveCalculationProgram(ctx context.Context, cred f.Credentials, 
 		}
 		return s.filterRulePredecessor(ctx, u, &out)
 	})
-	return
+	return committedResult(out, err)
 }

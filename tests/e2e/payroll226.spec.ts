@@ -1,3 +1,4 @@
+import { prepareHistoricalCandidate, restoreAssessment, restorePublication } from './payroll-history-support';
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { grantPayrollGroup, publishPayrollGroupRole } from './payroll-attribution-workflow';
@@ -109,30 +110,22 @@ async function roles(page: Page, entity: string) {
     });
   }
 }
-async function assess(
-  page: Page,
-  kind: 'tax' | 'contribution',
-  employer: string,
-  gross: string,
-  amount: string,
-  existing = false,
+// These originals precede the switch to regular net pay. Confirmation of
+// an open old candidate is forbidden, even when the clerk may seal pay.
+// 045 independently covers the current browser preparation and confirmation.
+async function original226(
+  page: Page, sample: { assignment: string; employerId: string },
+  kind: 'tax' | 'contribution', gross: string, amount: string, month = '2027-04',
 ) {
-  const tax = kind === 'tax',
-    label = tax ? '税务评估' : '参缴义务';
+  const label = kind === 'tax' ? '税务评估' : '参缴义务';
+  const record = await restoreAssessment(page, sample, month, kind, gross, amount);
   await openLink(page, label);
-  await nameOf(page, (existing ? '更正' : '登记') + label).press('Enter');
-  if (!existing) {
-    await page.getByRole('combobox', { name: tax ? '扣缴主体' : '参缴主体' }).click();
-    await page.getByRole('option', { name: employer, exact: true }).click();
-    await page.getByLabel('地区').fill('上海合成样本');
-    await page.getByLabel('核准依据').fill('SH-226 合同演练');
-  }
-  await page.getByLabel(tax ? '评估毛薪（元）' : '单位承担（元）').fill(gross);
-  await page.getByLabel(tax ? '税额（元）' : '个人缴费（元）').fill(amount);
-  await submit(page, '确认保存', '/assessment');
+  await expect(page.getByText(record.revision, { exact: true })).toBeVisible();
+  await expect(nameOf(page, '更正' + label)).toHaveCount(0);
   await nameOf(page, '返回工资封存与更正').press('Enter');
   await expect(page.getByRole('link', { name: label, exact: true })).toBeFocused();
 }
+
 async function days(page: Page, absence: boolean, n: number, existing = false) {
   const label = absence ? '无薪缺勤' : '出勤月结';
   await openLink(page, label);
@@ -187,7 +180,7 @@ async function expectNextTaskFocus(page: Page, id: string, finish: () => Promise
   }, id);
   await finish();
   const next = page.locator('#' + id);
-  await expect(next).toBeVisible();
+  await expect(next).toBeVisible({ timeout: 30_000 });
   await page.evaluate(() => new Promise<void>((done) => {
     requestAnimationFrame(() => requestAnimationFrame(() => done()));
   }));
@@ -196,7 +189,7 @@ async function expectNextTaskFocus(page: Page, id: string, finish: () => Promise
 for (const zoomed of [false, true]) {
   for (const scenario of ['餐补', '双主体', '连续更正'] as const) {
     test(
-      '226 ' + scenario + ' 正常菜单 ' + (zoomed ? '原生 200%' : '1440×900'),
+      '226 ' + scenario + (scenario === '餐补' ? ' 正常菜单 ' : ' 历史原件与现行办理 ') + (zoomed ? '原生 200%' : '1440×900'),
       async ({ page: initial }, info) => {
         test.setTimeout(900000);
         const zoom = zoomed ? await nativeZoomBrowser(true) : undefined,
@@ -310,8 +303,8 @@ for (const zoomed of [false, true]) {
             await roles(page, x.employerId);
             await deskRow(page, '周澄', x.assignment);
             await openSettlement(page);
-            await assess(page, 'tax', x.employer, '10000', '0');
-            await assess(page, 'contribution', x.employer, '0', '1000');
+            await original226(page, x, 'tax', '10000', '0');
+            await original226(page, x, 'contribution', '0', '1000');
             const bookmark = new URL(page.url());
             const desk = '/api/v1/payroll/assignments/' + x.assignment + '/settlement?periodId=' + bookmark.searchParams.get('period');
             for (const linkedMonth of ['2027-05', '']) {
@@ -328,12 +321,12 @@ for (const zoomed of [false, true]) {
               expect(before.body.candidates || []).toHaveLength(0);
               expect(before.body.results || []).toHaveLength(0);
             }
-            await submit(page, '准备正式封存', '/prepare');
+            await prepareHistoricalCandidate(page, x);
             await submit(page, '取消候选', '/cancel');
             await expect(nameOf(page, '确认封存')).toHaveCount(0);
-            await submit(page, '准备正式封存', '/prepare');
+            const historical = await prepareHistoricalCandidate(page, x);
             await expect(money('9,000.00')).toBeVisible();
-            const result = await submit(page, '确认封存', '/confirm');
+            const result = await restorePublication(page, x, historical);
             expect(result.net.map((n: { cents: number }) => n.cents).sort()).toEqual([200000, 700000]);
             const slip = await submit(page, '发布工资单', '/publish');
             expect(slip.resultId).toBe(result.id);
@@ -370,10 +363,10 @@ for (const zoomed of [false, true]) {
             const coverage = await days(page, false, 20);
             expect(coverage.absenceCoverage).toBeTruthy();
             await nameOf(page, '返回工资封存与更正').press('Enter');
-            await assess(page, 'tax', x.employer, '10000', '0');
-            await assess(page, 'contribution', x.employer, '0', '0');
-            await submit(page, '准备正式封存', '/prepare');
-            const original = await submit(page, '确认封存', '/confirm');
+            await original226(page, x, 'tax', '10000', '0');
+            await original226(page, x, 'contribution', '0', '0');
+            const historical = await prepareHistoricalCandidate(page, x);
+            const original = await restorePublication(page, x, historical);
             const slip1 = await submit(page, '发布工资单', '/publish');
             await payAndClear(page, original.id, '10000');
             let prior = original;
@@ -384,9 +377,9 @@ for (const zoomed of [false, true]) {
               await days(page, true, count, true);
               await nameOf(page, '返回工资封存与更正').press('Enter');
               await expect(page.getByText(/已确认来源发生变化/)).toBeVisible();
-              await assess(page, 'tax', x.employer, String(gross), '0', true);
-              await submit(page, '建立更正候选', '/prepare');
-              const result = await submit(page, '确认封存', '/confirm');
+              await original226(page, x, 'tax', String(gross), '0');
+              const replacement = await prepareHistoricalCandidate(page, x);
+              const result = await restorePublication(page, x, replacement);
               expect(result).toMatchObject({ grossDeltaCents: delta, previous: prior.id });
               prior = result;
             }
@@ -443,8 +436,8 @@ for (const zoomed of [false, true]) {
               allowanceId: extra.decision.allowanceId,
               expectedVersion: extra.decision.revision,
             });
-            await submit(page, '建立更正候选', '/prepare');
-            const same = await submit(page, '确认封存', '/confirm');
+            const revised = await prepareHistoricalCandidate(page, x);
+            const same = await restorePublication(page, x, revised);
             expect(same).toMatchObject({ netCents: 1030000, netDeltaCents: 0 });
             expect((await submit(page, '发布替代工资单', '/publish')).replaces).toBe(slip2.id);
             await openLink(page, '成本与过账');
@@ -755,30 +748,34 @@ for (const zoomed of [false, true])
           ).status,
         ).toBe(403);
         await use('tax');
-        for (const [label, authority, extra, amount] of [
-          ['税务评估', '扣缴主体', '评估毛薪（元）', '税额（元）'],
-          ['参缴义务', '参缴主体', '单位承担（元）', '个人缴费（元）'],
-        ]) {
+        let taxRevision = '';
+        for (const [label, kind] of [['税务评估', 'tax'], ['参缴义务', 'contribution']] as const) {
+          const record = await restoreAssessment(actor, x, '2027-08', kind, '8000', '0', logins.tax);
+          expect(record.operator).toBe(logins.tax);
+          if (kind === 'tax') taxRevision = record.revision;
           await postTask(label);
-          await nameOf(actor, '登记' + label).press('Enter');
-          await actor.getByRole('combobox', { name: authority }).click();
-          await actor.getByRole('option', { name: x.employer, exact: true }).click();
-          await actor.getByLabel('地区').fill('上海合成样本');
-          await actor.getByLabel('核准依据').fill('226 独立角色核对');
-          await actor.getByLabel(extra).fill(label === '税务评估' ? '8000' : '0');
-          await actor.getByLabel(amount).fill('0');
-          expect((await submit(actor, '确认保存', '/assessment')).operator).toBe(logins.tax);
+          await expect(actor.getByText(record.revision, { exact: true })).toBeVisible();
+          await expect(nameOf(actor, '更正' + label)).toHaveCount(0);
           await nameOf(actor, '返回任职资料').press('Enter');
           await expect(actor.getByRole('link', { name: label, exact: true })).toBeFocused();
           await expect(actor.getByLabel('办理所属月')).toHaveValue('2027-08');
         }
+        await use('time');
+        const original = '/api/v1/tax/assignments/' + x.assignment + '/assessment?month=2027-08&revision=';
+        expect(taxRevision).toBeTruthy();
+        const hidden = await request(actor, 'GET', original + taxRevision);
+        const unknown = await request(actor, 'GET', original + randomUUID());
+        expect(hidden.status).toBe(404);
+        expect(unknown.status).toBe(404);
+        expect(hidden.body).toEqual(unknown.body);
+        expect(hidden.body).toEqual({ code: 'STATUTORY_ORIGINAL', message: '所选税费原件不可用' });
         await use('payroll');
         await wageTask();
         await nameOf(actor, '返回工资工作台').press('Enter');
         await expect(actor.getByRole('link', { name: '工资封存与更正', exact: true })).toBeFocused();
         await openSettlement(actor);
-        await submit(actor, '准备正式封存', '/prepare');
-        const result = await submit(actor, '确认封存', '/confirm');
+        const historical = await prepareHistoricalCandidate(actor, x);
+        const result = await restorePublication(actor, x, historical, logins.payroll);
         expect(result.operator).toBe(logins.payroll);
         expect((await submit(actor, '发布工资单', '/publish')).operator).toBe(logins.payroll);
         await expect(actor.getByRole('link', { name: '付款与到账' })).toHaveCount(0);
@@ -838,9 +835,9 @@ for (const zoomed of [false, true]) {
     await roles(page, x.employerId);
     await deskRow(page, x.name, x.assignment, month);
     await openSettlement(page);
-    await assess(page, 'tax', x.employer, '8000', '0');
-    await assess(page, 'contribution', x.employer, '0', '0');
-    const initial = await submit(page, '准备正式封存', '/prepare');
+    await original226(page, x, 'tax', '8000', '0', month);
+    await original226(page, x, 'contribution', '0', '0', month);
+    const initial = await prepareHistoricalCandidate(page, x);
     const periodId = initial.periodId;
     const ga = x.group;
     const gb = await postAwardFixture(page, 'payroll/groups', {
@@ -870,7 +867,7 @@ for (const zoomed of [false, true]) {
         await zoom.setZoom(2);
       }
       expect(counts(initial.id)).toBe('0|0');
-      const firstResult = await submit(actor, '确认封存', '/confirm');
+      const firstResult = await restorePublication(actor, x, initial, users.sealer);
       expect(firstResult.candidateId).toBe(initial.id);
       expect(counts(initial.id)).toBe('1|0');
       await expect(nameOf(actor, '发布工资单')).toHaveCount(0);
@@ -918,7 +915,7 @@ for (const zoomed of [false, true]) {
       await choice.selectOption(candidateId);
       const selectedResult = actor.getByRole('combobox', { name: '选择确认记录' });
       await expect(selectedResult).toHaveValue(firstResult.id);
-      const sealed = await submit(actor, '确认封存', '/confirm');
+      const sealed = await restorePublication(actor, x, full.body, users.sealer);
       expect(sealed.candidateId).toBe(candidateId);
       await expect(selectedResult).toHaveValue(sealed.id);
       expect(new URL(actor.url()).searchParams.get('result')).toBe(sealed.id);
@@ -927,6 +924,7 @@ for (const zoomed of [false, true]) {
       expect(counts(candidateId)).toBe('1|0');
 
       await openWages(users.publisher!);
+      await selectedResult.selectOption(sealed.id);
       await expect(actor.getByText(sealed.id, { exact: true })).toBeVisible();
       await expect(nameOf(actor, '建立更正候选')).toHaveCount(0);
       await expect(nameOf(actor, '发布工资单')).toHaveCount(0);

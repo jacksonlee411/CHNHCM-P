@@ -61,6 +61,7 @@ import {
   fieldName,
   read,
   send,
+  previewManagement,
   resolve,
   label,
   version,
@@ -82,6 +83,7 @@ import {
   GrantFacts,
   revokeGrantLabel,
   GrantTabs,
+  AccessInquiry,
   MandateFacts,
   Mandates,
   VersionReferences,
@@ -115,7 +117,7 @@ const editVersion = (d: Definition): Command => ({
     readFields: d.readFields,
     writeFields: d.writeFields,
     targetKind: d.targetKind,
-    targetId: d.targetKind === 'direct_hire' ? undefined : d.targetId,
+    targetId: d.targetKind === 'direct_hire' || d.targetKind === 'additional_job' ? undefined : d.targetId,
     statutoryPersonId: d.statutoryPersonId, statutoryAt: d.statutoryAt,
     hirePersonId: d.hirePersonId,
     hireEmployerId: d.hireEmployerId,
@@ -524,6 +526,9 @@ function ManagementDetail({
   const navigate = useNavigate(),
     [params, setParams] = useSearchParams(),
     location = useLocation();
+  const [preview, setPreview] = useState<{
+    draft: Command; view: View; pending?: boolean; lines?: string[]; error?: string;
+  }>();
   const [draft, setDraft] = useState<Command>(),
     [dirty, setDirty] = useState(false),
     [error, setError] = useState(''),
@@ -559,6 +564,14 @@ function ManagementDetail({
       page: Number(params.get('gp')) || 0,
       pageSize: Number(params.get('gs')) || 20,
       choices: choicesNeeded ? '1' : '',
+    });
+  }
+  if (area === 'grants' && panel === 'diagnosis') {
+    Object.assign(detailQuery, {
+      source: params.get('inquiryKind') || 'employment',
+      record: params.get('checkTarget') ?? '',
+      q: params.get('personQuery') ?? '',
+      state: '', version: '', pageSize: 20,
     });
   }
   if (
@@ -642,6 +655,9 @@ function ManagementDetail({
     'grant',
     'tab',
     'gq',
+    'inquiryKind',
+    'personQuery',
+    'checkTarget',
     'gstate',
     'gsource',
     'gversion',
@@ -681,6 +697,43 @@ function ManagementDetail({
       ? accessPath + '/roles/' + fromVersion + '?' + returnParams
       : base + '?' + back;
   const leave = useDraftExit(dirty, () => saved.current, close);
+  function handleCommandFailure(e: unknown) {
+    setError(e instanceof Error ? e.message : '暂时无法确认办理结果');
+    const bound = draft?.limit ?? draft;
+    if (e instanceof ApiError && (e.status === 403 || e.status === 409) && draft && v && bound &&
+        ['grant.issue', 'mandate.issue'].includes(draft.operation) && isPinnedSource(version(v,'scope',bound.scope)?.targetKind, version(v,'role',bound.role))) {
+      const cleared = {role:'', scope:'', fields:'', configId:undefined};
+      setDraft(draft.limit ? {...draft,limit:{...draft.limit,...cleared}} : {...draft,...cleared,purpose:undefined});
+      setError('角色配置或授权已变化，请重新选择角色并核对业务动作');
+      data.invalidate();
+      return;
+    }
+    if (e instanceof ApiError && e.status === 403 && e.code === 'ACCESS_DENIED' &&
+        draft && (draft.operation === 'mandate.issue' && draft.limit?.hrService ||
+                  draft.operation === 'grant.issue' && draft.hrService)) {
+      setDraft(draft.limit ? {...draft, limit: {...draft.limit, hrService: undefined}} : {...draft, hrService: undefined});
+      data.invalidate();
+      return;
+    }
+    if (e instanceof ApiError && draft?.operation === 'grant.issue' &&
+        (e.status === 403 || e.code === 'ACCESS_QUERY_TARGET_CHANGED')) {
+      setDraft({ ...draft, queryTarget: undefined, targetVersion: undefined });
+      data.invalidate();
+      return;
+    }
+    if (
+      e instanceof ApiError &&
+      e.status === 403 &&
+      e.code !== 'AUTH_REQUEST_VALIDATION_FAILED'
+    ) {
+      close();
+      data.invalidate();
+    }
+    if (e instanceof ApiError && e.status === 409) {
+      conflict.current = true;
+      data.refresh();
+    }
+  }
   const flow = useRuleSubmission<Command, Result>('access-' + area, session, {
     send: (c, k) => send(session, c, k),
     resolve: (k) => resolve(session, k),
@@ -728,43 +781,7 @@ function ManagementDetail({
           state: { notice: message },
         });
     },
-    failed: (e) => {
-      setError(e instanceof Error ? e.message : '暂时无法确认办理结果');
-      const bound = draft?.limit ?? draft;
-      if (e instanceof ApiError && (e.status === 403 || e.status === 409) && draft && v && bound &&
-          ['grant.issue', 'mandate.issue'].includes(draft.operation) && isPinnedSource(version(v,'scope',bound.scope)?.targetKind, version(v,'role',bound.role))) {
-        const cleared = {role:'', scope:'', fields:'', configId:undefined};
-        setDraft(draft.limit ? {...draft,limit:{...draft.limit,...cleared}} : {...draft,...cleared,purpose:undefined});
-        setError('角色配置或授权已变化，请重新选择角色并核对业务动作');
-        data.invalidate();
-        return;
-      }
-      if (e instanceof ApiError && e.status === 403 && e.code === 'ACCESS_DENIED' &&
-          draft && (draft.operation === 'mandate.issue' && draft.limit?.hrService ||
-                    draft.operation === 'grant.issue' && draft.hrService)) {
-        setDraft(draft.limit ? {...draft, limit: {...draft.limit, hrService: undefined}} : {...draft, hrService: undefined});
-        data.invalidate();
-        return;
-      }
-      if (e instanceof ApiError && draft?.operation === 'grant.issue' &&
-          (e.status === 403 || e.code === 'ACCESS_QUERY_TARGET_CHANGED')) {
-        setDraft({ ...draft, queryTarget: undefined, targetVersion: undefined });
-        data.invalidate();
-        return;
-      }
-      if (
-        e instanceof ApiError &&
-        e.status === 403 &&
-        e.code !== 'AUTH_REQUEST_VALIDATION_FAILED'
-      ) {
-        close();
-        data.invalidate();
-      }
-      if (e instanceof ApiError && e.status === 409) {
-        conflict.current = true;
-        data.refresh();
-      }
-    },
+    failed: handleCommandFailure,
   });
   const open = (cmd: Command, triggerId?: string) => {
     origin.current =
@@ -866,6 +883,32 @@ function ManagementDetail({
         !v.grants?.some((g) => g.id === draft.id && g.canRevoke)) ||
       (draft.operation === 'mandate.revoke' &&
         !v.mandates?.some((m) => m.id === draft.id && m.canRevoke)));
+  const shownPreview = !lost && preview?.draft === draft && preview?.view === v ? preview : undefined;
+  const previewGeneration = useRef(0);
+  useEffect(() => {
+    setPreview(undefined);
+    return () => { previewGeneration.current++; };
+  }, [draft, v, lost]);
+  async function showPreview() {
+    if (!v || !draft || lost) return;
+    const generation = ++previewGeneration.current;
+    const request = { draft, view: v, pending: true };
+    setPreview(request);
+    try {
+      const result = await previewManagement(session, draft);
+      setPreview(old => old === request ? { draft, view: v, lines: [...result.changes, ...(result.notes ?? [])] } : old);
+    } catch (error) {
+      // An obsolete preview must not dismiss a newer draft or re-open a
+      // grant. A current denial must clear the same data as a failed save.
+      if (generation !== previewGeneration.current) return;
+      if (error instanceof ApiError && (error.status === 403 || error.status === 409)) {
+        setPreview(undefined);
+        handleCommandFailure(error);
+        return;
+      }
+      setPreview(old => old === request ? { draft, view: v, error: error instanceof ApiError ? error.message : '未能取得影响预览，请刷新后再试。' } : old);
+    }
+  }
   useEffect(() => {
     if (lost || data.status === 403) {
       close();
@@ -1100,6 +1143,8 @@ function ManagementDetail({
       actions={
           draft && v && !lost ? (
             <Stack direction="row" spacing={1}>
+              {['grant.issue', 'grant.revoke', 'mandate.issue', 'mandate.revoke', 'role.add', 'role.correct', 'role.delete', 'version.disable'].includes(draft.operation) &&
+                <Button type="button" disabled={flow.busy || shownPreview?.pending} onClick={showPreview}>预览影响</Button>}
               <Button
                 type="submit"
                 form="security-command-form"
@@ -1332,6 +1377,13 @@ function ManagementDetail({
                   <ObjectDetailSection
                     title={creating ? undefined : removingDeny ? revokeGrantLabel(selectedGrant) : label(draft.operation)}
                   >
+                    {shownPreview && !flow.busy && (
+                      <Alert severity={shownPreview.error ? 'warning' : 'info'} role="status"
+                        onClose={() => setPreview(undefined)} sx={{ overflowWrap: 'anywhere' }}>
+                        {shownPreview.pending ? '正在核对拟议变更…' : shownPreview.error || '变更影响'}
+                        {shownPreview.lines?.map((line, i) => <p key={i}>{line}</p>)}
+                      </Alert>
+                    )}
                     {draft.operation === 'version.disable' && (
                       <VersionReferences
                         v={v}
@@ -1409,7 +1461,7 @@ function ManagementDetail({
                                 <ObjectDetailField label="生效日期">{datedRecord?.effectiveOn ?? '无有效配置'}</ObjectDetailField>
                                 <ObjectDetailField label="该记录的状态">{datedRecord?.inactive ? '停用' : datedRecord ? '启用' : '无有效配置'}</ObjectDetailField>
                                 <ObjectDetailField label="业务动作">{datedRecord?.actionNames?.join('、') || '无'}</ObjectDetailField>
-                                <ObjectDetailField label="业务范围">{roleScope && (roleScope.targetId || isStatutory(roleScope.targetKind) || roleScope.targetKind === 'person' || roleScope.targetKind === 'direct_hire')
+                                <ObjectDetailField label="业务范围">{roleScope && (roleScope.targetId || isStatutory(roleScope.targetKind) || roleScope.targetKind === 'person' || roleScope.targetKind === 'direct_hire' || roleScope.targetKind === 'additional_job')
                                   ? scopeName(v, roleScope) : '无'}</ObjectDetailField>
                               </div>
                               <div>
@@ -1472,12 +1524,16 @@ function ManagementDetail({
                         (
                           {
                             grants: '业务授予',
+                            diagnosis: '实际查阅权限',
                             mandates: '管理职责',
                             events: '变更日志',
                           } as Record<string, string>
                         )[v.panel]
                       }
                     </h2>
+                    {v.panel === 'diagnosis' && (
+                      <AccessInquiry key={params.get('inquiryKind') || 'employment'} v={v} params={params} change={change} />
+                    )}
                     {v.panel === 'grants' && (
                       <BusinessGrants
                         v={v}

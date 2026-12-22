@@ -38,6 +38,7 @@ type manager struct {
 	checking                            bool
 	showStatutoryLabels                 bool
 	authorityUntil                      time.Time
+	targetUntil                         map[definitionKey]*time.Time
 	caps                                []app.ManagementCeiling
 	versions                            map[definitionKey]access.Definition
 	published                           map[definitionKey]bool
@@ -46,8 +47,8 @@ type manager struct {
 	schedules                           map[string][]access.Definition
 	roleHeads                           map[string]int64
 	payDepartments                      map[string]access.ScopeValue
-	paySelectionDay                     string
-	paySelectionUntil                   *time.Time
+	selectionDay                        string
+	selectionUntil                      *time.Time
 }
 
 func lockManager(ctx context.Context, tx pgx.Tx, instance string, write bool) error {
@@ -60,6 +61,11 @@ func lockManager(ctx context.Context, tx pgx.Tx, instance string, write bool) er
 	return err
 }
 func (s *Store) manager(ctx context.Context, tx pgx.Tx, c access.Credentials, cmd *access.ManagementCommand) (*manager, access.Guard, error) {
+	// These short management transactions inspect several publication views.
+	// Compiling their expanded joins can dominate the whole preview.
+	if _, err := tx.Exec(ctx, "SET LOCAL jit=off"); err != nil {
+		return nil, nil, err
+	}
 	var actor string
 	if cmd != nil {
 		session, e := generated.New(tx).ReadSession(ctx, generated.ReadSessionParams{InstanceID: s.Instance, TokenDigest: digest(c.Token)})
@@ -187,8 +193,10 @@ const mandateFrom = ` FROM access.management_mandate m
  OR (issued_scope.scope_kind=s.scope_kind AND issued_scope.scope_id=s.scope_id))
  JOIN access.policy_version f ON (f.instance_id,f.kind,f.version_id)=(m.instance_id,'fields',coalesce(rb.fields_id,m.fields_id)) `
 
+const activeMandate = ` AND (s.scope_kind='payroll_attribution')=(m.attribution_selection_id IS NOT NULL) AND m.revoked_at IS NULL AND (m.valid_until IS NULL OR m.valid_until>clock_timestamp()) AND r.disabled_at IS NULL AND s.disabled_at IS NULL AND f.disabled_at IS NULL`
+
 func (m *manager) ceilings(subject string) ([]app.ManagementCeiling, error) {
-	rows, e := m.tx.Query(m.ctx, `SELECT m.owner_id::text,m.rights,access.salary_selection_value(m.instance_id,m.salary_selection_id),access.attribution_selection_value(m.instance_id,m.attribution_selection_id),`+m.serviceOriginalSQL(false)+`,r.definition_id::text,r.version_id::text,s.version_id::text,f.version_id::text,m.max_proxy_days,m.valid_until,r.actions,s.scope_kind,s.scope_id::text,f.read_fields,f.write_fields,upper(rb.period)::timestamp AT TIME ZONE 'Asia/Shanghai'`+mandateFrom+`WHERE m.instance_id=$1 AND m.principal_id=$2 AND (s.scope_kind='payroll_attribution')=(m.attribution_selection_id IS NOT NULL) AND m.revoked_at IS NULL AND (m.valid_until IS NULL OR m.valid_until>clock_timestamp()) AND r.disabled_at IS NULL AND s.disabled_at IS NULL AND f.disabled_at IS NULL`, m.instance, subject)
+	rows, e := m.tx.Query(m.ctx, `SELECT m.owner_id::text,m.rights,access.salary_selection_value(m.instance_id,m.salary_selection_id),access.attribution_selection_value(m.instance_id,m.attribution_selection_id),`+m.serviceOriginalSQL(false)+`,r.definition_id::text,r.version_id::text,s.version_id::text,f.version_id::text,m.max_proxy_days,m.valid_until,r.actions,s.scope_kind,s.scope_id::text,f.read_fields,f.write_fields,upper(rb.period)::timestamp AT TIME ZONE 'Asia/Shanghai'`+mandateFrom+`WHERE m.instance_id=$1 AND m.principal_id=$2`+activeMandate, m.instance, subject)
 	if e != nil {
 		return nil, e
 	}
@@ -231,16 +239,50 @@ func (m *manager) permits(right, owner string, check func(app.ManagementCeiling)
 	return true
 }
 
+// A view or preview can depend on several visible permissions. Keep
+// the first applicable boundary across all reads and the final wait.
+func (m *manager) protectSelection(until *time.Time) {
+	if m.selectionDay == "" {
+		m.selectionDay = m.today
+	}
+	if until != nil && (m.selectionUntil == nil || until.Before(*m.selectionUntil)) {
+		m.selectionUntil = until
+	}
+}
+
+// Call after applying the management ceiling, before filtering or paging.
+// Only grants visible to this administrator can constrain this response.
+func (m *manager) protectGrantState(g access.ManagedGrant) {
+	switch g.State {
+	case "future":
+		m.protectSelection(g.From)
+	case "active", "disabled":
+		m.protectSelection(g.Until)
+	}
+}
+
 func (m *manager) selectionCurrent(now time.Time) bool {
-	return m.paySelectionDay == "" || now.In(foundation.Shanghai).Format(time.DateOnly) == m.paySelectionDay && (m.paySelectionUntil == nil || now.Before(*m.paySelectionUntil))
+	return m.selectionDay == "" || now.In(foundation.Shanghai).Format(time.DateOnly) == m.selectionDay && (m.selectionUntil == nil || now.Before(*m.selectionUntil))
 }
 
 // finish checks the authority actually used by this request after its final lock wait.
 func (m *manager) finish(g access.Guard) error {
+	if err := m.verifyFinish(g); err != nil {
+		return err
+	}
+	return m.tx.Commit(m.ctx)
+}
+func (m *manager) verifyFinish(g access.Guard) error {
 	if err := g.RecordSessionActivity(m.ctx); err != nil {
 		return err
 	}
-	if m.paySelectionDay != "" || !m.authorityUntil.IsZero() {
+	return m.verifyCurrent(g)
+}
+
+// Passive receipt reads share the same time and permission checks without
+// recording activity or advancing the session's idle deadline.
+func (m *manager) verifyCurrent(g access.Guard) error {
+	if m.selectionDay != "" || !m.authorityUntil.IsZero() {
 		var now time.Time
 		if err := m.tx.QueryRow(m.ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
 			return err
@@ -252,7 +294,7 @@ func (m *manager) finish(g access.Guard) error {
 			return managementDenied()
 		}
 	}
-	return m.tx.Commit(m.ctx)
+	return g.ValidateUse()
 }
 func (m *manager) allowedTerm(right string, t app.PermissionTerms) bool {
 	return m.permits(right, t.Owner, func(c app.ManagementCeiling) bool { return c.Covers(t) })
@@ -312,7 +354,7 @@ func (m *manager) prepare() error {
 	}
 	return m.loadRoleDates()
 }
-func (m *manager) directory() error {
+func (m *manager) directory(ownersOnly bool) error {
 	var ids []string
 	if !m.root {
 		ids = []string{}
@@ -325,6 +367,20 @@ func (m *manager) directory() error {
 	targets, e := m.store.Targets(m.ctx, ids)
 	if e != nil {
 		return e
+	}
+	instance := access.Target{Kind: "instance", ID: m.instance, Name: "实例直管"}
+	// Limited operators still need department ancestry to decide which
+	// accounts and grants they can manage, even without any scope labels.
+	if !m.root && slices.ContainsFunc(m.caps, func(c app.ManagementCeiling) bool { return c.PayScope != nil }) {
+		rows, err := m.store.PayDirectories["departments"](m.ctx, m.today, m.checking)
+		if err != nil {
+			return err
+		}
+		m.payDepartments = scopeIndex(rows)
+	}
+	if ownersOnly {
+		m.targets = append(targets, instance)
+		return nil
 	}
 	if m.hasPaySource && m.store.PaySourceTargets != nil {
 		var sourceIDs []string
@@ -356,7 +412,7 @@ func (m *manager) directory() error {
 			personIDs = append(personIDs, string(d.StatutoryPersonID))
 			ordinaryPeople[string(d.StatutoryPersonID)] = true
 		}
-		if m.root && d.TargetKind == access.DirectHireScope && d.HirePersonID != "" {
+		if m.root && employmentTriple(d.TargetKind) && d.HirePersonID != "" {
 			personIDs = append(personIDs, d.HirePersonID)
 			ordinaryPeople[d.HirePersonID] = true
 		}
@@ -372,53 +428,74 @@ func (m *manager) directory() error {
 			enrollmentPeople[d.TargetID] = true
 		}
 	}
+	sources, err := m.sourceAssignmentsByPerson()
+	if err != nil {
+		return err
+	}
+	for person := range sources {
+		personIDs = append(personIDs, person)
+	}
 	if len(personIDs) > 0 {
-		people, _, err := m.store.GrantPeople(m.ctx, m.instance, personIDs, "", 0, 0, false)
+		// This is a label lookup, not a search result. An unused label
+		// contributes neither to the visible count nor to the decision.
+		people, err := m.store.GrantPeople(m.ctx, m.instance, personIDs, "", 0, 0, false)
 		if err != nil {
 			return err
 		}
-		for _, p := range people {
+		m.targetUntil = make(map[definitionKey]*time.Time)
+		for _, p := range people.Rows {
+			add := func(target access.Target) {
+				targets = append(targets, target)
+				if p.OrdinaryUntil != nil {
+					m.targetUntil[definitionKey{target.Kind, target.ID}] = p.OrdinaryUntil
+				}
+			}
 			if enrollmentPeople[p.ID] {
-				targets = append(targets, access.Target{Kind: access.BenefitEnrollmentScope, ID: p.ID, Name: p.Name, Code: p.Number})
+				add(access.Target{Kind: access.BenefitEnrollmentScope, ID: p.ID, Name: p.Name, Code: p.Number})
 			}
 			if ordinaryPeople[p.ID] {
-				targets = append(targets, access.Target{Kind: "person", ID: p.ID, Name: p.Name, Code: p.Number})
+				add(access.Target{Kind: "person", ID: p.ID, Name: p.Name, Code: p.Number})
+			}
+			for _, term := range sources[p.ID] {
+				add(sourceAssignmentLabel(term, p))
 			}
 		}
-	}
-	sourceAssignments, err := m.sourceAssignmentLabels()
-	if err != nil {
-		return err
 	}
 	statutory, err := m.statutoryLabels()
 	if err != nil {
 		return err
 	}
-	targets = append(targets, statutory...)
-	targets = m.hireLabels(append(targets, sourceAssignments...))
+	targets = m.hireLabels(append(targets, statutory...))
 	targets = append(targets, access.Target{Kind: "payroll_attribution", ID: m.instance, Name: "按计薪归属"}, access.Target{Kind: "assignment_population", ID: m.instance, Name: "按部门匹配任职"})
 	if m.hasServiceSelection && m.store.HRServiceDirectory != nil {
 		targets = append(targets, access.Target{Kind: access.HRServiceScopeKind, ID: m.instance, Name: "按 HR 服务范围"})
 	}
-	targets = append(targets, access.Target{Kind: "instance", ID: m.instance, Name: "实例直管"})
+	targets = append(targets, instance)
 	sort.Slice(targets, func(i, j int) bool {
 		if targets[i].Kind != targets[j].Kind {
 			return targets[i].Kind < targets[j].Kind
 		}
 		return targets[i].Code < targets[j].Code
 	})
-	if !m.root && slices.ContainsFunc(m.caps, func(c app.ManagementCeiling) bool { return c.PayScope != nil }) {
-		rows, err := m.store.PayDirectories["departments"](m.ctx, m.today, m.checking)
-		if err != nil {
-			return err
-		}
-		m.payDepartments = scopeIndex(rows)
-	}
 	m.targets = targets
 	return nil
 }
+
+// Protect an identity when using its name, presence, or a composite
+// employment label derived from it. The directory itself can be broader.
+func (m *manager) useTarget(kind, id string) {
+	if employmentTriple(kind) {
+		kind, id = "person", m.versions[definitionKey{"scope", id}].HirePersonID
+	}
+	m.retainThroughUse(m.targetUntil[definitionKey{kind, id}])
+}
+
 func (m *manager) hasTarget(kind, id string) bool {
-	return slices.ContainsFunc(m.targets, func(t access.Target) bool { return t.Kind == kind && t.ID == id })
+	found := slices.ContainsFunc(m.targets, func(t access.Target) bool { return t.Kind == kind && t.ID == id })
+	if found {
+		m.useTarget(kind, id)
+	}
+	return found
 }
 func (m *manager) ownerAllowed(right, owner string) bool {
 	return (m.hasTarget("bu", owner) || m.hasTarget("instance", owner)) && m.permits(right, owner, nil)

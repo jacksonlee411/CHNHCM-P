@@ -85,7 +85,7 @@ func TestPayrollBatchReceiptsAndInputOriginalAccess129(t *testing.T) {
 		}
 		return items
 	}
-	items := checkReceipt(m.clerk.call("GET", receiptPath, nil, "", 200), "ACCEPTED", "ACCEPTED", "FAILED", "UNKNOWN", "UNKNOWN")
+	items := checkReceipt(m.clerk.passiveReceipt326(receiptPath), "ACCEPTED", "ACCEPTED", "FAILED", "UNKNOWN", "UNKNOWN")
 	one, two := items[0].(planBody)["input"].(planBody), items[1].(planBody)["input"].(planBody)
 	if one["id"] == two["id"] || one["revision"] == two["revision"] {
 		t.Fatal("两个独立的 120 元原单各有一份业务身份及修订")
@@ -148,7 +148,7 @@ func TestPayrollBatchReceiptsAndInputOriginalAccess129(t *testing.T) {
 	}
 	initial, trials, manifests := counts(), trialRows321(x), batchCounts()
 	m.clerk.call("POST", inputs, single(known), singleKey, 403)
-	if saved := m.clerk.call("GET", inputs+"/receipts/submit/"+singleKey, nil, "", 200); saved["revision"] != one["revision"] || initial != counts() {
+	if saved := m.clerk.passiveReceipt326(inputs + "/receipts/submit/" + singleKey); saved["revision"] != one["revision"] || initial != counts() {
 		t.Fatal("仅撤送交仍能按原号读甲原件，不能单办")
 	}
 	// Stop at a B row before the dispatcher reaches the already completed

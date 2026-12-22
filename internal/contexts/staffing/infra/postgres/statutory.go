@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"time"
 
@@ -17,77 +16,192 @@ var _ st.StatutorySources = (*Store)(nil)
 // This census must not silently omit an assignment hidden from the HR browser.
 // The consumer checks the purpose and access of the complete set before use.
 func (s *Store) StatutoryPeriods(ctx context.Context, person string, period f.Period) ([]st.StatutoryPeriod, error) {
+	rows, err := s.statutoryPopulation(ctx, []string{person}, period, nil)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0].Periods, rows[0].Err
+}
+
+type populationKey struct{}
+type payPopulation struct {
+	store      *Store
+	parent     pgx.Tx
+	today      string
+	identities map[string]payIdentity
+	placement  map[string]currentPlacement
+}
+type currentPlacement struct{ department, grade string }
+
+// An optional candidate may read the census only within its own parent
+// transaction. A re-bound context from a later transaction is never enough.
+func (b *payPopulation) owns(tx pgx.Tx) bool {
+	if b.parent == tx {
+		return true
+	}
+	child, ok := tx.(interface{ IsSavepointOf(pgx.Tx) bool })
+	return ok && child.IsSavepointOf(b.parent)
+}
+
+func (s *Store) PayPopulation(ctx context.Context, people []string, period f.Period, today string) (context.Context, []st.StatutoryEntry, error) {
+	b := &payPopulation{store: s, today: today, identities: map[string]payIdentity{}, placement: map[string]currentPlacement{}}
+	entries, err := s.statutoryPopulation(ctx, people, period, b)
+	if err != nil {
+		return ctx, nil, err
+	}
+	return context.WithValue(ctx, populationKey{}, b), entries, nil
+}
+
+// Lock every person's assignment namespace before opening a new statement
+// snapshot. An inner join by itself cannot prove the absence of a lost head.
+func (s *Store) statutoryPopulation(ctx context.Context, people []string, period f.Period, basis *payPopulation) ([]st.StatutoryEntry, error) {
 	tx, err := dbtx.Require(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if !f.ValidID(s.Instance) || !f.ValidID(person) || !period.Valid() || period.Until == "" && period.From != "9999-12-31" {
+	if !f.ValidID(s.Instance) || !period.Valid() || period.Until == "" && period.From != "9999-12-31" {
 		return nil, f.Fail(400, "STATUTORY_PERIOD", "人员或任职期间无效")
 	}
-	if err = lock(ctx, tx, true, "staffing.hire.person", s.Instance, person); err != nil {
+	keys := make([]int64, len(people))
+	for i, person := range people {
+		if !f.ValidID(person) {
+			return nil, f.Fail(400, "STATUTORY_PERIOD", "人员或任职期间无效")
+		}
+		keys[i] = lockKey("staffing.hire.person", s.Instance, person)
+	}
+	out := make([]st.StatutoryEntry, len(people))
+	if len(people) == 0 {
+		return out, nil
+	}
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared(k) FROM unnest($1::bigint[]) WITH ORDINALITY AS locks(k,pos) ORDER BY pos`, keys); err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `SELECT id::text,record_number,coalesce(bu_id::text,'') FROM staffing.assignment
- WHERE instance_id=$1 AND person_id=$2 AND period && daterange($3::date,nullif($4,'')::date,'[)') ORDER BY id`, s.Instance, person, period.From, period.Until)
+	rows, err := tx.Query(ctx, `SELECT person_id::text,id::text FROM staffing.assignment
+ WHERE instance_id=$1 AND person_id=ANY($2::uuid[]) AND period && daterange($3::date,nullif($4,'')::date,'[)') ORDER BY person_id,id`, s.Instance, people, period.From, period.Until)
 	if err != nil {
 		return nil, err
 	}
-	posts, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (st.StatutoryPeriod, error) {
-		var v st.StatutoryPeriod
-		err := r.Scan(&v.Assignment, &v.RecordNumber, &v.BU)
-		return v, err
+	byPerson := map[string][]string{}
+	ids, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (string, error) {
+		var person, id string
+		err := r.Scan(&person, &id)
+		byPerson[person] = append(byPerson[person], id)
+		return id, err
+	})
+	if err != nil || len(ids) == 0 {
+		return out, err
+	}
+	rows, err = tx.Query(ctx, payIdentitySQL+`AND t.id=ANY($2::uuid[]) ORDER BY t.person_id,t.id FOR SHARE OF h`, s.Instance, ids)
+	if err != nil {
+		return nil, err
+	}
+	type entry struct {
+		identity  payIdentity
+		periods   []st.StatutoryPeriod
+		duplicate bool
+	}
+	entries := map[string]*entry{}
+	_, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (struct{}, error) {
+		v, e := scanPayIdentity(row)
+		entries[v.Assignment] = &entry{identity: v, duplicate: entries[v.Assignment] != nil}
+		return struct{}{}, e
 	})
 	if err != nil {
 		return nil, err
 	}
-	var out []st.StatutoryPeriod
-	for _, v := range posts {
-		a, err := scanHireAction(tx.QueryRow(ctx, assignmentIdentitySQL+" FOR SHARE OF h", s.Instance, v.Assignment))
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, assignmentConflict()
-		}
+	// Share the immutable current placement, never its authorization or
+	// the job publication. Read a job only after the individual decision.
+	if basis != nil {
+		basis.parent = tx
+		rows, err = tx.Query(ctx, `SELECT seg.assignment_id::text,seg.department_id::text,coalesce(seg.published_grade->>'id','')
+ FROM staffing.assignment_placement_details seg JOIN staffing.assignment_head h USING(instance_id,assignment_id,version)
+ WHERE seg.instance_id=$1 AND seg.assignment_id=ANY($2::uuid[]) AND seg.period @> $3::date`, s.Instance, ids, basis.today)
 		if err != nil {
 			return nil, err
 		}
-		if a.Person != person || a.Assignment != v.Assignment || a.SourceVersion == "" {
-			return nil, assignmentConflict()
-		}
-		if a.Cancelled || !a.Period.Overlaps(period) {
-			continue
-		}
-		v.Person, v.Employer, v.Employment, v.Source = person, a.Employer, a.Employment, a.SourceVersion
-		v.TermFrom, v.TermUntil = a.From, a.Until
-		first, last := max(period.From, a.From), period.Until
-		if a.Until != "" {
-			if last == "" || a.Until < last {
-				last = a.Until
+		_, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (struct{}, error) {
+			var id string
+			var p currentPlacement
+			if e := row.Scan(&id, &p.department, &p.grade); e != nil {
+				return struct{}{}, e
 			}
-		}
-		rows, err = tx.Query(ctx, `SELECT lower(span)::text,coalesce(upper(span)::text,''),coalesce(location_id::text,'')
- FROM (SELECT period * daterange($4::date,nullif($5,'')::date,'[)') span,location_id
- FROM staffing.assignment_placement_details WHERE instance_id=$1 AND assignment_id=$2 AND version=$3) seg
- WHERE NOT isempty(span) ORDER BY lower(span)`, s.Instance, v.Assignment, v.Source, first, last)
-		if err != nil {
-			return nil, err
-		}
-		parts, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (st.StatutoryPeriod, error) {
-			item := v
-			err := r.Scan(&item.From, &item.Until, &item.Location)
-			return item, err
+			if _, found := basis.placement[id]; found {
+				return struct{}{}, assignmentConflict()
+			}
+			basis.placement[id] = p
+			return struct{}{}, nil
 		})
 		if err != nil {
 			return nil, err
 		}
-		for _, item := range parts {
-			if item.From != first || !item.Period.Valid() || item.Until == "" && last != "" {
-				return nil, assignmentConflict()
+	}
+	rows, err = tx.Query(ctx, `SELECT seg.assignment_id::text,seg.version::text,lower(p)::text,coalesce(upper(p)::text,''),coalesce(seg.location_id::text,'')
+ FROM staffing.assignment_placement_details seg JOIN staffing.assignment_head h USING(instance_id,assignment_id,version)
+ CROSS JOIN LATERAL (SELECT seg.period * daterange($3::date,nullif($4,'')::date,'[)') p) clipped
+ WHERE seg.instance_id=$1 AND seg.assignment_id=ANY($2::uuid[]) AND NOT isempty(p)
+ ORDER BY seg.assignment_id,lower(p)`, s.Instance, ids, period.From, period.Until)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var part st.StatutoryPeriod
+		if err = rows.Scan(&part.Assignment, &part.Source, &part.From, &part.Until, &part.Location); err != nil {
+			return nil, err
+		}
+		if head := entries[part.Assignment]; head != nil && part.Source == head.identity.SourceVersion {
+			head.periods = append(head.periods, part)
+		}
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	for i, person := range people {
+		for _, id := range byPerson[person] {
+			head := entries[id]
+			if head == nil || head.duplicate || head.identity.Person != person || head.identity.SourceVersion == "" {
+				out[i].Err = assignmentConflict()
+				break
 			}
-			first = item.Until
+			a := head.identity
+			if basis != nil {
+				basis.identities[id] = a
+			}
+			if a.Cancelled || !a.Period.Overlaps(period) {
+				continue
+			}
+			first, last := max(period.From, a.From), period.Until
+			if a.Until != "" && (last == "" || a.Until < last) {
+				last = a.Until
+			}
+			for _, v := range head.periods {
+				if !v.Period.Overlaps(a.Period) {
+					continue
+				}
+				v.From = max(v.From, a.From)
+				if a.Until != "" && (v.Until == "" || a.Until < v.Until) {
+					v.Until = a.Until
+				}
+				if v.From != first || !v.Period.Valid() || v.Until == "" && last != "" {
+					out[i].Err = assignmentConflict()
+					break
+				}
+				v.RecordNumber, v.BU = a.RecordNumber, a.BU
+				v.Person, v.Employer, v.Employment = person, a.Employer, a.Employment
+				v.TermFrom, v.TermUntil = a.From, a.Until
+				first = v.Until
+				out[i].Periods = append(out[i].Periods, v)
+			}
+			if first != last {
+				out[i].Err = assignmentConflict()
+			}
+			if out[i].Err != nil {
+				break
+			}
 		}
-		if first != last {
-			return nil, assignmentConflict()
+		if out[i].Err != nil {
+			out[i].Periods = nil
 		}
-		out = append(out, parts...)
 	}
 	return out, nil
 }
@@ -167,6 +281,14 @@ var _ st.StatutoryVacancies = (*Store)(nil)
 // assignments whose original terms intersect the month, including those
 // never present in either adoption. A missing head is not an exit.
 func (s *Store) StatutoryMonthVacant(ctx context.Context, person string, period f.Period, assignments []string) (bool, error) {
+	return s.confirmVacancy(ctx, person, period, assignments, true)
+}
+
+func (s *Store) ConfirmInactiveAssignments(ctx context.Context, person string, period f.Period, assignments []string) (bool, error) {
+	return s.confirmVacancy(ctx, person, period, assignments, false)
+}
+
+func (s *Store) confirmVacancy(ctx context.Context, person string, period f.Period, assignments []string, wholeMonth bool) (bool, error) {
 	tx, err := dbtx.Require(ctx)
 	if err != nil {
 		return false, err
@@ -182,7 +304,9 @@ func (s *Store) StatutoryMonthVacant(ctx context.Context, person string, period 
 		return false, err
 	}
 	rows, err := tx.Query(ctx, `SELECT id::text FROM staffing.assignment
- WHERE instance_id=$1 AND person_id=$2 AND period && daterange($3::date,$4::date,'[)') ORDER BY id`, s.Instance, person, period.From, period.Until)
+ WHERE instance_id=$1 AND person_id=$2 AND
+ (period && daterange($3::date,$4::date,'[)') OR (NOT $5::bool AND id=ANY($6::uuid[])))
+ ORDER BY id`, s.Instance, person, period.From, period.Until, wholeMonth, assignments)
 	if err != nil {
 		return false, err
 	}
@@ -194,6 +318,9 @@ func (s *Store) StatutoryMonthVacant(ctx context.Context, person string, period 
 		if _, ok := slices.BinarySearch(all, id); !ok {
 			return false, nil
 		}
+	}
+	if !wholeMonth {
+		all = assignments
 	}
 	for _, id := range all {
 		// A published version contains the original membership and its current

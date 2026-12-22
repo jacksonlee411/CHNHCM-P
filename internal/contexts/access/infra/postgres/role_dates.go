@@ -86,7 +86,7 @@ func (m *manager) roleRepresentative(role string) access.Definition {
 
 func (m *manager) pinnedSourceRole(d access.Definition) bool {
 	kind := m.versions[definitionKey{"scope", d.Scope}].TargetKind
-	return app.StatutoryScope(kind) || slices.ContainsFunc(d.Actions, app.IsRegularDuty) || kind == "instance" || kind == access.DirectHireScope || slices.Contains(d.Actions, access.RegisterPerson) ||
+	return app.StatutoryScope(kind) || slices.ContainsFunc(d.Actions, app.IsRegularDuty) || kind == "instance" || employmentTriple(kind) || slices.Contains(d.Actions, access.RegisterPerson) ||
 		slices.Contains(d.Actions, access.CheckHireIdentity) || access.IsFixedSourceScope(kind) || app.EnterpriseBenefitCost(kind, d.Actions)
 }
 
@@ -111,6 +111,9 @@ func (m *manager) issueRole(right, owner, role, scope, fields, config string) (a
 	if (config != "" && config != d.ID) || (scope != "" && scope != d.Scope) || (fields != "" && fields != d.Fields) {
 		return d, changedManagement()
 	}
+	// Both candidate queries and commands use today's role and its
+	// business scope. The last wait must not carry either into tomorrow.
+	m.protectSelection(nil)
 	return d, nil
 }
 
@@ -231,6 +234,14 @@ func (m *manager) saveRoleRecord(in access.ManagementCommand, d access.Definitio
 			next := m.versions[definitionKey{"scope", d.Scope}]
 			for _, prior := range dates {
 				source := m.versions[definitionKey{"scope", prior.Scope}]
+				if source.TargetKind == access.AdditionalJobScope || next.TargetKind == access.AdditionalJobScope {
+					if !m.definitionVisible(next, "role") || !m.definitionVisible(source, "role") {
+						return "", managementDenied()
+					}
+					if !sameSourceDuty(source, next, prior.Actions, d.Actions) {
+						return "", invalidManagement("兼岗职责和人员、单位、部门不可变更，请另建角色")
+					}
+				}
 				if app.StatutoryScope(source.TargetKind) || app.StatutoryScope(next.TargetKind) || slices.ContainsFunc(prior.Actions, app.IsRegularDuty) || slices.ContainsFunc(d.Actions, app.IsRegularDuty) {
 					if !m.definitionVisible(next, "role") || !m.definitionVisible(source, "role") {
 						return "", managementDenied()

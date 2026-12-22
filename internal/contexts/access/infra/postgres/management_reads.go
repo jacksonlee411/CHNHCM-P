@@ -65,24 +65,40 @@ func (m *manager) grants(subject, kind, version string) ([]access.ManagedGrant, 
 	return m.grantRows(subjects, kind, version)
 }
 func (m *manager) grantRows(subjects []string, kind, version string) ([]access.ManagedGrant, error) {
+	return m.grantRowsAt(subjects, kind, version, nil)
+}
+
+// The exact same effective-dated binding serves an ordinary inspection and
+// both sides of a planned role change. The preview date never changes the
+// administrator's own authority or the business clock.
+func (m *manager) grantRowsAt(subjects []string, kind, version string, asOf *time.Time) ([]access.ManagedGrant, error) {
 	// Future grants first use the role on their actual start day, even
 	// when today's non-overlapping configuration names a different person.
 	// Immediate issues retain 00109's clock-correction semantics.
-	rows, e := m.tx.Query(m.ctx, `SELECT a.grant_id::text,a.principal_id::text,coalesce(live.config_id,b.role_id)::text,(CASE WHEN b.scope_id=issued.scope_id THEN coalesce(pub.scope_id,b.scope_id) ELSE b.scope_id END)::text,coalesce(pub.fields_id,b.fields_id)::text,a.revision,a.source,a.purpose,a.valid_from,a.valid_until,b.operation,coalesce(t.assignment_id::text,CASE WHEN t.purpose='directory' AND cardinality(t.person_ids)=1 THEN t.person_ids[1]::text END,''),coalesce(t.denied,false),access.salary_selection_value(t.instance_id,t.salary_selection_id),access.attribution_selection_value(a.instance_id,a.attribution_selection_id),`+m.serviceOriginalSQL(true)+`, CASE WHEN t.purpose='directory' AND a.source IN ('migration','development') THEN
+	// Resolve the current revision once per candidate. On a newly populated
+	// database without table statistics, joining both revisions directly
+	// allowed a complete rescan of the current pairs for each original.
+	rows, e := m.tx.Query(m.ctx, `WITH current_grants AS MATERIALIZED (
+ SELECT g.instance_id,g.grant_id,g.principal_id,g.revision,g.source,g.purpose,g.valid_from,g.valid_until,
+ g.attribution_selection_id,r.role_id,r.scope_id,r.fields_id,r.operation
+ FROM access.grant_assignment g JOIN access.grant_revision r USING(instance_id,grant_id,revision)
+ WHERE g.instance_id=$1 AND ($2::uuid[] IS NULL OR g.principal_id=ANY($2))
+ )
+ SELECT a.grant_id::text,a.principal_id::text,coalesce(live.config_id,a.role_id)::text,(CASE WHEN a.scope_id=issued.scope_id THEN coalesce(pub.scope_id,a.scope_id) ELSE a.scope_id END)::text,coalesce(pub.fields_id,a.fields_id)::text,a.revision,a.source,a.purpose,a.valid_from,a.valid_until,a.operation,coalesce(t.assignment_id::text,CASE WHEN t.purpose='directory' AND cardinality(t.person_ids)=1 THEN t.person_ids[1]::text END,''),coalesce(t.denied,false),access.salary_selection_value(t.instance_id,t.salary_selection_id),access.attribution_selection_value(a.instance_id,a.attribution_selection_id),`+m.serviceOriginalSQL(true)+`, CASE WHEN t.purpose='directory' AND a.source IN ('migration','development') THEN
  CASE WHEN t.person_ids IS NULL THEN '全部人员' WHEN cardinality(t.person_ids)=0 THEN '无适用人员'
- WHEN cardinality(t.person_ids)>1 THEN '指定 '||cardinality(t.person_ids)||' 名人员' ELSE '' END ELSE '' END,coalesce(input.starts_on_issue,false),statement_timestamp(),applicable.day::text
- FROM access.grant_assignment a JOIN access.grant_revision b USING(instance_id,grant_id,revision) LEFT JOIN access.query_target t USING(instance_id,grant_id)
+ WHEN cardinality(t.person_ids)>1 THEN '指定 '||cardinality(t.person_ids)||' 名人员' ELSE '' END ELSE '' END,coalesce(input.starts_on_issue,false),coalesce($5::timestamptz,statement_timestamp()),applicable.day::text
+ FROM current_grants a LEFT JOIN access.query_target t USING(instance_id,grant_id)
  JOIN access.grant_revision original ON (original.instance_id,original.grant_id,original.revision)=(a.instance_id,a.grant_id,1)
  LEFT JOIN access.assignment_input input ON (input.instance_id,input.request_id)=(original.instance_id,original.request_id)
- JOIN access.policy_version origin ON (origin.instance_id,origin.kind,origin.version_id)=(a.instance_id,'role',b.role_id)
- LEFT JOIN access.management_publication issued ON (issued.instance_id,issued.kind,issued.version_id)=(a.instance_id,'role',b.role_id)
- CROSS JOIN LATERAL (SELECT (greatest(statement_timestamp(),CASE WHEN input.starts_on_issue THEN NULL ELSE a.valid_from END)
+ JOIN access.policy_version origin ON (origin.instance_id,origin.kind,origin.version_id)=(a.instance_id,'role',a.role_id)
+ LEFT JOIN access.management_publication issued ON (issued.instance_id,issued.kind,issued.version_id)=(a.instance_id,'role',a.role_id)
+ CROSS JOIN LATERAL (SELECT (greatest(coalesce($5::timestamptz,statement_timestamp()),CASE WHEN input.starts_on_issue THEN NULL ELSE a.valid_from END)
    AT TIME ZONE 'Asia/Shanghai')::date AS day) applicable
  LEFT JOIN access.role_period live ON (live.instance_id,live.role_id)=(a.instance_id,origin.definition_id)
- AND live.period @> applicable.day AND b.operation<>'revoke' AND (a.valid_until IS NULL OR a.valid_until>statement_timestamp())
+ AND live.period @> applicable.day AND a.operation<>'revoke' AND (a.valid_until IS NULL OR a.valid_until>coalesce($5::timestamptz,statement_timestamp()))
  LEFT JOIN access.management_publication pub ON (pub.instance_id,pub.kind,pub.version_id)=(a.instance_id,'role',live.config_id)
- WHERE a.instance_id=$1 AND ($2::uuid[] IS NULL OR a.principal_id=ANY($2)) AND ($3='' OR (CASE $3 WHEN 'role' THEN origin.definition_id WHEN 'scope' THEN CASE WHEN b.scope_id=issued.scope_id THEN coalesce(pub.scope_id,b.scope_id) ELSE b.scope_id END WHEN 'fields' THEN coalesce(pub.fields_id,b.fields_id) END)=$4::uuid)
- ORDER BY a.grant_id`, m.instance, subjects, kind, nullable(version))
+ WHERE ($3='' OR (CASE $3 WHEN 'role' THEN origin.definition_id WHEN 'scope' THEN CASE WHEN a.scope_id=issued.scope_id THEN coalesce(pub.scope_id,a.scope_id) ELSE a.scope_id END WHEN 'fields' THEN coalesce(pub.fields_id,a.fields_id) END)=$4::uuid)
+ ORDER BY a.grant_id`, m.instance, subjects, kind, nullable(version), asOf)
 	if e != nil {
 		return nil, e
 	}
@@ -99,7 +115,8 @@ func (m *manager) grantRows(subjects []string, kind, version string) ([]access.M
 			g.State = "revoked"
 		case g.Until != nil && !now.Before(*g.Until):
 			g.State = "expired"
-		case r.Disabled || r.Inactive || s.Disabled || f.Disabled || m.roleUnavailable(r, applicableDay):
+		case r.Disabled || r.Inactive || s.Disabled || f.Disabled || m.roleUnavailable(r, applicableDay) ||
+			!slices.ContainsFunc(r.Actions, func(action string) bool { return purposeFor(action) == g.Purpose }):
 			g.State = "disabled"
 		case !startsOnIssue && g.From != nil && now.Before(*g.From):
 			g.State = "future"
@@ -176,15 +193,17 @@ func (m *manager) controls(a access.ManagedAccount, right string) (bool, error) 
 	}
 	return true, nil
 }
-func (m *manager) options(a access.ManagedAccount) ([]string, error) {
+func (m *manager) options(a access.ManagedAccount, area string) ([]string, error) {
 	out := []string{}
-	for _, right := range []string{"account", "credential"} {
-		ok, e := m.controls(a, right)
-		if e != nil {
-			return nil, e
-		}
-		if ok {
-			out = append(out, right)
+	if area == "accounts" {
+		for _, right := range []string{"account", "credential"} {
+			ok, e := m.controls(a, right)
+			if e != nil {
+				return nil, e
+			}
+			if ok {
+				out = append(out, right)
+			}
 		}
 	}
 	if a.ID != m.actor && a.ID != m.protected {
@@ -228,7 +247,10 @@ func (m *manager) view(q access.ManagementQuery) (v access.ManagementView, err e
 	if err = m.prepare(); err != nil {
 		return v, err
 	}
-	if err = m.directory(); err != nil {
+	// The diagnostic panel displays the account owner, but the only
+	// people it uses are the matches loaded in inquire.
+	ownersOnly := q.Area == "accounts" || q.Area == "grants" && (q.Subject == "" || q.Filters || q.Panel == "diagnosis")
+	if err = m.directory(ownersOnly); err != nil {
 		return v, err
 	}
 	// Use the selected subject's ownership for version and target choices.
@@ -253,6 +275,8 @@ func (m *manager) view(q access.ManagementQuery) (v access.ManagementView, err e
 			}
 		}
 	}
+	// The returned role bindings and management date must still agree after the final session wait.
+	m.protectSelection(nil)
 	v.Today = m.today
 	if q.Area == "roles" && q.Object != "" {
 		for _, d := range m.schedules[q.Object] {
@@ -342,11 +366,16 @@ func (m *manager) view(q access.ManagementQuery) (v access.ManagementView, err e
 			return v, err
 		}
 		for i, a := range v.Accounts {
+			// Only account maintenance uses the policy number for concurrency.
+			// A partial grant listing must not expose changes to other assignments.
+			if q.Area == "grants" {
+				v.Accounts[i].Revision = 0
+			}
 			// Expose required-target controls only in the selected account. The candidate list contains identity and status.
 			if a.ID == q.Subject {
 				v.Accounts[i].BuiltinSecurityAdmin = a.ID == m.builtin
 				v.Accounts[i].GrantReadable = m.ownerScope("assign", a.Owner) || m.ownerScope("delegate", a.Owner)
-				v.Accounts[i].Options, err = m.options(a)
+				v.Accounts[i].Options, err = m.options(a, q.Area)
 				if err != nil {
 					return v, err
 				}
@@ -561,7 +590,7 @@ func (s *Store) ManagementView(ctx context.Context, c access.Credentials, q acce
 				}
 			}
 			switch def.TargetKind {
-			case access.DirectHireScope:
+			case access.DirectHireScope, access.AdditionalJobScope:
 				if !m.hasTarget(def.TargetKind, def.TargetID) {
 					def.HirePersonID, def.HireEmployerID, def.HireDepartmentID = "", "", ""
 				}
@@ -580,6 +609,10 @@ func (s *Store) ManagementView(ctx context.Context, c access.Credentials, q acce
 			}
 			def.Read, def.Write = publicPolicyFields(def.Read, country), publicPolicyFields(def.Write, country)
 		}
+	}
+	// The workspace may keep only a subset of preloaded scope choices.
+	for _, target := range v.Targets {
+		m.useTarget(target.Kind, target.ID)
 	}
 	if err = m.finish(g); err != nil {
 		return access.ManagementView{}, err

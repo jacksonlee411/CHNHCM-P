@@ -4,8 +4,10 @@ package bootstrap_test
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -108,6 +110,40 @@ func TestBenefitEnrollmentPersonAccess(t *testing.T) {
 			return g.ValidateUse()
 		}))
 	}
+	assertPeople(1)
+	t.Run("event-retention", func(t *testing.T) {
+		path := "grants?subject=" + m.account + "&panel=events&record=" + readGrant
+		events := viewMgmt(t, m.root, path).Events
+		if len(events) != 1 || !strings.Contains(events[0].Summary, "按人参与范围内") {
+			t.Fatal("未显示实际授予的参与人", events)
+		}
+		var code int
+		var out planBody
+		var failure error
+		waitForPersonCutoff326(t, f, m.root.subject, person, func() {
+			code, out, failure = m.root.response("GET", "/api/v1/access/"+path, nil, "")
+		})
+		must(t, failure)
+		if code != 403 || out["events"] != nil {
+			t.Error("等候中到期仍显示原授予记录", code)
+		}
+		events = viewMgmt(t, m.root, path).Events
+		if len(events) != 1 || strings.Contains(events[0].Summary+events[0].After, "按人参与范围内") {
+			t.Fatal("重取日志应保留授予事实并隐藏到期姓名")
+		}
+	})
+	t.Run("participant-retention", func(t *testing.T) {
+		var page access.BenefitEnrollmentPeoplePage
+		var failure error
+		waitForPersonCutoff326(t, f, m.account, person, func() {
+			page, failure = store.BenefitEnrollmentPeople(f.ctx, cred, "按人参与", 1)
+		})
+		assertBenefitFailure(t, failure, "ACCESS_DENIED")
+		if page.Total != 0 || len(page.Rows) != 0 {
+			t.Fatal("到期人员仍计入福利参与人选")
+		}
+		assertPeople(0)
+	})
 	assertPeople(1)
 	assertOptions(true)
 	// Exercise the X03 ports with immutable facts from 00128. The E-owned
@@ -255,16 +291,16 @@ func TestBenefitEnrollmentPersonAccess(t *testing.T) {
 	} {
 		changed, protected := false, false
 		policies := *store
-		policies.GrantPeople = func(ctx context.Context, instance string, ids []string, search string, offset, limit int, protect bool) ([]access.QueryCandidate, int, error) {
-			rows, n, e := store.GrantPeople(ctx, instance, ids, search, offset, limit, protect)
-			if e == nil && !protect && !changed && slices.ContainsFunc(rows, func(p access.QueryCandidate) bool { return p.ID == tc.id }) {
+		policies.GrantPeople = func(ctx context.Context, instance string, ids []string, search string, offset, limit int, protect bool) (access.QueryCandidates, error) {
+			matches, e := store.GrantPeople(ctx, instance, ids, search, offset, limit, protect)
+			if e == nil && !protect && !changed && slices.ContainsFunc(matches.Rows, func(p access.QueryCandidate) bool { return p.ID == tc.id }) {
 				f.exec("UPDATE personnel.person SET ordinary_until=clock_timestamp()-interval '1 second' WHERE instance_id=$1 AND person_id=$2", f.instance, tc.id)
 				changed = true
 			}
 			if protect && changed && slices.Equal(ids, []string{tc.id}) {
 				protected = true
 			}
-			return rows, n, e
+			return matches, e
 		}
 		tc.cmd.Instance, tc.cmd.Request = f.instance, foundation.NewID()
 		grants := f.scalar("SELECT count(*) FROM access.grant_assignment WHERE instance_id=$1", f.instance)
@@ -478,10 +514,45 @@ FROM access.read_subject_grants($1,$2) g`, instance, subject).Scan(&count, &gran
 			t.Fatal("00134 lacks regular contribution originals")
 		}
 	}
+	prior = hireMigrationSet(t, func(version string) bool { return version <= "00135" })
+	for range 2 {
+		must(t, bootstrap.Migrate(ctx, pool, prior))
+		checkSnapshot(135)
+		if bootstrap.CheckCurrentStorage(ctx, pool) == nil {
+			t.Fatal("00135 lacks local payment evidence")
+		}
+	}
+	prior = hireMigrationSet(t, func(version string) bool { return version <= "00136" })
+	for range 2 {
+		must(t, bootstrap.Migrate(ctx, pool, prior))
+		checkSnapshot(136)
+		if bootstrap.CheckCurrentStorage(ctx, pool) == nil {
+			t.Fatal("00136 lacks the tax ledger")
+		}
+	}
+	prior = hireMigrationSet(t, func(version string) bool { return version <= "00137" })
+	for range 2 {
+		must(t, bootstrap.Migrate(ctx, pool, prior))
+		checkSnapshot(137)
+		if bootstrap.CheckCurrentStorage(ctx, pool) == nil {
+			t.Fatal("00137 lacks income proposals")
+		}
+	}
+	for _, version := range []int{138, 139} {
+		prefix := fmt.Sprintf("%05d", version)
+		prior = hireMigrationSet(t, func(v string) bool { return v <= prefix })
+		for range 2 {
+			must(t, bootstrap.Migrate(ctx, pool, prior))
+			checkSnapshot(version)
+			if bootstrap.CheckCurrentStorage(ctx, pool) == nil {
+				t.Fatalf("%s cannot serve current requests", prefix)
+			}
+		}
+	}
 	for range 2 {
 		must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
 		must(t, bootstrap.CheckCurrentStorage(ctx, pool))
-		checkSnapshot(135)
+		checkSnapshot(140)
 	}
 	for _, ddl := range [][2]string{
 		{"ALTER TABLE benefits.closed_request DISABLE TRIGGER immutable_closed_request", "ALTER TABLE benefits.closed_request ENABLE TRIGGER immutable_closed_request"},
@@ -496,7 +567,7 @@ FROM access.read_subject_grants($1,$2) g`, instance, subject).Scan(&count, &gran
 		must(t, err)
 		must(t, bootstrap.CheckCurrentStorage(ctx, pool))
 	}
-	t.Logf("prior=%d original grant rows=%d unchanged through 00130, 00131, 00132, 00133, 00134 and 00135 plus reentry, one application each", priorVersion, before)
+	t.Logf("prior=%d original grant rows=%d unchanged through each migration from 00130 to 00140 plus reentry, one application each", priorVersion, before)
 	for _, kind := range []string{"enterprise", access.PayrollSourceScope} {
 		valid(kind, access.DeductionRead, []string{p}, none, true)
 		valid(kind, access.DeductionRead, both, none, true)

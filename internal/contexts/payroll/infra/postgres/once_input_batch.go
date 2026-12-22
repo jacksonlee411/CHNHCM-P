@@ -183,7 +183,7 @@ func (s *Store) OnceInputBatchReceipt(ctx context.Context, cred f.Credentials, k
 	if !f.ValidID(key) {
 		return out, missing()
 	}
-	err = s.within(ctx, cred, "once-input", func(ctx context.Context, u *unit) error {
+	err = s.withinReceipt(ctx, cred, "once-input", func(ctx context.Context, u *unit) error {
 		allowed, err := s.inputEntry(ctx, u, "read")
 		if err != nil {
 			return err
@@ -232,5 +232,5 @@ coalesce(o.input_id::text,r.input_id::text,''),coalesce(o.revision::text,r.revis
 		}
 		return nil
 	})
-	return
+	return committedResult(out, err)
 }

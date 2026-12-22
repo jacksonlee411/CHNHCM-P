@@ -83,6 +83,21 @@ func (rt *Runtime) catalogEntry(ctx context.Context, c foundation.Credentials, e
 	case "offer":
 		v, e := rt.Offers.Entry(ctx, c, "")
 		return v.CanRead, e
+	case "balanceDefinition", "payrollBalance":
+		caps, err := rt.regular.payroll.RegularWorkspaceEntry(ctx, c)
+		return caps["payroll.accumulator.read"].Allowed, err
+	case "withholdingRegistration", "taxPolicy", "taxIdentity", "taxDeduction", "taxLedger", "taxAssessment", "incomeRecognition":
+		caps, err := rt.statutoryWorkspace(ctx, c, "tax")
+		if entry == "withholdingRegistration" || entry == "taxPolicy" {
+			return caps["tax.setup.read"], err
+		}
+		return caps["tax.read"], err
+	case "agencyAccount", "contributionPolicy", "contributionEnrollment", "contributionObligation":
+		caps, err := rt.statutoryWorkspace(ctx, c, "contribution")
+		if entry == "agencyAccount" || entry == "contributionPolicy" {
+			return caps["contribution.setup.read"], err
+		}
+		return caps["contribution.read"], err
 	case "payInput":
 		v, e := rt.Payroll.OnceInputAccess(ctx, c)
 		return v.Read || v.Submit, e

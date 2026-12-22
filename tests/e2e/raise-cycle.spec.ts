@@ -1,3 +1,4 @@
+import { prepareHistoricalCandidate, restoreAssessment, restorePublication } from './payroll-history-support';
 import { deskRow, readySingleCalendar } from './payroll225-support';
 import { request } from './dated-object-support';
 import { randomUUID } from 'node:crypto';
@@ -61,19 +62,8 @@ async function springPayroll(page: Page, sample: Awaited<ReturnType<typeof prepa
     });
   }
   for (const month of ['2027-03', '2027-04', '2027-05']) {
-    for (const kind of ['tax', 'contribution']) {
-      await postAwardFixture(
-        page,
-        kind + '/assignments/' + sample.assignment + '/assessment?month=' + month,
-        {
-          authorityId: sample.employerId,
-          region: '合成地区',
-          basisKind: 'SYNTHETIC',
-          evidence: '合成春季调薪零税费',
-          amount: '0',
-          ...(kind === 'tax' ? { gross: month === '2027-03' ? '10000' : '10500' } : { employerAmount: '0' }),
-        },
-      );
+    for (const kind of ['tax', 'contribution'] as const) {
+      await restoreAssessment(page, sample, month, kind, month === '2027-03' ? '10000' : '10500');
     }
   }
 }
@@ -106,15 +96,8 @@ async function sealMonth(
 ) {
   await deskRow(page, sample.name, sample.assignment, month);
   await page.getByRole('link', { name: '工资封存与更正', exact: true }).press('Enter');
-  await page.getByRole('button', { name: '准备正式封存', exact: true }).press('Enter');
-  const [result] = await Promise.all([
-    page.waitForResponse(
-      (r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/settlement/confirm'),
-    ),
-    page.getByRole('button', { name: '确认封存', exact: true }).press('Enter'),
-  ]);
-  expect(result.status()).toBe(200);
-  const value = await result.json();
+  const candidate = await prepareHistoricalCandidate(page, sample);
+  const value = await restorePublication(page, sample, candidate);
   expect(value.grossCents).toBe(amount * 100);
   await expect(page.getByText(value.id, { exact: true })).toBeVisible({ timeout: 30000 });
   const link = page.getByRole('link', { name: '查看基本工资核定原件', exact: true });

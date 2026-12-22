@@ -142,7 +142,8 @@ export function useListReturn({ key, entryKey, ready, apiRef, selected, rows, pa
       cancelRestore.current = () => observer.disconnect();
       return () => { observer.disconnect(); cancelRestore.current = () => {}; };
     }
-    let frame = 0, focused = false;
+    let frame = 0;
+    let focused: HTMLElement | undefined;
     let unsubscribe: (() => void) | undefined;
     const stop = () => { observer.disconnect(); resize.disconnect(); unsubscribe?.(); cancelAnimationFrame(frame); };
     const focus = () => {
@@ -151,11 +152,14 @@ export function useListReturn({ key, entryKey, ready, apiRef, selected, rows, pa
       const childLink = location.state?.restoreChildLink || (saved?.locationKey === positionKey && saved.childLink);
       const link = (childLink ? row?.querySelector<HTMLElement>('a[data-child-link]') : undefined) ?? row?.querySelector<HTMLElement>('a[data-object-link]');
       if (link) {
-        if (!focused) {
+        // A measured virtual row can replace the actual link after focus.
+        // Restore the replacement only when removal left focus on the body.
+        // Any user interaction already cancels this observer.
+        if (!focused || (!focused.isConnected && document.activeElement === document.body)) {
           // Loading a virtual row can move the viewport after the first scroll.
           // Restore its original position once the target link actually exists.
           if (saved?.rowId === targetId) restoreTop();
-          focused = true; focusing.current = true;
+          focused = link; focusing.current = true;
           try { link.focus({ preventScroll: true }); }
           finally { focusing.current = false; }
         }

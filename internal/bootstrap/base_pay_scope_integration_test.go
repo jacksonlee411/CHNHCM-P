@@ -4,6 +4,8 @@ package bootstrap_test
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -242,6 +244,42 @@ func TestBasePayScopeAssignmentAndDelegation(t *testing.T) {
 		t.Fatal("原有待遇经办人的合格计划缺少岗位津贴")
 	})
 	p.checkDelegation()
+	t.Run("本职与代理的调薪范围", func(t *testing.T) {
+		checkPreview := func(scope *access.PayScope, matching bool) {
+			t.Helper()
+			proxy := p.duty(p.role, scope, true)
+			cmd := access.ManagementCommand{Request: foundation.NewID(), Instance: p.instance, Operation: "grant.revoke", Subject: p.account, ID: proxy, Revision: 1}
+			result, err := json.Marshal(p.root.call("POST", "/api/v1/access/preview", cmd, "", 200))
+			must(t, err)
+			wantPlan := "全部合格计划"
+			if scope.PlanMode == "list" {
+				wantPlan = map[string]string{p.a: "A031", p.b: "B031"}[scope.Plans[0].ID]
+			}
+			if !strings.Contains(string(result), "运营部") || !strings.Contains(string(result), "P5") || !strings.Contains(string(result), wantPlan) {
+				t.Fatal("调薪范围不完整", string(result))
+			}
+			if strings.Contains(string(result), "仍有另一份") != matching || strings.Contains(string(result), "未找到可完整接替") == matching {
+				t.Fatal("调薪范围接替判断不符", string(result))
+			}
+			view := viewMgmt(t, p.root, "grants?subject="+p.account+"&panel=grants&record="+proxy)
+			for _, g := range view.Grants {
+				if g.ID == proxy {
+					if strings.Contains(strings.Join(g.Diagnosis, " "), "本职和代理可能重叠") != matching {
+						t.Fatal("调薪范围重叠提示不符", g.Diagnosis)
+					}
+					p.revoke(proxy)
+					return
+				}
+			}
+			t.Fatal("未定位调薪代理")
+		}
+		checkPreview(scopeOf(p.operations, p.grade, p.b), false)
+		all := scopeOf(p.operations, p.grade, p.a)
+		all.PlanMode, all.Plans = "all", []access.ScopeValue{}
+		checkPreview(all, false)
+		checkPreview(scopeOf(p.operations, p.grade, p.a), true)
+		check(p.queryManager, p.secondary, p.a)
+	})
 	other := p.duty(p.role, scopeOf(p.x.dep, p.grade, p.b), false)
 	check(p.queryManager, p.main, p.b)
 	check(p.queryManager, p.secondary, p.a)

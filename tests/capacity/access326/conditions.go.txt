@@ -1,0 +1,102 @@
+package evaluation
+
+import (
+	"cel.dev/cel-go/cel"
+	d "chnhcm.local/chnhcm/internal/contexts/access/domain"
+	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	"testing"
+	"time"
+)
+
+type example struct {
+	scope, bu, person, source string
+	at                        int64
+	denied, split, want       bool
+}
+
+var cases = []example{
+	{"east", "east", "A", "current", 11, false, false, true},
+	{"east", "west", "A", "current", 11, false, false, false},
+	{"east", "east", "B", "current", 11, false, false, false},
+	{"east", "east", "A", "old", 11, false, false, false},
+	{"east", "east", "A", "current", 9, false, false, false},
+	{"east", "east", "A", "current", 10, false, false, true},
+	{"east", "east", "A", "current", 20, false, false, false},
+	{"east", "east", "A", "current", 19, true, false, false},
+	{"east", "east", "A", "current", 19, false, true, false},
+}
+
+func (x example) native() bool {
+	if !d.Matches("bu", x.scope, "bu.read", "enterprise", x.bu, "bu.read") {
+		return false
+	}
+	grant := a.PersonGrant{Action: "read", Purpose: "directory", Source: map[string]string{"old": "old"}[x.source], IDs: []string{"A"}, Starts: time.Unix(10, 0), Expires: time.Unix(20, 0), Fields: []string{"name", "number"}}
+	v := a.PersonAccess{At: time.Unix(x.at, 0), Grants: []a.PersonGrant{grant}}
+	if x.split {
+		v.Grants[0].Fields = []string{"name"}
+		grant.Fields = []string{"number"}
+		v.Grants = append(v.Grants, grant)
+	}
+	if x.denied {
+		grant.Denied = true
+		grant.Fields = []string{"number"}
+		v.Grants = append(v.Grants, grant)
+	}
+	return v.Allows("read", x.person, "name", "number")
+}
+func compile(t testing.TB) cel.Program {
+	env, err := cel.NewEnv(cel.Variable("scope", cel.StringType), cel.Variable("bu", cel.StringType), cel.Variable("person", cel.StringType), cel.Variable("source", cel.StringType), cel.Variable("at", cel.IntType), cel.Variable("denied", cel.BoolType), cel.Variable("fields", cel.ListType(cel.ListType(cel.StringType))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, issues := env.Compile(`at > "10"`); issues.Err() == nil {
+		t.Fatal("missed type mismatch")
+	}
+	ast, issues := env.Compile(`scope == bu && person == "A" && source == "current" && at >= 10 && at < 20 && !denied && fields.exists(row, "name" in row && "number" in row)`)
+	if issues.Err() != nil {
+		t.Fatal(issues.Err())
+	}
+	p, err := env.Program(ast)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+func (x example) expression(p cel.Program) bool {
+	fields := [][]string{{"name", "number"}}
+	if x.split {
+		fields = [][]string{{"name"}, {"number"}}
+	}
+	v, _, err := p.Eval(map[string]any{"scope": x.scope, "bu": x.bu, "person": x.person, "source": x.source, "at": x.at, "denied": x.denied, "fields": fields})
+	if err != nil {
+		panic(err)
+	}
+	return v.Value().(bool)
+}
+func TestConditions(t *testing.T) {
+	p := compile(t)
+	for i, x := range cases {
+		if x.native() != x.want || x.expression(p) != x.want {
+			t.Fatalf("sample %d", i)
+		}
+	}
+	t.Log("9/9 synthetic conjunctions, invalid type rejected")
+}
+func BenchmarkGo(b *testing.B) {
+	for i := 0; i < b.N; i++ {
+		x := cases[i%len(cases)]
+		if x.native() != x.want {
+			b.Fatal(i)
+		}
+	}
+}
+func BenchmarkCEL(b *testing.B) {
+	p := compile(b)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		x := cases[i%len(cases)]
+		if x.expression(p) != x.want {
+			b.Fatal(i)
+		}
+	}
+}

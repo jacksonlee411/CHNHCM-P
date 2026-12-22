@@ -27,27 +27,39 @@ func (s *Store) read(ctx context.Context, source p.Source, id string) (v p.Attem
 	if e != nil {
 		return v, e
 	}
-	rows, e := tx.Query(ctx, `SELECT id::text,kind,reference,line,cents,recorded_at,result FROM (
-   SELECT o.id,o.kind,coalesce(r.reference,'') AS reference,coalesce(o.line_id::text,'') AS line,o.cents,o.recorded_at,'' AS result,o.ordinal
+	rows, e := tx.Query(ctx, `SELECT id::text,kind,reference,line,cents,recorded_at,result,event_id,paid_on,reversal_id,reversed_on FROM (
+   SELECT o.id,CASE WHEN x.reversal_id IS NULL THEN o.kind ELSE 'reversal' END AS kind,coalesce(r.reference,x.reference,'') AS reference,coalesce(o.line_id::text,'') AS line,o.cents,o.recorded_at,'' AS result,o.ordinal,
+    coalesce(c.event_id,x.event_id,'') AS event_id, coalesce(to_char(c.paid_on,'YYYY-MM-DD'),'') AS paid_on,
+    coalesce(x.reversal_id,'') AS reversal_id,coalesce(to_char(x.reversed_on,'YYYY-MM-DD'),'') AS reversed_on
    FROM payment.observation o LEFT JOIN payment.channel_reply r ON (r.instance_id,r.id)=(o.instance_id,o.channel_reply)
+   LEFT JOIN payment.local_credit_line l ON (l.instance_id,l.attempt_id,l.line_id,l.reference,l.cents)=(r.instance_id,r.attempt_id,r.line_id,r.reference,r.cents)
+   LEFT JOIN payment.local_credit c ON (c.instance_id,c.event_id)=(l.instance_id,l.event_id)
+   LEFT JOIN payment.reversal_observation ro ON (ro.instance_id,ro.observation_id)=(o.instance_id,o.id)
+   LEFT JOIN payment.local_reversal x ON (x.instance_id,x.reversal_id)=(ro.instance_id,ro.reversal_id)
    WHERE o.instance_id=$1 AND o.attempt_id=$2
-   UNION ALL SELECT id,'return',reference,line_id::text,cents,recorded_at,result_id::text,0 FROM payment.payroll_recovery WHERE instance_id=$1 AND attempt_id=$2
+   UNION ALL SELECT id,'return',reference,line_id::text,cents,recorded_at,result_id::text,0,'','','','' FROM payment.payroll_recovery WHERE instance_id=$1 AND attempt_id=$2
   ) obs ORDER BY recorded_at,ordinal,id`, s.Instance, id)
 	if e != nil {
 		return v, e
 	}
 	v.History, e = pgx.CollectRows(rows, func(r pgx.CollectableRow) (o p.Observation, e error) {
 		var t time.Time
-		e = r.Scan(&o.ID, &o.Kind, &o.Reference, &o.Line, &o.Cents, &t, &o.Result)
+		e = r.Scan(&o.ID, &o.Kind, &o.Reference, &o.Line, &o.Cents, &t, &o.Result, &o.PaymentEvent, &o.PaidOn, &o.ReversalEvent, &o.ReversedOn)
 		o.RecordedAt = t.UTC().Format(time.RFC3339Nano)
 		return
 	})
 	if e != nil {
 		return v, e
 	}
+	return summarizeAttempt(v), nil
+}
+
+// Compute both current and historical status from each snapshot's own
+// immutable observations, starting with the original uncredited lines.
+func summarizeAttempt(v p.Attempt) p.Attempt {
 	v.Channel = "LOCAL_TEST"
 	v.Status = "PREPARED"
-	accepted := false
+	accepted, reversed := false, false
 	for _, o := range v.History {
 		switch o.Kind {
 		case "unknown":
@@ -61,6 +73,8 @@ func (s *Store) read(ctx context.Context, source p.Source, id string) (v p.Attem
 		case "accepted":
 			accepted = true
 			v.Status = "ACCEPTED"
+		case "reversal":
+			reversed = true
 		case "credit", "return":
 			for i := range v.Lines {
 				if v.Lines[i].ID == o.Line {
@@ -79,12 +93,14 @@ func (s *Store) read(ctx context.Context, source p.Source, id string) (v p.Attem
 		credited += line.Credited
 	}
 	switch {
+	case reversed:
+		v.Status = "REVIEW"
 	case credited == total:
 		v.Status = "CREDITED"
 	case credited > 0:
 		v.Status = "PARTIAL"
 	}
-	return v, nil
+	return v
 }
 func (s *Store) history(ctx context.Context, src p.Source, result string) ([]p.Attempt, error) {
 	tx, e := dbtx.Require(ctx)
@@ -109,21 +125,33 @@ func (s *Store) history(ctx context.Context, src p.Source, result string) ([]p.A
 	}
 	return out, nil
 }
-func (s *Store) Apply(ctx context.Context, subject, key string, src p.Source, in p.Command) (p.Attempt, error) {
-	return dbtx.RecordedCommand(ctx, pgx.Identifier{"payment", "command_receipt"}, s.Instance, subject, key, src.Result, in, readCommand, saveCommand, func() (p.Attempt, error) { return s.apply(ctx, src, in) })
+func (s *Store) Apply(ctx context.Context, subject, key string, src p.Source, in p.Command, check func() error) (p.Attempt, error) {
+	return dbtx.RecordedCommand(ctx, pgx.Identifier{"payment", "command_receipt"}, s.Instance, subject, key, src.Result, in, readCommand, saveCommand, func() (p.Attempt, error) {
+		if in.Action == "prepare" {
+			if err := check(); err != nil {
+				return p.Attempt{}, err
+			}
+		}
+		return s.apply(ctx, src, in)
+	})
 }
 func (s *Store) apply(ctx context.Context, src p.Source, in p.Command) (v p.Attempt, err error) {
 	tx, e := dbtx.Require(ctx)
 	if e != nil {
 		return v, e
 	}
-	if e = dbtx.Lock(ctx, "payment/"+s.Instance+"/"+src.Person+"/"+src.Period); e != nil {
+	if e = s.lockPeriod(ctx, src.Person, src.Period); e != nil {
 		return v, e
 	}
 	if in.Action == "return" {
 		return s.receiveReturn(ctx, src, in)
 	}
 	if in.Action == "prepare" {
+		if found, err := s.reversed(ctx, src); err != nil {
+			return v, err
+		} else if found {
+			return v, conflict("原付款行有渠道撤回，请核对原件")
+		}
 		history, e := s.history(ctx, src, "")
 		if e != nil {
 			return v, e
@@ -183,6 +211,9 @@ func (s *Store) apply(ctx context.Context, src p.Source, in p.Command) (v p.Atte
 		_, e = tx.Exec(ctx, "INSERT INTO payment.observation(instance_id,id,attempt_id,kind,cents) VALUES($1,$2,$3,$4,0)", s.Instance, f.NewID(), v.ID, in.Action)
 		if e == nil && in.Action == "query" {
 			e = s.reconcile(ctx, v.ID)
+			if e == nil {
+				e = s.observeReversals(ctx, v.ID)
+			}
 		}
 	case "accepted", "credit":
 		if strings.TrimSpace(in.Reference) == "" || len(in.Reference) > 160 {
@@ -196,6 +227,9 @@ func (s *Store) apply(ctx context.Context, src p.Source, in p.Command) (v p.Atte
 			}
 		} else if in.Line != "" || in.Amount != "" {
 			return v, f.Fail(422, "M14_ACCEPTANCE", "银行受理回执以原请求为单位")
+		}
+		if err := s.checkReply(ctx, v, in, cents); err != nil {
+			return v, err
 		}
 		// Keep the bank observation separate from the M14 clearing movement.
 		_, e = tx.Exec(ctx, `INSERT INTO payment.channel_reply(instance_id,id,attempt_id,kind,line_id,cents,reference)

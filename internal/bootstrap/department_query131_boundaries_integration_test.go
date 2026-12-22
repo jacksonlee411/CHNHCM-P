@@ -123,7 +123,7 @@ func TestDepartmentQuery131DeepCycleAndCancellation(t *testing.T) {
 	f, admin, q := query131Fixture(t)
 	bu := query131BU(t, admin, "DEEP_BU")
 	parent, root := "", ""
-	names := []string{"本地验证企业"}
+	names := make([]string, 0, 100) // M02-BR-028 includes only real departments.
 	for i := 0; i < 100; i++ {
 		name := fmt.Sprintf("depth-%03d", i)
 		body := departmentCreateBody(fmt.Sprintf("DEPTH_%03d", i), bu)

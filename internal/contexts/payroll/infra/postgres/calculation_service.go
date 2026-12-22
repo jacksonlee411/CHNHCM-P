@@ -124,7 +124,7 @@ func (s *Store) CalculationPrograms(ctx context.Context, cred f.Credentials, def
 		}
 		return nil
 	})
-	return out, err
+	return committedResult(out, err)
 }
 
 func (s *Store) CalculationProgramRevision(ctx context.Context, cred f.Credentials, id, revision string) (out p.CalculationProgram, err error) {
@@ -142,7 +142,7 @@ func (s *Store) CalculationProgramRevision(ctx context.Context, cred f.Credentia
 		}
 		return err
 	})
-	return
+	return committedResult(out, err)
 }
 
 func (s *Store) calculationProgramOriginal(ctx context.Context, u *unit, id, revision string) (p.CalculationProgram, error) {

@@ -13,6 +13,7 @@ import (
 )
 
 type queryRule struct {
+	grant                                                                        string
 	payScope                                                                     *access.PayScope
 	actions, write                                                               []string
 	imported                                                                     bool
@@ -26,10 +27,14 @@ func (r queryRule) live(now time.Time) bool {
 	return (r.from == nil || !now.Before(*r.from)) && (r.until == nil || now.Before(*r.until))
 }
 
+func (r *queryRule) matchesAssignment(t access.QueryTerm, capability bool) bool {
+	return r.assignment == "" || r.assignment == t.Assignment || capability && t == (access.QueryTerm{})
+}
+
 // Migrated employment predicates use the original request's department. A new
 // grant retains both the actual assignment and today's delegable boundary.
 func (r queryRule) matches(t access.QueryTerm, capability bool) bool {
-	if r.assignment != "" && !(capability && t == (access.QueryTerm{})) && r.assignment != t.Assignment {
+	if !r.matchesAssignment(t, capability) {
 		return false
 	}
 	if r.ids != nil && !(capability && t.Person == "") && !slices.Contains(r.ids, t.Person) {
@@ -90,7 +95,7 @@ ORDER BY v.kind COLLATE "C",v.version_id FOR SHARE OF v`, g.p.InstanceID, g.p.ID
  FROM access.grant_configuration_period b
  WHERE b.instance_id=$1 AND b.principal_id=$2 AND b.operation<>'revoke'
 ), targets AS MATERIALIZED (
- SELECT b.instance_id,b.role_id,b.scope_id,b.fields_id,b.valid_from,b.valid_until,
+ SELECT b.instance_id,b.grant_id,b.role_id,b.scope_id,b.fields_id,b.valid_from,b.valid_until,
  t.person_ids,t.employer_id,t.department_id,t.assignment_id,t.plan_id,t.denied,t.source_version,t.item_id,
  access.salary_selection_value(t.instance_id,t.salary_selection_id) AS pay_scope,
  coalesce(sc.plan_mode='none',false) AS population,a.source IN ('migration','development') AS imported
@@ -99,7 +104,7 @@ ORDER BY v.kind COLLATE "C",v.version_id FOR SHARE OF v`, g.p.InstanceID, g.p.ID
  LEFT JOIN access.salary_selection sc ON (sc.instance_id,sc.selection_id)=(t.instance_id,t.salary_selection_id)
  WHERE b.purpose=t.purpose
 )
-SELECT op.action,s.scope_kind,s.scope_id::text,f.read_fields,t.person_ids::text[],coalesce(t.employer_id::text,''),coalesce(t.department_id::text,''),
+SELECT t.grant_id::text,op.action,s.scope_kind,s.scope_id::text,f.read_fields,t.person_ids::text[],coalesce(t.employer_id::text,''),coalesce(t.department_id::text,''),
  coalesce(t.assignment_id::text,''),coalesce(t.plan_id::text,''),t.denied,coalesce(t.source_version::text,''),coalesce(t.item_id::text,''),
  t.valid_from,t.valid_until,t.pay_scope,r.actions,f.write_fields,t.imported
  FROM targets t JOIN access.policy_version r ON (r.instance_id,r.kind,r.version_id)=(t.instance_id,'role',t.role_id)
@@ -113,7 +118,7 @@ SELECT op.action,s.scope_kind,s.scope_id::text,f.read_fields,t.person_ids::text[
 	}
 	g.query, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (queryRule, error) {
 		var r queryRule
-		e := row.Scan(&r.action, &r.scope, &r.scopeID, &r.fields, &r.ids, &r.employer, &r.department, &r.assignment, &r.plan, &r.deny, &r.source, &r.item, &r.from, &r.until, &r.payScope, &r.actions, &r.write, &r.imported)
+		e := row.Scan(&r.grant, &r.action, &r.scope, &r.scopeID, &r.fields, &r.ids, &r.employer, &r.department, &r.assignment, &r.plan, &r.deny, &r.source, &r.item, &r.from, &r.until, &r.payScope, &r.actions, &r.write, &r.imported)
 		return r, e
 	})
 	if err == nil {
@@ -176,13 +181,20 @@ func (s *Store) EmploymentQuery(ctx context.Context, tx pgx.Tx, actor, action st
 	if e != nil {
 		return false, e
 	}
+	return s.employmentDecision(ctx, g, rules, action, t, capability, fields...)
+}
+func (s *Store) employmentDecision(ctx context.Context, g *guard, rules []queryRule, action string, t access.QueryTerm, capability bool, fields ...string) (bool, error) {
 	var applicable []queryRule
-	for _, r := range rules {
-		if r.action != "employment."+action {
+	purpose := "employment." + action
+	for i := range rules {
+		// Unlike department scope, a different explicit assignment cannot
+		// become applicable during this read. Don't copy it into every post.
+		r := &rules[i]
+		if r.action != purpose || !r.matchesAssignment(t, capability) {
 			continue
 		}
 		if r.deny || domain.ContainsAll(r.fields, []string{"arrangement", "basis"}) && domain.ContainsAll(r.fields, fields) {
-			applicable = append(applicable, r)
+			applicable = append(applicable, *r)
 		}
 	}
 	set, err := s.directedRules(ctx, g, applicable, t, capability, false)

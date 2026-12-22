@@ -158,7 +158,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（147）](#evidence-acceptance) · [问题复验（103）](#evidence-retest) · [方案评审（161）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（54）](#evidence-technical) · [环境与交付交接（27）](#evidence-handoff) · [治理检查（34）](#evidence-governance)
+[业务验收（148）](#evidence-acceptance) · [问题复验（103）](#evidence-retest) · [方案评审（161）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（54）](#evidence-technical) · [环境与交付交接（27）](#evidence-handoff) · [治理检查（34）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -166,6 +166,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 326、040、045、032 | [CHNHCM-326 工资、个税和参缴的业务对象目录](../../verification/326-payroll-catalog.md) | 2026-12-22 定稿 | 桌面走查通过。目录维护者只取得获权入口。 | 本仓报告 |
 | 326、028、032、034、035 | [CHNHCM-326 权限平台与授权规则验证](../../verification/326-access-platform.md) | 2026-12-21 草稿 | 第一项方案三轮、实施后五轮独评通过。接续方案三轮、实施后六轮独评通过。032 整份采纳，本次核对四个业务入口和授予说明。 | 本仓报告 |
 | 321、320、413、414、003 | [CHNHCM-321 第三批任职与参缴实施复验](../../verification/321-regular-contribution-implementation.md) | 2026-12-16 定稿 | 实施四轮十三重九普均独立核销，末两轮无重大。范围 2 提供方通过，联合版本按实际覆盖另列。 [后续记录](../../verification/321-regular-contribution-retest.md) | 本仓报告 |
 | 044、045、321、322、323、043 | [主体资格覆盖、日历排除与首次工资菜单实测](../../verification/045-first-payroll-menus.md) | 2026-12-15 定稿 | 六份原试算查回一致。原库双档核回执、保存中撤读、历史范围、职级读五写四、日历重读和办理焦点。 | 本仓报告 |

@@ -286,12 +286,20 @@ async function noQuantity(page: Page, admin: Page) {
   console.info('043 出勤明确零', confirmation.revision, posted.result.id, '执行至同号读取及后续可见毫秒', received - pressed, Date.now() - received);
 
   async function reread() {
-    const [response] = await Promise.all([
-      page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/trials/' + posted.result.id)),
-      page.reload(),
+    // Only the new document's active read can establish the changed field
+    // projection. A poll from the old document can finish during a reload.
+    await page.reload({ waitUntil: 'commit' });
+    const [trial] = await Promise.all([
+      page.waitForResponse(r => {
+        const url = new URL(r.url());
+        return r.request().method() === 'GET' && url.pathname === '/api/v1/payroll/trials/' + posted.result.id &&
+          url.searchParams.get('passive') !== 'true';
+      }).then(response => {
+        expect(response.status()).toBe(200);
+        return response.json();
+      }),
+      page.waitForLoadState('load'),
     ]);
-    expect(response.status()).toBe(200);
-    const trial = await response.json();
     expect(trial.id).toBe(posted.result.id);
     await expect(zero).toBeVisible();
     return trial;
@@ -397,19 +405,19 @@ async function splitAttendance(page: Page, admin: Page, x: Awaited<ReturnType<ty
     const source = await request(page, 'GET', '/api/v1/' + path + '&revision=' + total.revision);
     expect(source.status).toBe(visible ? 200 : 403);
     if (visible) expect(source.body.record).toMatchObject({ revision: total.revision, days: 22 });
-    const [response] = await Promise.all([
-      page.waitForResponse(r => {
+    await deskRow(page, x.name, assignment, month, async () => {
+      const response = await page.waitForResponse(r => {
         const url = new URL(r.url());
         return r.request().method() === 'GET' && url.pathname === '/api/v1/payroll/workbench' &&
-          url.searchParams.get('assignment') === assignment && url.searchParams.get('passive') !== 'true';
-      }),
-      deskRow(page, x.name, assignment, month),
-    ]);
-    expect(response.status()).toBe(200);
-    const desk = await response.json();
-    expect(desk.terms.find((t: { assignmentId: string }) => t.assignmentId === assignment))
-      .toMatchObject({ runAllowed: true, canRun: false, issue });
-    if (!visible) expect(JSON.stringify(desk)).not.toContain('补齐实际日期');
+          url.searchParams.get('assignment') === assignment && url.searchParams.get('period') === x.calendar.periodId &&
+          url.searchParams.get('passive') !== 'true';
+      });
+      expect(response.status()).toBe(200);
+      const desk = await response.json();
+      expect(desk.terms.find((t: { assignmentId: string }) => t.assignmentId === assignment))
+        .toMatchObject({ runAllowed: true, canRun: false, issue });
+      if (!visible) expect(JSON.stringify(desk)).not.toContain('补齐实际日期');
+    });
     await expect(page.getByText(issue, { exact: true })).toBeVisible();
     await expect(page.getByText(visible ? generic : missing, { exact: true })).toHaveCount(0);
     await expect(run).toBeDisabled();

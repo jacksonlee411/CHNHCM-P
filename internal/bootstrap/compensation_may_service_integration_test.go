@@ -358,12 +358,13 @@ func checkServiceSalary319(t *testing.T, p *payScopeScenario, day, plan string, 
 	available(p.secondary, false) // The May assignment is already Shanghai, today is still East.
 	activate()
 	available(p.secondary, true)
+	checkServiceDay326(t, p, day)
 	available(p.main, false)
 	clerk.call("GET", payPath(p.main)+"/context?businessAt="+day, nil, "", 404)
 	partialViews := []planBody{
 		clerk.call("GET", path+"?selectedAwardId="+part["awardId"].(string), nil, "", 200)["current"].(planBody),
 		clerk.call("GET", path+"/context?businessAt="+partDay, nil, "", 200)["current"].(planBody),
-		clerk.call("GET", "/api/v1/compensation/award-receipts/"+partKey, nil, "", 200)["award"].(planBody),
+		clerk.passiveReceipt326("/api/v1/compensation/award-receipts/" + partKey)["award"].(planBody),
 	}
 	for _, v := range partialViews {
 		if v["amount"] != "4640.15" || v["fullTimeAmount"] != nil || v["fullTimeFactor"] != nil {

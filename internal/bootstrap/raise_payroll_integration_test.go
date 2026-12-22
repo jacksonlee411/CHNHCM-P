@@ -23,7 +23,7 @@ func TestSpringRaiseContinuesIntoSealedPayroll(t *testing.T) {
 		t.Helper()
 		x.assess226(month, gross, "0")
 		prepare := x.b.call("POST", x.term+"/settlement/prepare", planBody{"periodId": period}, f.NewID(), 200)
-		return x.b.call("POST", x.term+"/settlement/confirm", planBody{"periodId": period, "candidateId": prepare["id"]}, f.NewID(), 200)
+		return x.importPriorPublication(prepare["id"].(string))
 	}
 	check := func(result planBody, mainAmount string, award, revision any) string {
 		t.Helper()

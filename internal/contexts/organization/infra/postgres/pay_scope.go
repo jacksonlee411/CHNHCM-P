@@ -89,6 +89,9 @@ func (s *Store) PayDepartmentLineage(ctx context.Context, id, day string) ([]str
 		var parent string
 		err := tx.QueryRow(ctx, `SELECT coalesce(d.q_parent::text,'')`+payDepartmentsFrom+` AND h.department_id=$3 FOR SHARE OF h`, s.Instance, day, id).Scan(&parent)
 		if errors.Is(err, pgx.ErrNoRows) {
+			if len(lineage) != 0 {
+				return nil, errors.New("active department has no effective parent")
+			}
 			return nil, nil
 		}
 		if err != nil {

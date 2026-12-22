@@ -23,9 +23,12 @@ func (m *queryManager) payrollRole(name string, actions ...string) string {
 }
 
 func (x *payrollCase) newPeriodClerk(additional ...string) *queryManager {
+	return x.periodClerkFor("", additional...)
+}
+func (x *payrollCase) periodClerkFor(name string, additional ...string) *queryManager {
 	m := newQueryManager(x.f, x.sample.bu)
-	m.grant(m.role("employment", "enterprise", m.enterprise), x.id, "duty", nil)
-	m.grant(m.role("basepay.history", "enterprise", m.enterprise), x.id, "duty", nil)
+	m.grantMatching(m.role("employment", "enterprise", m.enterprise), x.id, "duty", nil, name)
+	m.grantMatching(m.role("basepay.history", "enterprise", m.enterprise), x.id, "duty", nil, name)
 	x.f.exec(`INSERT INTO access.subject_grant(instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields)
  SELECT instance_id,gen_random_uuid(),$2,scope_kind,scope_id,action,read_fields,write_fields
  FROM access.subject_grant WHERE principal_id=$1 AND action=ANY($3::text[])`,

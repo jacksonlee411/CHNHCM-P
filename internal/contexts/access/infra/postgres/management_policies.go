@@ -21,7 +21,7 @@ func (m *manager) publish(d access.Definition, request string) (string, error) {
 	if !slices.Contains([]string{"role", "scope", "fields"}, d.Kind) || strings.TrimSpace(d.Name) == "" || len(d.Name) > 180 {
 		return "", invalidManagement("请输入名称并选择角色或策略类型")
 	}
-	if (d.Kind != "scope" || d.TargetKind != access.DirectHireScope) && (d.HirePersonID != "" || d.HireEmployerID != "" || d.HireDepartmentID != "") {
+	if (d.Kind != "scope" || !employmentTriple(d.TargetKind)) && (d.HirePersonID != "" || d.HireEmployerID != "" || d.HireDepartmentID != "") {
 		return "", invalidManagement("该策略不接受首聘目标")
 	}
 	if (d.Kind != "scope" || !app.StatutoryScope(d.TargetKind)) && (d.StatutoryAt != "" || d.StatutoryPersonID != "") {
@@ -59,7 +59,7 @@ func (m *manager) publish(d access.Definition, request string) (string, error) {
 	switch d.Kind {
 	case "scope":
 		if d.TargetKind == "person" && !m.hasTarget("person", d.TargetID) && foundation.ValidID(d.TargetID) && m.permits(right, "", func(c app.ManagementCeiling) bool { return c.TargetKind == "person" && c.TargetID == d.TargetID }) {
-			rows, _, err := m.store.GrantPeople(m.ctx, m.instance, []string{d.TargetID}, "", 0, 1, true)
+			rows, _, err := m.grantPeople([]string{d.TargetID}, "", 0, 1, true)
 			if err != nil {
 				return "", err
 			}
@@ -71,9 +71,9 @@ func (m *manager) publish(d access.Definition, request string) (string, error) {
 			if err := m.checkStatutoryScope(d); err != nil {
 				return "", err
 			}
-		} else if d.TargetKind == access.DirectHireScope {
+		} else if employmentTriple(d.TargetKind) {
 			if d.TargetID != "" && d.TargetID != d.ID {
-				return "", invalidManagement("请按实际三项目标发布直接首聘范围")
+				return "", invalidManagement("请选择实际人员、用人单位和部门")
 			}
 			if err := m.checkHireScope(d); err != nil {
 				return "", err
@@ -153,7 +153,7 @@ func (m *manager) publish(d access.Definition, request string) (string, error) {
 			return "", err
 		}
 	}
-	if d.Kind == "scope" && d.TargetKind == access.DirectHireScope {
+	if d.Kind == "scope" && employmentTriple(d.TargetKind) {
 		if _, err := m.tx.Exec(m.ctx, "INSERT INTO access.direct_hire_scope(instance_id,version_id,person_id,employer_id,department_id) VALUES ($1,$2,$3,$4,$5)", m.instance, id, d.HirePersonID, d.HireEmployerID, d.HireDepartmentID); err != nil {
 			return "", err
 		}
@@ -230,6 +230,9 @@ func (m *manager) grantBinding(g access.ManagedGrant, owner, right string) error
 	}
 	if !app.ValidPublication(r, s, f) {
 		return invalidManagement("所选版本不能组合授予")
+	}
+	if s.TargetKind == access.AdditionalJobScope && g.Source != "duty" {
+		return managementDenied()
 	}
 	if !app.ProxyWithin(m.proxyDays, g.Source, g.From, g.Until) || !m.allowedTerm(right, m.terms(g, owner)) {
 		return managementDenied()
@@ -323,6 +326,9 @@ func (m *manager) changeGrant(in access.ManagementCommand) (string, error) {
 	default:
 		return "", invalidManagement("未知授权操作")
 	}
+	// Eligibility was checked at issue or withdrawal. Recheck the
+	// selected expiry for all duties after the last wait.
+	m.protectSelection(g.Until)
 	b := access.VersionBinding{}
 	if op != "revoke" {
 		r, _, _ := m.binding(g.Role, g.Scope, g.Fields)
@@ -436,6 +442,7 @@ func (m *manager) changeMandate(in access.ManagementCommand, a access.ManagedAcc
 		if len(l.Rights) == 0 || !domain.ContainsAll(app.ManagementRights, l.Rights) || l.MaxProxyDays < 0 || l.MaxProxyDays > 3650 || l.Until != nil && !time.Now().Before(*l.Until) {
 			return "", invalidManagement("请核对委派职责和期限")
 		}
+		m.protectSelection(l.Until)
 		if l.HRService != nil && (l.ConfigID != role.ID || !m.canDelegate(l, a.Owner)) {
 			return "", managementDenied()
 		}
@@ -523,7 +530,7 @@ func (m *manager) checkFirstTarget(s access.Definition) error {
 		return m.checkStatutoryScope(s)
 	}
 	switch s.TargetKind {
-	case access.DirectHireScope:
+	case access.DirectHireScope, access.AdditionalJobScope:
 		return m.checkHireScope(s)
 	case "instance":
 		if s.TargetID != m.instance {

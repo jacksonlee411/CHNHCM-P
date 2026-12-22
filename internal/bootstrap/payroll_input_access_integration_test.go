@@ -62,6 +62,28 @@ func TestPayrollInputAccess520(t *testing.T) {
 	m.cmd(m.root, role(a.PayrollSourceScope, main.id, "仅日期不能发放", a.AttendanceRead, []string{"workDates"}, nil), 400)
 	m.cmd(m.root, role(a.PayrollSourceScope, f.NewID(), "不存在的任职", a.AttendanceRead, []string{"quantity"}, nil), 403)
 	managerID := m.create("f520-delegate", m.owner, m.password)
+	// Both positions have configured scopes. Neither is part of this
+	// account's empty grant list, but their role choices do use the name.
+	for _, tc := range []struct {
+		name, path string
+		status     int
+	}{
+		{"unused-source", "grants?subject=" + managerID, 200},
+		{"visible-source", "roles?object=" + mainRole, 403},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var code int
+			var view planBody
+			var failure error
+			waitForPersonCutoff326(t, fx, m.root.subject, main.sample.person, func() {
+				code, view, failure = m.root.response("GET", "/api/v1/access/"+tc.path, nil, "")
+			})
+			must(t, failure)
+			if code != tc.status || view["targets"] != nil {
+				t.Fatal("来源任职姓名截止", code, tc.status)
+			}
+		})
+	}
 	delegate := fx.login("f520-delegate", m.password)
 	m.cmd(m.root, a.ManagementCommand{Operation: "mandate.issue", Subject: managerID, Limit: &a.ManagementLimit{
 		Role: mainRole, ConfigID: mainRole, Owner: m.owner, Rights: []string{"assign", "policy", "role"},

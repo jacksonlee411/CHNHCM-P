@@ -11,6 +11,9 @@ import (
 // in a capability query only signals that the form may be opened; all commands
 // supply the resolved targets and check the full grant again.
 func (s *Store) EmploymentAllowed(ctx context.Context, tx pgx.Tx, actor, action, person, employer, department string, candidates bool, fields ...string) (bool, error) {
+	if action == access.AdditionalJob || action == access.AdditionalJobTarget {
+		return s.additionalAllowed(ctx, tx, actor, action, hireTarget{person, employer, department}, candidates, fields)
+	}
 	if action == access.DirectHire || action == access.DirectHireHistory {
 		return s.directAllowed(ctx, tx, actor, action, hireTarget{person, employer, department}, candidates, fields)
 	}

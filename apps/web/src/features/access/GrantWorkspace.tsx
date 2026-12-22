@@ -40,6 +40,7 @@ export type Change = (values: Record<string, string>, focusId?: string) => void;
 type Open = (command: Command) => void;
 const panels: Record<string, string> = {
   grants: '业务授予',
+  diagnosis: '实际查阅权限',
   mandates: '管理职责',
   events: '变更日志',
 };
@@ -69,6 +70,9 @@ export function GrantTabs({ v, change }: { v: View; change: Change }) {
         change(
           {
             tab,
+            personQuery: '',
+            inquiryKind: '',
+            checkTarget: '',
             gp: '',
             logField: '',
             logValue: '',
@@ -159,11 +163,11 @@ export function GrantFacts({
           </ObjectDetailField>
           <ObjectDetailField label="用途">{label(g.purpose)}</ObjectDetailField>
           <ObjectDetailField label="业务动作">
-            {r?.actionNames?.join('、') || '原动作名称未登记'}
+            {g.actionNames?.join('、') || (g.state === 'disabled' ? '适用的角色不含这项职责' : '原动作名称未登记')}
           </ObjectDetailField>
           <details>
             <summary>动作来源</summary>
-            {r?.actions?.join('、')}
+            {g.actions?.join('、')}
           </details>
           {!g.denied && <ObjectDetailField label="可读字段">
             {g.readFields?.map(fieldName).join('、') || '无'}
@@ -358,6 +362,83 @@ export function GrantQuery({
     </>
   );
 }
+export function AccessInquiry({ v, params, change }: {
+  v: View;
+  params: URLSearchParams;
+  change: Change;
+}) {
+  const query = params.get('personQuery') ?? '';
+  const kind = params.get('inquiryKind') || 'employment';
+  const directory = kind === 'directory';
+  const [selected, setSelected] = useState(kind);
+  const [input, setInput] = useState(query);
+  useEffect(() => setInput(query), [query]);
+  const run = (choice: string) => change({
+    inquiryKind: choice,
+    checkTarget: '',
+    personQuery: input.trim(),
+    gp: '',
+  }, 'inquiry-query');
+  // The URL can change before the router commits its next render. Retire
+  // the old search and its targets in the select event itself. The next
+  // completed read mounts a fresh form keyed by its subject type.
+  if (selected !== kind) return <p role="status">正在切换查阅内容…</p>;
+  const label = (row: NonNullable<View['inquiry']>[number]) => [
+    row.name, row.number, ...(!directory ? [
+      row.record ? '兼岗 ' + row.record : '主岗', row.departmentName, row.from,
+    ] : []),
+  ].filter(Boolean).join(' · ');
+  if (v.diagnosis && v.inquiry?.[0]) {
+    const item = v.inquiry[0];
+    return (
+      <>
+        <p>{label(item)}</p>
+        <p role="status" tabIndex={-1} id="inquiry-result">{v.diagnosis}</p>
+        <Button onClick={() => change({checkTarget: ''}, 'inquiry-' + item.id)}>
+          返回查询结果
+        </Button>
+      </>
+    );
+  }
+  return (
+    <>
+      <div className="grant-query" id="inquiry-query" role="search" aria-label="查阅权限查询" tabIndex={-1}>
+        <label>查阅内容
+          <select aria-label="查阅内容" value={selected} onChange={e => {
+            setSelected(e.target.value);
+            run(e.target.value);
+          }}>
+            <option value="employment">指定任职</option>
+            <option value="directory">姓名和人员编号</option>
+          </select>
+        </label>
+        <SearchControl
+          label="搜索姓名或人员编号"
+          value={input}
+          onChange={setInput}
+          onSearch={() => run(selected)}
+        />
+        {query && <TablePagination
+          component="div" className="grant-pager" count={v.total} page={v.page ?? 0}
+          rowsPerPage={20} rowsPerPageOptions={[20]}
+          labelDisplayedRows={({from, to, count}) => from + '–' + to + '，共 ' + count + ' 条'}
+          getItemAriaLabel={type => type === 'next' ? '下一页' : '上一页'}
+          onPageChange={(_, page) => change({gp: String(page)}, 'inquiry-query')}
+        />}
+      </div>
+      {!query && <p>输入姓名或人员编号，选择要核对的{directory ? '人员' : '任职'}。</p>}
+      {query && !v.inquiry?.length && <p role="status">没有符合条件的记录</p>}
+      {v.inquiry?.map(item => (
+        <p key={item.id}>
+          <Button id={'inquiry-' + item.id} onClick={() => change({checkTarget: item.id}, 'inquiry-result')}>
+            {label(item)}
+          </Button>
+        </p>
+      ))}
+    </>
+  );
+}
+
 export function BusinessGrants({
   v,
   params,
@@ -434,6 +515,7 @@ export function BusinessGrants({
           <details>
             <summary>这份授予如何适用</summary>
             <p>{g.explanation}</p>
+            {g.diagnosis?.map(line => <p key={line}>{line}</p>)}
           </details>
         )}
         <Button

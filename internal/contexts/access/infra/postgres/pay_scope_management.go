@@ -35,7 +35,7 @@ func scopeIndex(rows []access.ScopeValue) map[string]access.ScopeValue {
 	return out
 }
 func (m *manager) resolvePayScope(s *access.PayScope, until *time.Time, population bool) error {
-	m.paySelectionDay, m.paySelectionUntil = m.today, until
+	m.protectSelection(until)
 	if s == nil || len(s.Departments) == 0 {
 		return invalidManagement("请选择负责的部门")
 	}
@@ -75,6 +75,13 @@ func (m *manager) resolvePayScope(s *access.PayScope, until *time.Time, populati
 }
 
 func (s *Store) ScopeCandidates(ctx context.Context, c access.Credentials, q access.ScopeSearch) (out access.ScopePage, err error) {
+	// A partially built page must not reach any caller on error, including
+	// a denied bulk selection or a failed final session check.
+	defer func() {
+		if err != nil {
+			out = access.ScopePage{}
+		}
+	}()
 	out.Rows = []access.ScopeValue{}
 	payroll := slices.Contains([]string{"payers", "definitions", "groups", "selection"}, q.Dimension)
 	service := slices.Contains([]string{"hr_service_area", "hr_service_tree", "hr_service_subarea"}, q.Dimension)
@@ -114,7 +121,7 @@ func (s *Store) ScopeCandidates(ctx context.Context, c access.Credentials, q acc
 		return out, e
 	}
 	if q.Owner != "" {
-		if e = m.directory(); e != nil {
+		if e = m.directory(true); e != nil {
 			return out, e
 		}
 		if !m.ownerAllowed(right, owner) {
@@ -247,6 +254,6 @@ func (s *Store) ScopeCandidates(ctx context.Context, c access.Credentials, q acc
 		start := (out.Page - 1) * 20
 		out.Rows = matches[start:min(start+20, out.Total)]
 	}
-	m.paySelectionDay, m.paySelectionUntil = m.today, q.Until
+	m.protectSelection(q.Until)
 	return out, m.finish(g)
 }

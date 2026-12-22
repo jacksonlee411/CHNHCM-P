@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"chnhcm.local/chnhcm/internal/contexts/access/domain"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"chnhcm.local/chnhcm/internal/foundation"
 	"context"
@@ -75,15 +76,33 @@ func (s *Store) personnel(ctx context.Context, tx pgx.Tx, c foundation.Credentia
 			identity = append(identity, r)
 		}
 	}
-	a.Grants = directoryGrants(identity, a.At)
-	if hasQueryWindow(identity) || !a.Policy.ValidUntil.IsZero() {
-		a.RetainRead = func(check func(access.PersonAccess) bool) {
-			guard.queryChecks = append(guard.queryChecks, func(now time.Time) bool {
-				return (a.Policy.ValidUntil.IsZero() || now.Before(a.Policy.ValidUntil)) && check(access.PersonAccess{At: now, Grants: directoryGrants(identity, now)})
-			})
-		}
+	a.At, e = guard.observe()
+	if e != nil {
+		return a, nil, e
 	}
+	project := func(at time.Time) access.PersonAccess {
+		v := access.PersonAccess{Principal: a.Principal, At: at, Policy: a.Policy, Purposes: a.Purposes, Grants: directoryGrants(identity, at)}
+		if hasQueryWindow(identity) || !v.Policy.ValidUntil.IsZero() {
+			v.RetainRead = func(check func(access.PersonAccess) bool) {
+				guard.queryChecks = append(guard.queryChecks, domain.RetainUse(at, ruleChanges(identity, at), func(now time.Time) bool {
+					return (v.Policy.ValidUntil.IsZero() || now.Before(v.Policy.ValidUntil)) && check(access.PersonAccess{At: now, Grants: directoryGrants(identity, now)})
+				}))
+			}
+		}
+		v.RetainUntil = func(until time.Time) {
+			guard.queryChecks = append(guard.queryChecks, func(now time.Time) bool { return now.Before(until) })
+		}
+		return v
+	}
+	a = project(a.At)
 	if directoryOnly {
+		a.CurrentDirectory = func() (access.PersonAccess, error) {
+			at, e := guard.observe()
+			if e != nil {
+				return access.PersonAccess{}, e
+			}
+			return project(at), nil
+		}
 		return a, g, nil
 	}
 	rows, e := tx.Query(ctx, `select action,purpose,fields,person_ids::text[],denied,expires_at,coalesce(source_version::text,''),coalesce(item_id::text,'') from access.person_grant where instance_id=$1 and principal_id=$2 and (expires_at is null or expires_at>$3) and (not $4 or (action='read' and purpose='directory' and source_version is null and item_id is null))`, s.Instance, a.Principal.ID, a.At, directoryOnly)

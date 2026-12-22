@@ -3,6 +3,8 @@
 package bootstrap_test
 
 import (
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -30,9 +32,9 @@ func TestPayrollDirectedOriginals326(t *testing.T) {
 		x.declare226(x.sample.entity, d.role)
 		path := "/api/v1/" + d.kind + "/assignments/" + x.id + "/assessment?month=2027-04"
 		in := planBody{"authorityId": x.sample.entity, "amount": "123.45", d.other: "1000.01", "region": "合成地区", "basisKind": "SYNTHETIC", "evidence": "原文"}
-		first := x.b.call("POST", path, in, foundation.NewID(), 200)
+		first := x.historicalAssessment(path, in, foundation.NewID(), 200)
 		originals = append(originals, path+"&revision="+first["revision"].(string))
-		m.clerk.call("GET", path, nil, "", 403)
+		m.clerk.call("GET", path, nil, "", 404)
 	}
 	check := func(read bool, status int) {
 		t.Helper()
@@ -42,17 +44,24 @@ func TestPayrollDirectedOriginals326(t *testing.T) {
 		}
 		for _, path := range originals {
 			got := m.clerk.call("GET", path, nil, "", status)
+			// 520: compare the entire response with a missing revision.
+			if status == 404 {
+				absent := m.clerk.call("GET", strings.Split(path, "&revision=")[0]+"&revision="+foundation.NewID(), nil, "", 404)
+				if got["code"] != "STATUTORY_ORIGINAL" || !reflect.DeepEqual(got, absent) {
+					t.Fatal("可区分无权原件与不存在的原件", got, absent)
+				}
+			}
 			if status == 200 && got["record"].(planBody)["amountCents"] != 12345.0 {
 				t.Fatal("原件金额未还原")
 			}
 		}
 	}
-	check(false, 403)
+	check(false, 404)
 	other := m.grant(m.role("basepay.history", "enterprise", m.enterprise), side.id, "duty", nil)
-	check(false, 403)
+	check(false, 404)
 	m.revoke(other)
 	current := m.grant(m.role("basepay", "enterprise", m.enterprise), x.id, "duty", nil)
-	check(true, 403)
+	check(true, 404)
 	m.revoke(current)
 	grant := m.grant(m.role("basepay.history", "department", x.sample.dep), x.id, "duty", nil)
 	check(true, 200)
@@ -72,5 +81,5 @@ func TestPayrollDirectedOriginals326(t *testing.T) {
 	}()
 	m.revoke(direct)
 	m.revoke(grant)
-	check(false, 403)
+	check(false, 404)
 }

@@ -1,0 +1,290 @@
+package postgres
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"math"
+	"slices"
+	"strconv"
+	"time"
+
+	d "chnhcm.local/chnhcm/internal/contexts/tax/domain"
+	p "chnhcm.local/chnhcm/internal/contexts/tax/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+	"github.com/jackc/pgx/v5"
+)
+
+type assessmentBasis struct {
+	annual               []p.SourceSlice // pre-union order for verification of complete earlier digests
+	Plan                 p.Plan
+	Input                d.Proposal
+	Policy               d.Policy
+	Account              accountState
+	Registration, Region string
+	Slices               []p.SourceSlice
+	Contributions        ContributionBasis
+	Declarations         []string
+	Deductions           []appliedDeduction
+	PriorTax, PriorGross int64
+	Output               d.Projection
+}
+type appliedDeduction struct {
+	Revision, Month, Category string
+	Amount, Share             int64
+}
+
+func (b assessmentBasis) digest() ([]byte, error) {
+	// anchor is private. Include its original keys explicitly in the digest.
+	type event struct {
+		ID, Result, Period, Commitment string
+		Sequence                       int64
+	}
+	var events []event
+	for _, v := range b.Account.Confirmed {
+		events = append(events, event{v.id, v.result, v.period, v.commitment, v.sequence})
+	}
+	data, err := json.Marshal(struct {
+		Basis  assessmentBasis
+		Events []event
+	}{b, events})
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(data)
+	return sum[:], nil
+}
+
+func (s *RegularStore) rules(ctx context.Context, b *assessmentBasis) error {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return err
+	}
+	l := b.Account
+	rows, err := tx.Query(ctx, `WITH active AS (SELECT r.* FROM tax.source_record r
+ WHERE r.instance_id=$1 AND r.scope_id=$2 AND r.period @> $3::date AND r.action<>'delete'
+ AND NOT EXISTS(SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision))
+ SELECT i.assignment_id::text,i.assignment_source::text,i.revision::text,w.revision::text,w.region,t.revision::text,t.monthly_expense,
+ to_char(lower(pr.period),'YYYY-MM-DD'),coalesce(to_char(upper(pr.period),'YYYY-MM-DD'),'')
+ FROM active ir JOIN tax.tax_identity i USING(instance_id,revision)
+ JOIN active wr ON wr.revision=i.registration_revision JOIN tax.withholding_registration w ON (w.instance_id,w.revision)=(wr.instance_id,wr.revision)
+ JOIN active pr ON pr.kind='policy' JOIN tax.tax_policy t ON (t.instance_id,t.revision)=(pr.instance_id,pr.revision)
+ WHERE ir.person_id=$4 AND i.residence='resident' AND i.expense_method='monthly'
+ AND w.region=t.region AND t.published<=$3 AND ir.kind='identity' AND wr.kind='registration'`, s.Instance, l.Withholding, b.Input.Date, l.Person)
+	if err != nil {
+		return err
+	}
+	var post, source string
+	_, err = pgx.CollectExactlyOneRow(rows, func(row pgx.CollectableRow) (int, error) {
+		return 0, row.Scan(&post, &source, &b.Input.IdentityRevision, &b.Registration, &b.Region, &b.Policy.Revision, &b.Policy.MonthlyExpense, &b.Policy.Effective.From, &b.Policy.Effective.Until)
+	})
+	if errors.Is(err, pgx.ErrTooManyRows) {
+		return pending()
+	}
+	if err != nil {
+		return originalError(err)
+	}
+	if !slices.ContainsFunc(b.Slices, func(span p.SourceSlice) bool {
+		return span.Assignment == post && span.Source == source && span.Employer == l.Authority && span.From <= b.Input.Date && span.Until > b.Input.Date[:4]+"-01-01"
+	}) {
+		return pending()
+	}
+	for _, revision := range []string{b.Registration, b.Policy.Revision} {
+		if err = s.checkPrincipal(ctx, l.Authority, revision); err != nil {
+			return err
+		}
+	}
+	rows, err = tx.Query(ctx, `SELECT ceiling,rate_bps,quick FROM tax.rate_bracket WHERE instance_id=$1 AND revision=$2 ORDER BY position`, s.Instance, b.Policy.Revision)
+	if err != nil {
+		return err
+	}
+	b.Policy.Brackets, err = pgx.CollectRows(rows, pgx.RowToStructByPos[d.Bracket])
+	return err
+}
+
+func (s *RegularStore) proofs(ctx context.Context, b *assessmentBasis) ([]d.Applied, error) {
+	var prior []d.Applied
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	l := b.Account
+	rows, err := tx.Query(ctx, `SELECT pr.kind,to_char(pr.month,'YYYY-MM'),pr.origin,pr.event_id,pr.line_id
+ FROM tax.applied_proof pr JOIN tax.promise c USING(instance_id,revision)
+ JOIN tax.assessment x USING(instance_id,revision)
+ LEFT JOIN tax.promise_release r ON (r.instance_id,r.commitment_id)=(c.instance_id,c.id)
+ WHERE pr.instance_id=$1 AND x.person_id=$2 AND r.commitment_id IS NULL AND pr.status='paid'`, s.Instance, l.Person)
+	if err != nil {
+		return nil, err
+	}
+	prior, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (d.Applied, error) {
+		var k, m, origin, event, line string
+		err := row.Scan(&k, &m, &origin, &event, &line)
+		return d.Applied{Key: k + "/" + m, Evidence: proofKey(origin, event, line)}, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	cb, err := s.Contributions(ctx, b.Plan)
+	if err != nil {
+		return nil, err
+	}
+	if cb.Revision != b.Plan.ContributionRevision || !f.ValidID(cb.Revision) || cb.Expected == nil {
+		return nil, pending()
+	}
+	b.Contributions = cb
+	b.Input.ContributionVersion = cb.Revision
+	b.Input.ContributionKeys = slices.Clone(cb.Expected)
+	for _, c := range cb.Proofs {
+		if c.Person != l.Person || c.Month != b.Plan.Month || !f.ValidID(c.Account) || !f.ValidID(c.Obligation) || !f.ValidID(c.Revision) ||
+			!f.ValidID(c.ProofRevision) || c.Kind == "" || c.Origin == "" || !f.ValidDate(c.BusinessDay) || c.BusinessDay > b.Input.Date || c.BusinessDay[:7] != c.Month || c.Status == "paid" && c.PaidOn != c.BusinessDay || c.Event == "" || c.Line == "" || c.SourceVersion == "" {
+			return nil, pending()
+		}
+		// A monthly opening without detailed insurance lines reserves its
+		// entire special deduction month. Do not infer a remaining allowance.
+		var overlap bool
+		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM tax.opening_month m JOIN tax.source_record r USING(instance_id,revision)
+ WHERE m.instance_id=$1 AND r.person_id=$2 AND m.month=$3 AND m.special>0 AND r.action<>'delete'
+ AND NOT EXISTS(SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision))`, s.Instance, l.Person, c.Month+"-01").Scan(&overlap)
+		if err != nil {
+			return nil, err
+		}
+		if overlap {
+			return nil, pending()
+		}
+		b.Input.Contributions = append(b.Input.Contributions, d.Contribution{Key: c.Kind + "/" + c.Month, Evidence: proofKey(c.Origin, c.Event, c.Line), Revision: c.ProofRevision, Status: c.Status, PaidOn: c.PaidOn, Paid: c.Paid, Limit: c.Limit})
+	}
+	return prior, nil
+}
+
+func proofKey(origin, event, line string) string {
+	return strconv.Itoa(len(origin)) + ":" + origin + strconv.Itoa(len(event)) + ":" + event + line
+}
+
+func (s *RegularStore) resolve(ctx context.Context, in p.EvaluateRequest) (assessmentBasis, error) {
+	var b assessmentBasis
+	if s.Plan == nil || s.Employment == nil || s.Contributions == nil || !f.ValidID(in.Proposal) || !f.ValidID(in.Revision) {
+		return b, pending()
+	}
+	plan, err := s.Plan(ctx, in.Proposal, in.Revision)
+	if err != nil {
+		return b, err
+	}
+	if plan.ID != in.Proposal || plan.Revision != in.Revision || !f.ValidID(plan.Person) || !f.ValidID(plan.Authority) || !f.ValidID(plan.Period) ||
+		!f.ValidID(plan.Assignment) || !f.ValidDate(plan.PlannedDate) || !f.ValidDate(plan.Month+"-01") || plan.Personal < 0 {
+		return b, pending()
+	}
+	b.Plan = plan
+	day, _ := time.Parse(time.DateOnly, plan.PlannedDate)
+	window := f.Period{From: plan.PlannedDate[:4] + "-01-01", Until: day.AddDate(0, 0, 1).Format(time.DateOnly)}
+	if !window.Valid() {
+		return b, pending()
+	}
+	b.Slices, err = s.Employment(ctx, plan.Person, plan.Authority, window)
+	if err != nil {
+		return b, err
+	}
+	if err = dbtx.Lock(ctx, "tax/"+s.Instance+"/"+plan.Person+"/"+plan.Month); err != nil {
+		return b, err
+	}
+	if err = dbtx.Lock(ctx, "tax/source/"+s.Instance+"/"+plan.Authority); err != nil {
+		return b, err
+	}
+	if err = dbtx.Lock(ctx, "tax/deductions/"+s.Instance+"/"+plan.Person); err != nil {
+		return b, err
+	}
+	l, err := s.lockLedger(ctx, in.Ledger, 0)
+	if err != nil {
+		return b, err
+	}
+	if l.Pending || l.Version != in.ExpectedVersion || l.Origin != in.OpeningRevision || l.Authority != plan.Authority || l.Person != plan.Person || l.Year != plan.PlannedDate[:4] {
+		return b, pending()
+	}
+	b.Account = l
+	b.Input = d.Proposal{WageMonth: plan.Month, Account: l.Account, ID: plan.ID, Revision: plan.Revision, Date: plan.PlannedDate, Order: plan.Order, ExpectedVersion: l.Version}
+	for _, span := range b.Slices {
+		if span.Employer != plan.Authority || span.From < window.From || span.Until > window.Until {
+			return b, pending()
+		}
+		b.Input.Employment = append(b.Input.Employment, span.Period)
+	}
+	b.annual = b.Slices
+	b.Slices, err = s.assessmentUses(ctx, plan, "", nil, b.Slices, window)
+	if err != nil {
+		return b, err
+	}
+	posts := map[string]bool{}
+	for _, id := range plan.Assignments {
+		posts[id] = true
+	}
+	if !posts[plan.Assignment] {
+		return b, pending()
+	}
+	for _, line := range plan.Lines {
+		if !posts[line.Assignment] || !f.ValidID(line.ID) || !f.ValidID(line.Revision) || !f.ValidID(line.Payer) {
+			return b, pending()
+		}
+		b.Input.Lines = append(b.Input.Lines, d.IncomeLine{Source: line.ID, Revision: line.Revision, Cents: line.Cents})
+	}
+	if err = s.rules(ctx, &b); err != nil {
+		return b, err
+	}
+	if err = s.deductions(ctx, &b); err != nil {
+		return b, err
+	}
+	prior, err := s.proofs(ctx, &b)
+	if err != nil {
+		// Even a definite payer change cannot establish the condition of
+		// prior commitments. A late dependency failure invalidates the read.
+		if isAdoptionChange(err) {
+			if late := s.verifyChain(ctx, l, nil, true, nil); late != nil && !isAdoptionChange(late) {
+				return b, late
+			}
+		}
+		return b, err
+	}
+	b.Output, err = d.Evaluate(l.Ledger, b.Input, b.Policy, prior)
+	if err != nil {
+		return b, err
+	}
+	if b.Output.Gross-plan.Personal <= b.Output.Tax {
+		return b, pending()
+	}
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return b, err
+	}
+	// The actual tail is also the only admissible predecessor after a
+	// release. Its remaining balance excludes the released member.
+	var previous string
+	err = tx.QueryRow(ctx, `SELECT c.result_id::text,c.amount_cents,
+ b.gross_cents-CASE WHEN r.result_id IS NULL THEN 0 ELSE t.current_gross END
+ FROM tax.commitment c
+ LEFT JOIN tax.regular_assessment t ON (t.instance_id,t.revision)=(c.instance_id,c.source_revision)
+ LEFT JOIN tax.assessment b ON (b.instance_id,b.revision)=(c.instance_id,c.source_revision)
+ LEFT JOIN tax.promise p ON (p.instance_id,p.revision)=(c.instance_id,c.source_revision)
+ LEFT JOIN tax.ledger_entry e ON (e.instance_id,e.commitment_id)=(p.instance_id,p.id)
+ LEFT JOIN tax.promise_release r ON (r.instance_id,r.commitment_id)=(p.instance_id,p.id)
+ WHERE c.instance_id=$1 AND c.person_id=$2 AND c.month=$3 AND c.entry_kind='adopted'
+ AND NOT EXISTS (SELECT FROM tax.commitment n WHERE n.instance_id=c.instance_id AND n.previous_result=c.result_id AND n.entry_kind='adopted')
+ AND c.authority_id=$4 AND t.ledger_id=$5 AND t.period_id=$6
+ AND ((e.id IS NOT NULL AND p.result_id=c.result_id AND r.result_id IS NULL) OR
+ (r.result_id=c.result_id AND c.previous_result=p.result_id AND e.id IS NULL))`,
+		s.Instance, l.Person, plan.Month+"-01", plan.Authority, l.ID, plan.Period).Scan(&previous, &b.PriorTax, &b.PriorGross)
+	if errors.Is(err, pgx.ErrNoRows) {
+		var occupied bool
+		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM tax.commitment WHERE instance_id=$1 AND person_id=$2 AND month=$3)`, s.Instance, l.Person, plan.Month+"-01").Scan(&occupied)
+		if err == nil && occupied {
+			return b, pending()
+		}
+	}
+	if err != nil {
+		return b, err
+	}
+	if plan.Previous != previous || b.PriorTax < 0 || b.PriorTax > math.MaxInt64-b.Output.Tax || b.PriorGross < 0 || b.PriorGross > l.Income || b.PriorGross > math.MaxInt64-b.Output.Gross {
+		return b, pending()
+	}
+	return b, s.checkChain(ctx, l, nil)
+}

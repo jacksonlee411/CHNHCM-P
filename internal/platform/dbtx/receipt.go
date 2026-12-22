@@ -29,14 +29,14 @@ func RecordedCommand[T any](ctx context.Context, table pgx.Identifier, instance,
 	if e != nil {
 		return out, e
 	}
-	if e = Lock(ctx, table.Sanitize()+"/"+instance+"/"+subject+"/"+key); e != nil {
+	if e = LockCommand(ctx, table, instance, subject, key); e != nil {
 		return out, e
 	}
-	raw, e := json.Marshal(input)
+	digest, e := CommandDigest(resource, input)
 	if e != nil {
 		return out, e
 	}
-	digest := sha256.Sum256(append([]byte(resource+"/"), raw...))
+
 	var prior []byte
 	e = tx.QueryRow(ctx, read, instance, subject, key).Scan(&prior, &out)
 	if e == nil {
@@ -54,4 +54,21 @@ func RecordedCommand[T any](ctx context.Context, table pgx.Identifier, instance,
 	}
 	_, e = tx.Exec(ctx, save, instance, subject, key, digest[:], out)
 	return out, e
+}
+
+// LockCommand serializes an original lookup with RecordedCommand in the same transaction.
+func LockCommand(ctx context.Context, table pgx.Identifier, instance, subject, key string) error {
+	return Lock(ctx, commandLockKey(table, instance, subject, key))
+}
+func commandLockKey(table pgx.Identifier, instance, subject, key string) string {
+	return table.Sanitize() + "/" + instance + "/" + subject + "/" + key
+}
+
+// CommandDigest uses the unmodified resource and wire representation of the original input.
+func CommandDigest(resource string, input any) ([sha256.Size]byte, error) {
+	raw, err := json.Marshal(input)
+	if err != nil {
+		return [sha256.Size]byte{}, err
+	}
+	return sha256.Sum256(append([]byte(resource+"/"), raw...)), nil
 }

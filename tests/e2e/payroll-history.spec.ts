@@ -3,41 +3,12 @@ import { expect, test, type Page } from './fixtures';
 import { native200Test } from './native-zoom-support';
 import { signIn } from './hire-fixture';
 import { request } from './dated-object-support';
-import { entry, postAwardFixture, preparePay } from './compensation214-support';
-import { declarePayer, deskRow, readySingleCalendar, seedAward, twoPosts } from './payroll225-support';
+import { entry, postAwardFixture } from './compensation214-support';
+import { declarePayer, deskRow, readySingleCalendar, twoPosts } from './payroll225-support';
+
+import { basicPay, declareAuthorities, month, importPayrollHistory, legacyAssessmentPair } from './payroll-history-support';
 
 test.describe.configure({ timeout: 240_000 });
-
-const month = '2027-04';
-
-async function basicPay(page: Page, name: string) {
-  await signIn(page);
-  const sample = await preparePay(page, { name, minimum: '2000', guidance: '8000', deferRateChange: true });
-  await seedAward(page, sample.assignment, sample.planId, month + '-01', '8000');
-  await postAwardFixture(page, 'payroll/mappings', {
-    componentId: sample.componentId, purpose: 'BASE_PAY', item: 'BASIC',
-    from: entry, frequency: 'MONTH', factor: 1, expectedRevision: '',
-  });
-  return sample;
-}
-
-async function declareAuthorities(page: Page, employer: string) {
-  const path = 'legal-entities/' + employer + '/purposes';
-  for (const role of ['withholding', 'contribution']) {
-    const existing = await request(page, 'GET', '/api/v1/' + path);
-    await postAwardFixture(page, path, {
-      expectedVersion: existing.body.version,
-      row: { id: randomUUID(), role, kind: 'declaration', from: entry, basis: '核查用合成登记' },
-    });
-  }
-}
-
-function statutorySource(employer: string, tax: boolean, gross = '8000') {
-  return {
-    authorityId: employer, region: '合成地区', basisKind: 'SYNTHETIC', evidence: '四月首版',
-    amount: '0', ...(tax ? { gross } : { employerAmount: '0' }),
-  };
-}
 
 async function openSecondPayrollLine({ page }: { page: Page }) {
   const name = '分段原件样员' + randomUUID().slice(0, 7);
@@ -141,12 +112,14 @@ test('工时和税费原件的准确修订、确认时刻与残缺书签', async
     const path = (isWorktime ? 'worktime' : kind) + '/assignments/' + sample.assignment +
       (isWorktime ? '/' + kind : '/assessment') + '?month=' + month;
     const firstDay = kind === 'absence' ? '2027-04-08' : '2027-04-05';
-    const inputs = isWorktime ? { days: 1, dates: [firstDay] } : statutorySource(sample.employerId, kind === 'tax');
-    const first = await postAwardFixture(page, path, inputs);
-    const current = await postAwardFixture(page, path, {
-      ...inputs, expectedRevision: first.revision,
-      ...(isWorktime ? { days: 2, dates: [firstDay, kind === 'absence' ? '2027-04-09' : '2027-04-06'] } : { evidence: '四月更正版' }),
-    });
+    const { first, current } = isWorktime ? await (async () => {
+      const first = await postAwardFixture(page, path, { days: 1, dates: [firstDay] });
+      const current = await postAwardFixture(page, path, {
+        expectedRevision: first.revision, days: 2,
+        dates: [firstDay, kind === 'absence' ? '2027-04-09' : '2027-04-06'],
+      });
+      return { first, current };
+    })() : await legacyAssessmentPair(page, sample, kind === 'tax' ? 'tax' : 'contribution');
     const api = '/api/v1/' + path;
     const original = (await request(page, 'GET', api + '&revision=' + first.revision)).body.record;
     expect(original.revision).toBe(first.revision);
@@ -192,13 +165,12 @@ test('两份任职同额时按到账回执行和次月凭证行查回原任职',
   }
   const calendar = await postAwardFixture(page, 'payroll/member-calendars', { groupId: group.id, month, payDate: '' });
   await declareAuthorities(page, sample.employerId);
-  for (const kind of ['tax', 'contribution']) {
-    const inputs = statutorySource(sample.employerId, kind === 'tax', '16000');
-    await postAwardFixture(page, kind + '/assignments/' + sample.assignment + '/assessment?month=' + month, inputs);
-  }
+  for (const kind of ['tax', 'contribution'] as const) importPayrollHistory(sample, kind, 'dual');
   const settlement = 'payroll/assignments/' + sample.assignment + '/settlement';
   const candidate = await postAwardFixture(page, settlement + '/prepare', { periodId: calendar.periodId });
-  const seal = await postAwardFixture(page, settlement + '/confirm', { periodId: calendar.periodId, candidateId: candidate.id });
+  const rejected = await request(page, 'POST', '/api/v1/' + settlement + '/confirm', { periodId: calendar.periodId, candidateId: candidate.id }, randomUUID());
+  expect(rejected.status).toBe(409);
+  const seal = importPayrollHistory(sample, 'publication', candidate.id);
   const payment = 'payment/results/' + seal.id;
   const bank = await postAwardFixture(page, payment, { action: 'prepare' });
   expect(bank.lines.map((l: { cents: number }) => l.cents)).toEqual([800000, 800000]);

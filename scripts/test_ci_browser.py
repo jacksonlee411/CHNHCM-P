@@ -148,6 +148,28 @@ class BrowserInventoryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 grouping.units_for(entry, wrong)
 
+    def test_net_pay_pairs_interleaved_flows_by_scenario_not_line(self):
+        entry = 'payroll045.spec.ts'
+        a, b, c, d = [('chromium', entry, key) for key in 'abcd']
+        cases = {a: (20, '首笔 1440×900'), b: (20, '重送 1440×900'),
+                 c: (20, '首笔 原生 200%'), d: (20, '重送 原生 200%')}
+        self.assertEqual(grouping.units_for(entry, cases),
+                         {a: '首笔', b: '重送', c: '首笔', d: '重送'})
+        groups = grouping.partition(dict.fromkeys(cases, entry), cases, set(), 2)
+        self.assertCountEqual(groups, [{a, c}, {b, d}])
+        for wrong in ({a: cases[a]}, {c: cases[c], a: cases[a]},
+                      {a: cases[a], ('chromium', 'other.ts', 'c'): cases[c]}):
+            with self.assertRaises(ValueError):
+                grouping.units_for(entry, wrong)
+
+    def test_menu_simulations_keep_separate_desktop_and_zoom_declarations(self):
+        entry = 'payroll-entry040.spec.ts'
+        a, b, c = [('chromium', entry, key) for key in 'abc']
+        cases = {a: (1, '原件'), b: (2, '原件 原生 200%'), c: (3, '单项')}
+        self.assertEqual(grouping.units_for(entry, cases), {a: '原件', b: '原件', c: '单项'})
+        with self.assertRaises(ValueError):
+            grouping.units_for(entry, {b: cases[b]})
+
     def test_execution_requires_actual_passes_in_order_including_setup(self):
         planned = [('setup', 'enterprise304.spec.ts', 'a'), ('chromium', 'payroll226.spec.ts', 'b')]
         a, b = [dict(project=p, id=i, status='passed') for p, _, i in planned]

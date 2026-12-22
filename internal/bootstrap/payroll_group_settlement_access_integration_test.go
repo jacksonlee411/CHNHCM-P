@@ -110,7 +110,7 @@ func TestPayrollGroupSettlementDuties117(t *testing.T) {
 	if x.f.scalar(seals, candidate) != 0 {
 		t.Fatal("仅具乙组职责的经办人封存了甲组候选")
 	}
-	result := x.b.call("POST", x.term+"/settlement/confirm", confirm, f.NewID(), 200)["id"].(string)
+	result := x.importPriorPublication(candidate)["id"].(string)
 	path := payrollAPI + "/results/" + result + "/publish"
 	proxy := assign(publish, groupB.Group)
 	until := time.Now().Add(5 * time.Second)

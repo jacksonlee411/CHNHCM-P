@@ -41,6 +41,7 @@ type Store struct {
 	AfterLogout        func(context.Context, access.Principal)
 }
 type guard struct {
+	censusChecked        bool
 	special              []timedGrant
 	hireTargets          map[string]hireTarget
 	sourceEnterprise     string
@@ -223,6 +224,9 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 		return nil, err
 	}
 	for _, r := range rows {
+		if (r.ScopeKind == access.AdditionalJobScope) != (r.Action == access.AdditionalJob || r.Action == access.AdditionalJobTarget) {
+			continue
+		}
 		if r.Purpose != purposeFor(r.Action) || directedFamily(r.Purpose) {
 			continue
 		}
@@ -245,7 +249,7 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 		}
 		w := timedGrant{v, r.ValidFrom.Time, r.ValidUntil.Time}
 		switch v.Action {
-		case access.RegisterPerson, access.CheckHireIdentity, access.DirectHire, access.DirectHireHistory:
+		case access.RegisterPerson, access.CheckHireIdentity, access.DirectHire, access.DirectHireHistory, access.AdditionalJob, access.AdditionalJobTarget:
 			g.special = append(g.special, w)
 		default:
 			g.windows = append(g.windows, w)
@@ -255,6 +259,9 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 		return nil, err
 	}
 	if err = g.loadHireTargets(ctx); err != nil {
+		return nil, err
+	}
+	if err = g.loadAdditionalJobs(ctx); err != nil {
 		return nil, err
 	}
 	// Named objects come from the single initialized enterprise of this instance.
@@ -441,6 +448,9 @@ func (g *guard) quotaCatalogGrant(grant access.Grant, in access.Intent) (access.
 // evaluate checks each complete grant independently. Fields from partial grants
 // cannot be combined to authorize a command.
 func (g *guard) evaluate(in access.Intent) access.Decision {
+	if in.Kind == "payroll-workspace" {
+		return g.payrollWorkspace(in)
+	}
 	if app.StatutoryIntent(in) {
 		return app.DecideStatutory(g.grants, g.p.InstanceID, g.sourceEnterprise, in)
 	}
@@ -535,7 +545,7 @@ func (g *guard) Decide(ctx context.Context, in access.Intent) (access.Decision, 
 	}
 	payrollAccess := access.PayrollAccessIntent(in)
 	benefitEnrollment := access.BenefitEnrollmentIntent(in)
-	if app.StatutoryIntent(in) || app.IsGroupDuty(in.Action) || payrollAccess || benefitEnrollment || in.ReportScope != nil || in.UnregisteredService != nil {
+	if in.Kind == "payroll-workspace" || app.StatutoryIntent(in) || app.IsGroupDuty(in.Action) || payrollAccess || benefitEnrollment || in.ReportScope != nil || in.UnregisteredService != nil {
 		if g.sourceEnterprise == "" {
 			if g.store.EnterpriseID == nil {
 				return access.Decision{}, nil

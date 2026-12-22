@@ -39,7 +39,12 @@ func (s *Store) GrantTerms(ctx context.Context, kind, scope, id, day string, pro
 		}
 	}
 	rows, e := tx.Query(ctx, `SELECT t.id,t.person_id,e.employer_id,h.version,t.record_number,lower(t.period)::text,
- coalesce(ended.first_inactive,upper(t.period))::text,coalesce(s.department_id::text,''),coalesce(s.adopted_department_name,'')`+queryTermSource+
+ coalesce(ended.first_inactive,upper(t.period))::text,coalesce(s.department_id::text,''),coalesce(s.adopted_department_name,''),coalesce(s.grade_id::text,''),
+ s.department_id IS NULL AND NOT EXISTS(SELECT FROM staffing.assignment_segment seg
+ WHERE (seg.instance_id,seg.assignment_id,seg.version)=(t.instance_id,t.id,h.version)
+ AND seg.period && t.period) AND NOT EXISTS(SELECT FROM staffing.assignment_member am
+ JOIN staffing.employment_action ea ON (ea.instance_id,ea.id)=(am.instance_id,am.action_id)
+ WHERE (am.instance_id,am.assignment_id,am.version)=(h.instance_id,h.assignment_id,h.version) AND ea.kind='CancelHire')`+queryTermSource+
 		`WHERE t.instance_id=$1 AND ($3::uuid IS NULL OR t.id=$3) AND (CASE $4::text WHEN 'enterprise' THEN true WHEN 'person' THEN t.person_id=$5::uuid
  WHEN 'employer' THEN e.employer_id=$5::uuid WHEN 'department' THEN s.department_id=$5::uuid
  WHEN 'payroll_source_assignment' THEN NOT EXISTS(SELECT FROM staffing.assignment_member m
@@ -53,7 +58,7 @@ func (s *Store) GrantTerms(ctx context.Context, kind, scope, id, day string, pro
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (access.TermIdentity, error) {
 		var t access.TermIdentity
 		var until *string
-		err := row.Scan(&t.ID, &t.Person, &t.Employer, &t.Version, &t.Record, &t.From, &until, &t.Department, &t.DepartmentName)
+		err := row.Scan(&t.ID, &t.Person, &t.Employer, &t.Version, &t.Record, &t.From, &until, &t.Department, &t.DepartmentName, &t.CurrentGrade, &t.MissingPlacement)
 		if until != nil {
 			date, err := time.Parse(time.DateOnly, *until)
 			if err != nil {

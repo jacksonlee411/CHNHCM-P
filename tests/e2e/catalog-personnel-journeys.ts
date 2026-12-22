@@ -1,3 +1,4 @@
+import { declareAuthorities, restoreAssessment } from './payroll-history-support';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from './fixtures';
 import { catalog, openCatalog } from './catalog-support';
@@ -169,8 +170,6 @@ export async function payAndTimePaths(page: Page) {
   for (const [key, name, label, title] of [
     ['attendanceMonth', '任职出勤月结', '出勤月结', '出勤月结'],
     ['unpaidAbsence', '已确认无薪缺勤', '无薪缺勤', '已确认无薪缺勤'],
-    ['taxAssessment', '适用税务评估', '税务评估', '税务评估'],
-    ['contributionObligation', '参缴义务', '参缴义务', '参缴义务'],
   ]) {
     await follow(page, key, name, ['职务信息', '工时与税费', label], sample.name);
     await tab(page, '职务信息');
@@ -178,8 +177,43 @@ export async function payAndTimePaths(page: Page) {
     await page.getByLabel('办理所属月').fill('2026-11');
     await link(page, label).press('Enter');
     await expect(heading(page, title)).toBeVisible();
-    await expect(button(page, label === '出勤月结' || label === '无薪缺勤' ? '登记并确认' : '登记' + label)).toBeEnabled();
+    await expect(button(page, '登记并确认')).toBeEnabled();
     const params = new URL(page.url()).searchParams;
     expect([params.get('assignment'), params.get('month')]).toEqual([sample.assignment, '2026-11']);
+  }
+  await declareAuthorities(page, sample.employerId);
+  for (const [key, name, label, kind] of [
+    ['taxAssessment', '个税计算结果', '税务评估', 'tax'],
+    ['contributionObligation', '参缴义务', '参缴义务', 'contribution'],
+  ] as const) {
+    // Today's catalog targets the responsible module. Legacy records remain
+    // reachable from the original personnel panel, with no creation rights.
+    await page.goto(catalog + '/' + key);
+    await expect(heading(page, name)).toBeVisible();
+    await expect(link(page, '前往办理入口')).toHaveCount(0);
+    const record = await restoreAssessment(page, sample, '2027-04', kind, '12000');
+    await follow(page, 'attendanceMonth', '任职出勤月结', ['职务信息', '工时与税费', '出勤月结'], sample.name);
+    await tab(page, '职务信息');
+    await page.getByLabel('办理所属月').fill('2027-04');
+    await expect(link(page, label)).toHaveAttribute('href', new RegExp('assignment=' + sample.assignment + '&month=2027-04&task=' + kind + '$'));
+    const [read] = await Promise.all([
+      page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/' + kind + '/assignments/' + sample.assignment + '/assessment'),
+      link(page, label).press('Enter'),
+    ]);
+    expect(new URL(read.url()).searchParams.get('month')).toBe('2027-04');
+    expect(read.status()).toBe(200);
+    expect((await read.json()).record?.revision).toBe(record.revision);
+    await expect(heading(page, label)).toBeVisible();
+    await expect(page.getByText(record.revision, { exact: true })).toBeVisible();
+    await expect(button(page, '登记' + label)).toHaveCount(0);
+    await expect(button(page, '更正' + label)).toHaveCount(0);
+    const params = new URL(page.url()).searchParams;
+    expect([params.get('assignment'), params.get('month')]).toEqual([sample.assignment, '2027-04']);
+    await button(page, '返回任职资料').press('Enter');
+    await expect(page.getByLabel('办理所属月')).toHaveValue('2027-04');
+    // The return target is rendered only after the new access request.
+    // Never focus it from the test: restoration is part of the journey.
+    await expect(link(page, label)).toBeVisible({ timeout: 12_000 });
+    await expect(link(page, label)).toBeFocused();
   }
 }

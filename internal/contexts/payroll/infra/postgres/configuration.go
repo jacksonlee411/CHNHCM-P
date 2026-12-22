@@ -23,7 +23,7 @@ func (s *Store) Calendar(ctx context.Context, cred f.Credentials, in p.CalendarC
 		out, e = s.payPeriod(ctx, u, in.Month)
 		return e
 	})
-	return
+	return committedResult(out, err)
 }
 func (s *Store) periodMonth(ctx context.Context, u *unit, id string) (string, error) {
 	var month string
@@ -117,7 +117,7 @@ func (s *Store) MappingSetup(ctx context.Context, cred f.Credentials, id, purpos
 		out.Changes, e = pgx.CollectRows(rows, func(r pgx.CollectableRow) (p.SetupChange, error) { return scanChange(r) })
 		return e
 	})
-	return
+	return committedResult(out, err)
 }
 func (s *Store) Map(ctx context.Context, cred f.Credentials, key string, in p.MappingCommand) (p.Mapping, error) {
 	return setupWrite(ctx, s, cred, key, "mapping", "", in, func(ctx context.Context, u *unit, rev string) (out p.Mapping, target string, err error) {

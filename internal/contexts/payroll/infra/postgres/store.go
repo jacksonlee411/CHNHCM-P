@@ -23,27 +23,41 @@ import (
 )
 
 type Store struct {
-	Tax                tax.Service
-	Contributions      contrib.Service
-	Times              work.SourceRevisions
-	Pool               *pgxpool.Pool
-	Instance           string
-	Guard              func(context.Context, pgx.Tx, f.Credentials) (a.Guard, error)
-	Purposes           org.LegalPurposes
-	Payers             a.PayrollPayerDirectory
-	Enterprise         org.EnterpriseFloor
-	PayAccess          a.BasePayAuthorizer
-	Assignments        st.PayAssignments
-	PayPeople          st.PayPersonMatcher
-	PayPeriods         st.PayPeriodMatcher
-	Feed               c.DeliveryFeed
-	InputPolicy        InputPolicy
-	RuleEntry          func(context.Context, a.Guard, string) (bool, error)
-	CalculationPolicy  CalculationPolicy
-	TimeSourcePolicy   TimeSourcePolicy
-	Benefits           b.PersonalCosts
-	BenefitAssignments b.PersonalCostAssignments
-	People             func(context.Context, f.Credentials, []string, string) ([]person.Summary, string, error)
+	PayrollPosts interface {
+		st.OriginalPayrollSources
+		st.StatutorySources
+	}
+	PayrollPurpose func(context.Context, a.Guard, string, org.PurposeCheck) ([]org.LegalAdoption, error)
+	BalancePosts   interface {
+		st.StatutorySources
+		st.StatutoryCandidates
+	}
+	CostOccupied         func(context.Context, p.Settlement) (bool, error)
+	RegularObligations   func(context.Context, string, string, string) (bool, error)
+	RegularContributions func(a.Guard) contrib.RegularService
+	RegularTax           func(context.Context, a.Guard) (tax.RegularService, error)
+	Tax                  tax.Service
+	Contributions        contrib.Service
+	Times                work.SourceRevisions
+	Pool                 *pgxpool.Pool
+	Instance             string
+	Guard                func(context.Context, pgx.Tx, f.Credentials) (a.Guard, error)
+	Purposes             org.LegalPurposes
+	Payers               a.PayrollPayerDirectory
+	Enterprise           org.EnterpriseFloor
+	PayAccess            a.BasePayAuthorizer
+	Assignments          st.PayAssignments
+	PayPeople            st.PayPersonMatcher
+	PayPeriods           st.PayPeriodMatcher
+	Feed                 c.DeliveryFeed
+	InputPolicy          InputPolicy
+	RuleEntry            func(context.Context, a.Guard, string) (bool, error)
+	CalculationPolicy    CalculationPolicy
+	TimeSourcePolicy     TimeSourcePolicy
+	Benefits             b.PersonalCosts
+	BenefitAssignments   b.PersonalCostAssignments
+	CandidateDirectory   func(context.Context, f.Credentials) (person.CandidateName, error)
+	People               func(context.Context, f.Credentials, []string, string) ([]person.Summary, string, error)
 }
 type unit struct {
 	allowanceCatalogs          map[f.Period]*allowanceCatalog
@@ -55,22 +69,86 @@ type unit struct {
 	tx                         pgx.Tx
 	worktime                   map[worktimeKey]WorktimeObservation
 	selection                  *candidateSelection
+	forecasting                bool
 	benefits                   map[benefitKey][]p.BenefitDeduction
 	access                     p.Access
 	subject, enterprise, today string
 }
 
-func missing() error { return f.Fail(404, "M10_UNAVAILABLE", "所选工资资料不可用") }
-func forbidden() error {
-	return f.Fail(403, "M10_FORBIDDEN", "当前权限不能查看或办理此项工资业务")
+// Distinguish a payroll rejection from an unrelated dependency using
+// the same HTTP status or code. Multiple causes are never a local decision.
+type localDecision struct{ *f.Fault }
+
+func (e localDecision) Unwrap() error { return e.Fault }
+func localCode(err error) string {
+	for ; err != nil; err = errors.Unwrap(err) {
+		if v, ok := err.(localDecision); ok {
+			return v.Code
+		}
+	}
+	return ""
 }
-func invalid(msg string) error  { return f.Fail(422, "M10_INPUT", msg) }
-func conflict(msg string) error { return f.Fail(409, "M10_CONFLICT", msg) }
+
+// IsResultHidden classifies the original wage authorization, before
+// WithResult enters its downstream callback.
+func IsResultHidden(err error) bool {
+	if err == st.PayAssignmentDenied {
+		return true
+	}
+	switch localCode(err) {
+	case "M10_FORBIDDEN", "M10_UNAVAILABLE", "ASSIGNMENT_UNAVAILABLE":
+		return true
+	}
+	return false
+}
+
+// A negative decision is returned as a value. An error while looking up
+// payroll rights is never a denial and may contain private provider detail.
+func rightsFailure(err error) error {
+	if _, classified := err.(forecastLookupFailure); classified {
+		return err
+	}
+	if err == nil {
+		return nil
+	}
+	for e := err; e != nil; e = errors.Unwrap(e) {
+		if v, ok := e.(*f.Fault); ok {
+			if v == a.ErrReadScopeChanged {
+				return v
+			}
+			if v.Status == 401 && v.Code == "AUTH_REQUIRED" {
+				return errors.Join(f.Fail(401, "AUTH_REQUIRED", "请登录后继续"), err)
+			}
+			break
+		}
+	}
+	return errors.Join(f.Fail(503, "M10_VERIFICATION", "工资授权依据暂时无法核实"), err)
+}
+
+func missing() error {
+	return localDecision{f.Fail(404, "M10_UNAVAILABLE", "所选工资资料不可用")}
+}
+func forbidden() error {
+	return localDecision{f.Fail(403, "M10_FORBIDDEN", "当前权限不能查看或办理此项工资业务")}
+}
+func invalid(msg string) error  { return localDecision{f.Fail(422, "M10_INPUT", msg)} }
+func conflict(msg string) error { return localDecision{f.Fail(409, "M10_CONFLICT", msg)} }
 func hidden(err error) bool {
 	var v *f.Fault
 	return errors.As(err, &v) && (v.Status == 403 || v.Status == 404)
 }
 func (s *Store) within(ctx context.Context, cred f.Credentials, action string, fn func(context.Context, *unit) error) error {
+	passive := action == "" || action == "refresh" || action == "receipt" || action == "workspace"
+	return s.withSession(ctx, cred, action, passive, fn)
+}
+
+// Keep the business entry check independent of the session activity policy.
+// A setup or input receipt must use its own rights, not general payroll read.
+func (s *Store) withinReceipt(ctx context.Context, cred f.Credentials, action string, fn func(context.Context, *unit) error) error {
+	return s.withSession(ctx, cred, action, true, fn)
+}
+
+func (s *Store) withSession(ctx context.Context, cred f.Credentials, action string, passive bool, fn func(context.Context, *unit) error) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
@@ -88,10 +166,26 @@ func (s *Store) within(ctx context.Context, cred f.Credentials, action string, f
 			return err
 		}
 		u := &unit{guard: g, action: action, cred: cred, operator: g.Principal().Login, tx: tx, subject: g.Principal().ID, enterprise: ent.ID, today: today}
-		for _, act := range []string{"read", "configure", "run", "group", "assign", "calendar"} {
+		actions := []string{"read", "configure", "run", "group", "assign", "calendar"}
+		if action == "choices" || action == "workspace" {
+			reader, ok := g.(a.CandidateReader)
+			if !ok {
+				return notRegular()
+			}
+			if err := reader.CheckCandidates(ctx); err != nil {
+				return rightsFailure(err)
+			}
+		}
+		switch action {
+		case "choices", "receipt":
+			actions = []string{"read"}
+		case "workspace":
+			actions = []string{"read", "run"}
+		}
+		for _, act := range actions {
 			d, e := g.Decide(ctx, a.Intent{Action: "payroll." + act, Kind: "payroll-entry", EnterpriseID: ent.ID})
 			if e != nil {
-				return e
+				return rightsFailure(e)
 			}
 			switch act {
 			case "read":
@@ -109,10 +203,10 @@ func (s *Store) within(ctx context.Context, cred f.Credentials, action string, f
 			}
 		}
 		u.access.Run = u.access.Read && u.access.Run
-		permitted := map[string]bool{"": true, "read": u.access.Read, "refresh": u.access.Read, "run": u.access.Run, "configure": u.access.Configure,
+		permitted := map[string]bool{"": true, "choices": u.access.Read, "workspace": u.access.Read, "receipt": u.access.Read, "read": u.access.Read, "refresh": u.access.Read, "run": u.access.Run, "configure": u.access.Configure,
 			"definition": u.access.Configure, "mapping": u.access.Configure, "mapping-read": u.access.Configure, "group": u.access.Group, "calendar": u.access.Calendar, "membership": u.access.Assign,
 			"setup": u.access.Assign || u.access.Group || u.access.Calendar || u.access.Configure, "once-input": true, "calculation-rules": true, "calculation-rules-write": true}
-		if action == "settlement" {
+		if action == "settlement" || action == "accumulator-definition" {
 			permitted[action] = u.access.Read
 		}
 		if !permitted[action] {
@@ -120,7 +214,7 @@ func (s *Store) within(ctx context.Context, cred f.Credentials, action string, f
 		}
 		// All payroll commands take locks in configuration -> term order. Readers share the configuration lock.
 		lock := "SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))"
-		if slices.Contains([]string{"configure", "definition", "mapping", "group", "calendar", "membership", "calculation-rules-write"}, action) {
+		if slices.Contains([]string{"accumulator-definition", "configure", "definition", "mapping", "group", "calendar", "membership", "calculation-rules-write"}, action) {
 			lock = "SELECT pg_advisory_xact_lock(hashtextextended($1,0))"
 		}
 		if _, e = tx.Exec(ctx, lock, "payroll/config/"+s.Instance); e != nil {
@@ -133,7 +227,7 @@ func (s *Store) within(ctx context.Context, cred f.Credentials, action string, f
 			return e
 		}
 		// A passive permission check must not extend an idle session.
-		if action == "" || action == "refresh" {
+		if passive {
 			return g.ValidateUse()
 		}
 		return g.RecordSessionActivity(ctx)
@@ -141,7 +235,7 @@ func (s *Store) within(ctx context.Context, cred f.Credentials, action string, f
 }
 func (u *unit) permits(ctx context.Context, action, assignment, group string) (bool, error) {
 	d, err := u.guard.Decide(ctx, a.Intent{Action: "payroll." + action, Kind: "payroll-target", EnterpriseID: u.enterprise, PayrollAssignment: assignment, PayrollGroup: group})
-	return d.Allowed && (action != "read" || slices.Contains(d.ReadFields, "amount")), err
+	return d.Allowed && (action != "read" || slices.Contains(d.ReadFields, "amount")), rightsFailure(err)
 }
 func (s *Store) term(ctx context.Context, u *unit, id string, write bool) (out st.PayAssignment, rights a.BasePayRights, err error) {
 	if !f.ValidID(id) {
@@ -182,13 +276,17 @@ func (s *Store) assignmentRights(ctx context.Context, u *unit, id string, write 
 	}
 	out, err = s.Assignments.PayAssignment(ctx, u.enterprise, u.subject, id, u.today, u.today, false)
 	if err != nil {
-		return
+		if err == st.PayAssignmentDenied || err == st.PayAssignmentAbsent || s.forecastAbsence(err) {
+			return st.PayAssignment{}, a.BasePayRights{}, err
+		}
+		return st.PayAssignment{}, a.BasePayRights{}, rightsFailure(err)
 	}
 	rights, err = s.PayAccess.BasePayRights(ctx, u.subject, a.QueryTerm{
 		Assignment: id, Person: out.Person, Employer: out.Employer,
 		Department: out.CurrentDepartment, CurrentDepartment: out.CurrentDepartment, CurrentDay: u.today, DirectedOnly: true,
 	})
 	if err != nil {
+		err = rightsFailure(err)
 		return
 	}
 	if !rights.CanRead("read") {
@@ -231,8 +329,25 @@ func (s *Store) Menu(ctx context.Context, cred f.Credentials, id string) (out p.
 		}
 		return nil
 	})
-	if err != nil {
-		return p.Access{}, err
+	return committedResult(out, err)
+}
+
+// A public lookup never distinguishes a payroll denial of the selected
+// assignment from an unknown payroll original. Do this only after the
+// transaction, so no internal census can skip a missing required record.
+func readOriginalResult[T any](result T, err error) (T, error) {
+	if err == st.PayAssignmentDenied || err == st.PayAssignmentAbsent {
+		err = missing()
 	}
-	return
+	return committedResult(result, err)
+}
+
+// An operation can fail after a result was loaded, including during replay
+// authorization, the final session check or commit. No partial value escapes.
+func committedResult[T any](result T, err error) (T, error) {
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return result, nil
 }

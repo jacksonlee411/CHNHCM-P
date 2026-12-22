@@ -83,14 +83,14 @@ func (s *Store) PayerCalculationChanges(ctx context.Context, cred f.Credentials,
 		}
 		return nil
 	})
-	return
+	return committedResult(out, err)
 }
 
 func (s *Store) PayerCalculationReceipt(ctx context.Context, cred f.Credentials, payer, key string) (out p.PayerCalculationReceipt, err error) {
 	if !f.ValidID(payer) || !f.ValidID(key) {
 		return out, missing()
 	}
-	err = s.within(ctx, cred, "calculation-rules", func(ctx context.Context, u *unit) error {
+	err = s.withinReceipt(ctx, cred, "calculation-rules", func(ctx context.Context, u *unit) error {
 		var revision string
 		e := u.tx.QueryRow(ctx, `SELECT revision::text FROM payroll.calculation_payer_receipt
  WHERE instance_id=$1 AND subject_id=$2 AND payer_id=$3 AND request_id=$4`, s.Instance, u.subject, payer, key).Scan(&revision)
@@ -113,5 +113,5 @@ func (s *Store) PayerCalculationReceipt(ctx context.Context, cred f.Credentials,
 		out = p.PayerCalculationReceipt{Request: key, Result: v}
 		return s.payerAudit(ctx, u, &out.Result)
 	})
-	return
+	return committedResult(out, err)
 }

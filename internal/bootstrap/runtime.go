@@ -12,6 +12,7 @@ import (
 	configdb "chnhcm.local/chnhcm/internal/contexts/configuration/infra/postgres"
 	contribdb "chnhcm.local/chnhcm/internal/contexts/contribution/infra/postgres"
 	costdb "chnhcm.local/chnhcm/internal/contexts/cost/infra/postgres"
+	costport "chnhcm.local/chnhcm/internal/contexts/cost/public"
 	orgapp "chnhcm.local/chnhcm/internal/contexts/organization/application"
 	countryapp "chnhcm.local/chnhcm/internal/contexts/organization/application/country"
 	departmentapp "chnhcm.local/chnhcm/internal/contexts/organization/application/department"
@@ -50,6 +51,7 @@ import (
 )
 
 type Runtime struct {
+	regular            regularServices
 	benefits           benefitServices
 	HRReports          report.Reports
 	settlement         settlementServices
@@ -172,10 +174,26 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 	compensation.HireOffers, compensation.AcceptedQuotes = st, recruitment
 	a.PayDirectories = map[string]access.ScopeDirectory{"departments": o.PayDepartments, "grades": st.PayGrades, "plans": compensation.PayPlans}
 	a.DepartmentLineage = o.PayDepartmentLineage
-	taxes := &taxdb.Store{Instance: instance}
-	contributions := &contribdb.Store{Instance: instance}
+	taxes := &taxdb.Store{Instance: instance, StatutoryPrincipals: o.StatutoryTargets}
+	contributions := &contribdb.Store{
+		PurposeInapplicable: org.IsStatutoryPurposeInapplicable,
+		Instance:            instance, People: persondb.StatutoryIdentities{Instance: instance},
+		Posts: st, Purpose: o.CheckStatutoryPurpose, Principal: o.CheckStatutoryPrincipal, EnterpriseID: o.ManagementEnterpriseID,
+	}
+	a.StatutoryTargets = func(ctx context.Context, kind string, ids []string, period foundation.Period) ([]access.Target, error) {
+		switch kind {
+		case "tax_principal", "contribution_principal":
+			return o.StatutoryTargets(ctx, kind, ids, period)
+		case "tax_withholding":
+			return taxes.StatutoryTargets(ctx, kind, ids, period)
+		case "contribution_account":
+			return contributions.StatutoryTargets(ctx, kind, ids, period)
+		default:
+			return nil, foundation.Fail(400, "STATUTORY_TARGET", "请选择有效的税费范围")
+		}
+	}
 	times := &workdb.Store{Instance: instance}
-	payroll := &paydb.Store{Tax: taxes, Contributions: contributions, Times: times, Benefits: personalCosts, BenefitAssignments: personalCosts, Purposes: o, Payers: o.PayrollPayers, Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, PayAccess: a, Assignments: st, PayPeople: st, PayPeriods: st, Feed: compensation, People: people.RecognizedPeople}
+	payroll := &paydb.Store{PayrollPosts: st, PayrollPurpose: o.CheckPayrollPurpose, Tax: taxes, Contributions: contributions, Times: times, Benefits: personalCosts, BenefitAssignments: personalCosts, Purposes: o, Payers: o.PayrollPayers, Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, PayAccess: a, Assignments: st, PayPeople: st, PayPeriods: st, Feed: compensation, People: people.RecognizedPeople, CandidateDirectory: people.CandidateDirectory}
 	wirePayrollInputAccess(payroll)
 	a.PayrollDirectory = payroll.AttributionDirectory
 	a.PaySourceTargets = func(ctx context.Context, enterprise string, ids []string, day string) ([]access.Target, error) {
@@ -200,6 +218,16 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 	}
 
 	payments := &paymentdb.Store{Instance: instance}
+	regular := regularServices{guard: a.StatutoryGuard, payroll: payroll, contributions: contributions, taxes: taxes, payments: payments, directory: taxdb.Directory{WagePeriods: payroll.WagePeriods, Originals: st,
+		Principals: o.StatutoryTargets, Proposals: payroll.IncomeChoices,
+		EnterpriseID: o.ManagementEnterpriseID, People: persondb.StatutoryIdentities{Instance: instance}, Posts: st, Purpose: o.CheckStatutoryPurpose, Principal: o.CheckStatutoryPrincipal,
+	}}
+	regular.wire()
+	costs := &costdb.Store{Instance: instance}
+	payroll.CostOccupied = func(ctx context.Context, v pay.Settlement) (bool, error) {
+		history, err := costs.History(ctx, costport.Source{Person: v.Person, Period: v.Period, Result: v.ID})
+		return len(history) != 0, err
+	}
 	compensation.BonusImpact = func(ctx context.Context, grant string, lock bool) (out comp.BonusImpact, err error) {
 		use, err := payroll.BonusConsumption(ctx, grant)
 		if err != nil {
@@ -213,7 +241,7 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 		return out, err
 	}
 	reports := &reportdb.Store{Directory: o.HRServiceGrantDirectory, Pool: p, Guard: a.Guard, Session: a.Session, Enterprise: o.ManagementEnterpriseID, Staffing: st, People: people, Units: o}
-	runtime := &Runtime{benefits: benefitServices{store: personalCosts, directory: a.BenefitEnrollmentPeople, persons: people.GrantPeople}, HRReports: reports, HRCatalog: o, settlement: settlementServices{payments: payments, costs: &costdb.Store{Instance: instance}, tax: taxes, contribution: contributions, personalCosts: personalCosts, guard: a.Guard, enterprise: o, posts: st, times: times, payAccess: a}, Payroll: payroll, Compensation: compensation, Offers: recruitment, OfferTargets: st.OfferTargets, OfferArrangement: st.OfferArrangement, Hires: st, FirstHireRules: st, Personnel: people, LegalPurposes: o, AssignmentPolicies: st, Replenishments: st, Staffing: staffingapp.Service{Store: st, QuotaStore: st}, Pool: p, Instance: instance, Access: accessapp.Service{Port: a}, Management: a, Organization: orgapp.Service{Store: o}, Department: departmentapp.Service{Store: o}, Location: locationapp.Service{Store: o}, LegalEntity: legalentityapp.Service{Store: o}, Country: countryapp.Service{Store: o}, Enterprise: enterpriseapp.Service{Store: o}, GeoArea: geoareaapp.Service{Store: o}}
+	runtime := &Runtime{regular: regular, benefits: benefitServices{store: personalCosts, directory: a.BenefitEnrollmentPeople, persons: a.BenefitEnrollmentNames}, HRReports: reports, HRCatalog: o, settlement: settlementServices{payments: payments, costs: costs, tax: taxes, contribution: contributions, personalCosts: personalCosts, guard: a.Guard, enterprise: o, posts: st, times: times, payAccess: a}, Payroll: payroll, Compensation: compensation, Offers: recruitment, OfferTargets: st.OfferTargets, OfferArrangement: st.OfferArrangement, Hires: st, FirstHireRules: st, Personnel: people, LegalPurposes: o, AssignmentPolicies: st, Replenishments: st, Staffing: staffingapp.Service{Store: st, QuotaStore: st}, Pool: p, Instance: instance, Access: accessapp.Service{Port: a}, Management: a, Organization: orgapp.Service{Store: o}, Department: departmentapp.Service{Store: o}, Location: locationapp.Service{Store: o}, LegalEntity: legalentityapp.Service{Store: o}, Country: countryapp.Service{Store: o}, Enterprise: enterpriseapp.Service{Store: o}, GeoArea: geoareaapp.Service{Store: o}}
 	if e = runtime.Ready(ctx); e != nil {
 		p.Close()
 		return nil, e
@@ -596,7 +624,12 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,135)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,140)::bigint)
+          OR ($1 AND versions=ARRAY(SELECT generate_series(1,139)::bigint))
+          OR ($1 AND versions=ARRAY(SELECT generate_series(1,138)::bigint))
+          OR ($1 AND versions=ARRAY(SELECT generate_series(1,137)::bigint))
+          OR ($1 AND versions=ARRAY(SELECT generate_series(1,136)::bigint))
+          OR ($1 AND versions=ARRAY(SELECT generate_series(1,135)::bigint))
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,134)::bigint))
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,133)::bigint))
           -- The upgrader accepts each released combination of department,
@@ -1157,6 +1190,325 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
               AND i.indisvalid AND i.indisready AND i.indisunique AND i.indnullsnotdistinct=k.nd
               AND (SELECT string_agg(a.attname,',' ORDER BY x.n) FROM unnest(c.conkey) WITH ORDINALITY x(att,n)
                    JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=x.att AND NOT a.attisdropped)=k.cols))
+          AND NOT EXISTS (SELECT FROM (VALUES
+            (136,'payment.local_credit','instance_id:uuid event_id:text revision:text attempt_id:uuid person_id:uuid paid_on:date recorded_at:timestamptz'),
+            (136,'payment.local_credit_line','instance_id:uuid event_id:text attempt_id:uuid line_id:uuid assignment_id:uuid payer_id:uuid cents:bigint reference:text'),
+            (136,'payment.local_reversal','instance_id:uuid reversal_id:text event_id:text attempt_id:uuid line_id:uuid reference:text reversed_on:date cents:bigint recorded_at:timestamptz'),
+            (136,'payment.reversal_observation','instance_id:uuid reversal_id:text observation_id:uuid'),
+            (137,'tax.withholding_scope','instance_id:uuid id:uuid authority_id:uuid'),
+            (137,'tax.source_record','instance_id:uuid id:uuid revision:uuid previous:uuid? kind:text action:text scope_id:uuid person_id:uuid? period:daterange recorded_at:timestamptz operator_id:uuid ordinal:bigint'),
+            (137,'tax.withholding_registration','instance_id:uuid revision:uuid region:text registration_no:text'),
+            (137,'tax.source_purpose_use','instance_id:uuid revision:uuid period:daterange entity_version:uuid entity_revision:uuid purpose_version:uuid declaration_revision:uuid'),
+            (137,'tax.tax_identity','instance_id:uuid revision:uuid assignment_id:uuid assignment_source:uuid registration_revision:uuid residence:text expense_method:text evidence:text'),
+            (137,'tax.tax_policy','instance_id:uuid revision:uuid region:text published:date reference:text monthly_expense:bigint'),
+            (137,'tax.rate_bracket','instance_id:uuid revision:uuid position:integer ceiling:bigint rate_bps:bigint quick:bigint'),
+            (137,'tax.deduction_evidence','instance_id:uuid proof_id:text revision:text person_id:uuid category:text item:text beneficiary:text period:daterange share_bps:integer ceiling:bigint enjoyed:bigint verified:boolean issued_at:timestamptz recorded_at:timestamptz ordinal:bigint'),
+            (137,'tax.deduction','instance_id:uuid revision:uuid category:text item:text beneficiary:text proof_id:text proof_revision:text share_bps:integer monthly_cents:bigint'),
+            (137,'tax.ledger','instance_id:uuid id:uuid person_id:uuid scope_id:uuid income_year:integer income_class:text currency:text'),
+            (137,'tax.opening','instance_id:uuid revision:uuid ledger_id:uuid origin:text no_prior:boolean through_month:date?'),
+            (137,'tax.opening_month','instance_id:uuid revision:uuid month:date source_line:text employed:boolean income:bigint exempt:bigint expenses:bigint special:bigint additional:bigint other_amount:bigint relief:bigint withheld:bigint'),
+            (137,'tax.regular_assessment','instance_id:uuid revision:uuid ledger_id:uuid ledger_version:bigint opening_revision:uuid identity_revision:uuid registration_revision:uuid policy_revision:uuid proposal_id:uuid proposal_revision:uuid contribution_revision:uuid period_id:uuid previous_result:uuid? member_id:uuid planned_date:date planned_order:bigint basis_digest:bytea current_gross:bigint current_personal:bigint current_tax:bigint current_net:bigint income:bigint exempt:bigint expenses:bigint special:bigint additional:bigint other_amount:bigint relief:bigint withheld:bigint taxable:bigint theoretical:bigint difference:bigint deducted:bigint floor_cents:bigint ceiling:bigint rate_bps:bigint quick:bigint'),
+            (137,'tax.income_line','instance_id:uuid revision:uuid source_id:uuid source_revision:uuid assignment_id:uuid payer_id:uuid cents:bigint'),
+            (137,'tax.applied_proof','instance_id:uuid revision:uuid obligation_id:uuid obligation_revision:uuid account_id:uuid kind:text month:date proof_revision:uuid origin:text event_id:text line_id:text source_version:text business_day:date paid_on:date? status:text paid:bigint ceiling:bigint'),
+            (137,'tax.promise','instance_id:uuid id:uuid revision:uuid result_id:uuid recorded_at:timestamptz'),
+            (137,'tax.promise_payee','instance_id:uuid commitment_id:uuid assignment_id:uuid payer_id:uuid cents:bigint line_id:uuid'),
+            (137,'tax.income_evidence','instance_id:uuid event_id:text line_id:text revision:text person_id:uuid authority_id:uuid result_id:uuid payment_event:text paid_on:date gross:bigint personal:bigint withheld:bigint net:bigint recorded_at:timestamptz'),
+            (137,'tax.ledger_entry','instance_id:uuid ledger_id:uuid sequence:bigint id:uuid commitment_id:uuid income_date:date income_order:bigint event_id:text line_id:text payment_event:text payment_revision:text payment_request:uuid recorded_at:timestamptz'),
+            (137,'tax.payment_use','instance_id:uuid recognition_id:uuid line_id:uuid reference:text assignment_id:uuid payer_id:uuid cents:bigint'),
+            (137,'tax.promise_release','instance_id:uuid commitment_id:uuid result_id:uuid recorded_at:timestamptz'),
+            (137,'tax.command_receipt','instance_id:uuid subject_id:uuid request_id:uuid digest:bytea action:text kind:text original_id:uuid revision:uuid recorded_at:timestamptz'),
+            (137,'tax.deduction_basis','instance_id:uuid revision:uuid deduction_revision:uuid'),
+            (137,'tax.deduction_use','instance_id:uuid revision:uuid deduction_revision:uuid month:date opening_revision:uuid? assessment_revision:uuid? cents:bigint share_bps:integer'),
+            (137,'tax.source_assignment_use','instance_id:uuid revision:uuid assignment_id:uuid source_id:uuid employer_id:uuid period:daterange entity_version:uuid entity_revision:uuid bu_id:uuid? location_id:uuid? binding_1:uuid? binding_2:uuid? purpose_version:uuid declaration_revision:uuid'),
+            (137,'tax.assignment_use','instance_id:uuid revision:uuid assignment_id:uuid source_id:uuid employer_id:uuid period:daterange entity_version:uuid entity_revision:uuid bu_id:uuid? location_id:uuid? binding_1:uuid? binding_2:uuid? purpose_version:uuid declaration_revision:uuid'),
+            (138,'payroll.income_proposal','instance_id:uuid id:uuid revision:uuid person_id:uuid period_id:uuid assignment_id:uuid authority_id:uuid previous_result:uuid? planned_date:date planned_order:bigint contribution_revision:uuid contribution_assignment:uuid gross:bigint personal:bigint subject_id:uuid recorded_at:timestamptz'),
+            (138,'payroll.income_trial','instance_id:uuid proposal_id:uuid position:integer assignment_id:uuid trial_id:uuid'),
+            (138,'payroll.income_member','instance_id:uuid id:uuid proposal_id:uuid trial_id:uuid line_number:integer kind:text source_id:uuid source_revision:uuid assignment_id:uuid payer_id:uuid period:daterange item:text cents:bigint'),
+            (138,'payroll.regular_candidate','instance_id:uuid candidate_id:uuid proposal_id:uuid proposal_revision:uuid tax_revision:uuid tax_member:uuid contribution_revision:uuid deduction_line:uuid'),
+            (138,'payroll.regular_seal','instance_id:uuid result_id:uuid proposal_id:uuid commitment_id:uuid recorded_at:timestamptz'),
+            (138,'payroll.regular_allocation','instance_id:uuid result_id:uuid obligation_id:uuid obligation_revision:uuid allocation_id:uuid carried:boolean cents:bigint'),
+            (138,'payroll.personal_cost_entry','instance_id:uuid id:uuid result_id:uuid cost_id:uuid month:date purpose:text sequence:bigint adoption_id:uuid original_id:uuid? reversed_id:uuid? cents:bigint'),
+            (138,'payroll.regular_reversal','instance_id:uuid original_id:uuid successor_id:uuid subject_id:uuid recorded_at:timestamptz'),
+            (138,'payroll.regular_receipt','instance_id:uuid subject_id:uuid request_id:uuid digest:bytea kind:text action:text original_id:uuid revision:uuid recorded_at:timestamptz'),
+            (138,'payroll.balance_definition','instance_id:uuid id:uuid revision:uuid previous:uuid? operation:text period:daterange code:text name:text dimension:text currency:text stage:text subject_id:uuid recorded_at:timestamptz'),
+            (138,'payroll.balance_member','instance_id:uuid revision:uuid member:text sign:integer position:integer'),
+            (138,'payroll.balance_batch','instance_id:uuid id:uuid person_id:uuid payer_id:uuid month:date sequence:bigint kind:text source_id:uuid previous:uuid? subject_id:uuid recorded_at:timestamptz'),
+            (138,'payroll.balance_attribution','instance_id:uuid batch_id:uuid assignment_id:uuid assignment_source:text period:daterange payer_id:uuid definition_id:uuid definition_revision:uuid group_id:uuid group_revision:uuid membership_revision:uuid percent:numeric'),
+            (140,'payroll.trial_payer_adoption','instance_id:uuid trial_id:uuid attribution:integer position:integer segment_count:integer period:daterange membership_revision:uuid? share_position:integer? share_use:integer? group_revision:uuid? group_use:integer? entity_version:uuid? entity_revision:uuid? purpose_version:uuid? declaration:uuid? first_binding:uuid? second_binding:uuid?'),
+            (138,'payroll.balance_entry','instance_id:uuid batch_id:uuid position:integer definition_revision:uuid assignment_id:uuid? source_line:text member:text cents:bigint')
+          ) spec(version,rel,cols)
+          CROSS JOIN LATERAL (SELECT to_regclass(spec.rel) AS oid) r
+          WHERE (spec.version=ANY(versions))<>(r.oid IS NOT NULL)
+            OR (spec.rel IN ('payroll.balance_member','payroll.balance_attribution','payroll.trial_payer_adoption') AND r.oid IS NOT NULL AND
+              (NOT has_table_privilege('chnhcm_app',r.oid,'SELECT') OR NOT has_table_privilege('chnhcm_app',r.oid,'INSERT')
+                OR has_any_column_privilege('chnhcm_app',r.oid,'UPDATE') OR has_table_privilege('chnhcm_app',r.oid,'DELETE,TRUNCATE')))
+            OR (spec.rel='tax.deduction_evidence' AND r.oid IS NOT NULL AND
+              (NOT has_table_privilege('chnhcm_app',r.oid,'SELECT') OR has_any_column_privilege('chnhcm_app',r.oid,'INSERT,UPDATE')
+                OR has_table_privilege('chnhcm_app',r.oid,'DELETE,TRUNCATE')))
+            OR (spec.version=ANY(versions))<>EXISTS(SELECT FROM pg_trigger WHERE tgrelid=r.oid
+              AND tgname='immutable_fact' AND tgenabled='O' AND tgtype=27 AND tgqual IS NULL AND tgattr=''::int2vector
+              AND tgfoid=to_regprocedure('payroll.immutable_fact()'))
+            OR (spec.version=ANY(versions) AND EXISTS(SELECT FROM unnest(string_to_array(spec.cols,' ')) AS col(def)
+              WHERE NOT EXISTS(SELECT FROM pg_attribute WHERE attrelid=r.oid AND NOT attisdropped
+                AND attname=split_part(col.def,':',1) AND atttypid=to_regtype(rtrim(split_part(col.def,':',2),'?'))
+                AND attnotnull=(right(col.def,1)<>'?') AND attgenerated='' AND attidentity=CASE WHEN spec.rel IN ('tax.source_record','tax.deduction_evidence') AND attname='ordinal' THEN 'a'::"char" ELSE ''::"char" END
+                AND atthasdef=(attname='recorded_at')
+                AND (attname<>'recorded_at' OR EXISTS(SELECT FROM pg_attrdef d
+                  WHERE d.adrelid=attrelid AND d.adnum=attnum AND pg_get_expr(d.adbin,d.adrelid)='clock_timestamp()'))))))
+          AND NOT EXISTS (SELECT FROM (VALUES
+            (136,'payment.local_credit','p','instance_id,event_id'),
+            (136,'payment.local_credit','u','instance_id,attempt_id'),
+            (136,'payment.local_credit','u','instance_id,event_id,attempt_id'),
+            (136,'payment.local_credit_line','p','instance_id,reference'),
+            (136,'payment.local_credit_line','u','instance_id,line_id'),
+            (136,'payment.local_credit_line','u','instance_id,event_id,attempt_id,line_id,reference'),
+            (136,'payment.local_reversal','p','instance_id,reversal_id'),
+            (136,'payment.reversal_observation','p','instance_id,reversal_id'),
+            (136,'payment.reversal_observation','u','instance_id,observation_id'),
+            (137,'tax.withholding_scope','p','instance_id,id'),
+            (137,'tax.withholding_scope','u','instance_id,authority_id'),
+            (137,'tax.source_record','p','instance_id,revision'),
+            (137,'tax.source_record','u','instance_id,id,revision'),
+            (137,'tax.withholding_registration','p','instance_id,revision'),
+            (137,'tax.source_purpose_use','p','instance_id,revision,period'),
+            (137,'tax.tax_identity','p','instance_id,revision'),
+            (137,'tax.tax_policy','p','instance_id,revision'),
+            (137,'tax.rate_bracket','p','instance_id,revision,position'),
+            (137,'tax.deduction_evidence','p','instance_id,proof_id,revision'),
+            (137,'tax.deduction_evidence','u','instance_id,ordinal'),
+            (137,'tax.deduction','p','instance_id,revision'),
+            (137,'tax.ledger','p','instance_id,id'),
+            (137,'tax.ledger','u','instance_id,person_id,scope_id,income_year,income_class,currency'),
+            (137,'tax.opening','p','instance_id,revision'),
+            (137,'tax.opening','u','instance_id,ledger_id,origin'),
+            (137,'tax.opening_month','p','instance_id,revision,month'),
+            (137,'tax.opening_month','u','instance_id,revision,source_line'),
+            (137,'tax.regular_assessment','p','instance_id,revision'),
+            (137,'tax.regular_assessment','u','instance_id,member_id'),
+            (137,'tax.income_line','p','instance_id,revision,source_id'),
+            (137,'tax.applied_proof','p','instance_id,revision,obligation_id'),
+            (137,'tax.applied_proof','u','instance_id,revision,kind,month'),
+            (137,'tax.applied_proof','u','instance_id,revision,origin,event_id,line_id'),
+            (137,'tax.promise','p','instance_id,id'),
+            (137,'tax.promise','u','instance_id,result_id'),
+            (137,'tax.promise','u','instance_id,revision'),
+            (137,'tax.promise_payee','u','instance_id,line_id'),
+            (137,'tax.promise_payee','p','instance_id,commitment_id,assignment_id,payer_id'),
+            (137,'tax.income_evidence','p','instance_id,event_id,line_id'),
+            (137,'tax.income_evidence','u','instance_id,result_id'),
+            (137,'tax.ledger_entry','p','instance_id,ledger_id,sequence'),
+            (137,'tax.ledger_entry','u','instance_id,id'),
+            (137,'tax.ledger_entry','u','instance_id,commitment_id'),
+            (137,'tax.ledger_entry','u','instance_id,ledger_id,income_date,income_order'),
+            (137,'tax.ledger_entry','u','instance_id,event_id,line_id'),
+            (137,'tax.ledger_entry','u','instance_id,payment_event'),
+            (137,'tax.ledger_entry','u','instance_id,payment_request'),
+            (137,'tax.payment_use','p','instance_id,line_id'),
+            (137,'tax.payment_use','u','instance_id,reference'),
+            (137,'tax.promise_release','p','instance_id,commitment_id'),
+            (137,'tax.promise_release','u','instance_id,result_id'),
+            (137,'tax.command_receipt','p','instance_id,subject_id,request_id'),
+            (137,'tax.deduction_basis','p','instance_id,revision,deduction_revision'),
+            (137,'tax.deduction_use','p','instance_id,revision,deduction_revision,month'),
+            (137,'tax.source_assignment_use','p','instance_id,revision,assignment_id,period'),
+            (137,'tax.assignment_use','p','instance_id,revision,assignment_id,period'),
+            (138,'payroll.income_proposal','p','instance_id,id'),
+            (138,'payroll.income_proposal','u','instance_id,revision'),
+            (138,'payroll.income_proposal','u','instance_id,id,revision'),
+            (138,'payroll.income_trial','p','instance_id,proposal_id,position'),
+            (138,'payroll.income_trial','u','instance_id,proposal_id,assignment_id'),
+            (138,'payroll.income_trial','u','instance_id,proposal_id,trial_id'),
+            (138,'payroll.income_member','p','instance_id,id'),
+            (138,'payroll.income_member','u','instance_id,proposal_id,trial_id,line_number'),
+            (138,'payroll.regular_candidate','p','instance_id,candidate_id'),
+            (138,'payroll.regular_candidate','u','instance_id,deduction_line'),
+            (138,'payroll.regular_seal','p','instance_id,result_id'),
+            (138,'payroll.regular_seal','u','instance_id,proposal_id'),
+            (138,'payroll.regular_seal','u','instance_id,commitment_id'),
+            (138,'payroll.regular_allocation','p','instance_id,result_id,obligation_id'),
+            (138,'payroll.regular_allocation','u','instance_id,result_id,allocation_id'),
+            (138,'payroll.personal_cost_entry','p','instance_id,id'),
+            (138,'payroll.personal_cost_entry','u','instance_id,result_id,cost_id'),
+            (138,'payroll.personal_cost_entry','u','instance_id,cost_id,month,purpose,sequence'),
+            (138,'payroll.personal_cost_entry','u','instance_id,reversed_id'),
+            (138,'payroll.regular_reversal','p','instance_id,original_id'),
+            (138,'payroll.regular_reversal','u','instance_id,successor_id'),
+            (138,'payroll.regular_receipt','p','instance_id,subject_id,request_id'),
+            (138,'payroll.balance_definition','p','instance_id,revision'),
+            (138,'payroll.balance_definition','u','instance_id,id,revision'),
+            (138,'payroll.balance_member','u','instance_id,revision,position'),
+            (138,'payroll.balance_member','p','instance_id,revision,member'),
+            (138,'payroll.balance_batch','p','instance_id,id'),
+            (138,'payroll.balance_batch','u','instance_id,person_id,payer_id,sequence'),
+            (138,'payroll.balance_batch','u','instance_id,payer_id,source_id'),
+            (138,'payroll.balance_attribution','p','instance_id,batch_id,assignment_id,period,group_id,membership_revision'),
+            (140,'payroll.trial_payer_adoption','p','instance_id,trial_id,attribution,position'),
+            (138,'payroll.balance_entry','p','instance_id,batch_id,position'),
+            (138,'payroll.balance_entry','u','instance_id,batch_id,definition_revision,source_line,member')
+          ) k(version,rel,kind,cols)
+          WHERE k.version=ANY(versions) AND NOT EXISTS (
+            SELECT FROM pg_constraint c JOIN pg_index i ON i.indexrelid=c.conindid
+            WHERE c.conrelid=to_regclass(k.rel)
+              AND c.contype::text=k.kind AND c.convalidated AND NOT c.condeferrable
+              AND i.indisvalid AND i.indisready AND i.indisunique AND NOT i.indnullsnotdistinct
+              AND (SELECT string_agg(a.attname,',' ORDER BY x.n) FROM unnest(c.conkey) WITH ORDINALITY x(att,n)
+                   JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=x.att AND NOT a.attisdropped)=k.cols))
+          AND NOT EXISTS (SELECT FROM (VALUES
+            (136,'payment.local_credit','instance_id,attempt_id','payment.attempt','instance_id,id'),
+            (136,'payment.local_credit_line','instance_id,event_id,attempt_id','payment.local_credit','instance_id,event_id,attempt_id'),
+            (136,'payment.local_credit_line','instance_id,attempt_id,line_id','payment.attempt_line','instance_id,id,line_id'),
+            (136,'payment.local_reversal','instance_id,event_id,attempt_id,line_id,reference','payment.local_credit_line','instance_id,event_id,attempt_id,line_id,reference'),
+            (136,'payment.reversal_observation','instance_id,reversal_id','payment.local_reversal','instance_id,reversal_id'),
+            (136,'payment.reversal_observation','instance_id,observation_id','payment.observation','instance_id,id'),
+            (137,'tax.source_record','instance_id,id,previous','tax.source_record','instance_id,id,revision'),
+            (137,'tax.source_record','instance_id,scope_id','tax.withholding_scope','instance_id,id'),
+            (137,'tax.withholding_registration','instance_id,revision','tax.source_record','instance_id,revision'),
+            (137,'tax.source_purpose_use','instance_id,revision','tax.source_record','instance_id,revision'),
+            (137,'tax.tax_identity','instance_id,revision','tax.source_record','instance_id,revision'),
+            (137,'tax.tax_identity','instance_id,registration_revision','tax.withholding_registration','instance_id,revision'),
+            (137,'tax.tax_policy','instance_id,revision','tax.source_record','instance_id,revision'),
+            (137,'tax.rate_bracket','instance_id,revision','tax.tax_policy','instance_id,revision'),
+            (137,'tax.deduction','instance_id,revision','tax.source_record','instance_id,revision'),
+            (137,'tax.ledger','instance_id,scope_id','tax.withholding_scope','instance_id,id'),
+            (137,'tax.opening','instance_id,revision','tax.source_record','instance_id,revision'),
+            (137,'tax.opening','instance_id,ledger_id','tax.ledger','instance_id,id'),
+            (137,'tax.opening_month','instance_id,revision','tax.opening','instance_id,revision'),
+            (137,'tax.regular_assessment','instance_id,revision','tax.assessment','instance_id,revision'),
+            (137,'tax.regular_assessment','instance_id,ledger_id','tax.ledger','instance_id,id'),
+            (137,'tax.regular_assessment','instance_id,opening_revision','tax.opening','instance_id,revision'),
+            (137,'tax.regular_assessment','instance_id,identity_revision','tax.tax_identity','instance_id,revision'),
+            (137,'tax.regular_assessment','instance_id,registration_revision','tax.withholding_registration','instance_id,revision'),
+            (137,'tax.regular_assessment','instance_id,policy_revision','tax.tax_policy','instance_id,revision'),
+            (137,'tax.income_line','instance_id,revision','tax.regular_assessment','instance_id,revision'),
+            (137,'tax.applied_proof','instance_id,revision','tax.regular_assessment','instance_id,revision'),
+            (137,'tax.promise','instance_id,revision','tax.regular_assessment','instance_id,revision'),
+            (137,'tax.promise_payee','instance_id,commitment_id','tax.promise','instance_id,id'),
+            (137,'tax.ledger_entry','instance_id,ledger_id','tax.ledger','instance_id,id'),
+            (137,'tax.ledger_entry','instance_id,commitment_id','tax.promise','instance_id,id'),
+            (137,'tax.ledger_entry','instance_id,event_id,line_id','tax.income_evidence','instance_id,event_id,line_id'),
+            (137,'tax.payment_use','instance_id,recognition_id','tax.ledger_entry','instance_id,id'),
+            (137,'tax.promise_release','instance_id,commitment_id','tax.promise','instance_id,id'),
+            (137,'tax.deduction_basis','instance_id,revision','tax.regular_assessment','instance_id,revision'),
+            (137,'tax.deduction_basis','instance_id,deduction_revision','tax.deduction','instance_id,revision'),
+            (137,'tax.deduction_use','instance_id,opening_revision','tax.opening','instance_id,revision'),
+            (137,'tax.deduction_use','instance_id,assessment_revision','tax.regular_assessment','instance_id,revision'),
+            (137,'tax.deduction_use','instance_id,deduction_revision','tax.deduction','instance_id,revision'),
+            (137,'tax.source_assignment_use','instance_id,revision','tax.source_record','instance_id,revision'),
+            (137,'tax.assignment_use','instance_id,revision','tax.regular_assessment','instance_id,revision'),
+            (138,'payroll.income_proposal','instance_id,period_id','payroll.pay_period','instance_id,id'),
+            (138,'payroll.income_proposal','instance_id,previous_result','payroll.sealed_result','instance_id,id'),
+            (138,'payroll.income_trial','instance_id,proposal_id','payroll.income_proposal','instance_id,id'),
+            (138,'payroll.income_trial','instance_id,trial_id','payroll.trial','instance_id,id'),
+            (138,'payroll.income_member','instance_id,proposal_id,trial_id','payroll.income_trial','instance_id,proposal_id,trial_id'),
+            (138,'payroll.regular_candidate','instance_id,candidate_id','payroll.settlement_candidate','instance_id,id'),
+            (138,'payroll.regular_candidate','instance_id,proposal_id,proposal_revision','payroll.income_proposal','instance_id,id,revision'),
+            (138,'payroll.regular_seal','instance_id,result_id','payroll.sealed_result','instance_id,id'),
+            (138,'payroll.regular_seal','instance_id,proposal_id','payroll.income_proposal','instance_id,id'),
+            (138,'payroll.regular_allocation','instance_id,result_id','payroll.regular_seal','instance_id,result_id'),
+            (138,'payroll.personal_cost_entry','instance_id,result_id','payroll.sealed_result','instance_id,id'),
+            (138,'payroll.personal_cost_entry','instance_id,adoption_id','payroll.benefit_deduction_adoption','instance_id,id'),
+            (138,'payroll.personal_cost_entry','instance_id,original_id','payroll.personal_cost_entry','instance_id,id'),
+            (138,'payroll.personal_cost_entry','instance_id,reversed_id','payroll.personal_cost_entry','instance_id,id'),
+            (138,'payroll.regular_reversal','instance_id,original_id','payroll.regular_seal','instance_id,result_id'),
+            (138,'payroll.regular_reversal','instance_id,successor_id','payroll.sealed_result','instance_id,id'),
+            (138,'payroll.balance_definition','instance_id,id,previous','payroll.balance_definition','instance_id,id,revision'),
+            (138,'payroll.balance_member','instance_id,revision','payroll.balance_definition','instance_id,revision'),
+            (138,'payroll.balance_batch','instance_id,previous','payroll.balance_batch','instance_id,id'),
+            (138,'payroll.balance_attribution','instance_id,batch_id','payroll.balance_batch','instance_id,id'),
+            (108,'payroll.candidate_trial','instance_id,candidate_id,member_count','payroll.candidate_original','instance_id,candidate_id,trials_count'),
+            (140,'payroll.trial_payer_adoption','instance_id,trial_id,attribution','payroll.trial_attribution_segment','instance_id,trial_id,position1'),
+            (140,'payroll.trial_payer_adoption','instance_id,membership_revision,share_position,share_use','payroll.share_payer_use','instance_id,revision,position1,position2'),
+            (140,'payroll.trial_payer_adoption','instance_id,group_revision,group_use','payroll.group_payer_use','instance_id,revision,position1'),
+            (138,'payroll.balance_entry','instance_id,batch_id','payroll.balance_batch','instance_id,id'),
+            (138,'payroll.balance_entry','instance_id,definition_revision','payroll.balance_definition','instance_id,revision')
+          ) fk(version,rel,cols,ref,targets)
+          WHERE fk.version=ANY(versions) AND NOT EXISTS (
+            SELECT FROM pg_constraint c JOIN pg_index i ON i.indexrelid=c.conindid
+            WHERE c.conrelid=to_regclass(fk.rel) AND c.confrelid=to_regclass(fk.ref)
+              AND c.contype='f' AND c.convalidated AND NOT c.condeferrable
+              AND c.confdeltype='a' AND c.confupdtype='a' AND c.confmatchtype='s'
+              AND i.indrelid=c.confrelid AND i.indisvalid AND i.indisready AND i.indisunique
+              AND (SELECT string_agg(a.attname,',' ORDER BY x.n) FROM unnest(c.conkey) WITH ORDINALITY x(att,n)
+                   JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=x.att AND NOT a.attisdropped)=fk.cols
+              AND (SELECT string_agg(a.attname,',' ORDER BY x.n) FROM unnest(c.confkey) WITH ORDINALITY x(att,n)
+                   JOIN pg_attribute a ON a.attrelid=c.confrelid AND a.attnum=x.att AND NOT a.attisdropped)=fk.targets
+              AND (SELECT count(*) FROM pg_trigger tr WHERE tr.tgconstraint=c.oid AND tr.tgenabled='O' AND tr.tgisinternal)=4))
+          AND (138=ANY(versions))=EXISTS (SELECT FROM pg_constraint
+            WHERE conrelid=to_regclass('payroll.balance_member') AND contype='c' AND convalidated
+              AND pg_get_expr(conbin,conrelid) IN ('("position" > 0)','(position > 0)'))
+          AND (137=ANY(versions))=EXISTS (SELECT FROM pg_constraint c JOIN pg_index i ON i.indexrelid=c.conindid
+            WHERE c.conrelid=to_regclass('tax.source_record') AND c.contype='u' AND c.convalidated AND NOT c.condeferrable
+              AND i.indisvalid AND i.indisready AND i.indisunique AND i.indnullsnotdistinct
+              AND (SELECT string_agg(a.attname,',' ORDER BY x.n) FROM unnest(c.conkey) WITH ORDINALITY x(att,n)
+                   JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=x.att AND NOT a.attisdropped)='instance_id,id,previous')
+          AND (136=ANY(versions))=coalesce((SELECT p.prosrc LIKE '%payment.local_credit_line%' AND p.prosrc LIKE '%payment.reversal_observation%'
+            FROM pg_proc p WHERE p.oid=to_regprocedure('payment.command_result(uuid,uuid,uuid)')),false)
+          AND (140=ANY(versions))=EXISTS(SELECT FROM pg_attribute
+            WHERE attrelid=to_regclass('payroll.trial_attribution_segment') AND attname='adoption_writer'
+              AND atttypid='xid8'::regtype AND NOT attisdropped AND NOT attnotnull AND NOT atthasdef
+              AND attgenerated='' AND attidentity='')
+          AND (108=ANY(versions))=EXISTS(SELECT FROM pg_trigger
+            WHERE tgrelid=to_regclass('payroll.trial_attribution_segment') AND tgname='immutable_fact'
+              AND tgenabled='O' AND tgtype=27 AND tgqual IS NULL AND tgattr=''::int2vector
+              AND tgfoid=to_regprocedure('payroll.immutable_fact()'))
+          AND (NOT 108=ANY(versions) OR EXISTS(SELECT FROM pg_proc p
+            WHERE p.oid=to_regprocedure('payroll.immutable_fact()') AND p.provolatile='v'
+              AND p.prolang=(SELECT oid FROM pg_language WHERE lanname='plpgsql')
+              AND NOT p.prosecdef AND p.proconfig IS NULL AND p.prorettype='trigger'::regtype
+              AND p.prosrc=$immutable$
+BEGIN RAISE EXCEPTION 'immutable payroll fact' USING ERRCODE='55000'; END $immutable$))
+          AND NOT EXISTS (SELECT FROM (VALUES
+            ('payroll.candidate_trial','exclude_bonus_adoption',5,'payroll.exclude_bonus_adoption()',
+             'f408f708091e30ab727ee763fccc7cb5064a329600479dca2ec1e7d73ef2c5c5'),
+            ('payroll.trial_attribution_segment','mark_adoption',7,'payroll.mark_trial_payer_writer()',
+             '345c280a21980c10aded643fb98f5bacb1a2453b244bab82c8a20fab15fe86ea'),
+            ('payroll.trial_attribution_segment','require_adoption',5,'payroll.require_trial_payer_adoption()',
+             'b36d33042585e866ed4cfadda06b6467c967c5864e7608b2e41489a8418c46f0'),
+            ('payroll.trial_payer_adoption','complete_adoption',5,'payroll.complete_trial_payer_adoption()',
+             '406b2810055cb3321629b6274dd861bd6bdc910078f6fa79bb458288491c3ca0')
+          ) v(rel,trig,kind,proc,body) WHERE (140=ANY(versions))<>EXISTS (
+            SELECT FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid
+            WHERE tgrelid=to_regclass(v.rel) AND tgname=v.trig AND tgtype=v.kind AND tgenabled='O'
+              AND tgqual IS NULL AND tgattr=''::int2vector AND tgnargs=0 AND NOT tgisinternal
+              AND tgdeferrable=(v.kind=5) AND tginitdeferred=(v.kind=5) AND p.oid=to_regprocedure(v.proc)
+              AND p.prolang=(SELECT oid FROM pg_language WHERE lanname='plpgsql') AND p.provolatile='v'
+              AND NOT p.prosecdef AND p.proconfig IS NULL AND p.prorettype='trigger'::regtype
+              AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=v.body))
+          AND NOT EXISTS (SELECT FROM (VALUES
+            ('adoption_order','((position>=1)AND(position<=segment_count))'),
+            ('adoption_period','((NOTisempty(period))AND(NOTlower_inf(period))AND(NOTupper_inf(period))ANDisfinite(lower(period))ANDisfinite(upper(period)))'),
+            ('adoption_source','((num_nonnulls(membership_revision,group_revision,entity_version)=1)
+              AND((membership_revision IS NULL)=(share_position IS NULL))
+              AND((membership_revision IS NULL)=(share_use IS NULL))
+              AND((group_revision IS NULL)=(group_use IS NULL))
+              AND((entity_version IS NULL)=(entity_revision IS NULL))
+              AND((entity_version IS NULL)=(purpose_version IS NULL))
+              AND((entity_version IS NULL)=(declaration IS NULL))
+              AND((entity_version IS NOT NULL)OR(first_binding IS NULL))
+              AND((first_binding IS NOT NULL)OR(second_binding IS NULL)))')
+          ) v(name,expr) WHERE (140=ANY(versions))<>EXISTS (
+            SELECT FROM pg_constraint WHERE conrelid=to_regclass('payroll.trial_payer_adoption')
+              AND conname=v.name AND contype='c' AND convalidated
+              AND replace(replace(pg_get_expr(conbin,conrelid),'"position"','position'),' ','')=
+                  regexp_replace(v.expr,'[[:space:]]','','g')))
+          AND (139=ANY(versions))=(to_regprocedure('access.valid_pre_additional_job_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
+          AND (139=ANY(versions))=EXISTS(SELECT FROM pg_constraint WHERE conrelid=to_regclass('access.policy_version')
+            AND conname='additional_job_key' AND contype='c' AND convalidated
+            AND replace(pg_get_expr(conbin,conrelid),'::text','') =
+              $expr$((scope_kind <> 'additional_job') OR ((scope_id IS NOT NULL) AND (scope_id = version_id)))$expr$)
+          AND (139=ANY(versions))=EXISTS(SELECT FROM pg_proc p WHERE p.oid=to_regprocedure('access.valid_permission(uuid,text,uuid,text,text[],text[])')
+            AND p.prolang=(SELECT oid FROM pg_language WHERE lanname='sql') AND p.provolatile='i'
+            AND NOT p.prosecdef AND NOT p.proisstrict AND p.proconfig IS NULL AND p.prorettype='boolean'::regtype
+            AND p.prosrc=$permission$
+ SELECT CASE WHEN scope_kind='additional_job' OR action LIKE 'assignment.additional.%'
+ THEN COALESCE(scope_kind='additional_job' AND scope_id IS NOT NULL AND cardinality(write_fields)=0
+   AND CASE action
+     WHEN 'assignment.additional.job' THEN cardinality(read_fields)=4 AND read_fields @> ARRAY['arrangement','basis','department','job']
+     WHEN 'assignment.additional.target' THEN cardinality(read_fields)=2 AND read_fields @> ARRAY['arrangement','basis']
+     ELSE false END, false)
+ ELSE access.valid_pre_additional_job_permission(instance_id,scope_kind,scope_id,action,read_fields,write_fields)
+ END
+$permission$)
           AND (134=ANY(versions))=(to_regprocedure('access.valid_pre_regular_payroll_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)
           AND (134=ANY(versions))=(to_regclass('access.statutory_scope') IS NOT NULL)
           AND (134=ANY(versions))=EXISTS(SELECT FROM pg_constraint WHERE conrelid=to_regclass('access.policy_version')
@@ -1215,7 +1567,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                 || CASE WHEN 127=ANY(versions) THEN ', ''payroll_source_assignment''' ELSE '' END
                 || CASE WHEN 130=ANY(versions) THEN ', ''benefit_enrollment_person''' ELSE '' END
                 || CASE WHEN 133=ANY(versions) THEN ', ''direct_hire''' ELSE '' END
-                || CASE WHEN 134=ANY(versions) THEN ', ''tax_principal'', ''contribution_principal'', ''tax_withholding'', ''tax_withholding_all'', ''contribution_account'', ''contribution_account_all''' ELSE '' END || ']))'))
+                || CASE WHEN 134=ANY(versions) THEN ', ''tax_principal'', ''contribution_principal'', ''tax_withholding'', ''tax_withholding_all'', ''contribution_account'', ''contribution_account_all''' ELSE '' END
+                || CASE WHEN 139=ANY(versions) THEN ', ''additional_job''' ELSE '' END || ']))'))
           AND (117=ANY(versions))=(to_regclass('access.hr_service_selection') IS NOT NULL)
           AND (117=ANY(versions))=(to_regprocedure('access.hr_service_selection_value(uuid,uuid,boolean)') IS NOT NULL)
           AND (117=ANY(versions))=(to_regprocedure('access.valid_pre_hr_service_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL)

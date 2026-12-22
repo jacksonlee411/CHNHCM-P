@@ -12,6 +12,32 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// Payroll consumes the identity and effective interval only. Keep the
+// founding action, revision and head joins of assignmentIdentitySQL, without
+// constructing full hire, promotion or probation documents for every row.
+const payIdentitySQL = `SELECT e.id,t.id,t.record_number,e.person_id,e.employer_id,
+ coalesce(r.entry_department,origin.department_id::text,t.department_id::text),coalesce(origin.job_id,t.job_id),h.version,
+ lower(t.period)::text,coalesce((SELECT x.first_inactive::text FROM staffing.assignment_exit x JOIN staffing.assignment_member xm USING(instance_id,assignment_id,action_id)
+ WHERE x.instance_id=t.instance_id AND x.assignment_id=t.id AND xm.version=h.version),upper(t.period)::text,''),
+ EXISTS(SELECT FROM staffing.assignment_member cm JOIN staffing.employment_action c ON (c.instance_id,c.id)=(cm.instance_id,cm.action_id)
+ WHERE (cm.instance_id,cm.assignment_id,cm.version)=(h.instance_id,h.assignment_id,h.version) AND c.kind='CancelHire'),coalesce(t.bu_id::text,'')
+ FROM staffing.employment_action a JOIN staffing.employment e ON (e.instance_id,e.id)=(a.instance_id,a.employment_id)
+ JOIN staffing.assignment t ON (t.instance_id,t.id)=(a.instance_id,a.assignment_id)
+ JOIN staffing.assignment_head h ON (h.instance_id,h.assignment_id)=(a.instance_id,a.assignment_id) ` + assignmentRevisionJoin +
+	` WHERE a.instance_id=$1 AND a.kind IN ('Hire','AdditionalAssignment','ParallelEmployment','Rehire') `
+
+type payIdentity struct {
+	foundation.Period
+	Employment, Assignment, Person, Employer, Department, Job, SourceVersion, BU string
+	RecordNumber                                                                 int
+	Cancelled                                                                    bool
+}
+
+func scanPayIdentity(row pgx.Row) (v payIdentity, err error) {
+	err = row.Scan(&v.Employment, &v.Assignment, &v.RecordNumber, &v.Person, &v.Employer, &v.Department, &v.Job, &v.SourceVersion, &v.From, &v.Until, &v.Cancelled, &v.BU)
+	return
+}
+
 // Uses the caller's transaction and the same person and job guards as staffing maintenance.
 func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day, currentDay string, writing bool) (out st.PayAssignment, err error) {
 	out, err = s.payAssignment(ctx, enterprise, subject, id, day, currentDay, writing, nil)
@@ -49,35 +75,57 @@ func (s *Store) payAssignment(ctx context.Context, enterprise, subject, id, day,
 	if !ok {
 		return out, errors.New("assignment source requires transaction")
 	}
-	var person, bu string
-	e := tx.QueryRow(ctx, "SELECT person_id,coalesce(bu_id::text,'') FROM staffing.assignment WHERE instance_id=$1 AND id=$2", s.Instance, id).Scan(&person, &bu)
-	if errors.Is(e, pgx.ErrNoRows) {
-		return out, st.PayAssignmentAbsent
+	var a payIdentity
+	var e error
+	var locked bool
+	b, _ := ctx.Value(populationKey{}).(*payPopulation)
+	if !writing && serviceRead == nil && b != nil && b.store == s && b.today == currentDay && b.owns(tx) {
+		a, locked = b.identities[id]
+		if locked && (a.Assignment != id || !foundation.ValidID(a.SourceVersion)) {
+			return out, st.PayAssignmentUnpublished
+		}
 	}
-	if e != nil {
-		return out, e
-	}
-	if e = lock(ctx, tx, true, "staffing.hire.person", s.Instance, person); e != nil {
-		return out, e
-	}
-	// A transfer may have committed since this salary snapshot began. Lock the
-	// published row so PostgreSQL rejects that stale snapshot before projecting it.
-	a, e := scanHireAction(tx.QueryRow(ctx, assignmentIdentitySQL+" FOR SHARE OF h", s.Instance, id))
-	if errors.Is(e, pgx.ErrNoRows) {
-		return out, st.PayAssignmentUnpublished
-	}
-	if e != nil {
-		return out, e
+	if !locked {
+		var person string
+		e = tx.QueryRow(ctx, "SELECT person_id FROM staffing.assignment WHERE instance_id=$1 AND id=$2", s.Instance, id).Scan(&person)
+		if errors.Is(e, pgx.ErrNoRows) {
+			return out, st.PayAssignmentAbsent
+		}
+		if e != nil {
+			return out, e
+		}
+		if e = lock(ctx, tx, true, "staffing.hire.person", s.Instance, person); e != nil {
+			return out, e
+		}
+		// A transfer may have committed since this salary snapshot began. Lock the
+		// published row so PostgreSQL rejects that stale snapshot before projecting it.
+		a, e = scanPayIdentity(tx.QueryRow(ctx, payIdentitySQL+" AND t.id=$2 FOR SHARE OF h", s.Instance, id))
+		if errors.Is(e, pgx.ErrNoRows) {
+			return out, st.PayAssignmentUnpublished
+		}
+		if e != nil {
+			return out, e
+		}
+		if a.Person != person || a.Assignment != id || !foundation.ValidID(a.SourceVersion) {
+			return out, st.PayAssignmentUnpublished
+		}
 	}
 	// The current head owns the security scope. A dated segment below supplies salary facts only.
 	var currentDepartment string
-	var todayGrade *h.GradeRef
-	if !a.Cancelled && a.Period.Includes(currentDay) {
+	var currentGrade string
+	if !a.Cancelled && a.Period.Includes(currentDay) && locked {
+		p := b.placement[id]
+		currentDepartment, currentGrade = p.department, p.grade
+	} else if !a.Cancelled && a.Period.Includes(currentDay) {
+		var todayGrade *h.GradeRef
 		e = tx.QueryRow(ctx, `SELECT department_id::text,published_grade FROM staffing.assignment_placement_details
  WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period @> $4::date`,
 			s.Instance, id, a.SourceVersion, currentDay).Scan(&currentDepartment, &todayGrade)
 		if e != nil && !errors.Is(e, pgx.ErrNoRows) {
 			return out, e
+		}
+		if todayGrade != nil {
+			currentGrade = todayGrade.ID
 		}
 	}
 	// A gap removes today's department authority, but a directed grant can
@@ -96,9 +144,7 @@ func (s *Store) payAssignment(ctx context.Context, enterprise, subject, id, day,
 		}
 	}
 	query := access.QueryTerm{Assignment: id, Person: a.Person, Employer: a.Employer, Department: currentDepartment, CurrentDepartment: currentDepartment, CurrentDay: currentDay}
-	if todayGrade != nil {
-		query.CurrentGrade = todayGrade.ID
-	}
+	query.CurrentGrade = currentGrade
 	var allowed bool
 	if serviceRead == nil {
 		query.DepartmentIsCurrent = true
@@ -112,10 +158,8 @@ func (s *Store) payAssignment(ctx context.Context, enterprise, subject, id, day,
 	if !allowed {
 		return st.PayAssignment{}, st.PayAssignmentDenied
 	}
-	out = st.PayAssignment{BU: bu, CurrentDepartment: currentDepartment, RecordNumber: a.RecordNumber, Cancelled: a.Cancelled, Person: a.Person, Assignment: id, Employment: a.Employment, Employer: a.Employer, Source: a.SourceVersion, Department: a.Department, Job: a.Job, From: a.From, Until: a.Until}
-	if todayGrade != nil {
-		out.CurrentGrade = todayGrade.ID
-	}
+	out = st.PayAssignment{BU: a.BU, CurrentDepartment: currentDepartment, RecordNumber: a.RecordNumber, Cancelled: a.Cancelled, Person: a.Person, Assignment: id, Employment: a.Employment, Employer: a.Employer, Source: a.SourceVersion, Department: a.Department, Job: a.Job, From: a.From, Until: a.Until}
+	out.CurrentGrade = currentGrade
 	// A month can begin before this assignment exists. Let period readers advance
 	// to its first day instead of treating the entire month as inactive.
 	if !a.Cancelled && day < a.From {
@@ -140,15 +184,15 @@ func (s *Store) payAssignment(ctx context.Context, enterprise, subject, id, day,
 	if grade != nil {
 		out.Grade, out.GradeName, out.GradeSource, out.GradeAdoption = grade.ID, grade.Name, grade.Source, grade.Revision
 	}
-	if writing {
-		if e = lock(ctx, tx, true, objectGuard(d.Job), s.Instance, out.Job); e != nil {
-			return out, e
-		}
+	// Readers depend on the same job publication through their final check.
+	if e = lock(ctx, tx, true, objectGuard(d.Job), s.Instance, out.Job); e != nil {
+		return out, e
 	}
 	var raw []byte
-	e = tx.QueryRow(ctx, "SELECT publication FROM staffing.job_published_head WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3", s.Instance, enterprise, out.Job).Scan(&raw)
+	var head string
+	e = tx.QueryRow(ctx, "SELECT source_id,publication FROM staffing.job_published_head WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3", s.Instance, enterprise, out.Job).Scan(&head, &raw)
 	if errors.Is(e, pgx.ErrNoRows) {
-		return out, nil
+		return out, st.PayAssignmentUnpublished
 	}
 	if e != nil {
 		return out, e
@@ -165,6 +209,9 @@ func (s *Store) payAssignment(ctx context.Context, enterprise, subject, id, day,
 		r := job.Records[ix]
 		out.Family, out.JobSource, out.JobRevision = r.Data["jobFamilyId"], job.Source, r.Revision
 		out.JobRecord = r.ID
+	}
+	if job.ID != out.Job || head != job.Source || !foundation.ValidID(out.JobSource) || !foundation.ValidID(out.JobRecord) || !foundation.ValidID(out.JobRevision) {
+		return out, st.PayAssignmentUnpublished
 	}
 	return out, nil
 }
@@ -228,7 +275,7 @@ func (s *Store) PayPersonPosts(ctx context.Context, enterprise, subject, person,
 		term, e := s.PayAssignment(ctx, enterprise, subject, id, day, today, false)
 		// All other failures invalidate the enumerated set, including a
 		// missing publication which has the same external response as denial.
-		if errors.Is(e, st.PayAssignmentDenied) {
+		if e == st.PayAssignmentDenied {
 			continue
 		}
 		if e != nil {

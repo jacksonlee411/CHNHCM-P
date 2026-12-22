@@ -1,3 +1,4 @@
+import { restoreAssessment } from './payroll-history-support';
 import { openDesk, addSecondaryPost, deskRow, readySingleCalendar, returnDuringPayrollPeriodChange, installPayrollReadGates, holdPayrollReply } from './payroll225-support';
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
@@ -1168,23 +1169,9 @@ async function bonusCashFixture(page: Page, term: Awaited<ReturnType<typeof fixt
       row: { id: randomUUID(), role, kind: 'declaration', from: entry, basis: '合成奖金计发' },
     });
   }
-  const basis = {
-    authorityId: term.employerId,
-    region: '合成地区',
-    basisKind: 'SYNTHETIC',
-    evidence: '合成零税费奖金单发',
-    amount: '0',
-  };
   const assess = async (assignment: string, gross: string) => {
-    for (const kind of ['tax', 'contribution']) {
-      const path = kind + '/assignments/' + assignment + '/assessment?month=' + month;
-      const view = await request(page, 'GET', '/api/v1/' + path);
-      expect(view.status).toBe(200);
-      if (kind === 'contribution' && view.body.record?.assignmentId === assignment) continue;
-      await postAwardFixture(page, path, {
-        ...basis, ...(kind === 'tax' ? { gross } : { employerAmount: '0' }),
-        expectedRevision: view.body.record?.revision,
-      });
+    for (const kind of ['tax', 'contribution'] as const) {
+      await restoreAssessment(page, { assignment, employerId: term.employerId }, month, kind, gross);
     }
   };
   return { group, assess };

@@ -1729,9 +1729,35 @@ for (const zoomed of [false, true]) {
       };
       await deskRow(clerk, name, a);
       const adoptionBefore = snapshot(['payroll.adoption'])['payroll.adoption'].rows;
-      const firstA = await submit(clerk, a);
-      expect(firstA.status()).toBe(200);
-      const aTrial = await firstA.json();
+      // Lose the real response, then the first automatic lookup. A clerk
+      // must recover exactly this request without issuing a second trial.
+      let sent = 0;
+      let committed: { id: string; submissionId: string } | undefined;
+      clerk.on('request', request => {
+        if (request.method() === 'POST' && new URL(request.url()).pathname === termPath(a)) sent++;
+      });
+      await clerk.route('**/assignments/' + a + '/trials', async route => {
+        const response = await route.fetch({ headers: { ...(await route.request().allHeaders()), origin: new URL(clerk.url()).origin } });
+        expect(response.status()).toBe(200);
+        committed = await response.json();
+        expect(committed!.submissionId).toBe(await route.request().headerValue('Idempotency-Key'));
+        await route.abort('failed');
+      }, { times: 1 });
+      await clerk.route('**/payroll/trial-receipts/*', route => route.abort('failed'), { times: 1 });
+      await Promise.all([
+        clerk.waitForEvent('requestfailed', r => r.url().includes('/payroll/trial-receipts/')),
+        runButton(clerk).press('Enter'),
+      ]);
+      await expect(clerk.getByText('试算申请 ' + committed!.submissionId, { exact: false })).toBeVisible();
+      const [confirmed] = await Promise.all([
+        clerk.waitForResponse(r => new URL(r.url()).pathname === receipt(committed!.submissionId)),
+        clerk.getByRole('button', { name: '按原号查回' }).press('Enter'),
+      ]);
+      expect(confirmed.status()).toBe(200);
+      const aTrial = await confirmed.json();
+      expect(aTrial.id).toBe(committed!.id);
+      expect(aTrial.submissionId).toBe(committed!.submissionId);
+      expect(sent).toBe(1);
       expect(aTrial).toMatchObject({ assignmentId: a, periodId: period, gross: '8000.00', lines: [{ covered: 30 }] });
       const adoptionAdded = snapshot(['payroll.adoption'])['payroll.adoption'].rows - adoptionBefore;
       expect(adoptionAdded).toBeGreaterThan(0);
@@ -1817,6 +1843,13 @@ for (const zoomed of [false, true]) {
       expect(bAfterRevokingA.body.gross).toBe('800.00');
 
       const revokeB = await revoke(clerkId, clerkB.target);
+      let downloaded = false, loggedAmount = false;
+      const observeMessage = (message: string) => {
+        if (['800.00', '8800.00', '8,800.00', B.group.name].some(text => message.includes(text))) loggedAmount = true;
+      };
+      clerk.on('console', event => observeMessage(event.text()));
+      clerk.on('pageerror', error => observeMessage(error.message));
+      clerk.on('download', () => { downloaded = true; });
       const revokedChecks = [];
       for (const path of [book + '&assignment=' + b, trialPath(bTrial.id), trialPath(bTrial.id) + '/replay', receipt(bTrial.submissionId)])
         revokedChecks.push([path, await unavailable(clerk, path)]);
@@ -1827,6 +1860,8 @@ for (const zoomed of [false, true]) {
         await clerk.goto(url);
         expect((await loaded).status()).toBe(404);
         await expect(clerk.getByText('所选工资资料不可用', { exact: true })).toBeVisible();
+        await expect(clerk.locator('a[download]')).toHaveCount(0);
+        await expect(clerk.getByRole('button', { name: /下载|导出|变更日志/ })).toHaveCount(0);
         for (const text of ['800.00 元', '8,800.00 元', bTrial.id + '/1'])
           await expect(clerk.getByText(text, { exact: true })).toHaveCount(0);
         if (url === memberBookmark) {
@@ -1859,6 +1894,7 @@ for (const zoomed of [false, true]) {
       await onlyA(clerk, aTrial.id, bTrial.id);
       await deskRow(clerk, name, a);
       await original(clerk, aTrial.id, '8,000.00');
+      expect({ downloaded, loggedAmount }).toEqual({ downloaded: false, loggedAmount: false });
       const revokeReader = await revoke(readerId, readerA.target);
       const access = await request(readerPage, 'GET', pay + '/access');
       expect(access.status).toBe(200);

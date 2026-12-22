@@ -43,7 +43,7 @@ func (s *Store) CalendarExclusionChoices(ctx context.Context, cred f.Credentials
 		out.Items, e = s.calendarExclusionItems(ctx, u, windows)
 		return e
 	})
-	return
+	return committedResult(out, err)
 }
 
 // A rule's identity and labels require read access to its whole revision.

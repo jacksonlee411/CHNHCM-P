@@ -144,3 +144,45 @@ SELECT b.grant_id,b.purpose,s.scope_kind,s.scope_id,op.action,f.read_fields,f.wr
 		return g, err
 	})
 }
+
+// A workspace flag is a navigation hint only. Re-evaluate the requested
+// action with one complete matching scope at every boundary. No grant list
+// leaves the guard and a change to another duty cannot invalidate the flag.
+func (g *guard) payrollWorkspace(in access.Intent) access.Decision {
+	if !foundation.ValidID(g.sourceEnterprise) || !reflect.DeepEqual(in, access.Intent{Kind: "payroll-workspace", Action: in.Action, EnterpriseID: g.sourceEnterprise}) {
+		return access.Decision{}
+	}
+	const read = "payroll.read"
+	const acc = "payroll.accumulator.read"
+	var required []string
+	switch in.Action {
+	case "payroll.seal", "payroll.reverse":
+		required = []string{read, in.Action}
+	case acc:
+		required = []string{acc}
+	case "payroll.accumulator.configure", "payroll.accumulator.opening", "payroll.accumulator.correct":
+		required = []string{read, acc, in.Action}
+	default:
+		return access.Decision{}
+	}
+	allowed := func(action string, fact *access.PayrollAttribution) bool {
+		d := g.evaluate(access.Intent{Kind: "payroll-target", EnterpriseID: in.EnterpriseID, Action: action, Attribution: fact})
+		return d.Allowed && slices.Contains(d.ReadFields, "amount")
+	}
+	if allowed(in.Action, nil) {
+		return access.Decision{Allowed: true}
+	}
+	for _, grant := range g.grants {
+		scope := grant.Attribution
+		if grant.Action != in.Action || scope == nil {
+			continue
+		}
+		for _, group := range scope.Groups {
+			fact := access.PayrollAttribution{Payer: scope.Payer.ID, Definition: scope.Definition.ID, Group: group.ID}
+			if !slices.ContainsFunc(required, func(action string) bool { return !allowed(action, &fact) }) {
+				return access.Decision{Allowed: true}
+			}
+		}
+	}
+	return access.Decision{}
+}

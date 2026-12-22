@@ -59,8 +59,11 @@ func (m *queryManager) role(purpose, kind, id string) access.Definition {
 	return access.Definition{}
 }
 func (m *queryManager) grant(r access.Definition, id, source string, until *time.Time) string {
+	return m.grantMatching(r, id, source, until, "")
+}
+func (m *queryManager) grantMatching(r access.Definition, id, source string, until *time.Time, name string) string {
 	m.t.Helper()
-	found := m.root.call("GET", "/api/v1/access/query-targets?subject="+m.account+"&role="+r.ID, nil, "", 200)
+	found := m.root.call("GET", "/api/v1/access/query-targets?subject="+m.account+"&role="+r.ID+"&q="+url.QueryEscape(name), nil, "", 200)
 	for _, v := range found["rows"].([]any) {
 		row := v.(planBody)
 		if row["id"] != id {
@@ -90,6 +93,39 @@ func (m *queryManager) directory(people, assignments, rows int) {
 	}
 }
 
+// Block the final session update until a synthetic identity passes its
+// ordinary retention deadline. The test can then re-read before cleanup.
+func waitForPersonCutoff326(t *testing.T, f *fixture, actor, person string, read func()) {
+	t.Helper()
+	var prior string
+	must(t, f.admin.QueryRow(f.ctx, "SELECT ordinary_until::text FROM personnel.person WHERE instance_id=$1 AND person_id=$2", f.instance, person).Scan(&prior))
+	t.Cleanup(func() {
+		f.exec("UPDATE personnel.person SET ordinary_until=$3::text::timestamptz WHERE instance_id=$1 AND person_id=$2", f.instance, person, prior)
+	})
+	tx, e := f.admin.Begin(f.ctx)
+	must(t, e)
+	defer tx.Rollback(f.ctx)
+	_, e = tx.Exec(f.ctx, "SELECT session_id FROM access.session WHERE instance_id=$1 AND principal_id=$2 FOR UPDATE", f.instance, actor)
+	must(t, e)
+	var end time.Time
+	must(t, f.admin.QueryRow(f.ctx, "UPDATE personnel.person SET ordinary_until=clock_timestamp()+interval '3 seconds' WHERE instance_id=$1 AND person_id=$2 RETURNING ordinary_until", f.instance, person).Scan(&end))
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		read()
+	}()
+	waitForBlockedTransaction(t, f, tx.Conn().PgConn().PID())
+	var waiting bool
+	must(t, tx.QueryRow(f.ctx, "SELECT clock_timestamp()<$1::timestamptz AND EXISTS(SELECT FROM pg_stat_activity WHERE pg_backend_pid()=ANY(pg_blocking_pids(pid)) AND query ILIKE '%FROM access.session%FOR UPDATE%')", end).Scan(&waiting))
+	if !waiting {
+		t.Fatal("候选未在到期前等待会话更新")
+	}
+	_, e = tx.Exec(f.ctx, "SELECT pg_sleep_until($1::timestamptz)", end)
+	must(t, e)
+	must(t, tx.Commit(f.ctx))
+	<-done
+}
+
 // The source filters by identity and by a complete delegation before computing
 // the total or returning a page, including when more than one page matches.
 func TestDirectedIdentityCandidatePages(t *testing.T) {
@@ -103,6 +139,7 @@ func TestDirectedIdentityCandidatePages(t *testing.T) {
 	wide := m.role("directory", "enterprise", m.enterprise)
 	one := m.role("directory", "person", x.person)
 	endpoint := "/api/v1/access/query-targets?subject=" + m.account + "&q=" + url.QueryEscape(prefix)
+	var ordered []string
 	seen := map[string]bool{}
 	for page, size := range []int{20, 1, 0} {
 		got := m.root.call("GET", fmt.Sprintf("%s&role=%s&page=%d", endpoint, wide.ID, page+1), nil, "", 200)
@@ -116,12 +153,88 @@ func TestDirectedIdentityCandidatePages(t *testing.T) {
 				t.Fatal("duplicate person across pages", id)
 			}
 			seen[id] = true
+			ordered = append(ordered, id)
 		}
 	}
 	if got := m.root.call("GET", endpoint+"&role="+one.ID, nil, "", 200); got["total"] != float64(0) {
 		t.Fatal("outside people counted")
 	}
 	m.clerk.call("GET", endpoint+"&role="+wide.ID, nil, "", 403)
+	for _, tc := range []struct {
+		name, id string
+		page     int
+		matched  bool
+	}{
+		{"unmatched", x.person, 1, false},
+		{"diagnosis-unmatched", x.person, 1, false},
+		{"diagnosis-other-page", ordered[20], 1, true},
+		{"next-page", ordered[20], 1, true},
+		{"previous-page", ordered[0], 2, true},
+		{"empty-page", ordered[0], 3, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := fmt.Sprintf("%s&role=%s&page=%d", endpoint, wide.ID, tc.page)
+			key := "rows"
+			if strings.HasPrefix(tc.name, "diagnosis-") {
+				path = "/api/v1/access/grants?subject=" + m.account + "&panel=diagnosis&source=directory&q=" + url.QueryEscape(prefix)
+				key = "inquiry"
+			}
+			var got struct {
+				status int
+				body   planBody
+				err    error
+			}
+			waitForPersonCutoff326(t, f, m.root.subject, tc.id, func() {
+				got.status, got.body, got.err = m.root.response("GET", path, nil, "")
+			})
+			must(t, got.err)
+			if tc.matched {
+				if got.status != 403 || got.body["total"] != nil || got.body[key] != nil {
+					t.Error("已过保留期限的匹配仍影响总数或页内人选", got.status, got.body["total"])
+				}
+			} else if got.status != 200 || got.body["total"] != float64(21) || len(got.body[key].([]any)) != 20 {
+				t.Fatal("非匹配人选影响本页", got.status)
+			}
+			current := m.root.call("GET", path, nil, "", 200)
+			want, expectedRows := 20, 20
+			if !tc.matched {
+				want = 21
+			}
+			if tc.page > 1 {
+				expectedRows = 0
+			}
+			if current["total"] != float64(want) || len(current[key].([]any)) != expectedRows {
+				t.Fatal("重取未采用当前有效人选", current["total"])
+			}
+		})
+	}
+	// x.person is a configured scope. It is not used to list accounts,
+	// count or filter grants, or display this account's empty grant list.
+	// A role detail that actually returns the identity must be rechecked.
+	for _, tc := range []struct {
+		name, path string
+		status     int
+	}{
+		{"account", "accounts?subject=" + m.account, 200},
+		{"accounts-with-grants", "grants", 200},
+		{"filters", "grants?subject=" + m.account + "&choices=filters", 200},
+		{"grant-list", "grants?subject=" + m.account, 200},
+		{"shown-scope", "roles?object=" + one.ID, 403},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var status int
+			var out planBody
+			var err error
+			waitForPersonCutoff326(t, f, m.root.subject, x.person, func() {
+				status, out, err = m.root.response("GET", "/api/v1/access/"+tc.path, nil, "")
+			})
+			must(t, err)
+			if status != tc.status || out["targets"] != nil {
+				t.Fatalf("范围人员到期，返回 %d，预期 %d，带出目标 %v", status, tc.status, out["targets"] != nil)
+			}
+		})
+	}
+
 }
 
 func checkDirectedSalary(x assignmentFixture, main, secondary, original, receipt, day string) *queryManager {

@@ -331,6 +331,7 @@ Oracle Fusion Cloud HCM 用数据角色组合工作职责与数据安全范围�
 | 配置人员维护用途和任职政策 | [X03-BR-029](#x03-br-029) | 本企业政策及用途，按日选用，检查与维护分开 | `legalpurpose.read` `legalpurpose.history.read` `legalpurpose.check` `legalpurpose.maintain` `assignmentpolicy.read` `assignmentpolicy.history.read` `assignmentpolicy.check` `assignmentpolicy.maintain` |
 | 职务配置人员维护职务体系 | [X03-BR-026](#x03-br-026) | 本企业职能、职族、职务和职级，按适用日办理 | `jobfunction.read` `jobfunction.history.read` `jobfunction.create` `jobfamily.read` `jobfamily.history.read` `jobfamily.create` `grade.create` `job.read` `job.history.read` `job.create` `job.record.add` |
 | 核编人员维护岗位额度 | [X03-BR-030](#x03-br-030) | 部门编制分配中的获权岗位及核编字段，按核编期间 | `staffingquota.read` `staffingquota.history.read` `staffingquota.create` `staffingquota.adjust` `staffingquota.correct` `staffingquota.redate` `staffingquota.delete` `staffingquota.withdraw` |
+| 人事专员核对拟任部门和办理兼岗 | [X03-BR-028](#x03-br-028) | 分别核人员、用人单位及部门，不代替任职读取 | `assignment.additional.job` `assignment.additional.target` |
 | 人员管理员登记人员、办理首聘 | [X03-BR-031](#x03-br-031) | 按登记用途和首聘范围核对指定人员、入职日及必要字段 | `registration.register` `hire.check` `hire.direct` `hire.direct.history` |
 | 人事专员检索人员名录 | [X03-BR-025](#x03-br-025) | 按名录用途和人员范围识别对象，任职摘要另核 | `directory.read` `employment.directory` |
 | 人事专员查阅任职 | [X03-BR-028](#x03-br-028) | 按具体任职及用途判断，部门分工取今日实际归属 | `employment.read` |
@@ -353,13 +354,61 @@ Oracle Fusion Cloud HCM 用数据角色组合工作职责与数据安全范围�
 | 参缴经办人 | [X03-BR-033](#x03-br-033) | 按参缴职责、人员和费用所属期，核定与重核分开 | `contribution.assess` `contribution.setup.read` `contribution.setup` `contribution.read` `contribution.enroll` `contribution.determine` `contribution.reassess` |
 | 封存、发布、对账及成本经办人 | [X03-BR-033](#x03-br-033) | 核原工资结果的完整范围与当前对应事项权限 | `payroll.seal` `payroll.publish` `payment.reconcile` `cost.post` |
 
-### 11.1 四处接入的核对依据
+### 11.1 接入核对依据
 
 | 目录动作 | 正常入口操作 | 所属业务的 Go 调用 | 隔离库用例 |
 | --- | --- | --- | --- |
 | `bu.reference.read` | `departmentDepartmentReferences` | `organization/application/department/references.go` 的 `References` 调用 `referenceAuthorization` | `department_management_integration_test.go` 的 `TestDepartmentManagementCandidateAndActualHistory` |
 | `employment.read` | `readAssignmentInfo` | `staffing/infra/postgres/job_information.go` 的 `assignmentAt` 调用 `requireTerm` | `assignment_population_integration_test.go` 的 `TestAssignmentPopulationReadScope` |
 | `basepay.read` | `getBasePay` | `compensation/infra/postgres/award_read.go` 的 `ordinaryPayAccess` 调用 `BasePayRights` | `base_pay_scope_integration_test.go` 的 `TestBasePayScopeAssignmentAndDelegation` |
-| `payroll.run` | `runPayrollTrial` | `payroll/infra/postgres/trial.go` 的 `calculate` 调用 `requirePeriodRun` | `payroll_groups_integration_test.go` 的 `TestPayrollTwoCalendarTrial225` |
+| `payroll.run` | `runPayrollTrial` | `payroll/infra/postgres/trial.go` 的 `calculateTrial` 调用 `requirePeriodRun` | `payroll_groups_integration_test.go` 的 `TestPayrollTwoCalendarTrial225` |
+| `assignment.additional.job` | `EmploymentAllowed` | `access/infra/postgres/employment.go` 的 `EmploymentAllowed` 调用 `additionalAllowed` | `additional_job_access_integration_test.go` 的 `TestAdditionalJobAccess139` |
+| `assignment.additional.target` | `EmploymentAllowed` | `access/infra/postgres/employment.go` 的 `EmploymentAllowed` 调用 `additionalAllowed` | `additional_job_access_integration_test.go` 的 `TestAdditionalJobAccess139` |
 
-[自动检查](../../../internal/bootstrap/access_catalog_test.go)对照规则、目录、接口、实际调用及用例声明。调用存在不证明所有分支都已核权。运行结论单列，未列为四处接入的动作只核登记。自助、经理、专用的非委派入口和未合入的五月选人不能据此计入验收。[专项计划](../../plans/326-access-platform.md)
+[自动检查](../../../internal/bootstrap/access_catalog_test.go)对照规则、目录、接口、实际调用及用例声明。前四处为既有业务调用。后两项是本轮接收的 X03 公共端口。分别核对办理和查看拟任目标的允许与拒绝、人员和部门不符、撤销及同笔事务。尚不能据此认定普通人事专员已经通过 M04 实际新增兼岗的页面验收。以 [#213 动作清单](../../../internal/bootstrap/testdata/access-catalog-213.txt) 为历史对照。新增每个动作须有独立行、实际调用与包含允许和拒绝的隔离库用例。只在目录和规则表补名称会被拦下。不得把新增动作写回历史对照。实际用例和验收状态另列。[专项计划](../../plans/326-access-platform.md)
+
+## 12 新模块接入与全平台核查
+
+沿用第 10 节十二条规则及第 11 节动作目录。新增模块与新增用途按以下顺序接入。已有登记不等于已验收。
+
+1. **登记业务结果。** 在所属模块合同写清谁可以查、办、撤销、更正、导出或核对历史，哪些字段不能同时展示。在 X03 的 ManagementCatalog 登记业务名称、菜单、唯一动作和入口操作，补第 11 节的责任、对象和规则编号。新增动作使用独立的正反例，不能套用相近菜单的权限。
+2. **区分职责。** 员工自助限服务端绑定的本人和指定用途。经理限有效管理关系和管理日所辖任职。人事专员按组织、雇主及授权的具体任职办理，调动核原、目标双方。薪酬专员分别核岗、计划、计薪分摊、金额与必要原件。系统管理员只管理获委派的配置及账号，不能据此读工资或代登录。代理的对象、期限及字段分别受原委派限制。
+3. **按来源提供事实。** 所属域通过公共端口给出锁定的对象身份、实际任职、关系、管理归属、有效段及采用修订。管理日按办理时的北京时间，业务日按事项，历史按原采用日及版本，读取仍核现权。缺版本、空档、合法结束和矛盾分别返回，不能由浏览器补写推定事实。
+4. **统一判定。** 组合根传入 X03 守卫。按具体动作及字段调用公开判定，使用批量端口时须与逐项结果逐字段比对。一个人多岗分别判断，合并发放、固定名单、合计与历史链覆盖全部必要对象。同刻完整许可可连续接替，间断后恢复只适用于新办理。不能合并两份残缺许可，显式拒绝优先。
+5. **控制投影。** 先取得有权集合，再按获权字段搜索、排序、分页、计数和汇总。详情、候选、下载、导出及原号查询各自重判，失权不得从差额、件数、文件名、回退缓存或迟到答复还原。完整批次不能静默缩为可见子集。可独立裁剪的人员试读才可使用 CandidateReader，名册及共同依赖先锁，失败整退。
+6. **保证提交。** 写前核版本、业务前置、现权和幂等身份。在同一事务保护对象、空位、人员集合和配置。所有等待结束后，复核已用授权的完整时间段、会话、当日依赖和原件版本，失败则业务、回执及事件一起回退，不返回局部投影。被动原号查询不续期，提交不明只查原号。不得跨请求缓存未复核的授权结果。
+7. **说明及留痕。** 使用当前管理范围关联账号、角色修订、授予、代理及撤回记录。普通经办人只获准知道可采取的动作。受限管理员只见可管分工，不返回其他覆盖或全局差额。受限对象与不存在按本入口同形隐匿，已知对象缺动作可拒绝。已知缺件、授权中断和系统异常均不能转成空页。日志不写业务明细。
+8. **验收并维护登记。** 以隔离库、合成样本和普通菜单核对允许、拒绝、缺件、两种提交次序、跨零点、同刻接替、一秒中断、保存点父子、重送、撤权及回退。更新 contexts、下表、OpenAPI、真实调用和集成测试。TestAccessCatalogContract 对照编译目录和业务调用，TestAccessModuleAdmission 对照模块、登记的业务能力和用例。新增模块、能力无记录或用例失效时检查失败。326 已有能力与用例逐项登记在[基线](../../../internal/bootstrap/testdata/access-modules-326.txt)，不得用扩充基线替代新增验证。后续新增或转入实施的业务能力，在矩阵指定的隔离库用例中以“模块编号 状态 登记能力”逐项设子用例。新增目录动作须在登记的业务调用中把同名动作键传给鉴权函数，并以动作键设同名集成子用例。使用公共常量或专用端口时，按兼岗办理的做法补充针对该调用和业务用例的专门核对。子用例要有实际接口状态或结果断言。结构检查不能证明断言充分，也不能识别仅改现有方法体造成的漏判，仍须独评和真实负例。
+
+### 12.1 全模块覆盖矩阵
+
+“已完成”要求模块约定的全部入口及授权变化均有通过的独立验收。“部分完成”已有实现或真实入口证据，仍有未核范围。“尚未接入”未形成可验入口。“不适用”限无独立业务对象的基础设施。依据来自[上下文登记](../../architecture/contexts.json)、[目标边界](../../architecture/target/10-ddd-and-state-contracts.md)和所列仓内用例。用例名称只定位验证资产，执行版本和结果见[326 验证记录](../../verification/326-access-platform.md)。目前没有把整模块认定为已完成。
+
+| 模块 | 业务 | 分类 | 登记的业务能力 | 对照用例 | 已有依据和下一步 |
+| --- | --- | --- | --- | --- | --- |
+| M01 | 人员与名录 | 部分完成 | person-registration、personal-profile、person-address-types | TestPersonnelDirectoryRetentionBoundary | 核姓名和现号的共同许可、资料留存及历史原件。继续核银行、健康和证件遮蔽 |
+| M02 | 组织与基础资料 | 部分完成 | HR管理范围、HR管理子范围、业务单元、部门、企业、国家/地区、行政区划、地点、法律实体、法律实体用途与绑定 | TestDepartmentSelection131PartialRevocationNeverExportsRemainder | 核当前管理范围、部门导出全量复核。其余按日对象须分别验收 |
+| M03 | 职务、岗位与编制 | 部分完成 | 职类、职务系列、职务、职级、职级阶梯、岗位、岗位核编、任职与占编规则 | TestStaffing310LadderExportAndLog | 职级阶梯有导出及日志用例。岗位层级与编制调剂另核 |
+| M04 | 任职与人事事务 | 部分完成 | 人事动作与任职、职务信息与任职办理、人事事务办理记录 | TestAdditionalJobAccess139 | 核定向任职及兼岗源岗和目标。跨关系新增、撤销和管理日变更须联验 |
+| M05 | 招聘录用 | 部分完成 | 招聘录用与岗位预留 | TestAcceptedOfferConvertsItsOwnReservationOnce | 录用、预留与首聘须各核现权。补不同招聘专员交接和失权 |
+| M06 | 排班 | 尚未接入 | 排班 | - | 架构登记仍为计划。首次排班须核班组、期间及替班 |
+| M07 | 出勤 | 部分完成 | 任职出勤月结 | TestWorktimeWithdrawalHTTPChecksActionAndReadIndependently | 确认与撤回分权。补跨岗受限出勤汇总 |
+| M08 | 缺勤 | 部分完成 | 已确认无薪缺勤 | TestPayrollPositiveAbsenceObservation129 | 按工资实际采用核原件。补跨月更正与撤读 |
+| M09 | 薪酬 | 部分完成 | 职级薪酬标准、按日维护薪酬计划及组成、任期个人基本月薪核定、个人基本工资自动用于试算、具名资格组与个人待遇、年度奖金名单、硬预算及逐人授予 | TestBasePayScopedProxyExpiresBeforeCommit | 个人基本工资有代理到期用例。待遇、奖金及预算另验完整名单 |
+| M10 | 工资核算 | 部分完成 | 单日历个人基本工资试算、工资组、成员日历与多来源试算、正式封存、更正及工资单、一次性奖金封存及跨批次消费 | TestPayrollSelection326 | 五月累计人员按岗、主体与分摊授权。完整组级运行须另验 |
+| M11 | 个人所得税 | 部分完成 | 适用税务评估与承诺 | TestRegularPayrollJoint | 核同一人的扣缴主体、评估、承诺和所得。补跨主体失权及年度重算 |
+| M12 | 社保与公积金 | 部分完成 | 参缴义务与工资实扣 | TestRegularPayrollUnpaidPension | 个人、单位及缴付证明分权。补调基后的历史读取 |
+| M13 | 福利 | 部分完成 | 无登记条目 | TestBenefitEnrollmentPersonAccess | 已有参保人、福利费用代码和测试。架构仍标计划，须对齐登记及逐项验收 |
+| M14 | 资金执行 | 部分完成 | 工资付款与逐行核销 | TestPaymentLocalCreditEvidence | 本地合成付款与回执。不得据此认定外部渠道已验 |
+| M15 | 成本 | 部分完成 | 成本调整与过账回执 | TestPayrollCostComparison321 | 工资成本差额须核前后件。补跨组织成本过账 |
+| M16 | 资格与能力档案 | 尚未接入 | 无登记条目 | - | 按目标架构待建。区分学习记录和资格认定权 |
+| M17 | 绩效 | 尚未接入 | 无登记条目 | - | 待建。分开评价人、管理者及结果查阅权 |
+| M18 | 学习与发展 | 尚未接入 | 无登记条目 | - | 待建。按参加人、课程及完成记录分别授权 |
+| M19 | 盘点与继任 | 尚未接入 | 无登记条目 | - | 待建。候选人可见范围和任命权分开 |
+| M20 | 员工服务 | 尚未接入 | 无登记条目 | - | 待建。待办可见性不能代替各域的办理权 |
+| X01 | 共享值与协议 | 不适用 | 无登记条目 | - | 不拥有业务授权对象。不得在共享值类型实现放行 |
+| X02 | 业务配置 | 部分完成 | 薪酬计划显式适用范围、按日维护薪酬计划推荐顺序 | TestCompensationPlanScopedReferences | 推荐顺序、适用范围与本人查阅资格不同。补配置变更影响 |
+| X03 | 账号与授权 | 部分完成 | 本地身份、会话与授权、逐份授予与固定策略版本、部门与指定岗位的业务授权、客户安全管理与部署侧恢复 | TestAccessDiagnosis326 | 核管理范围、代理、拒绝和预览。具体业务按完整事实判定 |
+| X04 | 平台设施 | 不适用 | 无登记条目 | - | 无独立人员业务。代人执行要同时核当前委托和服务能力 |
+| X05 | 平台设施 | 不适用 | 无登记条目 | - | 无独立人员业务。消息重投须在所属域复核办理人和原号 |
+| X06 | 分析与报表 | 部分完成 | HR 服务归属 | TestHRServiceReportActualTermsAndOriginals | 按工作关系与任职核服务归属。补跨页合计、导出及反推检查 |

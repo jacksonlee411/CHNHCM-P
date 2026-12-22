@@ -173,7 +173,7 @@ func (x *payrollCase) checkGrantRevisions(input planBody, side *payrollCase) {
 		} else {
 			in["employerAmount"] = "0"
 		}
-		x.b.call("POST", path, in, f.NewID(), 200)
+		x.historicalAssessment(path, in, f.NewID(), 200)
 	}
 	moved := confirm(prepare(), 200)
 	if moved["netDeltaCents"] != 0.0 {

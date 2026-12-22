@@ -9,6 +9,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"chnhcm.local/chnhcm/internal/contexts/access/domain"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
@@ -98,19 +99,51 @@ func (s *Store) ManagementResult(ctx context.Context, c access.Credentials, requ
 	if !foundation.ValidID(request) {
 		return v, managementDenied()
 	}
-	v, _, e = readReceipt(ctx, tx, m.instance, m.actor, request)
+	receipt, _, e := readReceipt(ctx, tx, m.instance, m.actor, request)
 	if errors.Is(e, pgx.ErrNoRows) {
+		if err := g.ValidateUse(); err != nil {
+			return v, err
+		}
 		return v, foundation.Fail(404, "ACCESS_RECEIPT_PENDING", "尚未查到本次提交")
 	}
 	if e != nil {
 		return v, e
 	}
-	if e = m.canReadResult(v); e != nil {
+	if e = m.canReadResult(receipt); e != nil {
 		return v, e
 	}
-	return v, m.finish(g)
+	if e = m.verifyCurrent(g); e != nil {
+		return v, e
+	}
+	if e = tx.Commit(ctx); e != nil {
+		return v, e
+	}
+	return receipt, nil
 }
 func (s *Store) Manage(ctx context.Context, c access.Credentials, in access.ManagementCommand) (v access.ManagementResult, err error) {
+	// A result prepared before a failed final check or commit is not a receipt.
+	result, err := s.manage(ctx, c, in, nil)
+	if err != nil {
+		return v, err
+	}
+	return result, nil
+}
+
+// Run the same validation and mutation path as the command, but never
+// commit or deliver its simulated receipt.
+func (s *Store) PreviewManagement(ctx context.Context, c access.Credentials, in access.ManagementCommand) (access.ManagementPreview, error) {
+	if !slices.Contains([]string{"grant.issue", "grant.revoke", "mandate.issue", "mandate.revoke", "role.add", "role.correct", "role.delete", "version.disable"}, in.Operation) {
+		return access.ManagementPreview{}, managementDenied()
+	}
+	var preview access.ManagementPreview
+	_, err := s.manage(ctx, c, in, &preview)
+	if err != nil {
+		return access.ManagementPreview{}, err
+	}
+	return preview, nil
+}
+
+func (s *Store) manage(ctx context.Context, c access.Credentials, in access.ManagementCommand, preview *access.ManagementPreview) (v access.ManagementResult, err error) {
 	if in.Instance != s.Instance {
 		return v, managementDenied()
 	}
@@ -136,6 +169,9 @@ func (s *Store) Manage(ctx context.Context, c access.Credentials, in access.Mana
 	}
 	prior, old, e := readReceipt(ctx, tx, s.Instance, m.actor, in.Request)
 	if e == nil {
+		if preview != nil {
+			return v, changedManagement()
+		}
 		if e = m.canReadResult(prior); e != nil {
 			return v, e
 		}
@@ -151,10 +187,42 @@ func (s *Store) Manage(ctx context.Context, c access.Credentials, in access.Mana
 		return v, e
 	}
 	m.checking = true
-	if e = m.directory(); e != nil {
+	m.showStatutoryLabels = preview != nil && m.root
+	if e = m.directory(areaFor(in.Operation) == "accounts" && preview == nil); e != nil {
 		return v, e
 	}
 	v = access.ManagementResult{Operation: in.Operation, Request: in.Request, Subject: in.Subject}
+	type comparison struct {
+		at     time.Time
+		before map[string]previewRow
+		checks []targetComparison
+	}
+	var snapshots []comparison
+	if preview != nil {
+		m.protectSelection(nil)
+		var instant time.Time
+		if e = tx.QueryRow(ctx, "select clock_timestamp()").Scan(&instant); e != nil {
+			return v, e
+		}
+		for _, day := range m.previewDays(in) {
+			at := instant
+			if day > m.today {
+				at, e = time.ParseInLocation(time.DateOnly, day, foundation.Shanghai)
+				if e != nil {
+					return v, e
+				}
+			}
+			before, err := m.previewSnapshot(in, &at)
+			if err != nil {
+				return v, err
+			}
+			checks, err := m.previewTargets(in, before, &at)
+			if err != nil {
+				return v, err
+			}
+			snapshots = append(snapshots, comparison{at, before, checks})
+		}
+	}
 	var owners ownershipChange
 	switch areaFor(in.Operation) {
 	case "accounts":
@@ -170,6 +238,56 @@ func (s *Store) Manage(ctx context.Context, c access.Credentials, in access.Mana
 	}
 	if e = saveReceipt(ctx, tx, m.instance, m.actor, "", in.Reason, seal, owners, &v); e != nil {
 		return v, managementError(e)
+	}
+	if preview != nil {
+		if _, e = tx.Exec(ctx, "SET CONSTRAINTS ALL IMMEDIATE"); e != nil {
+			return v, managementError(e)
+		}
+		if e = m.prepare(); e != nil {
+			return v, e
+		}
+		// A proposed scope may introduce a new authority, person or
+		// employment tuple. Resolve its labels inside the same rollback.
+		if in.NewScope != nil {
+			if e = m.directory(false); e != nil {
+				return v, e
+			}
+		}
+		preview.Changes = []string{}
+		for _, snap := range snapshots {
+			after, err := m.previewSnapshot(in, &snap.at)
+			if err != nil {
+				return v, err
+			}
+			changes := m.previewChanges(snap.before, after)
+			if e = m.compareTargets(&changes, snap.checks); e != nil {
+				return v, e
+			}
+			day := snap.at.In(foundation.Shanghai).Format(time.DateOnly)
+			if in.Operation == "version.disable" && day > m.today && len(changes.Changes) == 0 {
+				continue
+			}
+			prefix := ""
+			if (in.Operation != "version.disable" && len(snapshots) > 1) || day > m.today {
+				prefix = day + " · "
+				changes.Notes = append([]string{"按 " + day + " 的角色安排比较，账号状态按当前资料核对。"}, changes.Notes...)
+			}
+			for _, line := range changes.Changes {
+				preview.Changes = append(preview.Changes, prefix+line)
+			}
+			for _, note := range changes.Notes {
+				if prefix != "" && len(changes.Changes) == 0 && strings.Contains(note, "变化") {
+					note = prefix + note
+				}
+				if !slices.Contains(preview.Notes, note) {
+					preview.Notes = append(preview.Notes, note)
+				}
+			}
+		}
+		if e = m.verifyFinish(g); e != nil {
+			return v, e
+		}
+		return v, tx.Rollback(ctx)
 	}
 	return v, m.finish(g)
 }
@@ -345,22 +463,25 @@ func (s *Store) ResolveManagement(ctx context.Context, c access.Credentials, id 
 	if e != nil {
 		return v, e
 	}
-	v, _, e = readReceipt(ctx, tx, s.Instance, m.actor, id)
+	receipt, _, e := readReceipt(ctx, tx, s.Instance, m.actor, id)
 	if errors.Is(e, pgx.ErrNoRows) {
-		v = access.ManagementResult{Request: id, Operation: "submission.closed", Target: id}
-		if e = m.canReadResult(v); e != nil {
+		receipt = access.ManagementResult{Request: id, Operation: "submission.closed", Target: id}
+		if e = m.canReadResult(receipt); e != nil {
 			return v, e
 		}
-		e = saveReceipt(ctx, tx, s.Instance, m.actor, "", "", digest("closed"), ownershipChange{}, &v)
+		e = saveReceipt(ctx, tx, s.Instance, m.actor, "", "", digest("closed"), ownershipChange{}, &receipt)
 		var conflict *pgconn.PgError
 		if errors.As(e, &conflict) && conflict.Code == "23505" {
 			return v, changedManagement()
 		}
 	} else if e == nil {
-		e = m.canReadResult(v)
+		e = m.canReadResult(receipt)
 	}
 	if e != nil {
 		return v, e
 	}
-	return v, m.finish(g)
+	if e = m.finish(g); e != nil {
+		return v, e
+	}
+	return receipt, nil
 }

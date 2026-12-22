@@ -5,6 +5,7 @@ package bootstrap_test
 import (
 	"maps"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"strings"
 	"testing"
@@ -13,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"chnhcm.local/chnhcm/internal/bootstrap"
+	paydb "chnhcm.local/chnhcm/internal/contexts/payroll/infra/postgres"
+	pay "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	"chnhcm.local/chnhcm/internal/foundation"
 )
 
@@ -36,7 +39,10 @@ func newPayrollNamed(t *testing.T, frequency, name string) *payrollCase {
 }
 func newPayrollPlan(t *testing.T, frequency, name, annualAmount string, withBonus bool) *payrollCase {
 	const entry = "2026-11-01"
-	x := setupDatedAssignment(t, entry, name)
+	return payrollForAssignment(t, setupDatedAssignment(t, entry, name), frequency, annualAmount, withBonus)
+}
+func payrollForAssignment(t *testing.T, x assignmentFixture, frequency, annualAmount string, withBonus bool) *payrollCase {
+	entry := x.init.FirstHireRule.From
 	b, f := x.h.b, x.h.f
 	staff := staffing307{t, f, b}
 	grade := staff.create("grade", "P5", "")["id"].(string)
@@ -216,10 +222,13 @@ func TestPayrollTrialQuotesAndRecovery(t *testing.T) {
 				t.Fatal("重启或重送改变记录")
 			}
 			receipt := "/api/v1/compensation/delivery-receipts/" + key
-			if x.b.call("GET", receipt, nil, "", 200)["deliveryId"] != sent["deliveryId"] {
+			if x.b.passiveReceipt326(receipt)["deliveryId"] != sent["deliveryId"] {
 				t.Fatal("原件恢复失败")
 			}
 			path := payrollAPI + "/trials/" + trial["id"].(string)
+			if tc.freq == "MONTH" {
+				x.cancelBeforeReplay(trial["id"].(string), period, trialKey)
+			}
 			if x.b.call("POST", path+"/cancel", planBody{}, "", 200)["status"] != "CANCELLED" || x.b.call("GET", path, nil, "", 200)["gross"] != tc.gross {
 				t.Fatal("取消丢失试算原件")
 			}
@@ -595,4 +604,43 @@ func TestPayrollFromSavedAward(t *testing.T) {
 		t.Fatal("只保留更正后的当前输入，不得汇总旧工资", changed)
 	}
 	t.Log("历史读、当期读分别撤回并恢复，任职、期、工资、金额、请求、两次核定、查询前后", x.id, period, result["id"], result["gross"], request, a["revision"], corrected["revision"], writes, after)
+}
+
+// Hold only the original row. The real cancel takes the assignment lock,
+// then waits to update the row. The replay must wait behind the cancel.
+func (x *payrollCase) cancelBeforeReplay(id, period, key string) {
+	t, db := x.t, x.f
+	t.Helper()
+	tx, e := db.admin.Begin(db.ctx)
+	must(t, e)
+	defer tx.Rollback(db.ctx)
+	_, e = tx.Exec(db.ctx, "SELECT id FROM payroll.trial WHERE instance_id=$1 AND id=$2 FOR UPDATE", db.instance, id)
+	must(t, e)
+	origin, e := url.Parse(db.server.URL)
+	must(t, e)
+	cred := foundation.Credentials{Token: x.b.client.Jar.Cookies(origin)[0].Value, CSRF: x.b.csrf, Write: true}
+	store := db.runtime.Payroll.(*paydb.Store)
+	type reply struct {
+		trial pay.Trial
+		err   error
+	}
+	cancel, replay := make(chan reply, 1), make(chan reply, 1)
+	go func() { v, err := store.ReadTrial(db.ctx, cred, id, pay.CancelTrial); cancel <- reply{v, err} }()
+	blocker := tx.Conn().PgConn().PID()
+	waitForBlockedTransaction(t, db, blocker)
+	var owner uint32
+	must(t, db.admin.QueryRow(db.ctx, "SELECT pid FROM pg_stat_activity WHERE $1::int=ANY(pg_blocking_pids(pid))", blocker).Scan(&owner))
+	go func() { v, err := store.Run(db.ctx, cred, x.id, period, key); replay <- reply{v, err} }()
+	waitForBlockedTransaction(t, db, owner)
+	if db.scalar("SELECT count(*) FROM pg_stat_activity WHERE $1::int=ANY(pg_blocking_pids(pid)) AND wait_event='advisory'", owner) != 1 {
+		t.Fatal("replay did not wait for assignment lock")
+	}
+	must(t, tx.Rollback(db.ctx))
+	for _, result := range []reply{<-cancel, <-replay} {
+		must(t, result.err)
+		if result.trial.ID != id || result.trial.Status != "CANCELLED" {
+			t.Fatal("cancel or replay", result.trial.ID, result.trial.Status)
+		}
+	}
+	t.Log("cancel before replay", id, key)
 }

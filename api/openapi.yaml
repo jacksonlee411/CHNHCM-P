@@ -535,6 +535,36 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/access/preview:
+    post:
+      operationId: previewAccessManagement
+      security:
+      - session: []
+      parameters:
+      - in: header
+        name: X-CSRF-Token
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 拟议变更的获权影响，未保存
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessManagementPreview'
+        default:
+          description: 目标不在可授范围时返回 403 ACCESS_QUERY_TARGET_UNAVAILABLE，所选来源版本改变时返回 409 ACCESS_QUERY_TARGET_CHANGED。管理权、输入或授予修订失效按各自错误返回。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccessManagementCommand'
   /api/v1/access/commands:
     post:
       operationId: accessManagementCommand
@@ -16057,6 +16087,842 @@ paths:
         default:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/workspace:
+    get:
+      operationId: readPayrollWorkspace
+      description: 按当前会话核验入口各项权限，刷新不延长会话闲置期限。
+      security: [{session: []}]
+      responses:
+        '200':
+          description: 按当前授权可见的结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/RegularWorkspace'}}}
+        default:
+          description: 原件不可见或办理条件不满足
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/choices:
+    get:
+      operationId: readPayrollChoices
+      description: forecastProposal 以 assignmentId、periodId、businessAt（拟发日）取获权清单，只可另传 page，每页 20 件。
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: purpose, required: true, schema: {type: string, minLength: 1}}
+      - {in: query, name: businessAt, required: true, schema: {type: string, format: date}}
+      - {in: query, name: accountId, schema: {type: string, format: uuid}}
+      - {in: query, name: personId, schema: {type: string, format: uuid}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      - {in: query, name: q, schema: {type: string}}
+      - {in: query, name: page, schema: {type: integer, minimum: 1, default: 1}}
+      - {in: query, name: periodId, schema: {type: string, format: uuid}}
+      - {in: query, name: payerId, schema: {type: string, format: uuid}}
+      - {in: query, name: proposalId, schema: {type: string, format: uuid}}
+      - {in: query, name: proposalRevision, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 按当前授权可见的结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/RegularChoices'}}}
+        default:
+          description: 原件不可见或办理条件不满足
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/command-receipts/{requestId}:
+    get:
+      operationId: readPayrollCommandReceipt
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: requestId, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 按当前授权可见的结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/CommandReceipt'}}}
+        default:
+          description: 原件不可见或办理条件不满足
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/tax/workspace:
+    get:
+      operationId: readTaxWorkspace
+      description: 按当前会话核验入口各项权限，刷新不延长会话闲置期限。
+      security: [{session: []}]
+      responses:
+        '200':
+          description: 按当前授权可见的结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/RegularWorkspace'}}}
+        default:
+          description: 原件不可见或办理条件不满足
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/tax/choices:
+    get:
+      operationId: readTaxChoices
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: purpose, required: true, schema: {type: string, minLength: 1}}
+      - {in: query, name: businessAt, required: true, schema: {type: string, format: date}}
+      - {in: query, name: accountId, schema: {type: string, format: uuid}}
+      - {in: query, name: personId, schema: {type: string, format: uuid}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      - {in: query, name: q, schema: {type: string}}
+      - {in: query, name: page, schema: {type: integer, minimum: 1, default: 1}}
+      responses:
+        '200':
+          description: 按当前授权可见的结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/RegularChoices'}}}
+        default:
+          description: 原件不可见或办理条件不满足
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/tax/command-receipts/{requestId}:
+    get:
+      operationId: readTaxCommandReceipt
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: requestId, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 按当前授权可见的结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/CommandReceipt'}}}
+        default:
+          description: 原件不可见或办理条件不满足
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/contribution/workspace:
+    get:
+      operationId: readContributionWorkspace
+      description: 按当前会话核验入口各项权限，刷新不延长会话闲置期限。
+      security: [{session: []}]
+      responses:
+        '200':
+          description: 按当前授权可见的结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/RegularWorkspace'}}}
+        default:
+          description: 原件不可见或办理条件不满足
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/contribution/choices:
+    get:
+      operationId: readContributionChoices
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: purpose, required: true, schema: {type: string, enum: [principal, employer, account, person, assignment, enrollment]}}
+      - {in: query, name: businessAt, required: true, schema: {type: string, format: date}}
+      - {in: query, name: accountId, schema: {type: string, format: uuid}}
+      - {in: query, name: personId, schema: {type: string, format: uuid}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      - {in: query, name: q, schema: {type: string}}
+      - {in: query, name: page, schema: {type: integer, minimum: 1, default: 1}}
+      responses:
+        '200':
+          description: 按当前授权可见的结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/RegularChoices'}}}
+        default:
+          description: 原件不可见或办理条件不满足
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/contribution/command-receipts/{requestId}:
+    get:
+      operationId: readContributionCommandReceipt
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: requestId, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 按当前授权可见的结果
+          content: {application/json: {schema: {$ref: '#/components/schemas/CommandReceipt'}}}
+        default:
+          description: 原件不可见或办理条件不满足
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/contribution/policies:
+    get:
+      operationId: listContributionPolicies
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: businessAt, required: true, schema: {type: string, format: date}}
+      - {in: query, name: accountId, schema: {type: string, format: uuid}}
+      - {in: query, name: personId, schema: {type: string, format: uuid}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      - {in: query, name: history, schema: {type: boolean}}
+      - {in: query, name: q, schema: {type: string}}
+      - {in: query, name: page, schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/ContributionSourcePage'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: maintainContributionPolicies
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/ContributionSourceCommand'}}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/ContributionSource'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/contribution/policies/{id}:
+    get:
+      operationId: readContributionPoliciesRevision
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/ContributionSource'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/contribution/accounts:
+    get:
+      operationId: listContributionAccounts
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: businessAt, required: true, schema: {type: string, format: date}}
+      - {in: query, name: accountId, schema: {type: string, format: uuid}}
+      - {in: query, name: personId, schema: {type: string, format: uuid}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      - {in: query, name: history, schema: {type: boolean}}
+      - {in: query, name: q, schema: {type: string}}
+      - {in: query, name: page, schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/ContributionSourcePage'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: maintainContributionAccounts
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/ContributionSourceCommand'}}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/ContributionSource'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/contribution/accounts/{id}:
+    get:
+      operationId: readContributionAccountsRevision
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/ContributionSource'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/contribution/enrollments:
+    get:
+      operationId: listContributionEnrollments
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: businessAt, required: true, schema: {type: string, format: date}}
+      - {in: query, name: accountId, schema: {type: string, format: uuid}}
+      - {in: query, name: personId, schema: {type: string, format: uuid}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      - {in: query, name: history, schema: {type: boolean}}
+      - {in: query, name: q, schema: {type: string}}
+      - {in: query, name: page, schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/ContributionSourcePage'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: maintainContributionEnrollments
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/ContributionSourceCommand'}}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/ContributionSource'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/contribution/enrollments/{id}:
+    get:
+      operationId: readContributionEnrollmentsRevision
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/ContributionSource'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/contribution/proofs:
+    get:
+      operationId: listContributionProofs
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: businessAt, required: true, schema: {type: string, format: date}}
+      - {in: query, name: accountId, schema: {type: string, format: uuid}}
+      - {in: query, name: personId, schema: {type: string, format: uuid}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      - {in: query, name: history, schema: {type: boolean}}
+      - {in: query, name: q, schema: {type: string}}
+      - {in: query, name: page, schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/ContributionSourcePage'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: maintainContributionProofs
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/ContributionSourceCommand'}}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/ContributionSource'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/contribution/proofs/{id}:
+    get:
+      operationId: readContributionProofsRevision
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/ContributionSource'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/contribution/accounts/{accountId}/obligations:
+    get:
+      operationId: readAccountObligations
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: accountId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: personId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: month, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/ContributionView'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/contribution/accounts/{accountId}/obligations/{id}:
+    get:
+      operationId: readObligationOriginal
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: accountId, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: personId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: month, required: true, schema: {type: string}}
+      - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: includePayrollCollections, required: false, schema: {type: boolean, default: false}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/ContributionDetail'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/tax/registrations:
+    get:
+      operationId: listTaxRegistrations
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: businessAt, required: true, schema: {type: string, format: date}}
+      - {in: query, name: accountId, schema: {type: string, format: uuid}}
+      - {in: query, name: personId, schema: {type: string, format: uuid}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      - {in: query, name: history, schema: {type: boolean}}
+      - {in: query, name: q, schema: {type: string}}
+      - {in: query, name: page, schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/TaxSourcePage'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: maintainTaxRegistrations
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/TaxSourceCommand'}}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/TaxSource'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/tax/registrations/{id}:
+    get:
+      operationId: readTaxRegistrationsRevision
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/TaxSource'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/tax/policies:
+    get:
+      operationId: listTaxPolicies
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: businessAt, required: true, schema: {type: string, format: date}}
+      - {in: query, name: accountId, schema: {type: string, format: uuid}}
+      - {in: query, name: personId, schema: {type: string, format: uuid}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      - {in: query, name: history, schema: {type: boolean}}
+      - {in: query, name: q, schema: {type: string}}
+      - {in: query, name: page, schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/TaxSourcePage'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: maintainTaxPolicies
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/TaxSourceCommand'}}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/TaxSource'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/tax/policies/{id}:
+    get:
+      operationId: readTaxPoliciesRevision
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/TaxSource'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/tax/identities:
+    get:
+      operationId: listTaxIdentities
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: businessAt, required: true, schema: {type: string, format: date}}
+      - {in: query, name: accountId, schema: {type: string, format: uuid}}
+      - {in: query, name: personId, schema: {type: string, format: uuid}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      - {in: query, name: history, schema: {type: boolean}}
+      - {in: query, name: q, schema: {type: string}}
+      - {in: query, name: page, schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/TaxSourcePage'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: maintainTaxIdentities
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/TaxSourceCommand'}}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/TaxSource'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/tax/identities/{id}:
+    get:
+      operationId: readTaxIdentitiesRevision
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/TaxSource'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/tax/deductions:
+    get:
+      operationId: listTaxDeductions
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: businessAt, required: true, schema: {type: string, format: date}}
+      - {in: query, name: accountId, schema: {type: string, format: uuid}}
+      - {in: query, name: personId, schema: {type: string, format: uuid}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      - {in: query, name: history, schema: {type: boolean}}
+      - {in: query, name: q, schema: {type: string}}
+      - {in: query, name: page, schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/TaxSourcePage'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: maintainTaxDeductions
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/TaxSourceCommand'}}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/TaxSource'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/tax/deductions/{id}:
+    get:
+      operationId: readTaxDeductionsRevision
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/TaxSource'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/tax/opening-balances:
+    get:
+      operationId: listTaxOpening-Balances
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: businessAt, required: true, schema: {type: string, format: date}}
+      - {in: query, name: accountId, schema: {type: string, format: uuid}}
+      - {in: query, name: personId, schema: {type: string, format: uuid}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      - {in: query, name: history, schema: {type: boolean}}
+      - {in: query, name: q, schema: {type: string}}
+      - {in: query, name: page, schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/TaxSourcePage'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: maintainTaxOpening-Balances
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/TaxSourceCommand'}}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/TaxSource'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/tax/opening-balances/{id}:
+    get:
+      operationId: readTaxOpening-BalancesRevision
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/TaxSource'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/tax/ledgers/{id}:
+    get:
+      operationId: readTaxLedger
+      description: 序 1 单列期初汇总。按确认序返回指定前缀或当前账。当前待确认不入流水，失效段只保留原件供追溯，八项金额均以分计。
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: throughSequence, schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/TaxLedger'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/tax/commitments/{id}:
+    get:
+      operationId: readTaxCommitment
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/TaxCommitment'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/tax/commitments/{id}/recognitions:
+    post:
+      operationId: recognizeTaxIncome
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/TaxRecognitionRequest'}}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/TaxCommitment'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/tax/recognitions/{id}:
+    get:
+      operationId: readTaxRecognition
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/TaxCommitment'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/assignments/{assignmentId}/income-proposals:
+    post:
+      operationId: createIncomeProposal
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/IncomeProposalCommand'}}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/IncomeProposal'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/assignments/{assignmentId}/income-proposals/{id}:
+    get:
+      operationId: readIncomeProposal
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/IncomeProposal'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/results/{resultId}/reverse:
+    post:
+      operationId: reverseWageResult
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: resultId, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/ReverseWageCommand'}}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/WageSettlement'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/balance-definitions:
+    get:
+      operationId: listBalanceDefinitions
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: businessAt, required: true, schema: {type: string, format: date}}
+      - {in: query, name: q, schema: {type: string}}
+      - {in: query, name: page, schema: {type: integer, minimum: 1}}
+      - {in: query, name: history, schema: {type: boolean}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/BalanceDefinitionPage'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: maintainBalanceDefinition
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/BalanceDefinitionCommand'}}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/BalanceDefinition'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/balance-definitions/{id}:
+    get:
+      operationId: readBalanceDefinition
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/BalanceDefinition'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/opening-balances:
+    get:
+      operationId: listOpeningBalances
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: payerId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: personId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: month, required: true, schema: {type: string}}
+      - {in: query, name: page, schema: {type: integer, minimum: 1}}
+      - {in: query, name: history, schema: {type: boolean}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/OpeningBalancePage'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: maintainOpeningBalance
+      security: [{session: []}]
+      parameters:
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/OpeningBalanceCommand'}}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/OpeningBalance'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/opening-balances/{id}:
+    get:
+      operationId: readOpeningBalance
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/OpeningBalance'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/balances:
+    get:
+      operationId: readPayrollBalance
+      description: 预测只传 proposalId 与 proposalRevision 一对或单个 candidateId，不能指定 throughSequence。toMonth 为原件所属月。顶层仅含已入账结果。
+      security: [{session: []}]
+      parameters:
+      - {in: query, name: personId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: payerId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: fromMonth, required: true, schema: {type: string}}
+      - {in: query, name: toMonth, required: true, schema: {type: string}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      - {in: query, name: code, schema: {type: string}}
+      - {in: query, name: throughSequence, schema: {type: integer, format: int64, minimum: 1}}
+      - {in: query, name: proposalId, schema: {type: string, format: uuid}}
+      - {in: query, name: proposalRevision, schema: {type: string, format: uuid}}
+      - {in: query, name: candidateId, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 当前获权原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollBalance'}}}
+        default:
+          description: 输入无效、原件受限或版本冲突
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/tax/assignments/{assignmentId}/assessment:
     get:
       operationId: readTaxAssessment
@@ -16069,11 +16935,14 @@ paths:
         '200':
           description: Authorized result
           content: {application/json: {schema: {$ref: '#/components/schemas/TaxAssessmentView'}}}
+        '409':
+          description: 当前查询未指定 revision 且最新原件及现权已核实、须明选时返回 M11_ASSESSMENT_SELECTION。其他待核含 M11_PENDING，均不授予办理权限。
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
         default:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
     post:
-      operationId: confirmTaxAssessment
+      operationId: evaluateTaxAssessment
       security: [{session: []}]
       parameters:
       - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
@@ -16082,11 +16951,11 @@ paths:
       - {in: header, name: Idempotency-Key, required: true, schema: {$ref: '#/components/schemas/AwardSubmissionId'}}
       requestBody:
         required: true
-        content: {application/json: {schema: {$ref: '#/components/schemas/TaxConfirmation'}}}
+        content: {application/json: {schema: {$ref: '#/components/schemas/TaxEvaluateRequest'}}}
       responses:
         '200':
           description: Authorized result
-          content: {application/json: {schema: {$ref: '#/components/schemas/TaxAssessment'}}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/TaxAssessmentRef'}}}
         default:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
@@ -16106,7 +16975,7 @@ paths:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
     post:
-      operationId: confirmContributionObligation
+      operationId: determineContributionObligation
       security: [{session: []}]
       parameters:
       - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
@@ -16115,11 +16984,11 @@ paths:
       - {in: header, name: Idempotency-Key, required: true, schema: {$ref: '#/components/schemas/AwardSubmissionId'}}
       requestBody:
         required: true
-        content: {application/json: {schema: {$ref: '#/components/schemas/ContributionConfirmation'}}}
+        content: {application/json: {schema: {$ref: '#/components/schemas/DetermineRequest'}}}
       responses:
         '200':
           description: Authorized result
-          content: {application/json: {schema: {$ref: '#/components/schemas/ContributionObligation'}}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/ContributionView'}}}
         default:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
@@ -16209,12 +17078,31 @@ paths:
         default:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payment/results/{resultId}/command-receipts/{commandId}:
+    get:
+      operationId: readPaymentCommandReceipt
+      summary: 按本人原命令号查回付款请求引用
+      description: 仅定位原记录。无命中不证明未提交，命中不证明新载荷一致或已到账。
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: resultId, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: commandId, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: 本人同结果原命令及付款请求引用
+          content: {application/json: {schema: {$ref: '#/components/schemas/PaymentCommandReceipt'}}}
+        default:
+          description: 原件不可见或无法核验
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/payment/results/{resultId}:
     get:
       operationId: readBankReceipts
       security: [{session: []}]
       parameters:
       - {in: path, name: resultId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      - {in: query, name: periodId, schema: {type: string, format: uuid}}
+      - {in: query, name: month, schema: {type: string}}
       responses:
         '200':
           description: Authorized result
@@ -16227,6 +17115,9 @@ paths:
       security: [{session: []}]
       parameters:
       - {in: path, name: resultId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      - {in: query, name: periodId, schema: {type: string, format: uuid}}
+      - {in: query, name: month, schema: {type: string}}
       - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
       - {in: header, name: Idempotency-Key, required: true, schema: {$ref: '#/components/schemas/AwardSubmissionId'}}
       requestBody:
@@ -16245,6 +17136,9 @@ paths:
       security: [{session: []}]
       parameters:
       - {in: path, name: resultId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      - {in: query, name: periodId, schema: {type: string, format: uuid}}
+      - {in: query, name: month, schema: {type: string}}
       responses:
         '200':
           description: Authorized result
@@ -16257,6 +17151,9 @@ paths:
       security: [{session: []}]
       parameters:
       - {in: path, name: resultId, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: assignmentId, schema: {type: string, format: uuid}}
+      - {in: query, name: periodId, schema: {type: string, format: uuid}}
+      - {in: query, name: month, schema: {type: string}}
       - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
       - {in: header, name: Idempotency-Key, required: true, schema: {$ref: '#/components/schemas/AwardSubmissionId'}}
       requestBody:
@@ -17742,30 +18639,6 @@ components:
         adoptionId: {type: string, format: uuid}
         kind: {type: string}
         days: {type: integer}
-    TaxConfirmation:
-      type: object
-      additionalProperties: false
-      required: [authorityId, region, evidence, basisKind, amount, gross]
-      properties:
-        expectedRevision: {type: string, format: uuid}
-        authorityId: {type: string, format: uuid}
-        region: {type: string}
-        evidence: {type: string}
-        basisKind: {type: string}
-        amount: {type: string}
-        gross: {type: string}
-    ContributionConfirmation:
-      type: object
-      additionalProperties: false
-      required: [authorityId, region, evidence, basisKind, amount, employerAmount]
-      properties:
-        expectedRevision: {type: string, format: uuid}
-        authorityId: {type: string, format: uuid}
-        region: {type: string}
-        evidence: {type: string}
-        basisKind: {type: string}
-        amount: {type: string}
-        employerAmount: {type: string}
     TaxAssessment:
       type: object
       additionalProperties: false
@@ -17810,12 +18683,14 @@ components:
       required: [record]
       properties:
         record: {oneOf: [{$ref: '#/components/schemas/TaxAssessment'}, {type: 'null'}]}
+        regular: {$ref: '#/components/schemas/TaxAssessmentRef'}
     ContributionObligationView:
       type: object
       additionalProperties: false
       required: [record]
       properties:
         record: {oneOf: [{$ref: '#/components/schemas/ContributionObligation'}, {type: 'null'}]}
+        regular: {$ref: '#/components/schemas/ContributionView'}
     ItemBalance:
       type: object
       additionalProperties: false
@@ -17829,8 +18704,9 @@ components:
     StatutoryBasis:
       type: object
       additionalProperties: false
-      required: [revision, authorityId, assignmentId, amountCents, evidence, basisKind, region]
+      required: [amountCents]
       properties:
+        canReadOriginal: {type: boolean}
         recordedAt: {type: string, format: date-time}
         revision: {type: string, format: uuid}
         authorityId: {type: string, format: uuid}
@@ -17868,6 +18744,7 @@ components:
         netCents: {type: integer}
         grossDeltaCents: {type: integer}
         netDeltaCents: {type: integer}
+        regular: {$ref: '#/components/schemas/RegularSettlement'}
     SettlementCommand:
       type: object
       additionalProperties: false
@@ -17876,6 +18753,10 @@ components:
         bonusOnly: {type: boolean}
         periodId: {type: string, format: uuid}
         candidateId: {type: string, format: uuid}
+        proposalId: {type: string, format: uuid}
+        proposalRevision: {type: string, format: uuid}
+        assessmentRevision: {type: string, format: uuid}
+        memberId: {type: string, format: uuid}
     Payslip:
       type: object
       additionalProperties: false
@@ -17904,6 +18785,781 @@ components:
         candidates: {oneOf: [{type: array, items: {$ref: '#/components/schemas/WageSettlement'}}, {type: 'null'}]}
         results: {oneOf: [{type: array, items: {$ref: '#/components/schemas/WageSettlement'}}, {type: 'null'}]}
         slips: {oneOf: [{type: array, items: {$ref: '#/components/schemas/Payslip'}}, {type: 'null'}]}
+    RegularCapability:
+      type: object
+      additionalProperties: false
+      required: [allowed]
+      properties:
+        allowed: {type: boolean}
+        reasonCode: {type: string}
+    RegularCapabilities:
+      type: object
+      additionalProperties: {$ref: '#/components/schemas/RegularCapability'}
+    RegularWorkspace:
+      type: object
+      additionalProperties: false
+      required: [capabilities]
+      properties:
+        capabilities: {$ref: '#/components/schemas/RegularCapabilities'}
+    RegularOriginal:
+      type: object
+      additionalProperties: false
+      required: [kind, id, revision]
+      properties:
+        kind: {type: string}
+        id: {type: string}
+        revision: {type: string}
+    RegularChoice:
+      type: object
+      additionalProperties: false
+      required: [id, kind]
+      properties:
+        id: {type: string}
+        kind: {type: string}
+        label: {type: string}
+        code: {type: string}
+        revision: {type: string}
+        sourceVersion: {type: string}
+        personId: {type: string, format: uuid}
+        accountId: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
+        capabilities: {$ref: '#/components/schemas/RegularCapabilities'}
+        authorityId: {type: string, format: uuid}
+        periodId: {type: string, format: uuid}
+        payerId: {type: string, format: uuid}
+        proposalId: {type: string, format: uuid}
+        proposalRevision: {type: string, format: uuid}
+        memberId: {type: string, format: uuid}
+        plannedPaymentDate: {type: string, format: date}
+        plannedOrder: {type: integer, minimum: 1}
+        recordedAt: {type: string, format: date-time}
+    RegularChoices:
+      type: object
+      additionalProperties: false
+      required: [items, page, hasMore]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/RegularChoice'}}
+        page: {type: integer, minimum: 1}
+        hasMore: {type: boolean}
+    CommandReceipt:
+      type: object
+      additionalProperties: false
+      required: [requestId, action, original]
+      properties:
+        requestId: {type: string, format: uuid}
+        action: {type: string}
+        original: {$ref: '#/components/schemas/RegularOriginal'}
+        personId: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
+        accountId: {type: string, format: uuid}
+        month: {type: string}
+        periodId: {type: string, format: uuid}
+        payerId: {type: string, format: uuid}
+        proposalId: {type: string, format: uuid}
+        proposalRevision: {type: string, format: uuid}
+        resultId: {type: string, format: uuid}
+    RegularAmounts:
+      type: object
+      additionalProperties: false
+      required: [grossCents, personalCents, taxCents, netCents]
+      properties:
+        grossCents: {type: integer, format: int64}
+        personalCents: {type: integer, format: int64}
+        taxCents: {type: integer, format: int64}
+        netCents: {type: integer, format: int64}
+    ContributionSourceCommand:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action: {type: string, enum: [create, correct, delete]}
+        id: {type: string, format: uuid}
+        expectedRevision: {type: string, format: uuid}
+        from: {type: string, format: date}
+        until: {type: string, format: date}
+        authorityId: {type: string, format: uuid}
+        purposeVersion: {type: string, format: uuid}
+        policy: {$ref: '#/components/schemas/ContributionPolicyInput'}
+        account: {$ref: '#/components/schemas/ContributionAccountInput'}
+        enrollment: {$ref: '#/components/schemas/ContributionEnrollmentInput'}
+        proof: {$ref: '#/components/schemas/ContributionProofInput'}
+    ContributionSource:
+      type: object
+      additionalProperties: false
+      required: [id, revision, action, recordedAt, capabilities]
+      properties:
+        subjectId: {type: string, format: uuid}
+        id: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        previous: {type: string, format: uuid}
+        action: {type: string, enum: [create, correct, delete]}
+        recordedAt: {type: string, format: date-time}
+        capabilities: {$ref: '#/components/schemas/RegularCapabilities'}
+        from: {type: string, format: date}
+        until: {type: string, format: date}
+        authorityId: {type: string, format: uuid}
+        purposeVersion: {type: string, format: uuid}
+        policy: {$ref: '#/components/schemas/ContributionPolicyInput'}
+        account: {$ref: '#/components/schemas/ContributionAccountInput'}
+        enrollment: {$ref: '#/components/schemas/ContributionEnrollment'}
+        proof: {$ref: '#/components/schemas/ContributionProofInput'}
+    ContributionSourcePage:
+      type: object
+      additionalProperties: false
+      required: [items, page, hasMore]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/ContributionSource'}}
+        page: {type: integer}
+        hasMore: {type: boolean}
+    ContributionPolicyInput:
+      type: object
+      additionalProperties: false
+      required: [region, kind, published, reference, lowerCents, upperCents, employeeBps, employerBps]
+      properties:
+        region: {type: string}
+        kind: {type: string}
+        published: {type: string, format: date}
+        reference: {type: string}
+        lowerCents: {type: integer, format: int64}
+        upperCents: {type: integer, format: int64}
+        employeeBps: {type: integer}
+        employerBps: {type: integer}
+    ContributionAccountInput:
+      type: object
+      additionalProperties: false
+      required: [employerId, employerPurposeVersion, region, scheme, code, name, unitBps]
+      properties:
+        employerId: {type: string, format: uuid}
+        employerPurposeVersion: {type: string, format: uuid}
+        region: {type: string}
+        scheme: {type: string}
+        code: {type: string}
+        name: {type: string}
+        unitBps: {type: integer}
+    ContributionEnrollmentInput:
+      type: object
+      additionalProperties: false
+      required: [accountId, accountVersion, personId, assignmentId, assignmentSource, kind, eligibility, incomeYear, declaredCents]
+      properties:
+        accountId: {type: string, format: uuid}
+        accountVersion: {type: string, format: uuid}
+        personId: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
+        assignmentSource: {type: string, format: uuid}
+        kind: {type: string}
+        eligibility: {type: string}
+        incomeSource: {type: string, description: 首次登记省略，更正仅可省略或沿用原号。}
+        incomeYear: {type: integer}
+        declaredCents: {type: integer, format: int64}
+    ContributionEnrollment:
+      type: object
+      additionalProperties: false
+      required: [accountId, accountVersion, personId, assignmentId, assignmentSource, kind, eligibility, incomeSource, incomeYear, declaredCents]
+      properties:
+        accountId: {type: string, format: uuid}
+        accountVersion: {type: string, format: uuid}
+        personId: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
+        assignmentSource: {type: string, format: uuid}
+        kind: {type: string}
+        eligibility: {type: string}
+        incomeSource: {type: string}
+        incomeYear: {type: integer}
+        declaredCents: {type: integer, format: int64}
+    ContributionProofInput:
+      type: object
+      additionalProperties: false
+      required: [enrollmentId, enrollmentVersion, origin, eventId, lineId, sourceVersion, status, businessDay, amountCents]
+      properties:
+        enrollmentId: {type: string, format: uuid}
+        enrollmentVersion: {type: string, format: uuid}
+        origin: {type: string}
+        eventId: {type: string}
+        lineId: {type: string}
+        sourceVersion: {type: string}
+        status: {type: string}
+        businessDay: {type: string, format: date}
+        amountCents: {type: integer, format: int64}
+    DetermineRequest:
+      type: object
+      additionalProperties: false
+      required: [assignmentId, month, enrollmentRevisions]
+      properties:
+        assignmentId: {type: string, format: uuid}
+        month: {type: string}
+        expectedRevision: {type: string, format: uuid}
+        enrollmentRevisions: {type: array, items: {type: string, format: uuid}}
+    ContributionProofView:
+      type: object
+      additionalProperties: false
+      required: [status, amountCents]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        status: {type: string}
+        paidOn: {type: string, format: date}
+        amountCents: {type: integer, format: int64}
+    ContributionItem:
+      type: object
+      additionalProperties: false
+      required: [id, revision, accountId, assignmentId, kind, status, from, employeeCents, payrollCents, collectedCents, reservedCents, availableCents, excessCents, deltaCents]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        previous: {type: string, format: uuid}
+        accountId: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
+        accountVersion: {type: string, format: uuid}
+        enrollmentVersion: {type: string, format: uuid}
+        kind: {type: string}
+        status: {type: string}
+        from: {type: string, format: date}
+        until: {type: string, format: date}
+        reviewRequired: {type: boolean}
+        employeeCents: {type: integer, format: int64}
+        payrollCents: {type: integer, format: int64}
+        collectedCents: {type: integer, format: int64}
+        reservedCents: {type: integer, format: int64}
+        availableCents: {type: integer, format: int64}
+        excessCents: {type: integer, format: int64}
+        deltaCents: {type: integer, format: int64}
+        employerCents: {type: integer, format: int64}
+        employerDeltaCents: {type: integer, format: int64}
+        policyVersion: {type: string, format: uuid}
+        baseVersion: {type: string, format: uuid}
+        baseCents: {type: integer, format: int64}
+        proofs: {type: array, items: {$ref: '#/components/schemas/ContributionProofView'}}
+    ContributionView:
+      type: object
+      additionalProperties: false
+      required: [personId, month, capabilities, items]
+      properties:
+        accountId: {type: string, format: uuid}
+        personId: {type: string, format: uuid}
+        month: {type: string}
+        revision: {type: string, format: uuid}
+        capabilities: {$ref: '#/components/schemas/RegularCapabilities'}
+        items: {type: array, items: {$ref: '#/components/schemas/ContributionItem'}}
+    ContributionDetail:
+      type: object
+      additionalProperties: false
+      required: [personId, month, capabilities, items]
+      properties:
+        accountId: {type: string, format: uuid}
+        personId: {type: string, format: uuid}
+        month: {type: string}
+        revision: {type: string, format: uuid}
+        capabilities: {$ref: '#/components/schemas/RegularCapabilities'}
+        items: {type: array, items: {$ref: '#/components/schemas/ContributionItem'}}
+        payrollCollections:
+          type: array
+          description: 仅限确切原件单件显式请求 includePayrollCollections=true，按当前完整读权提供。无附组权限时省略，空数组表示已核实没有扣收事件。
+          items: {$ref: '#/components/schemas/PayrollCollection'}
+    PayrollCollection:
+      description: previousEventId 指紧邻前件，首件无此字段。status 是现时核验状态。reversal 表示本次冲回，金额以分计。
+      type: object
+      additionalProperties: false
+      required: [eventId, assessmentRevision, status, reversal, deltaCents, monthCents, lines]
+      properties:
+        eventId: {type: string, format: uuid}
+        previousEventId: {type: string, format: uuid}
+        assessmentRevision: {type: string, format: uuid}
+        status: {type: string, enum: [valid, invalid]}
+        reversal: {type: boolean}
+        deltaCents: {type: integer, format: int64}
+        monthCents: {type: integer, format: int64}
+        lines:
+          type: array
+          minItems: 5
+          maxItems: 5
+          items: {$ref: '#/components/schemas/PayrollCollectionLine'}
+    PayrollCollectionLine:
+      description: 工伤无个人分配号。冲回正额时以新负行的 originalAllocationId 指原分配，零新增冲回沿原分配号且 carried 为真。
+      type: object
+      additionalProperties: false
+      required: [kind, obligationId, revision, assignmentId, carried, deltaCents, monthCents]
+      properties:
+        kind: {type: string, enum: [pension, medical, unemployment, injury, housing]}
+        obligationId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
+        allocationId: {type: string, format: uuid}
+        originalAllocationId: {type: string, format: uuid}
+        carried: {type: boolean}
+        deltaCents: {type: integer, format: int64}
+        monthCents: {type: integer, format: int64}
+    TaxSourceCommand:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action: {type: string, enum: [create, correct, delete]}
+        id: {type: string, format: uuid}
+        expectedRevision: {type: string, format: uuid}
+        from: {type: string, format: date}
+        until: {type: string, format: date}
+        authorityId: {type: string, format: uuid}
+        scopeId: {type: string, format: uuid}
+        personId: {type: string, format: uuid}
+        purposeVersion: {type: string, format: uuid}
+        registration: {$ref: '#/components/schemas/TaxRegistration'}
+        identity: {$ref: '#/components/schemas/TaxIdentity'}
+        policy: {$ref: '#/components/schemas/TaxPolicy'}
+        deduction: {$ref: '#/components/schemas/TaxDeduction'}
+        opening: {$ref: '#/components/schemas/TaxOpening'}
+    TaxSource:
+      type: object
+      additionalProperties: false
+      required: [id, revision, action, recordedAt, capabilities, kind]
+      properties:
+        subjectId: {type: string, format: uuid}
+        id: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        previous: {type: string, format: uuid}
+        action: {type: string, enum: [create, correct, delete]}
+        recordedAt: {type: string, format: date-time}
+        capabilities: {$ref: '#/components/schemas/RegularCapabilities'}
+        from: {type: string, format: date}
+        until: {type: string, format: date}
+        authorityId: {type: string, format: uuid}
+        scopeId: {type: string, format: uuid}
+        personId: {type: string, format: uuid}
+        purposeVersion: {type: string, format: uuid}
+        registration: {$ref: '#/components/schemas/TaxRegistration'}
+        identity: {$ref: '#/components/schemas/TaxIdentity'}
+        policy: {$ref: '#/components/schemas/TaxPolicy'}
+        deduction: {$ref: '#/components/schemas/TaxDeduction'}
+        opening: {$ref: '#/components/schemas/TaxOpening'}
+        kind: {type: string}
+        ledgerId: {type: string, format: uuid}
+    TaxSourcePage:
+      type: object
+      additionalProperties: false
+      required: [items, page, hasMore]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/TaxSource'}}
+        page: {type: integer}
+        hasMore: {type: boolean}
+    TaxRegistration:
+      type: object
+      additionalProperties: false
+      required: [region, registrationNo]
+      properties:
+        region: {type: string}
+        registrationNo: {type: string}
+    TaxIdentity:
+      type: object
+      additionalProperties: false
+      required: [assignmentId, registrationRevision, residence, expenseMethod, evidence]
+      properties:
+        assignmentId: {type: string, format: uuid}
+        registrationRevision: {type: string, format: uuid}
+        residence: {type: string}
+        expenseMethod: {type: string}
+        evidence: {type: string}
+    TaxPolicy:
+      type: object
+      additionalProperties: false
+      required: [region, reference, published, monthlyExpenseCents, brackets]
+      properties:
+        region: {type: string}
+        reference: {type: string}
+        published: {type: string, format: date}
+        monthlyExpenseCents: {type: integer, format: int64}
+        brackets: {type: array, items: {$ref: '#/components/schemas/TaxBracket'}}
+    TaxBracket:
+      type: object
+      additionalProperties: false
+      required: [upperCents, rateBps, quickCents]
+      properties:
+        upperCents: {type: integer, format: int64}
+        rateBps: {type: integer}
+        quickCents: {type: integer, format: int64}
+    TaxDeduction:
+      type: object
+      additionalProperties: false
+      required: [category, item, beneficiary, proofId, proofRevision, shareBps, monthlyCents]
+      properties:
+        category: {type: string}
+        item: {type: string}
+        beneficiary: {type: string}
+        proofId: {type: string}
+        proofRevision: {type: string}
+        shareBps: {type: integer}
+        monthlyCents: {type: integer, format: int64}
+    TaxOpening:
+      type: object
+      additionalProperties: false
+      required: [origin, noPrior, months]
+      properties:
+        origin: {type: string}
+        noPrior: {type: boolean}
+        throughMonth: {type: string}
+        months: {type: array, items: {$ref: '#/components/schemas/TaxOpeningMonth'}}
+    TaxOpeningMonth:
+      type: object
+      additionalProperties: false
+      required: [month, sourceLine, employed, incomeCents, exemptCents, expensesCents, specialCents, additionalCents, otherCents, reliefCents, withheldCents]
+      properties:
+        month: {type: string}
+        sourceLine: {type: string}
+        employed: {type: boolean}
+        incomeCents: {type: integer, format: int64}
+        exemptCents: {type: integer, format: int64}
+        expensesCents: {type: integer, format: int64}
+        specialCents: {type: integer, format: int64}
+        additionalCents: {type: integer, format: int64}
+        otherCents: {type: integer, format: int64}
+        reliefCents: {type: integer, format: int64}
+        withheldCents: {type: integer, format: int64}
+        uses: {type: array, items: {$ref: '#/components/schemas/TaxDeductionUse'}}
+    TaxDeductionUse:
+      type: object
+      additionalProperties: false
+      required: [revision, amountCents, shareBps]
+      properties:
+        revision: {type: string, format: uuid}
+        amountCents: {type: integer, format: int64}
+        shareBps: {type: integer}
+    TaxEvaluateRequest:
+      type: object
+      additionalProperties: false
+      required: [proposalId, proposalRevision, ledgerId, expectedVersion, openingRevision]
+      properties:
+        proposalId: {type: string, format: uuid}
+        proposalRevision: {type: string, format: uuid}
+        ledgerId: {type: string, format: uuid}
+        expectedVersion: {type: integer, format: int64, minimum: 1}
+        openingRevision: {type: string, format: uuid}
+    TaxAssessmentRef:
+      type: object
+      additionalProperties: false
+      required: [revision, proposalId, proposalRevision, memberId, assignmentId, ledgerVersion, taxCents, monthTaxCents]
+      properties:
+        revision: {type: string, format: uuid}
+        proposalId: {type: string, format: uuid}
+        proposalRevision: {type: string, format: uuid}
+        memberId: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
+        ledgerVersion: {type: integer, format: int64}
+        taxCents: {type: integer, format: int64}
+        monthTaxCents: {type: integer, format: int64}
+    TaxLedgerAmounts:
+      type: object
+      additionalProperties: false
+      required: [incomeCents, exemptCents, expensesCents, specialCents, additionalCents, otherCents, reliefCents, withheldCents]
+      properties:
+        incomeCents: {type: integer, format: int64, minimum: 0}
+        exemptCents: {type: integer, format: int64, minimum: 0}
+        expensesCents: {type: integer, format: int64, minimum: 0}
+        specialCents: {type: integer, format: int64, minimum: 0}
+        additionalCents: {type: integer, format: int64, minimum: 0}
+        otherCents: {type: integer, format: int64, minimum: 0}
+        reliefCents: {type: integer, format: int64, minimum: 0}
+        withheldCents: {type: integer, format: int64, minimum: 0}
+    TaxLedgerEntry:
+      type: object
+      additionalProperties: false
+      required: [sequence, recognitionId, commitmentId, assessmentRevision, incomeDate, incomeOrder, recordedAt, current, cumulative]
+      properties:
+        sequence: {type: integer, format: int64, minimum: 2}
+        recognitionId: {type: string, format: uuid}
+        commitmentId: {type: string, format: uuid}
+        assessmentRevision: {type: string, format: uuid}
+        incomeDate: {type: string, format: date}
+        incomeOrder: {type: integer, format: int64, minimum: 1}
+        recordedAt: {type: string, format: date-time}
+        current: {$ref: '#/components/schemas/TaxLedgerAmounts'}
+        cumulative: {$ref: '#/components/schemas/TaxLedgerAmounts'}
+    TaxLedger:
+      type: object
+      additionalProperties: false
+      required: [id, personId, scopeId, year, openingRevision, throughSequence, status, incomeCents, expensesCents, specialCents, additionalCents, withheldCents, exemptCents, otherCents, reliefCents, openingTotals, entries]
+      properties:
+        id: {type: string, format: uuid}
+        personId: {type: string, format: uuid}
+        scopeId: {type: string, format: uuid}
+        year: {type: string}
+        openingRevision: {type: string, format: uuid}
+        throughSequence: {type: integer, format: int64, minimum: 1}
+        status: {type: string, enum: [confirmed, pending, invalid]}
+        incomeDate: {type: string, format: date}
+        incomeCents: {type: integer, format: int64, minimum: 0}
+        exemptCents: {type: integer, format: int64, minimum: 0}
+        expensesCents: {type: integer, format: int64, minimum: 0}
+        specialCents: {type: integer, format: int64, minimum: 0}
+        additionalCents: {type: integer, format: int64, minimum: 0}
+        otherCents: {type: integer, format: int64, minimum: 0}
+        reliefCents: {type: integer, format: int64, minimum: 0}
+        withheldCents: {type: integer, format: int64, minimum: 0}
+        openingTotals: {$ref: '#/components/schemas/TaxLedgerAmounts'}
+        entries:
+          type: array
+          items: {$ref: '#/components/schemas/TaxLedgerEntry'}
+    TaxCommitment:
+      type: object
+      additionalProperties: false
+      required: [commitmentId, memberId, resultId, revision, status, plannedPaymentDate]
+      properties:
+        commitmentId: {type: string, format: uuid}
+        memberId: {type: string, format: uuid}
+        resultId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        status: {type: string}
+        plannedPaymentDate: {type: string, format: date}
+        recognitionId: {type: string, format: uuid}
+        incomeDate: {type: string, format: date}
+        capabilities: {$ref: '#/components/schemas/RegularCapabilities'}
+        recognitionPreview: {$ref: '#/components/schemas/TaxRecognitionPreview'}
+    TaxRecognitionRequest:
+      type: object
+      additionalProperties: false
+      required: [memberId, expectedRevision]
+      properties:
+        memberId: {type: string, format: uuid}
+        expectedRevision: {type: string, format: uuid}
+    TaxRecognitionPreview:
+      type: object
+      additionalProperties: false
+      required: [status, memberId, grossCents, personalCents, taxCents, netCents, lines]
+      properties:
+        status: {type: string, enum: [pending, ready, confirmed, invalid, released]}
+        memberId: {type: string, format: uuid}
+        grossCents: {type: integer, format: int64}
+        personalCents: {type: integer, format: int64}
+        taxCents: {type: integer, format: int64}
+        netCents: {type: integer, format: int64}
+        incomeDate: {type: string, format: date}
+        paymentEventId: {type: string}
+        requestId: {type: string, format: uuid}
+        lines: {type: array, items: {$ref: '#/components/schemas/TaxRecognitionLine'}}
+    TaxRecognitionLine:
+      type: object
+      additionalProperties: false
+      required: [id, status, amountCents]
+      properties:
+        id: {type: string, format: uuid}
+        status: {type: string, enum: [pending, matched, invalid, released]}
+        amountCents: {type: integer, format: int64}
+        paymentLineId: {type: string, format: uuid}
+    IncomeProposalCommand:
+      type: object
+      additionalProperties: false
+      required: [periodId, plannedPaymentDate, plannedOrder, trialIds]
+      properties:
+        periodId: {type: string, format: uuid}
+        plannedPaymentDate: {type: string, format: date}
+        plannedOrder: {type: integer, format: int64}
+        previousResultId: {type: string, format: uuid}
+        additionalInputIds: {type: array, items: {type: string, format: uuid}}
+        trialIds: {type: array, items: {type: string, format: uuid}}
+    IncomeProposal:
+      type: object
+      additionalProperties: false
+      required: [periodId, plannedPaymentDate, plannedOrder, trialIds, id, revision, personId, assignmentId, grossCents, personalCents, recordedAt]
+      properties:
+        periodId: {type: string, format: uuid}
+        plannedPaymentDate: {type: string, format: date}
+        plannedOrder: {type: integer, format: int64}
+        previousResultId: {type: string, format: uuid}
+        additionalInputIds: {type: array, items: {type: string, format: uuid}}
+        trialIds: {type: array, items: {type: string, format: uuid}}
+        id: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        personId: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
+        grossCents: {type: integer, format: int64}
+        personalCents: {type: integer, format: int64}
+        recordedAt: {type: string, format: date-time}
+    ReverseWageCommand:
+      type: object
+      additionalProperties: false
+      required: [assignmentId, periodId]
+      properties:
+        assignmentId: {type: string, format: uuid}
+        periodId: {type: string, format: uuid}
+    RegularSettlement:
+      type: object
+      additionalProperties: false
+      required: [proposalId, proposalRevision, plannedPaymentDate, current, month, capabilities]
+      properties:
+        proposalId: {type: string, format: uuid}
+        proposalRevision: {type: string, format: uuid}
+        assessmentRevision: {type: string, format: uuid}
+        memberId: {type: string, format: uuid}
+        commitmentId: {type: string, format: uuid}
+        reverses: {type: string, format: uuid}
+        plannedPaymentDate: {type: string, format: date}
+        current: {$ref: '#/components/schemas/RegularAmounts'}
+        month: {$ref: '#/components/schemas/RegularAmounts'}
+        capabilities: {$ref: '#/components/schemas/RegularCapabilities'}
+    BalanceMember:
+      type: object
+      additionalProperties: false
+      required: [member, sign]
+      properties:
+        member: {type: string}
+        sign: {type: integer}
+    BalanceDefinitionCommand:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        id: {type: string, format: uuid}
+        expectedRevision: {type: string, format: uuid}
+        action: {type: string, enum: [create, correct, delete]}
+        from: {type: string, format: date}
+        until: {type: string, format: date}
+        code: {type: string}
+        name: {type: string}
+        dimension: {type: string}
+        currency: {type: string}
+        stage: {type: string}
+        members: {type: array, items: {$ref: '#/components/schemas/BalanceMember'}}
+    BalanceDefinition:
+      type: object
+      additionalProperties: false
+      required: [id, revision, action, recordedAt, capabilities, from, code, name, dimension, currency, stage, members]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        previous: {type: string, format: uuid}
+        action: {type: string, enum: [create, correct, delete]}
+        recordedAt: {type: string, format: date-time}
+        capabilities: {$ref: '#/components/schemas/RegularCapabilities'}
+        from: {type: string, format: date}
+        until: {type: string, format: date}
+        code: {type: string}
+        name: {type: string}
+        dimension: {type: string}
+        currency: {type: string}
+        stage: {type: string}
+        members: {type: array, items: {$ref: '#/components/schemas/BalanceMember'}}
+    BalanceDefinitionPage:
+      type: object
+      additionalProperties: false
+      required: [items, page, hasMore]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/BalanceDefinition'}}
+        page: {type: integer}
+        hasMore: {type: boolean}
+    OpeningBalanceLine:
+      type: object
+      additionalProperties: false
+      required: [definitionRevision, sourceLine, member, amountCents]
+      properties:
+        definitionRevision: {type: string, format: uuid}
+        assignmentId: {type: string, format: uuid}
+        sourceLine: {type: string}
+        member: {type: string}
+        amountCents: {type: integer, format: int64}
+    OpeningBalanceCommand:
+      type: object
+      additionalProperties: false
+      required: [action, personId, payerId, month, sourceId, lines]
+      properties:
+        action: {type: string}
+        personId: {type: string, format: uuid}
+        payerId: {type: string, format: uuid}
+        month: {type: string}
+        sourceId: {type: string, format: uuid}
+        previous: {type: string, format: uuid}
+        lines: {type: array, items: {$ref: '#/components/schemas/OpeningBalanceLine'}}
+    OpeningBalance:
+      type: object
+      additionalProperties: false
+      required: [id, action, personId, payerId, month, sourceId, lines, throughSequence, recordedAt]
+      properties:
+        id: {type: string, format: uuid}
+        capabilities: {$ref: '#/components/schemas/RegularCapabilities'}
+        action: {type: string}
+        personId: {type: string, format: uuid}
+        payerId: {type: string, format: uuid}
+        month: {type: string}
+        sourceId: {type: string, format: uuid}
+        previous: {type: string, format: uuid}
+        lines: {type: array, items: {$ref: '#/components/schemas/OpeningBalanceLine'}}
+        throughSequence: {type: integer, format: int64}
+        recordedAt: {type: string, format: date-time}
+    PayrollBalanceLine:
+      type: object
+      additionalProperties: false
+      required: [month, code, definitionRevision, amountCents, sourceId, sourceLine, member, throughSequence]
+      properties:
+        assignmentId: {type: string, format: uuid}
+        month: {type: string}
+        code: {type: string}
+        definitionRevision: {type: string, format: uuid}
+        amountCents: {type: integer, format: int64}
+        batchId: {type: string, format: uuid}
+        sourceKind: {type: string, enum: [seal, reverse, opening, correct]}
+        sourceId: {type: string, format: uuid}
+        sourceLine: {type: string}
+        member: {type: string}
+        throughSequence: {type: integer, format: int64}
+    PayrollBalance:
+      type: object
+      additionalProperties: false
+      required: [personId, payerId, fromMonth, toMonth, throughSequence, complete, posted, lines]
+      properties:
+        personId: {type: string, format: uuid}
+        payerId: {type: string, format: uuid}
+        fromMonth: {type: string}
+        toMonth: {type: string}
+        throughSequence: {type: integer, format: int64}
+        complete: {type: boolean}
+        posted: {type: boolean}
+        totals: {type: array, items: {$ref: '#/components/schemas/PayrollBalanceTotal'}}
+        lines: {type: array, items: {$ref: '#/components/schemas/PayrollBalanceLine'}}
+        forecast: {$ref: '#/components/schemas/PayrollBalanceForecast'}
+    PayrollBalanceForecast:
+      type: object
+      additionalProperties: false
+      description: 清单为 proposal 和 awaitingAssessment，候选为 candidate 和 awaitingSeal 并附 candidateId。
+      required: [proposalId, proposalRevision, mode, condition, rows]
+      properties:
+        proposalId: {type: string, format: uuid}
+        proposalRevision: {type: string, format: uuid}
+        candidateId: {type: string, format: uuid}
+        mode: {type: string, enum: [proposal, candidate]}
+        condition: {type: string, enum: [awaitingAssessment, awaitingSeal]}
+        rows: {type: array, items: {$ref: '#/components/schemas/PayrollForecastRow'}}
+    PayrollForecastRow:
+      type: object
+      additionalProperties: false
+      description: 仅有已入账原行时返回 postedCents。reached 为真时返回 currentCents、projectedCents 和 projectedMissingMonths，为假时仅以 unavailableReason 说明。实零保留，缺月按升序列示。
+      required: [definitionId, definitionRevision, code, dimension, stage, reached, postedMissingMonths]
+      properties:
+        definitionId: {type: string, format: uuid}
+        definitionRevision: {type: string, format: uuid}
+        code: {type: string}
+        dimension: {type: string, enum: [person, assignment]}
+        stage: {type: string, enum: [gross, personal, tax, net]}
+        assignmentId: {type: string, format: uuid}
+        reached: {type: boolean}
+        unavailableReason: {type: string, enum: [notReached, noMember]}
+        postedCents: {type: integer, format: int64}
+        postedMissingMonths: {type: array, items: {type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'}}
+        currentCents: {type: integer, format: int64}
+        projectedCents: {type: integer, format: int64}
+        projectedMissingMonths: {type: array, items: {type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'}}
+    OpeningBalancePage:
+      type: object
+      additionalProperties: false
+      required: [items, page, hasMore]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/OpeningBalance'}}
+        page: {type: integer}
+        hasMore: {type: boolean}
+    PayrollBalanceTotal:
+      type: object
+      additionalProperties: false
+      required: [code, amountCents, complete]
+      properties:
+        assignmentId: {type: string, format: uuid}
+        code: {type: string}
+        amountCents: {type: integer, format: int64}
+        complete: {type: boolean}
     BankCommand:
       type: object
       additionalProperties: false
@@ -17938,6 +19594,19 @@ components:
         lineId: {type: string, format: uuid}
         cents: {type: integer}
         recordedAt: {type: string}
+        paymentEventId: {type: string}
+        paidOn: {type: string, format: date}
+        reversalEventId: {type: string}
+        reversedOn: {type: string, format: date}
+    PaymentCommandReceipt:
+      type: object
+      additionalProperties: false
+      required: [commandId, resultId, requestId]
+      properties:
+        commandId: {type: string, format: uuid}
+        resultId: {type: string, format: uuid}
+        requestId: {type: string, format: uuid}
+        lineId: {type: string, format: uuid, description: 仅逐行到账原命令返回对应付款行号}
     PaymentAttempt:
       type: object
       additionalProperties: false
@@ -17952,8 +19621,11 @@ components:
     BankHistory:
       type: object
       additionalProperties: false
-      required: [records]
+      required: [records, resultId, periodId, month]
       properties:
+        resultId: {type: string, format: uuid}
+        periodId: {type: string, format: uuid}
+        month: {type: string}
         recoverable: {type: array, items: {$ref: '#/components/schemas/RecoveryLine'}}
         returns: {type: array, items: {$ref: '#/components/schemas/BankObservation'}}
         records: {type: array, items: {$ref: '#/components/schemas/PaymentAttempt'}}
@@ -21487,6 +23159,7 @@ components:
         department: {$ref: '#/components/schemas/EligibleEntity'}
         job: {$ref: '#/components/schemas/EligibleEntity'}
         jobRequired: {type: boolean}
+        gradeRequired: {type: boolean}
         positionRequired: {type: boolean}
     HireArrangementQuery:
       type: object
@@ -24455,10 +26128,20 @@ components:
         mandates: {type: integer}
         token: {type: string}
       required: [accounts, grants, mandates]
+    AccessManagementPreview:
+      type: object
+      additionalProperties: false
+      required: [changes]
+      properties:
+        changes: {type: array, items: {type: string}}
+        notes: {type: array, items: {type: string}}
     AccessManagedGrant:
       type: object
       additionalProperties: false
       properties:
+        actions: {type: array, items: {type: string}, description: 本份授予所选用途下的动作}
+        actionNames: {type: array, items: {type: string}}
+        diagnosis: {type: array, items: {type: string}}
         explanation: {type: string, description: 获准查看的所选授予现状及适用条件，不代表具体业务判定}
         configId: {type: string, description: 本行当前适用或按原授予查回的实际角色配置号}
         attribution: {$ref: '#/components/schemas/AccessPayrollScope'}
@@ -24620,6 +26303,8 @@ components:
           items: {$ref: '#/components/schemas/AccessDefinition'}
         panel: {type: string}
         panels: {type: array, items: {type: string}}
+        inquiry: {type: array, items: {$ref: '#/components/schemas/AccessQueryCandidate'}}
+        diagnosis: {type: string, description: 安全管理员查询具名对象的实际查阅权限}
         page: {type: integer}
         impact: {$ref: '#/components/schemas/AccessVersionImpact'}
         proxyDays: {type: integer, minimum: 0}

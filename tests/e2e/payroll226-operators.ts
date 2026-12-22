@@ -5,6 +5,7 @@ import { database } from './community-list-support.mjs';
 
 export type Duty = 'personnel' | 'time' | 'tax' | 'payroll' | 'bank' | 'cost' | 'sealer' | 'publisher';
 type Post = { id: string; name: string; assignment: string; side?: string };
+export type IssuedGrant = { subject: string; grant: string; actions: string[]; targetId: string };
 type Binding = { role: string; scope: string; fields: string };
 type Keep = <T>(key: string, work: () => Promise<T>) => Promise<T>;
 const labels: Record<Duty, string> = {
@@ -23,6 +24,7 @@ export async function settlementOperators(
   tag: string,
   duties: Duty[],
   keep: Keep,
+  issued?: (duty: Duty, item: IssuedGrant) => void,
 ) {
   const session = (await request(manager, 'GET', '/api/v1/session')).body;
   const enterprise = database()('SELECT enterprise_id::text FROM organization.enterprise LIMIT 1');
@@ -36,6 +38,7 @@ export async function settlementOperators(
     return r.body.target as string;
   };
   const bindings = new Map<string, Binding>();
+  const scopes = new Map<string, { actions: string[]; targetId: string }>();
   async function role(
     actions: string[],
     readFields: string[],
@@ -61,6 +64,7 @@ export async function settlementOperators(
       };
     });
     bindings.set(key, binding);
+    scopes.set(binding.role, { actions, targetId });
     return binding;
   }
   const accounts: Partial<Record<Duty, string>> = {};
@@ -77,7 +81,7 @@ export async function settlementOperators(
     );
     accounts[duty] = login;
     async function give(binding: Binding, target?: string) {
-      await keep('grant-' + subject + '-' + binding.role + '-' + (target || ''), async () => {
+      const grant = await keep('grant-' + subject + '-' + binding.role + '-' + (target || ''), async () => {
         const body = { operation: 'grant.issue', source: 'duty', subject, ...binding };
         if (!target) return command(body);
         const found = await request(
@@ -90,6 +94,10 @@ export async function settlementOperators(
         expect(selected, '识别合成任职 ' + target).toBeTruthy();
         return command({ ...body, queryTarget: target, targetVersion: selected.version });
       });
+      if (issued) {
+        const scope = scopes.get(binding.role)!;
+        issued(duty, { subject, grant, actions: scope.actions, targetId: target ?? scope.targetId });
+      }
     }
     const wage = ['payroll', 'bank', 'cost', 'sealer', 'publisher'].includes(duty);
     await give(await role(['directory.read'], ['name', 'number']), post.id);

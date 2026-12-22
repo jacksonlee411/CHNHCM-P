@@ -36,7 +36,20 @@
     "payMapping": "/payroll/config/mappings",
     "planRecommendation": "/settings/compensation/plan-recommendations",
     "bonusCycle": "/compensation/bonus-cycles",
-    "hrServiceReport": "/reports/hr-service"
+    "hrServiceReport": "/reports/hr-service",
+    "balanceDefinition": "/payroll/config/balance-definitions",
+    "payrollBalance": "/payroll/balances",
+    "withholdingRegistration": "/tax/registrations",
+    "taxPolicy": "/tax/policies",
+    "taxIdentity": "/tax/identities",
+    "taxDeduction": "/tax/deductions",
+    "taxLedger": "/tax/ledgers",
+    "taxAssessment": "/tax/assessments",
+    "incomeRecognition": "/tax/commitments",
+    "agencyAccount": "/contribution/accounts",
+    "contributionPolicy": "/contribution/policies",
+    "contributionEnrollment": "/contribution/enrollments",
+    "contributionObligation": "/contribution/obligations"
   },
   "objects": [
     {
@@ -2461,10 +2474,10 @@
     {
       "key": "taxAssessment",
       "module": "M11",
-      "name": "适用税务评估",
+      "name": "个税计算结果",
       "model": "业务对象／业务记录",
-      "entry": "person",
-      "menu": "人员 → 人员 → 职务信息 → 工时与税费 → 税务评估",
+      "entry": "taxAssessment",
+      "menu": "工资 → 个税扣缴 → 税务评估",
       "unit": "一人一个月的一份税务依据",
       "identity": "人员、所属月和税务评估修订",
       "dates": "按人员和所属月核定，原依据版本及确认时刻随采用留存。",
@@ -2472,33 +2485,41 @@
       "contract": "docs/architecture/target/modules/m11.md",
       "evidence": [
         "docs/verification/226-payroll-settlement.md",
-        "docs/verification/223-settlement-reconciliation.md"
+        "docs/verification/223-settlement-reconciliation.md",
+        "docs/verification/326-payroll-catalog.md"
       ],
       "slices": [
         "适用税务评估与承诺"
       ],
-      "verifiedScope": "单独变更税务依据会触发封存复核，原评估仍可查。",
-      "roles": "获权税务经办人确认依据，核算员在工资封存页复核。",
-      "entrySummary": "人员 → 人员 → 职务信息 → 工时与税费 → 税务评估。工资封存页也可按采用修订查阅来源。",
-      "lifecycle": "确认适用地区、责任主体和税额。更正另存修订，按原号查回。",
-      "selection": "选择同人同月由不同责任主体先后承接同额税款的样本。",
-      "reviewConditions": "更换责任主体或税额时核对原件、单位归属和实发工资。",
+      "verifiedScope": "核对目录中的「个税计算结果」与「税务评估」的对应关系。目录权限不授予业务办理权。",
+      "roles": "获权个税经办人按登记范围及指定人员核对税基和税额。",
+      "entrySummary": "工资 → 个税扣缴 → 税务评估。按任职和所属月核对原件，查阅范围以当前授权为准。",
+      "lifecycle": "工资拟发清单和登记资料核实后评估，原计算结果按修订保留。",
+      "selection": "从业务对象目录查询「个税计算结果」，进入「税务评估」核对。",
+      "reviewConditions": "职责、代理期限或管理范围变化后，重新核对入口和业务资料的查阅权限。",
       "pageSource": "apps/web/src/features/payroll/Assessment.tsx",
-      "serverSource": "internal/contexts/tax/infra/postgres/assessment.go",
+      "serverSource": "internal/bootstrap/statutory_routes.go",
       "testCases": [
         {
           "file": "internal/bootstrap/payroll_settlement_reconciliation_integration_test.go",
           "name": "TestPayrollStatutoryChanges226"
+        },
+        {
+          "file": "tests/e2e/payroll045.spec.ts",
+          "name": "045 实口 040 目录逐项按权办理及返回 1440×900"
         }
+      ],
+      "aliases": [
+        "适用税务评估"
       ]
     },
     {
       "key": "taxCommitment",
       "module": "M11",
-      "name": "工资税务承诺",
+      "name": "所得确认控制记录",
       "model": "业务对象／业务记录",
-      "entry": "payroll",
-      "menu": "工资 → 工资核算 → 工资工作台 → 工资封存与更正 → 已确认工资 → 税务依据",
+      "entry": "incomeRecognition",
+      "menu": "工资 → 个税扣缴 → 所得确认",
       "unit": "一份已确认工资按税务主体承担的税款",
       "identity": "确认工资、责任主体及原评估修订",
       "dates": "按人员和所属月核定，原依据版本及确认时刻随采用留存。",
@@ -2506,24 +2527,32 @@
       "contract": "docs/architecture/target/modules/m11.md",
       "evidence": [
         "docs/verification/226-payroll-settlement.md",
-        "docs/verification/223-settlement-reconciliation.md"
+        "docs/verification/223-settlement-reconciliation.md",
+        "docs/verification/326-payroll-catalog.md"
       ],
       "slices": [
         "适用税务评估与承诺"
       ],
-      "verifiedScope": "同额换主体后原主体累计归零，新主体承担原税款。",
-      "roles": "随工资确认由税务域记账，核算员核对原依据。",
-      "entrySummary": "工资 → 工资核算 → 工资工作台 → 工资封存与更正 → 已确认工资 → 税务依据。选择工资期和任职，再按原号查看。",
-      "lifecycle": "正式封存时记账，更换主体时分别转出、转入并留存原承诺。",
-      "selection": "选择两个税务主体先后承接同一工资税款的确认链。",
-      "reviewConditions": "同时核对各主体余额、确认链和原评估。",
-      "pageSource": "apps/web/src/features/payroll/Assessment.tsx",
-      "serverSource": "internal/contexts/tax/infra/postgres/assessment.go",
+      "verifiedScope": "核对目录中的「所得确认控制记录」与「所得确认」的对应关系。目录权限不授予业务办理权。",
+      "roles": "获权个税经办人核对工资及付款依据，另按职责确认所得。",
+      "entrySummary": "工资 → 个税扣缴 → 所得确认。按任职和所属月核对原件，查阅范围以当前授权为准。",
+      "lifecycle": "正式封存记录税务承诺。确认实际所得后才记入累计账。",
+      "selection": "从业务对象目录查询「所得确认控制记录」，进入「所得确认」核对。",
+      "reviewConditions": "职责、代理期限或管理范围变化后，重新核对入口和业务资料的查阅权限。",
+      "pageSource": "apps/web/src/features/payroll/IncomeControl.tsx",
+      "serverSource": "internal/bootstrap/statutory_routes.go",
       "testCases": [
         {
           "file": "internal/bootstrap/payroll_settlement_reconciliation_integration_test.go",
           "name": "TestPayrollStatutoryChanges226"
+        },
+        {
+          "file": "tests/e2e/payroll045.spec.ts",
+          "name": "045 实口 040 目录逐项按权办理及返回 1440×900"
         }
+      ],
+      "aliases": [
+        "工资税务承诺"
       ]
     },
     {
@@ -2531,8 +2560,8 @@
       "module": "M12",
       "name": "参缴义务",
       "model": "业务对象／业务记录",
-      "entry": "person",
-      "menu": "人员 → 人员 → 职务信息 → 工时与税费 → 参缴义务",
+      "entry": "contributionObligation",
+      "menu": "工资 → 参缴 → 参缴义务",
       "unit": "一人一个月的一份参缴依据",
       "identity": "人员、所属月和参缴义务修订",
       "dates": "按人员和所属月核定，原依据版本及确认时刻随采用留存。",
@@ -2540,23 +2569,28 @@
       "contract": "docs/architecture/target/modules/m12.md",
       "evidence": [
         "docs/verification/226-payroll-settlement.md",
-        "docs/verification/223-settlement-reconciliation.md"
+        "docs/verification/223-settlement-reconciliation.md",
+        "docs/verification/326-payroll-catalog.md"
       ],
       "slices": [
         "参缴义务与工资实扣"
       ],
-      "verifiedScope": "只更改参缴依据会触发封存复核，单位缴费保留任职及主体。",
-      "roles": "参缴经办人确认地区、主体和金额，核算员核对采用。",
-      "entrySummary": "人员 → 人员 → 职务信息 → 工时与税费 → 参缴义务。工资封存页也可按采用修订查阅来源。",
-      "lifecycle": "更正个人与单位缴费后形成新修订，旧义务仍可查回。",
-      "selection": "选择同一人同月变更参缴主体的两份依据。",
-      "reviewConditions": "复核个人实扣、单位费用和适用期原件。",
+      "verifiedScope": "核对目录中的「参缴义务」与「参缴义务」的对应关系。目录权限不授予业务办理权。",
+      "roles": "获权参缴经办人按经办账户和人员核对。",
+      "entrySummary": "工资 → 参缴 → 参缴义务。按任职和所属月核对原件，查阅范围以当前授权为准。",
+      "lifecycle": "按任职和月份核定应缴，重新核定保留原版及差额。",
+      "selection": "从业务对象目录查询「参缴义务」，进入「参缴义务」核对。",
+      "reviewConditions": "职责、代理期限或管理范围变化后，重新核对入口和业务资料的查阅权限。",
       "pageSource": "apps/web/src/features/payroll/Assessment.tsx",
-      "serverSource": "internal/contexts/contribution/infra/postgres/obligation.go",
+      "serverSource": "internal/bootstrap/statutory_routes.go",
       "testCases": [
         {
           "file": "internal/bootstrap/payroll_settlement_reconciliation_integration_test.go",
           "name": "TestPayrollStatutoryChanges226"
+        },
+        {
+          "file": "tests/e2e/payroll045.spec.ts",
+          "name": "045 实口 040 目录逐项按权办理及返回 1440×900"
         }
       ]
     },
@@ -2566,7 +2600,7 @@
       "name": "工资参缴实扣",
       "model": "业务对象／业务记录",
       "entry": "payroll",
-      "menu": "工资 → 工资核算 → 工资工作台 → 工资封存与更正 → 已确认工资 → 参缴依据",
+      "menu": "工资 → 工资核算 → 工资工作台",
       "unit": "一份已确认工资按主体承担的个人实扣",
       "identity": "确认工资、参缴主体及原参缴依据",
       "dates": "按人员和所属月核定，原依据版本及确认时刻随采用留存。",
@@ -2574,23 +2608,28 @@
       "contract": "docs/architecture/target/modules/m12.md",
       "evidence": [
         "docs/verification/226-payroll-settlement.md",
-        "docs/verification/223-settlement-reconciliation.md"
+        "docs/verification/223-settlement-reconciliation.md",
+        "docs/verification/326-payroll-catalog.md"
       ],
       "slices": [
         "参缴义务与工资实扣"
       ],
-      "verifiedScope": "原主体实扣累计归零，新主体金额与应扣义务一致。",
-      "roles": "参缴经办人提供义务，工资确认后由参缴域留存实扣。",
-      "entrySummary": "工资 → 工资核算 → 工资工作台 → 工资封存与更正 → 已确认工资 → 参缴依据。选择工资期和任职，再按原号查看。",
-      "lifecycle": "正式确认按采用义务记账，变更主体时分别记入转出、转入。",
-      "selection": "选择发生同额参缴主体变更的工资更正确认。",
-      "reviewConditions": "更改主体后核对历次确认、个人实扣和单位费用来源。",
-      "pageSource": "apps/web/src/features/payroll/Assessment.tsx",
-      "serverSource": "internal/contexts/contribution/infra/postgres/obligation.go",
+      "verifiedScope": "核对目录中的「工资参缴实扣」与「工资工作台」的对应关系。目录权限不授予业务办理权。",
+      "roles": "获权工资核算人员核对实扣。查看参缴原件另核查阅权限。",
+      "entrySummary": "工资 → 工资核算 → 工资工作台。按任职和所属月核对原件，查阅范围以当前授权为准。",
+      "lifecycle": "正式封存时登记实际扣款。实扣不代表已经缴付。",
+      "selection": "从业务对象目录查询「工资参缴实扣」，进入「工资工作台」核对。",
+      "reviewConditions": "职责、代理期限或管理范围变化后，重新核对入口和业务资料的查阅权限。",
+      "pageSource": "apps/web/src/features/payroll/PrepareDesk.tsx",
+      "serverSource": "internal/bootstrap/regular_payroll_routes.go",
       "testCases": [
         {
           "file": "internal/bootstrap/payroll_settlement_reconciliation_integration_test.go",
           "name": "TestPayrollStatutoryChanges226"
+        },
+        {
+          "file": "tests/e2e/payroll045.spec.ts",
+          "name": "045 实口 040 目录逐项按权办理及返回 1440×900"
         }
       ]
     },
@@ -3277,6 +3316,720 @@
         {
           "file": "internal/bootstrap/hr_service_report_integration_test.go",
           "name": "TestHRServiceReportActualTermsAndOriginals"
+        }
+      ]
+    },
+    {
+      "key": "incomeProposal",
+      "module": "M10",
+      "name": "拟发清单",
+      "model": "业务对象／业务记录",
+      "menu": "工资 → 工资核算 → 工资工作台 → 拟发清单",
+      "unit": "同一人员一次拟发及其全部成员行",
+      "identity": "拟发清单号、版本、人员和工资期",
+      "dates": "工资所属期与拟支付日分列。",
+      "state": "delivered",
+      "contract": "docs/specs/m10/040-pay-group-entry-rules.md",
+      "roles": "获权工资核算员拟发，封存员另按权限核对清单。",
+      "entrySummary": "工资 → 工资核算 → 工资工作台 → 拟发清单。选择获权试算建立清单；同月追加引用前结果和新来源。",
+      "lifecycle": "选择获权试算建立清单；同月追加引用前结果和新来源。",
+      "entry": "payroll",
+      "slices": [
+        "工资组、成员日历与多来源试算"
+      ],
+      "selection": "从业务对象目录查询「拟发清单」，进入「工资工作台」核对。",
+      "reviewConditions": "职责、代理期限或管理范围变化后，重新核对入口和业务资料的查阅权限。",
+      "verifiedScope": "核对目录中的「拟发清单」与「工资工作台」的对应关系。目录权限不授予业务办理权。",
+      "pageSource": "apps/web/src/features/payroll/PrepareDesk.tsx",
+      "serverSource": "internal/bootstrap/regular_payroll_routes.go",
+      "evidence": [
+        "docs/verification/326-payroll-catalog.md"
+      ],
+      "testCases": [
+        {
+          "file": "tests/e2e/payroll045.spec.ts",
+          "name": "045 实口 040 目录逐项按权办理及返回 1440×900"
+        }
+      ]
+    },
+    {
+      "key": "balanceDefinition",
+      "module": "M10",
+      "name": "累计指标定义",
+      "model": "规则配置",
+      "menu": "工资 → 工资配置 → 累计指标定义",
+      "unit": "一个指标的一版定义及全套成员",
+      "identity": "指标号、生效记录和修订",
+      "dates": "生效日及适用期间，原采用绑定定义版。",
+      "state": "delivered",
+      "contract": "docs/specs/m10/040-pay-group-entry-rules.md",
+      "roles": "累计设置、期初办理与工资累计查询分别授权。",
+      "entrySummary": "工资 → 工资配置 → 累计指标定义。维护累计层级、维度、成员和符号。",
+      "lifecycle": "维护累计层级、维度、成员和符号。",
+      "entry": "balanceDefinition",
+      "slices": [
+        "工资组、成员日历与多来源试算"
+      ],
+      "selection": "从业务对象目录查询「累计指标定义」，进入「累计指标定义」核对。",
+      "reviewConditions": "职责、代理期限或管理范围变化后，重新核对入口和业务资料的查阅权限。",
+      "verifiedScope": "核对目录中的「累计指标定义」与「累计指标定义」的对应关系。目录权限不授予业务办理权。",
+      "pageSource": "apps/web/src/features/payroll/Definitions.tsx",
+      "serverSource": "internal/bootstrap/regular_payroll_routes.go",
+      "evidence": [
+        "docs/verification/326-payroll-catalog.md"
+      ],
+      "testCases": [
+        {
+          "file": "tests/e2e/payroll045.spec.ts",
+          "name": "045 实口 040 目录逐项按权办理及返回 1440×900"
+        }
+      ]
+    },
+    {
+      "key": "payrollOpening",
+      "module": "M10",
+      "name": "工资累计期初",
+      "model": "业务对象／业务记录",
+      "menu": "工资 → 工资核算 → 工资累计 → 期初",
+      "unit": "一批工资累计期初及其全部原行",
+      "identity": "期初批号及修订",
+      "dates": "按工资累计覆盖截止月登记。",
+      "state": "delivered",
+      "contract": "docs/specs/m10/040-pay-group-entry-rules.md",
+      "roles": "累计设置、期初办理与工资累计查询分别授权。",
+      "entrySummary": "工资 → 工资核算 → 工资累计 → 期初。登记期初，按批查回各行及其采用。",
+      "lifecycle": "登记期初，按批查回各行及其采用。",
+      "aliases": [
+        "工资期初"
+      ],
+      "entry": "payrollBalance",
+      "slices": [
+        "工资组、成员日历与多来源试算"
+      ],
+      "selection": "从业务对象目录查询「工资累计期初」，进入「工资累计」核对。",
+      "reviewConditions": "职责、代理期限或管理范围变化后，重新核对入口和业务资料的查阅权限。",
+      "verifiedScope": "核对目录中的「工资累计期初」与「工资累计」的对应关系。目录权限不授予业务办理权。",
+      "pageSource": "apps/web/src/features/payroll/BalanceDesk.tsx",
+      "serverSource": "internal/bootstrap/regular_payroll_routes.go",
+      "evidence": [
+        "docs/verification/326-payroll-catalog.md"
+      ],
+      "testCases": [
+        {
+          "file": "tests/e2e/payroll045.spec.ts",
+          "name": "045 实口 040 目录逐项按权办理及返回 1440×900"
+        }
+      ]
+    },
+    {
+      "key": "payrollOpeningLine",
+      "module": "M10",
+      "name": "工资累计期初行",
+      "model": "业务对象／业务记录",
+      "menu": "工资 → 工资核算 → 工资累计 → 期初 → 明细",
+      "unit": "一批期初中的一条指标原行，随整批保存",
+      "identity": "期初批号和原行号",
+      "dates": "沿所属批次的截止月。",
+      "state": "delivered",
+      "contract": "docs/specs/m10/040-pay-group-entry-rules.md",
+      "roles": "累计设置、期初办理与工资累计查询分别授权。",
+      "entrySummary": "工资 → 工资核算 → 工资累计 → 期初 → 明细。按原行查看人员、责任主体、指标和期初数。",
+      "lifecycle": "按原行查看人员、责任主体、指标和期初数。",
+      "parent": "payrollOpening",
+      "entry": "payrollBalance",
+      "slices": [
+        "工资组、成员日历与多来源试算"
+      ],
+      "selection": "从业务对象目录查询「工资累计期初行」，进入「工资累计」核对。",
+      "reviewConditions": "职责、代理期限或管理范围变化后，重新核对入口和业务资料的查阅权限。",
+      "verifiedScope": "核对目录中的「工资累计期初行」与「工资累计」的对应关系。目录权限不授予业务办理权。",
+      "pageSource": "apps/web/src/features/payroll/BalanceDesk.tsx",
+      "serverSource": "internal/bootstrap/regular_payroll_routes.go",
+      "evidence": [
+        "docs/verification/326-payroll-catalog.md"
+      ],
+      "testCases": [
+        {
+          "file": "tests/e2e/payroll045.spec.ts",
+          "name": "045 实口 040 目录逐项按权办理及返回 1440×900"
+        }
+      ]
+    },
+    {
+      "key": "payrollBalance",
+      "module": "M10",
+      "name": "工资累计",
+      "model": "业务对象／业务记录",
+      "menu": "工资 → 工资核算 → 工资累计",
+      "unit": "一个指标在相应维度和累计期间的账",
+      "identity": "指标、人员、薪资责任主体、适用任职维度和期间",
+      "dates": "按指标期间及已入账序号查询。",
+      "state": "delivered",
+      "contract": "docs/specs/m10/040-pay-group-entry-rules.md",
+      "roles": "累计设置、期初办理与工资累计查询分别授权。",
+      "entrySummary": "工资 → 工资核算 → 工资累计。按原口径查看累计，区分预测和已入账。",
+      "lifecycle": "按原口径查看累计，区分预测和已入账。",
+      "entry": "payrollBalance",
+      "slices": [
+        "工资组、成员日历与多来源试算"
+      ],
+      "selection": "从业务对象目录查询「工资累计」，进入「工资累计」核对。",
+      "reviewConditions": "职责、代理期限或管理范围变化后，重新核对入口和业务资料的查阅权限。",
+      "verifiedScope": "核对目录中的「工资累计」与「工资累计」的对应关系。目录权限不授予业务办理权。",
+      "pageSource": "apps/web/src/features/payroll/BalanceDesk.tsx",
+      "serverSource": "internal/bootstrap/regular_payroll_routes.go",
+      "evidence": [
+        "docs/verification/326-payroll-catalog.md"
+      ],
+      "testCases": [
+        {
+          "file": "tests/e2e/payroll045.spec.ts",
+          "name": "045 实口 040 目录逐项按权办理及返回 1440×900"
+        }
+      ]
+    },
+    {
+      "key": "payrollBalanceEntry",
+      "module": "M10",
+      "name": "工资累计流水",
+      "model": "业务对象／业务记录",
+      "menu": "工资 → 工资核算 → 工资累计 → 流水",
+      "unit": "一笔工资累计变动，随所属交易保存",
+      "identity": "累计账、流水号和原交易号",
+      "dates": "列示所属月与记账时刻。",
+      "state": "delivered",
+      "contract": "docs/specs/m10/040-pay-group-entry-rules.md",
+      "roles": "累计设置、期初办理与工资累计查询分别授权。",
+      "entrySummary": "工资 → 工资核算 → 工资累计 → 流水。从流水查看来源、原版及本次变动。",
+      "lifecycle": "从流水查看来源、原版及本次变动。",
+      "parent": "payrollBalance",
+      "entry": "payrollBalance",
+      "slices": [
+        "工资组、成员日历与多来源试算"
+      ],
+      "selection": "从业务对象目录查询「工资累计流水」，进入「工资累计」核对。",
+      "reviewConditions": "职责、代理期限或管理范围变化后，重新核对入口和业务资料的查阅权限。",
+      "verifiedScope": "核对目录中的「工资累计流水」与「工资累计」的对应关系。目录权限不授予业务办理权。",
+      "pageSource": "apps/web/src/features/payroll/BalanceDesk.tsx",
+      "serverSource": "internal/bootstrap/regular_payroll_routes.go",
+      "evidence": [
+        "docs/verification/326-payroll-catalog.md"
+      ],
+      "testCases": [
+        {
+          "file": "tests/e2e/payroll045.spec.ts",
+          "name": "045 实口 040 目录逐项按权办理及返回 1440×900"
+        }
+      ]
+    },
+    {
+      "key": "withholdingRegistration",
+      "module": "M11",
+      "name": "扣缴义务人登记",
+      "model": "业务对象／业务记录",
+      "menu": "工资 → 个税扣缴 → 扣缴义务人登记",
+      "unit": "一个扣缴范围的一份登记版本",
+      "identity": "扣缴范围、登记原号和修订",
+      "dates": "按登记适用日定位税区和原版。",
+      "state": "delivered",
+      "contract": "docs/specs/m10/040-pay-group-entry-rules.md",
+      "roles": "获权税务配置员按实际扣缴主体维护。",
+      "entrySummary": "工资 → 个税扣缴 → 扣缴义务人登记。选择有扣缴用途的主体建立登记，保留既有采用。",
+      "lifecycle": "选择有扣缴用途的主体建立登记，保留既有采用。",
+      "entry": "withholdingRegistration",
+      "slices": [
+        "适用税务评估与承诺"
+      ],
+      "selection": "从业务对象目录查询「扣缴义务人登记」，进入「扣缴义务人登记」核对。",
+      "reviewConditions": "职责、代理期限或管理范围变化后，重新核对入口和业务资料的查阅权限。",
+      "verifiedScope": "核对目录中的「扣缴义务人登记」与「扣缴义务人登记」的对应关系。目录权限不授予业务办理权。",
+      "pageSource": "apps/web/src/features/payroll/SourceDesk.tsx",
+      "serverSource": "internal/bootstrap/statutory_routes.go",
+      "evidence": [
+        "docs/verification/326-payroll-catalog.md"
+      ],
+      "testCases": [
+        {
+          "file": "tests/e2e/payroll045.spec.ts",
+          "name": "045 实口 040 目录逐项按权办理及返回 1440×900"
+        }
+      ]
+    },
+    {
+      "key": "taxPolicy",
+      "module": "M11",
+      "name": "税务规则",
+      "model": "规则配置",
+      "menu": "工资 → 个税扣缴 → 税务规则",
+      "unit": "一项规则的一个适用版本",
+      "identity": "规则原号及版本",
+      "dates": "公布日与适用起日分别保留。",
+      "state": "delivered",
+      "contract": "docs/specs/m10/040-pay-group-entry-rules.md",
+      "roles": "获权税务配置员按实际扣缴主体维护。",
+      "entrySummary": "工资 → 个税扣缴 → 税务规则。按适用期核对规则及原版。",
+      "lifecycle": "按适用期核对规则及原版。",
+      "entry": "taxPolicy",
+      "slices": [
+        "适用税务评估与承诺"
+      ],
+      "selection": "从业务对象目录查询「税务规则」，进入「税务规则」核对。",
+      "reviewConditions": "职责、代理期限或管理范围变化后，重新核对入口和业务资料的查阅权限。",
+      "verifiedScope": "核对目录中的「税务规则」与「税务规则」的对应关系。目录权限不授予业务办理权。",
+      "pageSource": "apps/web/src/features/payroll/SourceDesk.tsx",
+      "serverSource": "internal/bootstrap/statutory_routes.go",
+      "evidence": [
+        "docs/verification/326-payroll-catalog.md"
+      ],
+      "testCases": [
+        {
+          "file": "tests/e2e/payroll045.spec.ts",
+          "name": "045 实口 040 目录逐项按权办理及返回 1440×900"
+        }
+      ]
+    },
+    {
+      "key": "taxIdentity",
+      "module": "M11",
+      "name": "税收身份",
+      "model": "业务对象／业务记录",
+      "menu": "工资 → 个税扣缴 → 税收身份",
+      "unit": "一人在一个适用段的身份记录",
+      "identity": "人员、身份记录号和修订",
+      "dates": "按实际适用期间判断。",
+      "state": "delivered",
+      "contract": "docs/specs/m10/040-pay-group-entry-rules.md",
+      "roles": "获权税务经办人按扣缴范围及人员办理，查询和维护分别授权。",
+      "entrySummary": "工资 → 个税扣缴 → 税收身份。按登记及原件核对适用身份。",
+      "lifecycle": "按登记及原件核对适用身份。",
+      "entry": "taxIdentity",
+      "slices": [
+        "适用税务评估与承诺"
+      ],
+      "selection": "从业务对象目录查询「税收身份」，进入「税收身份」核对。",
+      "reviewConditions": "职责、代理期限或管理范围变化后，重新核对入口和业务资料的查阅权限。",
+      "verifiedScope": "核对目录中的「税收身份」与「税收身份」的对应关系。目录权限不授予业务办理权。",
+      "pageSource": "apps/web/src/features/payroll/SourceDesk.tsx",
+      "serverSource": "internal/bootstrap/statutory_routes.go",
+      "evidence": [
+        "docs/verification/326-payroll-catalog.md"
+      ],
+      "testCases": [
+        {
+          "file": "tests/e2e/payroll045.spec.ts",
+          "name": "045 实口 040 目录逐项按权办理及返回 1440×900"
+        }
+      ]
+    },
+    {
+      "key": "taxDeduction",
+      "module": "M11",
+      "name": "个税扣除信息",
+      "model": "业务对象／业务记录",
+      "menu": "工资 → 个税扣缴 → 个税扣除信息",
+      "unit": "一人的一项扣除选择",
+      "identity": "人员、扣除项目、选择原号和修订",
+      "dates": "按扣除归属期及选择适用段查询。",
+      "state": "delivered",
+      "contract": "docs/specs/m10/040-pay-group-entry-rules.md",
+      "roles": "获权税务经办人按扣缴范围及人员办理，查询和维护分别授权。",
+      "entrySummary": "工资 → 个税扣缴 → 个税扣除信息。核对登记范围、扣除选择与已享明细。",
+      "lifecycle": "核对登记范围、扣除选择与已享明细。",
+      "entry": "taxDeduction",
+      "slices": [
+        "适用税务评估与承诺"
+      ],
+      "selection": "从业务对象目录查询「个税扣除信息」，进入「个税扣除信息」核对。",
+      "reviewConditions": "职责、代理期限或管理范围变化后，重新核对入口和业务资料的查阅权限。",
+      "verifiedScope": "核对目录中的「个税扣除信息」与「个税扣除信息」的对应关系。目录权限不授予业务办理权。",
+      "pageSource": "apps/web/src/features/payroll/SourceDesk.tsx",
+      "serverSource": "internal/bootstrap/statutory_routes.go",
+      "evidence": [
+        "docs/verification/326-payroll-catalog.md"
+      ],
+      "testCases": [
+        {
+          "file": "tests/e2e/payroll045.spec.ts",
+          "name": "045 实口 040 目录逐项按权办理及返回 1440×900"
+        }
+      ]
+    },
+    {
+      "key": "taxOpening",
+      "module": "M11",
+      "name": "税务期初",
+      "model": "业务对象／业务记录",
+      "menu": "工资 → 个税扣缴 → 税务累计账 → 期初",
+      "unit": "一批税务期初及其全部原行",
+      "identity": "期初批号和修订",
+      "dates": "按纳税年度及覆盖截止月登记。",
+      "state": "delivered",
+      "contract": "docs/specs/m10/040-pay-group-entry-rules.md",
+      "roles": "获权税务经办人按扣缴范围及人员办理，查询和维护分别授权。",
+      "entrySummary": "工资 → 个税扣缴 → 税务累计账 → 期初。按批核对期初收入、扣除和已预扣额。",
+      "lifecycle": "按批核对期初收入、扣除和已预扣额。",
+      "aliases": [
+        "个税期初"
+      ],
+      "entry": "taxLedger",
+      "slices": [
+        "适用税务评估与承诺"
+      ],
+      "selection": "从业务对象目录查询「税务期初」，进入「税务累计账」核对。",
+      "reviewConditions": "职责、代理期限或管理范围变化后，重新核对入口和业务资料的查阅权限。",
+      "verifiedScope": "核对目录中的「税务期初」与「税务累计账」的对应关系。目录权限不授予业务办理权。",
+      "pageSource": "apps/web/src/features/payroll/TaxLedger.tsx",
+      "serverSource": "internal/bootstrap/statutory_routes.go",
+      "evidence": [
+        "docs/verification/326-payroll-catalog.md"
+      ],
+      "testCases": [
+        {
+          "file": "tests/e2e/payroll045.spec.ts",
+          "name": "045 实口 040 目录逐项按权办理及返回 1440×900"
+        }
+      ]
+    },
+    {
+      "key": "taxOpeningLine",
+      "module": "M11",
+      "name": "税务期初行",
+      "model": "业务对象／业务记录",
+      "menu": "工资 → 个税扣缴 → 税务累计账 → 期初 → 明细",
+      "unit": "期初中的一条原行，随整批保存",
+      "identity": "期初批号和原行号",
+      "dates": "沿原批年度和截止月。",
+      "state": "delivered",
+      "contract": "docs/specs/m10/040-pay-group-entry-rules.md",
+      "roles": "获权税务经办人按扣缴范围及人员办理，查询和维护分别授权。",
+      "entrySummary": "工资 → 个税扣缴 → 税务累计账 → 期初 → 明细。按原行复核人员、扣缴范围和采用。",
+      "lifecycle": "按原行复核人员、扣缴范围和采用。",
+      "parent": "taxOpening",
+      "entry": "taxLedger",
+      "slices": [
+        "适用税务评估与承诺"
+      ],
+      "selection": "从业务对象目录查询「税务期初行」，进入「税务累计账」核对。",
+      "reviewConditions": "职责、代理期限或管理范围变化后，重新核对入口和业务资料的查阅权限。",
+      "verifiedScope": "核对目录中的「税务期初行」与「税务累计账」的对应关系。目录权限不授予业务办理权。",
+      "pageSource": "apps/web/src/features/payroll/TaxLedger.tsx",
+      "serverSource": "internal/bootstrap/statutory_routes.go",
+      "evidence": [
+        "docs/verification/326-payroll-catalog.md"
+      ],
+      "testCases": [
+        {
+          "file": "tests/e2e/payroll045.spec.ts",
+          "name": "045 实口 040 目录逐项按权办理及返回 1440×900"
+        }
+      ]
+    },
+    {
+      "key": "taxLedger",
+      "module": "M11",
+      "name": "税务累计账",
+      "model": "业务对象／业务记录",
+      "menu": "工资 → 个税扣缴 → 税务累计账",
+      "unit": "一人在一个扣缴范围的年度账",
+      "identity": "人员、扣缴范围和所得年度",
+      "dates": "由实际所得日确定归属。",
+      "state": "delivered",
+      "contract": "docs/specs/m10/040-pay-group-entry-rules.md",
+      "roles": "获权税务经办人按扣缴范围及人员办理，查询和维护分别授权。",
+      "entrySummary": "工资 → 个税扣缴 → 税务累计账。按确认顺序查税务累计与原始流水。",
+      "lifecycle": "按确认顺序查税务累计与原始流水。",
+      "entry": "taxLedger",
+      "slices": [
+        "适用税务评估与承诺"
+      ],
+      "selection": "从业务对象目录查询「税务累计账」，进入「税务累计账」核对。",
+      "reviewConditions": "职责、代理期限或管理范围变化后，重新核对入口和业务资料的查阅权限。",
+      "verifiedScope": "核对目录中的「税务累计账」与「税务累计账」的对应关系。目录权限不授予业务办理权。",
+      "pageSource": "apps/web/src/features/payroll/TaxLedger.tsx",
+      "serverSource": "internal/bootstrap/statutory_routes.go",
+      "evidence": [
+        "docs/verification/326-payroll-catalog.md"
+      ],
+      "testCases": [
+        {
+          "file": "tests/e2e/payroll045.spec.ts",
+          "name": "045 实口 040 目录逐项按权办理及返回 1440×900"
+        }
+      ]
+    },
+    {
+      "key": "taxLedgerEntry",
+      "module": "M11",
+      "name": "税务累计流水",
+      "model": "业务对象／业务记录",
+      "menu": "工资 → 个税扣缴 → 税务累计账 → 流水",
+      "unit": "一笔已确认变动，随所属交易保存",
+      "identity": "税务累计账、流水号及原件号",
+      "dates": "列示所得日与记账时刻。",
+      "state": "delivered",
+      "contract": "docs/specs/m10/040-pay-group-entry-rules.md",
+      "roles": "获权税务经办人按扣缴范围及人员办理，查询和维护分别授权。",
+      "entrySummary": "工资 → 个税扣缴 → 税务累计账 → 流水。按流水核对原收入、已享扣除和预扣。",
+      "lifecycle": "按流水核对原收入、已享扣除和预扣。",
+      "parent": "taxLedger",
+      "entry": "taxLedger",
+      "slices": [
+        "适用税务评估与承诺"
+      ],
+      "selection": "从业务对象目录查询「税务累计流水」，进入「税务累计账」核对。",
+      "reviewConditions": "职责、代理期限或管理范围变化后，重新核对入口和业务资料的查阅权限。",
+      "verifiedScope": "核对目录中的「税务累计流水」与「税务累计账」的对应关系。目录权限不授予业务办理权。",
+      "pageSource": "apps/web/src/features/payroll/TaxLedger.tsx",
+      "serverSource": "internal/bootstrap/statutory_routes.go",
+      "evidence": [
+        "docs/verification/326-payroll-catalog.md"
+      ],
+      "testCases": [
+        {
+          "file": "tests/e2e/payroll045.spec.ts",
+          "name": "045 实口 040 目录逐项按权办理及返回 1440×900"
+        }
+      ]
+    },
+    {
+      "key": "incomeItemPlan",
+      "module": "M11",
+      "name": "所得明细处理计划",
+      "model": "业务对象／业务记录",
+      "menu": "工资 → 个税扣缴 → 所得确认 → 所得明细处理计划",
+      "unit": "一条所得成员计划，随控制记录保存",
+      "identity": "所得确认控制记录、成员号和计划版",
+      "dates": "拟支付日与实际所得日分开。",
+      "state": "delivered",
+      "contract": "docs/specs/m10/040-pay-group-entry-rules.md",
+      "roles": "获权税务经办人按扣缴范围及人员办理，查询和维护分别授权。",
+      "entrySummary": "工资 → 个税扣缴 → 所得确认 → 所得明细处理计划。核对成员来源与处理顺序。",
+      "lifecycle": "核对成员来源与处理顺序。",
+      "parent": "taxCommitment",
+      "aliases": [
+        "所得成员明细"
+      ],
+      "entry": "incomeRecognition",
+      "slices": [
+        "适用税务评估与承诺"
+      ],
+      "selection": "从业务对象目录查询「所得明细处理计划」，进入「所得确认」核对。",
+      "reviewConditions": "职责、代理期限或管理范围变化后，重新核对入口和业务资料的查阅权限。",
+      "verifiedScope": "核对目录中的「所得明细处理计划」与「所得确认」的对应关系。目录权限不授予业务办理权。",
+      "pageSource": "apps/web/src/features/payroll/IncomeControl.tsx",
+      "serverSource": "internal/bootstrap/statutory_routes.go",
+      "evidence": [
+        "docs/verification/326-payroll-catalog.md"
+      ],
+      "testCases": [
+        {
+          "file": "tests/e2e/payroll045.spec.ts",
+          "name": "045 实口 040 目录逐项按权办理及返回 1440×900"
+        }
+      ]
+    },
+    {
+      "key": "incomeRecognition",
+      "module": "M11",
+      "name": "所得确认",
+      "model": "业务对象／业务记录",
+      "menu": "工资 → 个税扣缴 → 所得确认",
+      "unit": "一次整笔所得确认及其原行依据",
+      "identity": "确认原号、控制记录及成员引用",
+      "dates": "独立实付依据提供所得日，另记确认时刻。",
+      "state": "delivered",
+      "contract": "docs/specs/m10/040-pay-group-entry-rules.md",
+      "roles": "获权税务经办人按扣缴范围及人员办理，查询和维护分别授权。",
+      "entrySummary": "工资 → 个税扣缴 → 所得确认。核对支付和扣缴依据后确认，凭原号查看。",
+      "lifecycle": "核对支付和扣缴依据后确认，凭原号查看。",
+      "entry": "incomeRecognition",
+      "slices": [
+        "适用税务评估与承诺"
+      ],
+      "selection": "从业务对象目录查询「所得确认」，进入「所得确认」核对。",
+      "reviewConditions": "职责、代理期限或管理范围变化后，重新核对入口和业务资料的查阅权限。",
+      "verifiedScope": "核对目录中的「所得确认」与「所得确认」的对应关系。目录权限不授予业务办理权。",
+      "pageSource": "apps/web/src/features/payroll/IncomeControl.tsx",
+      "serverSource": "internal/bootstrap/statutory_routes.go",
+      "evidence": [
+        "docs/verification/326-payroll-catalog.md"
+      ],
+      "testCases": [
+        {
+          "file": "tests/e2e/payroll045.spec.ts",
+          "name": "045 实口 040 目录逐项按权办理及返回 1440×900"
+        }
+      ]
+    },
+    {
+      "key": "agencyAccount",
+      "module": "M12",
+      "name": "社保公积金经办账户",
+      "model": "业务对象／业务记录",
+      "menu": "工资 → 参缴 → 经办账户",
+      "unit": "一个经办账户及其适用版本",
+      "identity": "账户号及修订",
+      "dates": "按账户适用期间选版。",
+      "state": "delivered",
+      "contract": "docs/specs/m10/040-pay-group-entry-rules.md",
+      "roles": "获权参缴配置员按真实主体及用途维护。",
+      "entrySummary": "工资 → 参缴 → 经办账户。分别维护社保与公积金账户及参缴地。",
+      "lifecycle": "分别维护社保与公积金账户及参缴地。",
+      "aliases": [
+        "经办账户"
+      ],
+      "entry": "agencyAccount",
+      "slices": [
+        "参缴义务与工资实扣"
+      ],
+      "selection": "从业务对象目录查询「社保公积金经办账户」，进入「经办账户」核对。",
+      "reviewConditions": "职责、代理期限或管理范围变化后，重新核对入口和业务资料的查阅权限。",
+      "verifiedScope": "核对目录中的「社保公积金经办账户」与「经办账户」的对应关系。目录权限不授予业务办理权。",
+      "pageSource": "apps/web/src/features/payroll/SourceDesk.tsx",
+      "serverSource": "internal/bootstrap/statutory_routes.go",
+      "evidence": [
+        "docs/verification/326-payroll-catalog.md"
+      ],
+      "testCases": [
+        {
+          "file": "tests/e2e/payroll045.spec.ts",
+          "name": "045 实口 040 目录逐项按权办理及返回 1440×900"
+        }
+      ]
+    },
+    {
+      "key": "contributionPolicy",
+      "module": "M12",
+      "name": "参缴规则",
+      "model": "规则配置",
+      "menu": "工资 → 参缴 → 参缴规则",
+      "unit": "一项参缴政策的适用版本",
+      "identity": "政策号、险种及修订",
+      "dates": "公布日和适用起日分别保留。",
+      "state": "delivered",
+      "contract": "docs/specs/m10/040-pay-group-entry-rules.md",
+      "roles": "获权参缴配置员按真实主体及用途维护。",
+      "entrySummary": "工资 → 参缴 → 参缴规则。按参缴地及险种核对适用政策。",
+      "lifecycle": "按参缴地及险种核对适用政策。",
+      "entry": "contributionPolicy",
+      "slices": [
+        "参缴义务与工资实扣"
+      ],
+      "selection": "从业务对象目录查询「参缴规则」，进入「参缴规则」核对。",
+      "reviewConditions": "职责、代理期限或管理范围变化后，重新核对入口和业务资料的查阅权限。",
+      "verifiedScope": "核对目录中的「参缴规则」与「参缴规则」的对应关系。目录权限不授予业务办理权。",
+      "pageSource": "apps/web/src/features/payroll/SourceDesk.tsx",
+      "serverSource": "internal/bootstrap/statutory_routes.go",
+      "evidence": [
+        "docs/verification/326-payroll-catalog.md"
+      ],
+      "testCases": [
+        {
+          "file": "tests/e2e/payroll045.spec.ts",
+          "name": "045 实口 040 目录逐项按权办理及返回 1440×900"
+        }
+      ]
+    },
+    {
+      "key": "contributionEnrollment",
+      "module": "M12",
+      "name": "参保与缴存登记",
+      "model": "业务对象／业务记录",
+      "menu": "工资 → 参缴 → 参保与缴存登记",
+      "unit": "一个人的一项参加关系及其版本",
+      "identity": "人员、经办账户、登记号和修订",
+      "dates": "按参加关系的有效期间定位。",
+      "state": "delivered",
+      "contract": "docs/specs/m10/040-pay-group-entry-rules.md",
+      "roles": "参缴经办人按账户和人员范围办理，单位费用另行授权。",
+      "entrySummary": "工资 → 参缴 → 参保与缴存登记。选择账户和人员登记适用险种及参加期间。",
+      "lifecycle": "选择账户和人员登记适用险种及参加期间。",
+      "entry": "contributionEnrollment",
+      "slices": [
+        "参缴义务与工资实扣"
+      ],
+      "selection": "从业务对象目录查询「参保与缴存登记」，进入「参保与缴存登记」核对。",
+      "reviewConditions": "职责、代理期限或管理范围变化后，重新核对入口和业务资料的查阅权限。",
+      "verifiedScope": "核对目录中的「参保与缴存登记」与「参保与缴存登记」的对应关系。目录权限不授予业务办理权。",
+      "pageSource": "apps/web/src/features/payroll/SourceDesk.tsx",
+      "serverSource": "internal/bootstrap/statutory_routes.go",
+      "evidence": [
+        "docs/verification/326-payroll-catalog.md"
+      ],
+      "testCases": [
+        {
+          "file": "tests/e2e/payroll045.spec.ts",
+          "name": "045 实口 040 目录逐项按权办理及返回 1440×900"
+        }
+      ]
+    },
+    {
+      "key": "contributionProof",
+      "module": "M12",
+      "name": "个人缴付证明",
+      "model": "业务对象／业务记录",
+      "menu": "工资 → 参缴 → 参保与缴存登记 → 个人缴付证明",
+      "unit": "一份可独立核对的原事件行及其版本",
+      "identity": "来源事件、行号和修订",
+      "dates": "缴费期、实际缴付日分别保留。",
+      "state": "delivered",
+      "contract": "docs/specs/m10/040-pay-group-entry-rules.md",
+      "roles": "参缴经办人按账户和人员范围办理，单位费用另行授权。",
+      "entrySummary": "工资 → 参缴 → 参保与缴存登记 → 个人缴付证明。按账户、人员和险种查看原行及缴付状态。",
+      "lifecycle": "按账户、人员和险种查看原行及缴付状态。",
+      "aliases": [
+        "缴费证明"
+      ],
+      "entry": "contributionEnrollment",
+      "slices": [
+        "参缴义务与工资实扣"
+      ],
+      "selection": "从业务对象目录查询「个人缴付证明」，进入「参保与缴存登记」核对。",
+      "reviewConditions": "职责、代理期限或管理范围变化后，重新核对入口和业务资料的查阅权限。",
+      "verifiedScope": "核对目录中的「个人缴付证明」与「参保与缴存登记」的对应关系。目录权限不授予业务办理权。",
+      "pageSource": "apps/web/src/features/payroll/SourceDesk.tsx",
+      "serverSource": "internal/bootstrap/statutory_routes.go",
+      "evidence": [
+        "docs/verification/326-payroll-catalog.md"
+      ],
+      "testCases": [
+        {
+          "file": "tests/e2e/payroll045.spec.ts",
+          "name": "045 实口 040 目录逐项按权办理及返回 1440×900"
+        }
+      ]
+    },
+    {
+      "key": "obligationVersion",
+      "module": "M12",
+      "name": "应缴义务版本",
+      "model": "业务对象／业务记录",
+      "menu": "工资 → 参缴 → 参缴义务 → 应缴义务版本",
+      "unit": "一个账户和险种在原缴费期的一份核定版本",
+      "identity": "义务原号与版本",
+      "dates": "核对原缴费期、适用段及政策公布日。",
+      "state": "delivered",
+      "contract": "docs/specs/m10/040-pay-group-entry-rules.md",
+      "roles": "参缴经办人按账户和人员范围办理，单位费用另行授权。",
+      "entrySummary": "工资 → 参缴 → 参缴义务 → 应缴义务版本。核定及重核按原期留版，分别查看个人和获权单位差额。",
+      "lifecycle": "核定及重核按原期留版，分别查看个人和获权单位差额。",
+      "parent": "contributionObligation",
+      "entry": "contributionObligation",
+      "slices": [
+        "参缴义务与工资实扣"
+      ],
+      "selection": "从业务对象目录查询「应缴义务版本」，进入「参缴义务」核对。",
+      "reviewConditions": "职责、代理期限或管理范围变化后，重新核对入口和业务资料的查阅权限。",
+      "verifiedScope": "核对目录中的「应缴义务版本」与「参缴义务」的对应关系。目录权限不授予业务办理权。",
+      "pageSource": "apps/web/src/features/payroll/Assessment.tsx",
+      "serverSource": "internal/bootstrap/statutory_routes.go",
+      "evidence": [
+        "docs/verification/326-payroll-catalog.md"
+      ],
+      "testCases": [
+        {
+          "file": "tests/e2e/payroll045.spec.ts",
+          "name": "045 实口 040 目录逐项按权办理及返回 1440×900"
         }
       ]
     }

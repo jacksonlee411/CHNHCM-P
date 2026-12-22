@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"github.com/jackc/pgx/v5"
 )
@@ -52,7 +53,7 @@ func (s *Store) CompareTrials(ctx context.Context, cred f.Credentials, id, previ
 	if err != nil {
 		return p.PayrollTrialComparison{}, nil, err
 	}
-	return
+	return out, original, nil
 }
 
 // The URL establishes presentation order only. Acquire M04 locks in
@@ -79,7 +80,10 @@ WHERE t.instance_id=$1 AND t.id IN ($2,$3) ORDER BY o.person_id,t.assignment_id,
 		if e == nil {
 			e = s.requireOriginal(ctx, u, v, false)
 		}
-		if hidden(e) {
+		if e == st.PayAssignmentAbsent {
+			return nil, rightsFailure(e)
+		}
+		if IsResultHidden(e) {
 			continue
 		}
 		if e != nil {
@@ -115,7 +119,10 @@ WHERE t.instance_id=$1 AND t.id IN ($2,$3) ORDER BY o.person_id,t.assignment_id,
 		if e == nil {
 			e = s.currentStatus(ctx, u, v.Assignment, &v)
 		}
-		if hidden(e) {
+		if e == st.PayAssignmentAbsent {
+			return nil, rightsFailure(e)
+		}
+		if IsResultHidden(e) {
 			continue
 		}
 		if e != nil {

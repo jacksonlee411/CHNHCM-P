@@ -172,8 +172,25 @@ func (s *Store) calculateRegistered(ctx context.Context, g access.Guard, b p.Obl
 			}
 		}
 		for _, u := range a.uses {
-			if u.post.Assignment == b.Assignment && (!supportsDeclaredYear(u.post, v.IncomeYear) || u.post.Employment != reg.employment || u.post.Source != v.AssignmentSource) {
+			if u.post.Assignment != b.Assignment {
+				continue
+			}
+			if !supportsDeclaredYear(u.post, v.IncomeYear) || u.post.Employment != reg.employment {
 				return a, conflict()
+			}
+			if u.post.Source != v.AssignmentSource {
+				// A later personnel action may republish the same historical
+				// term. Only the adoption check has verified the stored bearing
+				// post, its original enrollment and the full current census. Finish
+				// that comparison so the different versions invalidate adoption.
+				// A new calculation must always use today's publication.
+				if saved == nil || old == nil || i >= len(old.Lines) || old.Lines[i].EnrollmentVersion != reg.Revision ||
+					!slices.ContainsFunc(saved.head, func(prior use) bool {
+						return prior.post.Assignment == b.Assignment && prior.post.Employment == reg.employment &&
+							prior.post.Employer == employer && prior.post.Source == v.AssignmentSource
+					}) {
+					return a, conflict()
+				}
 			}
 		}
 		policy, e := s.applicablePolicy(ctx, b.Authority, b.Region, v.Kind, period)

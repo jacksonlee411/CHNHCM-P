@@ -447,6 +447,10 @@ func TestFirstBusinessDirectHire(t *testing.T) {
 	bad.NewFields.Read = []string{"basis"}
 	m.cmd(m.root, bad, 400)
 	grant := firstIssue(m.managementFixture, m.account, role(a.DirectHire), nil)
+	duplicate := firstIssue(m.managementFixture, m.account, role(a.DirectHire), nil)
+	previewCoverage326(t, m.managementFixture, m.account, duplicate, true, "首聘同名")
+	firstRevoke(m.managementFixture, m.account, duplicate)
+	previewCoverage326(t, m.managementFixture, m.account, grant, false, "首聘同名")
 	history := firstIssue(m.managementFixture, m.account, role(a.DirectHireHistory), nil)
 	var issued string
 	must(t, f.admin.QueryRow(f.ctx, "SELECT role_id FROM access.grant_revision WHERE instance_id=$1 AND grant_id=$2 AND revision=1", f.instance, grant).Scan(&issued))
@@ -463,6 +467,8 @@ func TestFirstBusinessDirectHire(t *testing.T) {
 	must(t, e)
 	cred := a.Credentials{Token: m.clerk.client.Jar.Cookies(server)[0].Value}
 	store := f.runtime.Management.(*accessdb.Store)
+	checkHireBinding(t, m, store, cred, grant, x, a.DirectHire, p)
+	checkHireBinding(t, m, store, cred, history, x, a.DirectHireHistory, p)
 	check := func(expected, old bool) {
 		t.Helper()
 		must(t, pgx.BeginFunc(f.ctx, f.runtime.Pool, func(tx pgx.Tx) error {
@@ -610,8 +616,8 @@ func TestFirstBusinessDirectHire(t *testing.T) {
 	// retention limit. Keep the original records and exercise real HTTP paths.
 	original := store.GrantPeople
 	defer func() { store.GrantPeople = original }()
-	store.GrantPeople = func(context.Context, string, []string, string, int, int, bool) ([]a.QueryCandidate, int, error) {
-		return nil, 0, nil
+	store.GrantPeople = func(context.Context, string, []string, string, int, int, bool) (a.QueryCandidates, error) {
+		return a.QueryCandidates{}, nil
 	}
 	for _, path := range []string{"roles?choices=1&pageSize=100", "grants?subject=" + m.account + "&record=" + grant} {
 		view := viewMgmt(t, m.root, path)
