@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"strconv"
 	"testing"
 	"time"
 
@@ -174,5 +175,72 @@ func TestTimedDecisionKeepsClockError(t *testing.T) {
 	}
 	if g.UseError() != boom || g.ValidateUse() != boom {
 		t.Fatal("lost database failure")
+	}
+}
+
+func employmentAssignments326(count int) []queryRule {
+	rules := make([]queryRule, count)
+	for i := range rules {
+		rules[i] = queryRule{action: "employment.read", scope: "instance", fields: []string{"arrangement", "basis"}, assignment: strconv.Itoa(i)}
+	}
+	return rules
+}
+
+// An assignment predicate must be preserved for direct and department
+// grants, including a denial that could become applicable after midnight.
+func TestEmploymentAssignmentSelection326(t *testing.T) {
+	s := new(Store)
+	rules := employmentAssignments326(1000)
+	cut := time.Date(2026, 12, 23, 0, 0, 0, 0, foundation.Shanghai)
+	current := access.QueryTerm{Assignment: "999", Person: "P", Department: "D", CurrentDepartment: "D", CurrentDay: "2026-12-22", DepartmentIsCurrent: true}
+	for _, tc := range []struct {
+		label                 string
+		term                  access.QueryTerm
+		capability            bool
+		extra                 queryRule
+		permitted, continuous bool
+	}{
+		{"first", access.QueryTerm{Assignment: "0"}, false, queryRule{}, true, true},
+		{"last", current, false, queryRule{}, true, true},
+		{"unknown", access.QueryTerm{Assignment: "1000"}, false, queryRule{}, false, false},
+		{"general grant", access.QueryTerm{Assignment: "1000"}, false, queryRule{scope: "instance", fields: []string{"arrangement", "basis"}}, true, true},
+		{"capability", access.QueryTerm{}, true, queryRule{}, true, true},
+		{"partial capability", access.QueryTerm{Person: "P"}, true, queryRule{}, false, false},
+		{"specific denial", current, false, queryRule{scope: "instance", deny: true, assignment: "999"}, false, false},
+		{"all assignments denied", current, false, queryRule{scope: "instance", deny: true}, false, false},
+		{"same post at midnight", current, false, queryRule{scope: "department", scopeID: "other", deny: true, assignment: "999", from: &cut}, true, false},
+		{"other post at midnight", current, false, queryRule{scope: "department", scopeID: "other", deny: true, assignment: "998", from: &cut}, true, true},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			g := &guard{now: cut.Add(-time.Second)}
+			if tc.extra.scope != "" {
+				tc.extra.action = "employment.read"
+			}
+			allowed, err := s.employmentDecision(t.Context(), g, append(rules, tc.extra), "read", tc.term, tc.capability)
+			if err != nil || allowed != tc.permitted {
+				t.Fatalf("allowed=%t err=%v", allowed, err)
+			}
+			if allowed && (g.validateUseAt(cut) == nil) != tc.continuous {
+				t.Fatal("wrong continuity at day change")
+			}
+		})
+	}
+}
+
+func BenchmarkEmploymentAssignment326(b *testing.B) {
+	s := new(Store)
+	for _, n := range []int{20, 84, 1000} {
+		b.Run(strconv.Itoa(n), func(b *testing.B) {
+			rules := employmentAssignments326(n)
+			post := access.QueryTerm{Assignment: rules[n-1].assignment}
+			g := &guard{now: time.Now()}
+			b.ReportAllocs()
+			for b.Loop() {
+				ok, e := s.employmentDecision(b.Context(), g, rules, "read", post, false)
+				if !ok || e != nil {
+					b.Fatal(ok, e)
+				}
+			}
+		})
 	}
 }

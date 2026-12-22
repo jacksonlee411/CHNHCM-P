@@ -85,13 +85,15 @@ func TestWorktimeWithdrawalHTTPChecksActionAndReadIndependently(t *testing.T) {
 	withdrawGrant = grant(access.AbsenceWithdraw, "恢复本岗缺勤撤回", nil)
 	check := func(b *browser, root, period, key string, binding map[string]string, status int, want, revision, retry string) {
 		t.Helper()
-		got := b.call("GET", root+"/withdrawals/"+key+"?month="+period, nil, "", status, binding)
+		path := root + "/withdrawals/" + key + "?month=" + period
 		if status != 200 {
+			got := b.call("GET", path, nil, "", status, binding)
 			if got["revision"] != nil || got["retryRevision"] != nil {
 				t.Fatal("unauthorized receipt", got)
 			}
 			return
 		}
+		got := b.passiveReceipt326(path, binding)
 		expected := planBody{"submissionId": key, "outcome": want}
 		if revision != "" {
 			expected["revision"] = revision

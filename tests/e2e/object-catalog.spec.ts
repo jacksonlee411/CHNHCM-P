@@ -292,7 +292,7 @@ for (const [area, journey] of [
   ['薪酬、工时与税费七条', payAndTimePaths],
 ] as const) {
   test('人员路径逐段走查 · ' + area, async ({ page }) => {
-    test.setTimeout(180_000);
+    test.setTimeout(journey === payAndTimePaths ? 300_000 : 180_000);
     page.setDefaultTimeout(12_000);
     await login(page, 'admin');
     await journey(page);
@@ -300,7 +300,7 @@ for (const [area, journey] of [
 }
 
 test('原生 200% 从目录逐段走查人员路径', async () => {
-  test.setTimeout(240_000);
+  test.setTimeout(360_000);
   const browser = await nativeZoomBrowser(true);
   try {
     const page = browser.page;

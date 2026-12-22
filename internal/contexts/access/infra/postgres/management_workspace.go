@@ -81,7 +81,12 @@ func (m *manager) countVisibleGrants(accounts []access.ManagedAccount) error {
 	}
 	for _, g := range grants {
 		a := byID[g.Subject]
-		if !g.Denied && g.State == "active" && m.allowedTerm("assign", m.terms(g, a.Owner)) {
+		if g.Denied || (g.State != "active" && g.State != "future") || !m.allowedTerm("assign", m.terms(g, a.Owner)) {
+			continue
+		}
+		// Only a visible grant can change this count at its next boundary.
+		m.protectGrantState(g)
+		if g.State == "active" {
 			*a.ActiveGrants += 1
 		}
 	}
@@ -91,6 +96,7 @@ func (m *manager) countVisibleGrants(accounts []access.ManagedAccount) error {
 func (m *manager) targetLabel(id string) string {
 	for _, t := range m.targets {
 		if t.ID == id && !app.StatutoryScope(t.Kind) && t.Kind != "assignment_population" && t.Kind != "payroll_attribution" && t.Kind != access.HRServiceScopeKind {
+			m.useTarget(t.Kind, t.ID)
 			return strings.TrimSpace(strings.TrimSpace(t.Code) + " " + t.Name)
 		}
 	}
@@ -111,6 +117,7 @@ func (m *manager) scopeLabel(s access.Definition) string {
 				target = strings.TrimSpace(t.Code + " " + t.Name)
 			}
 			if t.Kind == "person" && t.ID == string(s.StatutoryPersonID) {
+				m.useTarget(t.Kind, t.ID)
 				person = strings.TrimSpace(t.Code + " " + t.Name)
 			}
 		}
@@ -132,11 +139,15 @@ func (m *manager) scopeLabel(s access.Definition) string {
 	if s.TargetKind == "person" && !m.hasTarget("person", s.TargetID) {
 		return "原人员范围当前不可用"
 	}
-	if s.TargetKind == access.DirectHireScope {
+	if employmentTriple(s.TargetKind) {
 		for _, t := range m.targets {
 			if t.Kind == s.TargetKind && t.ID == s.TargetID {
+				m.useTarget(t.Kind, t.ID)
 				return t.Name
 			}
+		}
+		if s.TargetKind == access.AdditionalJobScope {
+			return "原兼岗范围当前不可用"
 		}
 		return "原首聘范围当前不可用"
 	}
@@ -152,6 +163,7 @@ func (m *manager) scopeLabel(s access.Definition) string {
 	if access.IsFixedSourceScope(s.TargetKind) {
 		for _, t := range m.targets {
 			if t.Kind == s.TargetKind && t.ID == s.TargetID {
+				m.useTarget(t.Kind, t.ID)
 				return strings.TrimSpace(t.Code + " " + t.Name)
 			}
 		}
@@ -185,32 +197,54 @@ func period(from, until *time.Time) string {
 	}
 	return format(from, "原始起点未登记") + " 至 " + format(until, "长期")
 }
+
+// Render only the choices retained on this visible grant or mandate.
+// Equal counts alone cannot identify which employees or groups are affected.
+func selectedScopeLabel(pay *access.PayScope, payroll *access.PayrollScope) string {
+	values := func(rows ...access.ScopeValue) string {
+		names := make([]string, 0, len(rows))
+		for _, row := range rows {
+			name := strings.TrimSpace(row.Code + " " + row.Name)
+			if row.Path != "" {
+				name = strings.TrimSpace(row.Code + " " + row.Path)
+			}
+			if row.Path == "" && row.UnitName != "" {
+				name = row.UnitName + " / " + name
+			}
+			if row.Children {
+				name += "（含下级）"
+			}
+			names = append(names, name)
+		}
+		return strings.Join(names, "、")
+	}
+	if payroll != nil {
+		return " · 薪资责任主体 " + values(payroll.Payer) + " · 工资定义 " + values(payroll.Definition) + " · 薪资组 " + values(payroll.Groups...)
+	}
+	if pay == nil {
+		return ""
+	}
+	label := " · 部门 " + values(pay.Departments...)
+	if len(pay.Grades) > 0 {
+		label += " · 实际职级 " + values(pay.Grades...)
+	} else {
+		label += " · 不限实际职级"
+	}
+	switch pay.PlanMode {
+	case "list":
+		label += " · 薪酬计划 " + values(pay.Plans...)
+	case "all":
+		label += " · 全部合格计划"
+	}
+	return label
+}
+
 func (m *manager) grantLabel(g access.ManagedGrant) string {
 	label := m.bindingLabel(g.Role, g.Scope, g.Fields)
 	if g.HRService != nil {
 		label += " · " + hrServiceLabel(*g.HRService)
 	}
-	if s := g.Attribution; s != nil {
-		groups := make([]string, 0, len(s.Groups))
-		for _, v := range s.Groups {
-			groups = append(groups, v.Code+" "+v.Name)
-		}
-		label += " · " + s.Payer.Name + " · " + s.Definition.Name + " · " + strings.Join(groups, "、")
-	}
-	if g.PayScope != nil {
-		plans := fmt.Sprintf("%d 项计划", len(g.PayScope.Plans))
-		if g.PayScope.PlanMode == "all" {
-			plans = "全部合格计划"
-		}
-		grade := "不限实际职级"
-		if len(g.PayScope.Grades) > 0 {
-			grade = fmt.Sprintf("%d 项实际职级", len(g.PayScope.Grades))
-		}
-		label += fmt.Sprintf(" · %d 个部门 · %s", len(g.PayScope.Departments), grade)
-		if g.PayScope.PlanMode != "none" {
-			label += " · " + plans
-		}
-	}
+	label += selectedScopeLabel(g.PayScope, g.Attribution)
 	if g.Denied {
 		label = "显式拒绝 · " + label
 	}
@@ -251,7 +285,7 @@ func (m *manager) mandateLabel(l access.ManagementLimit) string {
 	if l.Until != nil {
 		until = l.Until.In(time.FixedZone("北京时间", 8*60*60)).Format("2006-01-02 15:04:05")
 	}
-	scope := m.bindingLabel(l.Role, l.Scope, l.Fields)
+	scope := m.bindingLabel(l.Role, l.Scope, l.Fields) + selectedScopeLabel(l.PayScope, l.Attribution)
 	if l.HRService != nil {
 		scope += " · " + hrServiceLabel(*l.HRService)
 	}
@@ -280,6 +314,9 @@ func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccou
 	}
 	if canAssign {
 		v.Panels = append(v.Panels, "grants")
+		if m.root {
+			v.Panels = append(v.Panels, "diagnosis")
+		}
 	}
 	if canDelegate {
 		v.Panels = append(v.Panels, "mandates")
@@ -291,6 +328,9 @@ func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccou
 	}
 	if !slices.Contains(v.Panels, v.Panel) {
 		return managementDenied()
+	}
+	if v.Panel == "diagnosis" {
+		return m.inquire(q, a, v)
 	}
 	if !q.Choices {
 		v.Versions = nil
@@ -324,16 +364,17 @@ func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccou
 			if !m.allowedTerm("assign", m.terms(g, a.Owner)) {
 				continue
 			}
+			m.protectGrantState(g)
 			if q.Filters {
 				addBinding(g.Role, g.Scope, g.Fields)
 				continue
 			}
 			if v.Panel == "grants" {
-				if err := m.describeQueryTarget(&g); err != nil {
-					return err
-				}
 				if q.Source != "" && q.Source != g.Source || q.State != "" && q.State != g.State || q.Version != "" && q.Version != g.Role && q.Version != m.versions[definitionKey{"role", g.Role}].DefinitionID && q.Version != g.Scope && q.Version != g.Fields {
 					continue
+				}
+				if err := m.describeQueryTarget(&g); err != nil {
+					return err
 				}
 				if q.Search != "" && !m.grantMatches(g, q.Search) {
 					continue
@@ -368,6 +409,9 @@ func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccou
 		}
 		for _, d := range all {
 			if m.canDelegate(d.Limit, a.Owner) {
+				if d.State == "active" || d.State == "disabled" {
+					m.protectSelection(d.Limit.Until)
+				}
 				d.CanRevoke = !d.Revoked && slices.Contains(v.Accounts[0].Options, "delegate")
 				mandates = append(mandates, d)
 			}
@@ -414,8 +458,12 @@ func (m *manager) grantWorkspace(q access.ManagementQuery, a access.ManagedAccou
 		v.Total, v.Page, v.Grants = len(grants), page, grants[start:end]
 		for i := range v.Grants {
 			g := &v.Grants[i]
+			g.Actions, g.ActionNames = m.grantActions(*g)
 			if q.Record == g.ID {
 				g.Explanation = app.GrantExplanation(a.State, *g)
+				if err := m.diagnose(a, g); err != nil {
+					return err
+				}
 			}
 			addBinding(g.Role, g.Scope, g.Fields)
 			g.Role, g.ConfigID = displayRole(g.Role, g.State)

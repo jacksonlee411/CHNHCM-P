@@ -7,6 +7,7 @@ import (
 	"context"
 	"net/url"
 	"slices"
+	"strings"
 
 	"testing"
 	"time"
@@ -85,6 +86,31 @@ func TestRegularPayrollFirstGrantLocks(t *testing.T) {
 
 // Only the temporary T07 and department fixtures reconstruct older ledgers.
 func removeEmptyRegularPayrollFixture(f *fixture) {
+	if f.scalar(`SELECT count(*) FROM payroll.trial_payer_adoption`) != 0 {
+		f.t.Fatal("00140 fixture contains originals")
+	}
+	f.exec(`DROP TRIGGER exclude_bonus_adoption ON payroll.candidate_trial;
+DROP FUNCTION payroll.exclude_bonus_adoption();
+DROP TRIGGER require_adoption ON payroll.trial_attribution_segment;
+DROP TRIGGER mark_adoption ON payroll.trial_attribution_segment;
+DROP FUNCTION payroll.require_trial_payer_adoption();
+DROP FUNCTION payroll.mark_trial_payer_writer();
+DROP TABLE payroll.trial_payer_adoption;
+DROP FUNCTION payroll.complete_trial_payer_adoption();
+ALTER TABLE payroll.trial_attribution_segment DROP COLUMN adoption_writer;
+DELETE FROM public.goose_db_version WHERE version_id=140`)
+
+	if f.scalar(`SELECT count(*) FROM access.policy_version WHERE scope_kind='additional_job'
+OR EXISTS (SELECT FROM unnest(actions) a WHERE a LIKE 'assignment.additional.%')`) != 0 {
+		f.t.Fatal("00139 fixture contains originals")
+	}
+	f.exec(`DROP FUNCTION access.valid_permission(uuid,text,uuid,text,text[],text[]);
+ALTER FUNCTION access.valid_pre_additional_job_permission(uuid,text,uuid,text,text[],text[]) RENAME TO valid_permission;
+ALTER TABLE access.policy_version DROP CONSTRAINT additional_job_key;
+DELETE FROM public.goose_db_version WHERE version_id=139`)
+	removeEmptyIncomeFixture(f)
+	removeEmptyTaxLedgerFixture(f)
+	removeEmptyPaymentEvidenceFixture(f)
 	removeEmptyContributionFixture(f)
 	f.t.Helper()
 	if f.scalar(`SELECT (SELECT count(*) FROM access.statutory_scope)
@@ -221,6 +247,54 @@ func TestRegularPayrollStatutory(t *testing.T) {
 		}
 		must(t, g.ValidateUse())
 	}
+	t.Run("同一扣缴范围或参缴账户分别指定两人", func(t *testing.T) {
+		m.login("first-registrar", registrarPassword).call("POST", "/api/v1/persons", planBody{"submissionId": id(), "name": "第二位合成人员"}, "", 200)
+		var second string
+		must(t, m.admin.QueryRow(m.ctx, "select person_id from personnel.person where instance_id=$1 and person_id<>$2", m.instance, person).Scan(&second))
+		who := m.create("paired-clerk", m.instance, pass)
+		clerk := m.login("paired-clerk", pass)
+		credentials := a.Credentials{Token: clerk.client.Jar.Cookies(u)[0].Value}
+		for _, tc := range []struct{ kind, action, fields, label string }{
+			{"tax_withholding", "tax.read", "taxBasis", "扣缴范围"},
+			{"contribution_account", "contribution.read", "contributionBasis", "参缴账户"},
+		} {
+			issue := func(p string) string {
+				t.Helper()
+				d := a.Definition{TargetKind: tc.kind, TargetID: target, StatutoryAt: day, StatutoryPersonID: a.OptionalText(p)}
+				return firstIssue(m, who, firstRole(d, tc.action, tc.fields, ""), nil)
+			}
+			canRead := func(person string, want bool) {
+				t.Helper()
+				tx, err := m.runtime.Pool.Begin(m.ctx)
+				must(t, err)
+				defer tx.Rollback(m.ctx)
+				guard, err := svc.StatutoryGuard(m.ctx, tx, credentials, []string{tc.action})
+				must(t, err)
+				item := fact
+				item.ScopeKind, item.PersonID = tc.kind, person
+				out, err := a.StatutoryAccess(m.ctx, guard, tc.action, item, nil)
+				must(t, err)
+				if out.Allowed != want {
+					t.Fatal("人员适用范围不符", tc.kind, want, out)
+				}
+				must(t, guard.ValidateUse())
+			}
+			one, two, duplicate := issue(person), issue(second), issue(person)
+			previewCoverage326(t, m, who, duplicate, true, tc.label, "T-1", "单日实辖", "指定扣缴人员", day)
+			firstRevoke(m, who, duplicate)
+			canRead(person, true)
+			got := previewCoverage326(t, m, who, one, false, tc.label, "指定扣缴人员")
+			if strings.Contains(got, "第二位合成人员") || strings.Contains(got, "原税费范围当前不可用") {
+				t.Fatal("串用其他人员或遗漏目标", got)
+			}
+			firstRevoke(m, who, one)
+			canRead(person, false)
+			canRead(second, true)
+			previewCoverage326(t, m, who, two, false, tc.label, "第二位合成人员")
+			firstRevoke(m, who, two)
+			canRead(second, false)
+		}
+	})
 	test(false, true, true)
 	// In this disposable fixture only, simulate a lost discriminator after
 	// startup. Neither the role editor nor the guard may still use the pair.

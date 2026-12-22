@@ -44,5 +44,5 @@ type SettlementInput struct {
 type Service interface {
 	Adopt(context.Context, SettlementInput) ([]Amount, error)
 	History(context.Context, Source) ([]Journal, error)
-	Apply(context.Context, string, string, Source, Command) (Journal, error)
+	Apply(context.Context, string, string, Source, Command, func() error) (Journal, error)
 }

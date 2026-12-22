@@ -14,6 +14,13 @@ import (
 )
 
 func (s *Store) QueryTargets(ctx context.Context, c access.Credentials, subject, role, scopeID, fieldsID, search string, page int) (out access.QueryCandidates, err error) {
+	// A partially built page must not reach any caller on error, including
+	// a denied bulk selection or a failed final session check.
+	defer func() {
+		if err != nil {
+			out = access.QueryCandidates{}
+		}
+	}()
 	out.Page = page
 	out.Rows = []access.QueryCandidate{}
 	if page < 1 || page > 100000 || utf8.RuneCountInString(search) > 200 {
@@ -53,7 +60,7 @@ func (s *Store) QueryTargets(ctx context.Context, c access.Credentials, subject,
 			}
 		}
 		if ids == nil || len(ids) > 0 {
-			out.Rows, out.Total, e = s.GrantPeople(m.ctx, s.Instance, ids, search, (page-1)*20, 20, false)
+			out.Rows, out.Total, e = m.grantPeople(ids, search, (page-1)*20, 20, false)
 		}
 	} else {
 		if !foundation.ValidID(role) || !foundation.ValidID(subject) {
@@ -69,9 +76,8 @@ func (s *Store) QueryTargets(ctx context.Context, c access.Credentials, subject,
 		if e = m.prepare(); e != nil {
 			return out, e
 		}
-		if e = m.directory(); e != nil {
-			return out, e
-		}
+		// The binding and ceiling refer to IDs. Do not load display labels
+		// for unrelated scopes or apply those people's retention windows.
 		r, err := m.issueRole("assign", a.Owner, role, scopeID, fieldsID, "")
 		if err != nil {
 			return out, err
@@ -95,7 +101,7 @@ func (s *Store) QueryTargets(ctx context.Context, c access.Credentials, subject,
 }
 
 func (m *manager) candidates(purpose string, scope access.Definition, search, id string, page int, protect bool) ([]access.QueryCandidate, int, error) {
-	today := time.Now().In(foundation.Shanghai).Format(time.DateOnly)
+	today := m.today
 	if purpose == "directory" {
 		var ids []string
 		if scope.TargetKind == "person" {
@@ -109,7 +115,7 @@ func (m *manager) candidates(purpose string, scope access.Definition, search, id
 		if id != "" {
 			ids = []string{id}
 		}
-		return m.store.GrantPeople(m.ctx, m.instance, ids, search, (page-1)*20, 20, protect)
+		return m.grantPeople(ids, search, (page-1)*20, 20, protect)
 	}
 	terms, e := m.store.GrantTerms(m.ctx, scope.TargetKind, scope.TargetID, id, today, protect)
 	if e != nil || len(terms) == 0 {
@@ -130,7 +136,7 @@ func (m *manager) queryTermCandidates(terms []access.TermIdentity, search string
 		}
 		byPerson[t.Person] = append(byPerson[t.Person], t)
 	}
-	people, _, e := m.store.GrantPeople(m.ctx, m.instance, ids, search, 0, 0, protect)
+	people, _, e := m.grantPeople(ids, search, 0, 0, protect)
 	if e != nil {
 		return nil, 0, e
 	}
@@ -192,4 +198,24 @@ func queryLabel(t access.QueryCandidate) string {
 		return label + " · " + job + " " + strconv.Itoa(t.Record) + " · " + t.DepartmentName + " " + t.From
 	}
 	return label
+}
+
+// Keep the earliest returned retention deadline through the final wait.
+// This timestamp is internal to the owning domain and the management guard.
+func (m *manager) grantPeople(ids []string, search string, offset, limit int, protect bool) ([]access.QueryCandidate, int, error) {
+	matches, err := m.store.GrantPeople(m.ctx, m.instance, ids, search, offset, limit, protect)
+	if err != nil {
+		return nil, 0, err
+	}
+	m.retainThroughUse(matches.OrdinaryUntil)
+	for i := range matches.Rows {
+		matches.Rows[i].OrdinaryUntil = nil
+	}
+	return matches.Rows, matches.Total, nil
+}
+
+func (m *manager) retainThroughUse(until *time.Time) {
+	if until != nil && (m.authorityUntil.IsZero() || until.Before(m.authorityUntil)) {
+		m.authorityUntil = *until
+	}
 }

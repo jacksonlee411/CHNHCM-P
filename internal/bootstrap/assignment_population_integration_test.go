@@ -3,6 +3,8 @@
 package bootstrap_test
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -89,7 +91,7 @@ func TestAssignmentPopulationReadScope(t *testing.T) {
 	scope.Departments = []a.ScopeValue{{ID: p.operations}}
 	scope.Grades = []a.ScopeValue{{ID: p.grade}}
 	issue("employment")
-	issue("basepay")
+	originalAmount := issue("basepay")
 	p.today("2026-12-15")
 	check(p.secondary, 404)
 	p.today("2026-12-16")
@@ -110,7 +112,7 @@ func TestAssignmentPopulationReadScope(t *testing.T) {
 		}
 	}
 	grant := a.ManagementCommand{Operation: "grant.issue", Subject: reader.account, Role: role.ID, ConfigID: role.ID, Source: "duty", PayScope: scope}
-	p.cmd(limited, grant, 200)
+	duplicate := p.cmd(limited, grant, 200)["target"].(string)
 	before := p.scalar("SELECT count(*) FROM access.grant_assignment")
 	outside := *scope
 	outside.Departments = []a.ScopeValue{{ID: p.x.dep}}
@@ -124,4 +126,74 @@ func TestAssignmentPopulationReadScope(t *testing.T) {
 	if p.scalar("SELECT count(*) FROM access.query_target t JOIN access.grant_assignment a USING(instance_id,grant_id) WHERE a.principal_id=$1 AND t.assignment_id IS NOT NULL", reader.account) != 0 {
 		t.Fatal("按部门查询不应生成个人任期授权")
 	}
+	preview := func(who *browser, id string) string {
+		t.Helper()
+		cmd := a.ManagementCommand{Instance: p.instance, Request: f.NewID(), Operation: "grant.revoke", Subject: reader.account, ID: id, Revision: 1}
+		raw, err := json.Marshal(who.call("POST", "/api/v1/access/preview", cmd, "", 200))
+		must(t, err)
+		return string(raw)
+	}
+	detail := func(who *browser) string {
+		t.Helper()
+		view := viewMgmt(t, who, "grants?panel=grants&subject="+reader.account+"&record="+duplicate)
+		for _, g := range view.Grants {
+			if g.ID == duplicate {
+				return strings.Join(g.Diagnosis, " ")
+			}
+		}
+		t.Fatal("未查到受管分工")
+		return ""
+	}
+	if got := preview(p.root, duplicate); !strings.Contains(got, "仍有另一份") || strings.Contains(got, "未找到可完整接替") || !strings.Contains(detail(p.root), "另有完整许可") {
+		t.Fatal("同一运营部和实际职级的授权应能接替", got)
+	}
+	if got := preview(limited, duplicate); strings.Contains(got, "另一份") || strings.Contains(got, "未找到可完整接替") || strings.Contains(detail(limited), "另有完整许可") {
+		t.Fatal("受限管理员不能获知委派外的授权", got)
+	}
+	reader.revoke(duplicate)
+	verifySalary(p.secondary)
+	grant.PayScope = &outside
+	p.cmd(p.root, grant, 200)
+	if got := preview(p.root, originalAmount); strings.Contains(got, "仍有另一份") || !strings.Contains(got, "未找到可完整接替") {
+		t.Fatal("同职级的其他部门不能接替", got)
+	}
+	verifySalary(p.secondary)
+	reader.revoke(originalAmount)
+	check(p.secondary, 404)
+	t.Run("管理委派须能授出原角色及完整期限", func(t *testing.T) {
+		subject := p.create("delegate-population", p.owner, password)
+		who := p.login("delegate-population", password)
+		delegate := func(r string, until *time.Time, rights ...string) string {
+			t.Helper()
+			limit := &a.ManagementLimit{Role: r, ConfigID: r, Owner: p.owner, Rights: rights, PayScope: scope, Until: until}
+			return p.cmd(p.root, a.ManagementCommand{Operation: "mandate.issue", Subject: subject, Limit: limit}, 200)["target"].(string)
+		}
+		forever := delegate(role.ID, nil, "account", "assign")
+		until := time.Now().Add(24 * time.Hour)
+		short := delegate(role.ID, &until, "assign", "account")
+		delegate(otherRole.ID, nil, "account", "assign")
+		withdraw := func(id string, covered bool) a.ManagementCommand {
+			t.Helper()
+			in := a.ManagementCommand{Instance: p.instance, Request: f.NewID(), Operation: "mandate.revoke", Subject: subject, ID: id}
+			raw, err := json.Marshal(p.root.call("POST", "/api/v1/access/preview", in, "", 200))
+			must(t, err)
+			if !strings.Contains(string(raw), "运营部") || !strings.Contains(string(raw), "P5") {
+				t.Fatal("委派的部门职级不完整", string(raw))
+			}
+			if strings.Contains(string(raw), "仍有另一份") != covered || strings.Contains(string(raw), "未找到可完整接替") == covered {
+				t.Fatal("管理委派完整接替判断错误", string(raw))
+			}
+			return in
+		}
+		withdraw(short, true)
+		remove := withdraw(forever, false)
+		p.cmd(p.root, remove, 200)
+		assign := a.ManagementCommand{Operation: "grant.issue", Subject: reader.account, Role: role.ID, ConfigID: role.ID, Source: "duty", PayScope: scope}
+		p.cmd(who, assign, 403)
+		end := until.Add(-time.Hour)
+		assign.Until = &end
+		p.cmd(who, assign, 200)
+		assign.Role, assign.ConfigID, assign.Until = otherRole.ID, otherRole.ID, nil
+		p.cmd(who, assign, 200)
+	})
 }

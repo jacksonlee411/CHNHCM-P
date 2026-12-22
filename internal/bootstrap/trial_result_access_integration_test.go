@@ -5,6 +5,7 @@ package bootstrap_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 
 	payrollpg "chnhcm.local/chnhcm/internal/contexts/payroll/infra/postgres"
@@ -72,6 +73,7 @@ func TestTrialResultsClearedAfterDenial(t *testing.T) {
 	if count() != before {
 		t.Fatal("read or recovery created trial")
 	}
+	checkTrialOriginals326(t, x, orig, saved, multi, key, batch)
 	// Real loss of the primary salary read right after a successful request.
 	x.f.exec("DELETE FROM access.fixture_base_pay_grant WHERE principal_id=$1 AND assignment_id=$2 AND action='read'", x.b.subject, x.id)
 	trial, err = orig.Run(ctx, write, x.id, period, key)
@@ -86,6 +88,52 @@ func TestTrialResultsClearedAfterDenial(t *testing.T) {
 	checkNoResult(t, receipt, err, nil)
 	if count() != before {
 		t.Fatal("revoked replay changed trial count")
+	}
+}
+
+func checkTrialOriginals326(t *testing.T, x *payrollCase, store *payrollpg.Store, first p.Trial, group []p.Trial, key, batch string) {
+	t.Helper()
+	posts := store.Assignments
+	defer func() { store.Assignments = posts }()
+	var side string
+	for _, v := range group {
+		if v.Assignment != first.Assignment {
+			side = v.ID
+		}
+	}
+	if side == "" {
+		t.Fatal("缺少兼岗原件")
+	}
+	// These endpoints must not distinguish a denied original from a random
+	// identifier. A broken dependency cannot authorize a one-sided comparison.
+	for _, cause := range []error{st.PayAssignmentDenied, st.PayAssignmentAbsent, st.PayAssignmentUnpublished, errors.Join(st.PayAssignmentDenied, errors.New("staffing unavailable"))} {
+		store.Assignments = originalPostOutcome{posts, x.id, cause}
+		denied := cause == st.PayAssignmentDenied
+		status := 503
+		if denied {
+			status = 404
+		}
+		for _, query := range [][3]string{
+			{"/trials/", first.ID, ""}, {"/trials/", first.ID, "/replay"},
+			{"/trial-receipts/", key, ""}, {"/trial-batches/", batch, ""},
+		} {
+			path := payrollAPI + query[0]
+			got := x.b.call("GET", path+query[1]+query[2], nil, "", status)
+			if denied && !reflect.DeepEqual(got, x.b.call("GET", path+f.NewID()+query[2], nil, "", 404)) {
+				t.Fatal("试算原件区别于未知号", query[0], got["code"])
+			}
+		}
+		comparison, original, err := store.CompareTrials(x.f.ctx, resultCredentials(t, x.b), first.ID, side)
+		if denied {
+			if err != nil || original == nil || original.ID != side || !reflect.ValueOf(comparison).IsZero() {
+				t.Fatal("未保留独立获权的兼岗原件", err)
+			}
+		} else {
+			checkNoResult(t, comparison, err, cause)
+			if original != nil {
+				t.Fatal("任职核验失败仍给出单侧结果")
+			}
+		}
 	}
 }
 

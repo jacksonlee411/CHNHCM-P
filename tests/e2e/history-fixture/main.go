@@ -17,11 +17,18 @@ import (
 )
 
 func run() error {
-	var in struct{ Object, Source, Revision string }
+	var in struct {
+		Object, Source, Revision string
+		bootstrap.HistoricalPayrollSample
+	}
 	if e := json.NewDecoder(os.Stdin).Decode(&in); e != nil {
 		return e
 	}
-	for _, v := range []string{in.Object, in.Source, in.Revision} {
+	ids := []string{in.Object, in.Source, in.Revision}
+	if in.Payroll != "" {
+		ids = []string{in.Assignment, in.Employer}
+	}
+	for _, v := range ids {
 		if !foundation.ValidID(v) {
 			return fmt.Errorf("invalid fixture identity")
 		}
@@ -88,6 +95,13 @@ func run() error {
 		return e
 	}
 	defer rt.Close()
+	if in.Payroll != "" {
+		out, e := rt.ImportAssessmentFixture(ctx, in.HistoricalPayrollSample)
+		if e != nil {
+			return e
+		}
+		return json.NewEncoder(os.Stdout).Encode(out)
+	}
 	return bootstrap.MutateIntegrationBU(ctx, rt.Pool, rt, in.Object, in.Source, func(v *bootstrap.BUHistoryFact) {
 		for i := range v.State.Timeline.Records {
 			r := &v.State.Timeline.Records[i]

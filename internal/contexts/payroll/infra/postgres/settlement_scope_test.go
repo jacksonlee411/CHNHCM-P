@@ -88,3 +88,20 @@ func TestSettlementScopeRequiresEveryOriginalAndAmount(t *testing.T) {
 		check(false, primary)
 	}
 }
+
+func TestSettlementCapabilitiesRequireLocalDecision(t *testing.T) {
+	for _, local := range []error{forbidden(), missing(), conflict("changed"), invalid("invalid")} {
+		if ok, err := settlementActionAvailable(local); ok || err != nil {
+			t.Fatal(local)
+		}
+		var fault *f.Fault
+		if !errors.As(local, &fault) {
+			t.Fatal(local)
+		}
+		for _, err := range []error{fault, errors.Join(local, fault), errors.Join(fault, local)} {
+			if ok, e := settlementActionAvailable(err); ok || e != err || IsResultHidden(err) {
+				t.Fatal("suppressed dependency", err)
+			}
+		}
+	}
+}

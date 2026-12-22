@@ -89,7 +89,7 @@ func (m *manager) sourceAssignmentProjection(terms []access.TermIdentity, search
 
 // Only the assignments named by existing scopes appear in ordinary workspace
 // reads. The scope picker has its own filtered and paginated lookup.
-func (m *manager) sourceAssignmentLabels() ([]access.Target, error) {
+func (m *manager) sourceAssignmentsByPerson() (map[string][]access.TermIdentity, error) {
 	allowed := map[string]bool{}
 	for _, cap := range m.caps {
 		if cap.TargetKind == access.PayrollSourceScope && (cap.Until == nil || time.Now().Before(*cap.Until)) {
@@ -97,7 +97,7 @@ func (m *manager) sourceAssignmentLabels() ([]access.Target, error) {
 		}
 	}
 	seen := map[string]bool{}
-	var out []access.Target
+	out := make(map[string][]access.TermIdentity)
 	for key, scope := range m.versions {
 		if scope.Kind != "scope" || scope.TargetKind != access.PayrollSourceScope || seen[scope.TargetID] ||
 			!m.published[key] || !m.root && !allowed[scope.TargetID] {
@@ -108,18 +108,18 @@ func (m *manager) sourceAssignmentLabels() ([]access.Target, error) {
 		if err != nil {
 			return nil, err
 		}
-		rows, _, err := m.queryTermCandidates(items, "", 1, false)
-		if err != nil {
-			return nil, err
-		}
-		for _, row := range rows {
-			post := "主岗"
-			if row.Record != 0 {
-				post = "兼岗"
-			}
-			out = append(out, access.Target{Kind: access.PayrollSourceScope, ID: row.ID, Code: row.Number,
-				Name: row.Name + " · " + post + " " + strconv.Itoa(row.Record) + " · 任职标识 " + row.ID})
+		for _, term := range items {
+			out[term.Person] = append(out[term.Person], term)
 		}
 	}
 	return out, nil
+}
+
+func sourceAssignmentLabel(term access.TermIdentity, person access.QueryCandidate) access.Target {
+	post := "主岗"
+	if term.Record != 0 {
+		post = "兼岗"
+	}
+	return access.Target{Kind: access.PayrollSourceScope, ID: term.ID, Code: person.Number,
+		Name: person.Name + " · " + post + " " + strconv.Itoa(term.Record) + " · 任职标识 " + term.ID}
 }

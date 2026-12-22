@@ -18,7 +18,7 @@ import (
 type benefitServices struct {
 	store     *db.Store
 	directory func(context.Context, a.Credentials, string, int) (a.BenefitEnrollmentPeoplePage, error)
-	persons   func(context.Context, string, []string, string, int, int, bool) ([]a.QueryCandidate, int, error)
+	persons   a.GrantPeople
 }
 type enrollmentSession struct {
 	assignmentSession
@@ -124,10 +124,11 @@ func (api *API) withEnrollment(r *http.Request, fn func(context.Context, enrollm
 		if !allowed {
 			return benefitDenied()
 		}
-		rows, _, err := api.Runtime.benefits.persons(ctx, who.InstanceID, []string{person}, "", 0, 1, r.Method == "POST")
+		matches, err := api.Runtime.benefits.persons(ctx, who.InstanceID, []string{person}, "", 0, 1, r.Method == "POST")
 		if err != nil {
 			return err
 		}
+		rows := matches.Rows
 		if len(rows) != 1 || rows[0].ID != person {
 			return benefitMissing()
 		}
@@ -137,9 +138,12 @@ func (api *API) withEnrollment(r *http.Request, fn func(context.Context, enrollm
 		if err != nil {
 			return err
 		}
-		return g.RecordSessionActivity(ctx)
+		return finishSourceRequest(ctx, g, r)
 	})
-	return result, err
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
 func enrollmentFact(who a.BenefitEnrollmentPerson, row b.Enrollment, original bool) a.BenefitEnrollmentFact {

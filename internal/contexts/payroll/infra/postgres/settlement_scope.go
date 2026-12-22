@@ -2,12 +2,13 @@ package postgres
 
 import (
 	"context"
-	"errors"
+	"reflect"
 	"slices"
 	"time"
 
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	tax "chnhcm.local/chnhcm/internal/contexts/tax/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 )
 
@@ -125,7 +126,12 @@ func (s *Store) regularTrialOrigin(ctx context.Context, u *unit, v p.Settlement,
 }
 
 func (s *Store) authorizeSettlementCommand(ctx context.Context, u *unit, v p.Settlement, action string) error {
-	if err := s.authorizeSettlement(ctx, u, v, true, action != "cancel"); err != nil {
+	link, err := s.regularLink(ctx, u, v.Candidate)
+	if err != nil {
+		return err
+	}
+	run := action == "prepare" || link.proposal == ""
+	if err := s.authorizeSettlement(ctx, u, v, run, run && action != "cancel"); err != nil {
 		return err
 	}
 	return s.requireSettlementScope(ctx, u, "seal", v)
@@ -244,8 +250,7 @@ func (s *Store) checkBonusPreparation(ctx context.Context, u *unit, id string, p
 }
 
 func settlementActionAvailable(err error) (bool, error) {
-	var fault *f.Fault
-	if errors.As(err, &fault) && (fault.Status == 403 || fault.Status == 404 || fault.Status == 409 || fault.Status == 422) {
+	if IsResultHidden(err) || unavailablePlan(err) || tax.IsAdoptionChanged(err) {
 		return false, nil
 	}
 	return err == nil, err
@@ -260,4 +265,31 @@ func (s *Store) canPrepareSettlement(ctx context.Context, u *unit, person string
 		err = s.requirePreparation(ctx, u, calendar.Month, prior, ids, grants, bonusOnly)
 	}
 	return settlementActionAvailable(err)
+}
+
+// Confirmation rechecks each payer through the same public purpose check as
+// the calculation. Cancellation only needs the authority over the original.
+func (s *Store) checkConfirmationPayers(ctx context.Context, u *unit, v p.Settlement) error {
+	if err := payerCheckAccess(ctx, u); err != nil {
+		return err
+	}
+	for _, trial := range v.Trials {
+		term, _, err := s.assignmentRights(ctx, u, trial.Assignment, false)
+		if err != nil {
+			return err
+		}
+		for _, part := range trial.Attributions {
+			current, err := s.payerForAssignment(ctx, u, term, part.Payer, part.Period)
+			if err != nil {
+				return err
+			}
+			// A split line retains the payer evidence of its entire member window.
+			for _, line := range trial.Lines {
+				if line.Member != nil && line.Period.Overlaps(part.Period) && memberSegment(part.Period, line.Member) == part && !reflect.DeepEqual(current, line.Member.Legal) {
+					return conflict("付款用途已变更，请重新试算")
+				}
+			}
+		}
+	}
+	return nil
 }

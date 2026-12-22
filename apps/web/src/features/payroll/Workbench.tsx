@@ -20,6 +20,7 @@ import { awardLabels } from '../compensation/basePay';
 import { bonusRosterPath } from '../compensation/BonusCycles';
 import { money } from '../compensation/rates';
 import './workbench.css';
+import { useRegularWorkspace } from './regularReads';
 import { settlementLink } from './SettlementForm';
 import { DeskList, payrollListParams } from './DeskList';
 import { inputAccess, inputMenu } from './OnceInputs';
@@ -84,7 +85,9 @@ export function Workbench({ session }: { session: Session }) {
   // quick return, before any request from the previous view can finish.
   const [replayVisit, setReplayVisit] = useState<number>();
   const replaying = replayVisit === visit;
-  const desk = useRead(ambiguousTrial || replaying ? undefined : JSON.stringify([session.instanceId, session.subjectId, query, visit]), () => {
+  const regular = useRegularWorkspace(session, 'payroll', true);
+  const desk = useRead(!regular.key || ambiguousTrial || replaying ? undefined :
+    JSON.stringify([session.instanceId, session.subjectId, query, visit, regular.key]), () => {
     const poll = passive.current;
     passive.current = false;
     return api
@@ -122,6 +125,9 @@ export function Workbench({ session }: { session: Session }) {
     const state = term ? route.state : { ...route.state, payrollListEntry: route.state?.payrollListEntry ?? route.key };
     setParams(normalizedParams, { replace: true, state });
   }, [normalizing, normalizedParams, ambiguousTrial, term, route.pathname, route.search, route.key, route.state, setParams]);
+  const mayReadWages = regular.data?.capabilities?.['payroll.read']?.allowed === true;
+  const mayPropose = person?.history === true && person.canRun === true && mayReadWages &&
+    regular.data?.capabilities?.['payroll.run']?.allowed === true;
   const inputRights = useRead(person ? session.instanceId + session.subjectId : undefined, inputAccess);
   const path = { assignmentId: term };
   const [historyFor, setHistoryFor] = useState(() =>
@@ -129,7 +135,7 @@ export function Workbench({ session }: { session: Session }) {
   );
   const readHistory = person?.history && historyFor === term;
   const past = useRead(
-    readHistory ? JSON.stringify([session.subjectId, term, period, person.periodOnly, person.trials, person.sources]) : undefined,
+    readHistory ? JSON.stringify([session.subjectId, term, period, regular.key, person.periodOnly, person.trials, person.sources]) : undefined,
     () => api.GET(base, { params: { path, query: person?.periodOnly ? { period } : {} } }).then(unwrap),
     'fresh',
   );
@@ -149,6 +155,7 @@ export function Workbench({ session }: { session: Session }) {
           session.instanceId,
           session.subjectId,
           visit,
+          regular.key,
           term,
           resultPeriod,
           trial,
@@ -765,10 +772,10 @@ export function Workbench({ session }: { session: Session }) {
                   {inputRights.data?.read && <Link id="workbench-inputs" onClick={rememberDetailOpener}
                     state={{ fromPayroll: true }} to={inputMenu.path + '?' + new URLSearchParams({ periodId: period, assignmentId: term })}>
                     {inputMenu.label}</Link>}
-                  {['attendance','absence',...(person.history?['results']:[])].map((task)=><Link key={task}
+                  {['attendance','absence',...(person.history === true && (mayReadWages || regular.status === 404) ? ['results']:[]),...(mayPropose?['proposal']:[])].map((task)=><Link key={task}
                     id={'workbench-'+task} onClick={rememberDetailOpener} state={{fromPayroll:true}}
                     to={settlementLink({assignment:term,period,month:access.calendars.find(c=>c.id===period)?.month||''},task)}>
-                    {{attendance:'出勤月结',absence:'无薪缺勤',results:'工资封存与更正'}[task]}</Link>)}
+                    {{attendance:'出勤月结',absence:'无薪缺勤',results:'工资封存与更正',proposal:'拟发清单'}[task]}</Link>)}
                 </Stack>
                 {person.combinedGross && (
                   <ObjectDetailField label="本期各岗应计合计">

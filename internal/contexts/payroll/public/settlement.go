@@ -13,17 +13,41 @@ type ItemBalance struct {
 	Delta      int64  `json:"deltaCents"`
 }
 type StatutoryBasis struct {
-	RecordedAt string `json:"recordedAt,omitempty"`
-	Revision   string `json:"revision"`
-	Authority  string `json:"authorityId"`
-	Assignment string `json:"assignmentId"`
-	Amount     int64  `json:"amountCents"`
-	Employer   int64  `json:"employerCents,omitempty"`
-	Evidence   string `json:"evidence"`
-	Kind       string `json:"basisKind"`
-	Region     string `json:"region"`
+	CanReadOriginal bool   `json:"canReadOriginal,omitempty"`
+	RecordedAt      string `json:"recordedAt,omitempty"`
+	Revision        string `json:"revision,omitempty"`
+	Authority       string `json:"authorityId,omitempty"`
+	Assignment      string `json:"assignmentId,omitempty"`
+	Amount          int64  `json:"amountCents"`
+	Employer        int64  `json:"employerCents,omitempty"`
+	Evidence        string `json:"evidence,omitempty"`
+	Kind            string `json:"basisKind,omitempty"`
+	Region          string `json:"region,omitempty"`
+}
+type RegularAmounts struct {
+	Gross    int64 `json:"grossCents"`
+	Personal int64 `json:"personalCents"`
+	Tax      int64 `json:"taxCents"`
+	Net      int64 `json:"netCents"`
+}
+type Capability struct {
+	Allowed bool `json:"allowed"`
+}
+type RegularSettlement struct {
+	Proposal     string                `json:"proposalId"`
+	Revision     string                `json:"proposalRevision"`
+	Assessment   string                `json:"assessmentRevision,omitempty"`
+	Member       string                `json:"memberId,omitempty"`
+	Commitment   string                `json:"commitmentId,omitempty"`
+	Reverses     string                `json:"reverses,omitempty"`
+	PlannedDate  string                `json:"plannedPaymentDate"`
+	Current      RegularAmounts        `json:"current"`
+	Month        RegularAmounts        `json:"month"`
+	Capabilities map[string]Capability `json:"capabilities"`
 }
 type Settlement struct {
+	Regular *RegularSettlement `json:"regular,omitempty"`
+
 	// Current capabilities on the workbench projection. Originals omit them.
 	CanConfirm         bool           `json:"canConfirm,omitempty"`
 	CanCancel          bool           `json:"canCancel,omitempty"`
@@ -50,9 +74,13 @@ type Settlement struct {
 	NetDelta           int64          `json:"netDeltaCents"`
 }
 type SettlementCommand struct {
-	BonusOnly bool   `json:"bonusOnly,omitempty"`
-	Period    string `json:"periodId"`
-	Candidate string `json:"candidateId,omitempty"`
+	Proposal   string `json:"proposalId,omitempty"`
+	Revision   string `json:"proposalRevision,omitempty"`
+	Assessment string `json:"assessmentRevision,omitempty"`
+	Member     string `json:"memberId,omitempty"`
+	BonusOnly  bool   `json:"bonusOnly,omitempty"`
+	Period     string `json:"periodId"`
+	Candidate  string `json:"candidateId,omitempty"`
 }
 type Payslip struct {
 	ID         string `json:"id"`
@@ -77,6 +105,7 @@ type SettlementView struct {
 	Slips           []Payslip    `json:"slips"`
 }
 type SettlementEvent struct {
+	Reversal          bool
 	ID                string
 	Result            Settlement
 	ContributionPayer string
@@ -86,11 +115,22 @@ type BonusConsumption struct {
 	Person, Period, Original string
 	Results                  []string
 }
+
+// ResultUse distinguishes passive receipt lookup from the original or
+// latest result used for a payment or costing operation.
+type ResultUse uint8
+
+const (
+	OriginalResult ResultUse = iota + 1
+	CurrentResult
+	ReceiptResult
+)
+
 type Settlements interface {
 	PayableBonusCurrent(context.Context, Settlement) (bool, error)
 	BonusConsumption(context.Context, string) (BonusConsumption, error)
 	SettlementEvents(ctx context.Context, through string) ([]SettlementEvent, error)
-	WithResult(context.Context, f.Credentials, string, string, bool, func(context.Context, string, Settlement, bool) error) error
+	WithResult(context.Context, f.Credentials, string, string, ResultUse, func(context.Context, string, Settlement, bool, func() error) error) error
 	SettlementView(context.Context, f.Credentials, string, string) (SettlementView, error)
 	SettlementAction(context.Context, f.Credentials, string, string, string, SettlementCommand) (Settlement, error)
 	PublishPayslip(context.Context, f.Credentials, string, string) (Payslip, error)

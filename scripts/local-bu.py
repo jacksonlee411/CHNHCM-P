@@ -426,6 +426,10 @@ def execute(args):
     enable_hire = args.first_hire and not config.get("first_hire")
     if enable_hire:
         config["first_hire"] = True
+        # Only new disposable browser fixtures need the 2024 arrival for
+        # the 2025 payroll cases. Retain every already initialized period.
+        if runtime.temporary_profile():
+            config["hire_history_from"] = "2024-01-01"
     for login, password, read_only in [(config["login"], config["password"], False),
                                         (config["reader_login"], config["reader_password"], True)]:
         enterprise = config.get("enterprise", dict(EnterpriseCode="LOCAL", EnterpriseName="本地学习企业"))
@@ -441,7 +445,7 @@ def execute(args):
         if enable_hire and not read_only:
             declaration.update(HireIdentityFixture=True, EmploymentFixture=True)
         if config.get("first_hire") and not read_only:
-            declaration["FirstHireRule"] = dict(Version="T02-employee-1", From="2027-04-01", HistoricalFixtureFrom="2026-01-01")
+            declaration["FirstHireRule"] = dict(Version="T02-employee-1", From="2027-04-01", HistoricalFixtureFrom=config.get("hire_history_from", "2026-01-01"))
         run([str(BIN / "upgrader"), "-mode", "initialize"], env, declaration)
     for catalog in ("country-catalog", "geoarea-catalog"):
         run([str(BIN / "upgrader"), "-mode", catalog, "-skip-unauthorized-catalog"], env,

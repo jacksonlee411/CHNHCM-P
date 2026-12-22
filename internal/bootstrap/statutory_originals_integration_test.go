@@ -191,11 +191,11 @@ func TestStatutoryOriginalsRetryAndPermissions(t *testing.T) {
 		url := "/api/v1/" + d.kind + "/assignments/" + x.id + "/assessment?month=2027-04"
 		key := f.NewID()
 		in := planBody{"authorityId": x.sample.entity, "amount": "123.45", d.other: "1000.01", "region": "合成地区", "basisKind": "SYNTHETIC", "evidence": "原文"}
-		first := x.b.call("POST", url, in, key, 200)
+		first := x.historicalAssessment(url, in, key, 200)
 		changed := maps.Clone(in)
 		changed["amount"] = "0.00"
 		changed["expectedRevision"] = first["revision"]
-		second := x.b.call("POST", url, changed, f.NewID(), 200)
+		second := x.historicalAssessment(url, changed, f.NewID(), 200)
 		original := url + "&revision=" + first["revision"].(string)
 		if current := x.b.call("GET", url, nil, "", 200)["record"]; !reflect.DeepEqual(current, second) {
 			t.Fatal("当前查回不等于更正结果")
@@ -203,17 +203,21 @@ func TestStatutoryOriginalsRetryAndPermissions(t *testing.T) {
 		if first["amountCents"] != 12345.0 || second["amountCents"] != 0.0 || second["previous"] != first["revision"] {
 			t.Fatal("税费修订和金额有误", d.kind)
 		}
-		if !reflect.DeepEqual(first, x.b.call("GET", original, nil, "", 200)["record"]) || !reflect.DeepEqual(first, x.b.call("POST", url, in, key, 200)) {
+		if !reflect.DeepEqual(first, x.b.call("GET", original, nil, "", 200)["record"]) || !reflect.DeepEqual(first, x.historicalAssessment(url, in, key, 200)) {
 			t.Fatal("按原号查回与同内容重送应返回当时的确认")
 		}
-		x.b.call("POST", url, changed, key, 409)
-		x.b.call("POST", url, changed, f.NewID(), 409)
+		x.historicalAssessment(url, changed, key, 409)
+		x.historicalAssessment(url, changed, f.NewID(), 409)
 		if x.f.scalar("SELECT count(*) FROM "+d.table) != 2 {
 			t.Fatal("被拒绝的申请改变修订数")
 		}
 		x.f.exec("DELETE FROM access.subject_grant WHERE principal_id=$1 AND action IN ($2,'payroll.read')", x.b.subject, d.kind+".assess")
-		x.b.call("GET", original, nil, "", 403)
-		x.b.call("POST", url, in, key, 403)
+		hidden := x.b.call("GET", original, nil, "", 404)
+		absent := x.b.call("GET", url+"&revision="+f.NewID(), nil, "", 404)
+		if !reflect.DeepEqual(hidden, absent) || hidden["code"] != "STATUTORY_ORIGINAL" {
+			t.Fatal("受限原件与不存在的原件响应不同")
+		}
+		x.historicalAssessment(url, in, key, 403)
 		if x.f.scalar("SELECT count(*) FROM "+d.table) != 2 {
 			t.Fatal("撤权后修订数变化")
 		}

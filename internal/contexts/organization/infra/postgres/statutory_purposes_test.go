@@ -1,6 +1,8 @@
 package postgres
 
 import (
+	app "chnhcm.local/chnhcm/internal/contexts/organization/application/legalentity"
+	"chnhcm.local/chnhcm/internal/contexts/organization/domain/dated"
 	"context"
 	"slices"
 	"testing"
@@ -63,5 +65,41 @@ func TestStatutoryLastDay(t *testing.T) {
 	}
 	if _, err := statutoryRole("contribution_principal", f.Period{From: "9999-12-30"}); err == nil {
 		t.Fatal("open tail accepted")
+	}
+}
+
+func TestStatutoryResultCannotHideChangedAdoption(t *testing.T) {
+	current := []org.LegalAdoption{{EntityVersion: f.NewID()}}
+	for _, gap := range []bool{false, true} {
+		old := []org.LegalAdoption{{EntityVersion: f.NewID()}}
+		if got, err := statutoryResult(current, gap, old); got != nil || err == nil || org.IsStatutoryPurposeInapplicable(err) {
+			t.Fatal(got, err)
+		}
+	}
+	if got, err := statutoryResult(nil, true, nil); got != nil || !org.IsStatutoryPurposeInapplicable(err) {
+		t.Fatal(got, err)
+	}
+	if got, err := statutoryResult(current, false, current); len(got) != 1 || err != nil {
+		t.Fatal(got, err)
+	}
+}
+
+func TestStatutoryDamagedTimelineIsNotInactive(t *testing.T) {
+	for _, state := range []string{"", "corrupt", "active", "inactive"} {
+		rows := []dated.Record[int]{{Date: "2025-01-01", End: "2025-07-01", Revision: f.NewID(), State: "inactive"}, {Date: "2025-07-01", Revision: f.NewID(), State: state}}
+		got, err := qualificationRecords(rows, true)
+		if state == "" || state == "corrupt" {
+			if err == nil || got != nil || org.IsStatutoryPurposeInapplicable(err) {
+				t.Fatal(state, got, err)
+			}
+			continue
+		}
+		if err != nil || len(got) != 2 {
+			t.Fatal(state, got, err)
+		}
+		got[1].Revision = got[0].Revision
+		if ok, e := app.StatutoryTargetActive(f.Period{From: "2025-07-01"}, got); ok || e == nil {
+			t.Fatal(state, ok, e)
+		}
 	}
 }

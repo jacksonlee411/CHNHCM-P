@@ -27,12 +27,10 @@ func (s *Store) Run(ctx context.Context, cred f.Credentials, id, periodID, key s
 		if err := s.trialRequestLock(ctx, u, key); err != nil {
 			return err
 		}
-		var used bool
-		if err := u.tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM payroll.trial_batch WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3)", s.Instance, u.subject, key).Scan(&used); err != nil {
+		if _, _, found, err := s.savedTrialBatch(ctx, u, key); err != nil {
 			return err
-		}
-		if used {
-			return conflict("同一申请号已用于多岗试算")
+		} else if found {
+			return conflict("同一申请号的内容已变化")
 		}
 		var e error
 		out, issue, e = s.runInUnit(ctx, u, id, periodID, key)
@@ -44,10 +42,7 @@ func (s *Store) Run(ctx context.Context, cred f.Credentials, id, periodID, key s
 	if err == nil {
 		err = issue
 	}
-	if err != nil {
-		return p.Trial{}, err
-	}
-	return
+	return readOriginalResult(out, err)
 }
 func (s *Store) trialRequestLock(ctx context.Context, u *unit, key string) error {
 	_, e := u.tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", "payroll/request/"+s.Instance+"/"+u.subject+"/"+key)
@@ -57,27 +52,26 @@ func (s *Store) runInUnit(ctx context.Context, u *unit, id, periodID, key string
 	return s.calculate(ctx, u, id, periodID, key, true)
 }
 func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string, persist bool) (out p.Trial, issue, err error) {
+	return s.calculateTrial(ctx, u, id, periodID, key, persist, false)
+}
+
+// A seal holder verifies the adopted data without running the inbox or writing a trial.
+func (s *Store) calculateTrial(ctx context.Context, u *unit, id, periodID, key string, persist, verifyOnly bool) (out p.Trial, issue, err error) {
+	if persist && verifyOnly {
+		return out, nil, forbidden()
+	}
 	err = func() error {
-		e := u.tx.QueryRow(ctx, "SELECT payroll.trial_original_result(instance_id,id),status,period_id::text FROM payroll.trial WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, u.subject, key).Scan(&out, &out.Status, &out.PeriodID)
-		if e == nil {
-			_, rights, err := s.assignmentRights(ctx, u, out.Assignment, true)
-			if err != nil {
-				return err
-			}
-			if err := s.requireOriginal(ctx, u, out, true); err != nil {
-				return err
-			}
-			if err := s.authorizeResult(ctx, u, rights.CanRead("history"), out); err != nil {
-				return err
-			}
+		prior, history, found, e := s.savedTrial(ctx, u, key)
+		if e != nil {
+			return e
+		}
+		if found {
+			out = prior
 			if out.Assignment != id || out.PeriodID != periodID {
 				return conflict("同一试算申请号已用于其他人员或工资期")
 			}
 			e = s.currentStatus(ctx, u, out.Assignment, &out)
-			projectEligibility(&out, rights.CanRead("history"))
-			return e
-		}
-		if !errors.Is(e, pgx.ErrNoRows) {
+			projectEligibility(&out, history)
 			return e
 		}
 		term, rights, e := s.assignmentRights(ctx, u, id, true)
@@ -92,12 +86,22 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 		if e != nil {
 			return e
 		}
-		if e = s.requirePeriodRun(ctx, u, id, month); e != nil {
-			return e
-		}
-		issue, e = s.syncInputs(ctx, u, id, term.Person, nil)
-		if e != nil || issue != nil {
-			return e
+		if verifyOnly {
+			ok, err := s.periodPermit(ctx, u, "read", id, monthPeriod(month))
+			if err != nil {
+				return err
+			}
+			if !ok || !rights.CanRead("history") {
+				return forbidden()
+			}
+		} else {
+			if e = s.requirePeriodRun(ctx, u, id, month); e != nil {
+				return e
+			}
+			issue, e = s.syncInputs(ctx, u, id, term.Person, nil)
+			if e != nil || issue != nil {
+				return e
+			}
 		}
 		head, e := s.Feed.DeliveryHead(ctx, id)
 		if e != nil {
@@ -108,6 +112,9 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 			return e
 		}
 		if adopted != head {
+			if verifyOnly {
+				return notRegular()
+			}
 			full, e := u.permits(ctx, "read", id, "")
 			if e != nil {
 				return e
@@ -471,6 +478,11 @@ func (s *Store) calculate(ctx context.Context, u *unit, id, periodID, key string
 		if e = s.finishTrial(ctx, u, &out, persist); e != nil {
 			return e
 		}
+		if persist {
+			if e = s.saveTrialPayers(ctx, u, out, members); e != nil {
+				return e
+			}
+		}
 		projectEligibility(&out, rights.CanRead("history"))
 		return nil
 	}()
@@ -527,72 +539,46 @@ func (s *Store) RunBatch(ctx context.Context, cred f.Credentials, in p.TrialBatc
 		if e := s.trialRequestLock(ctx, u, key); e != nil {
 			return e
 		}
-		var savedPeriod string
-		var savedIDs, trials []string
-		e := u.tx.QueryRow(ctx, "SELECT period_id::text,assignments::text[],trials::text[] FROM payroll.trial_batch WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, u.subject, key).Scan(&savedPeriod, &savedIDs, &trials)
-		checking := ids
-		replay := e == nil
-		if replay {
-			checking = savedIDs
-		} else if !errors.Is(e, pgx.ErrNoRows) {
+		saved, batch, replay, e := s.savedTrialBatch(ctx, u, key)
+		if e != nil {
 			return e
 		}
-		var month string
-		if !replay {
-			var used bool
-			if e = u.tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM payroll.trial WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3)", s.Instance, u.subject, key).Scan(&used); e != nil {
-				return e
-			}
-			if used {
-				return conflict("同一申请号已用于单岗试算")
-			}
-
-			month, e = s.periodMonth(ctx, u, in.Period)
-			if e != nil {
-				return e
-			}
-			// Reject a mixed set before taking any payroll term or M04
-			// person lock. A replay is scoped exclusively by its saved set.
-			if s.PayPeople == nil {
-				return errors.New("payroll requires the staffing person matcher")
-			}
-			same, err := s.PayPeople.SamePayPerson(ctx, ids)
-			if err != nil {
-				return err
-			}
-			if !same {
-				return forbidden()
-			}
-		}
-		var person string
-		rights := map[string]bool{}
-		for _, id := range checking {
-			term, r, e := s.assignmentRights(ctx, u, id, true)
-			if hidden(e) {
-				return forbidden()
-			}
-			if e != nil {
-				return e
-			}
-			if person != "" && person != term.Person {
-				return forbidden()
-			}
-			person = term.Person
-			rights[id] = r.CanRead("history")
-		}
 		if replay {
-			out, e = s.readBatchTrials(ctx, u, savedIDs, trials, rights)
-			if hidden(e) {
-				return forbidden()
-			}
-			if e != nil {
-				return e
-			}
-			if savedPeriod != in.Period || !slices.Equal(ids, savedIDs) {
+			if batch.Period != in.Period || !slices.Equal(ids, batch.Assignments) {
 				return conflict("同一申请号的内容已变化")
 			}
+			out = saved
 			return nil
 		}
+		if _, _, found, err := s.savedTrial(ctx, u, key); err != nil {
+			if IsResultHidden(err) {
+				return forbidden()
+			}
+			return err
+		} else if found {
+			return conflict("同一申请号的内容已变化")
+		}
+		month, e := s.periodMonth(ctx, u, in.Period)
+		if e != nil {
+			return e
+		}
+		// Reject a mixed set before taking any payroll term or M04
+		// person lock. A replay is scoped exclusively by its saved set.
+		if s.PayPeople == nil {
+			return errors.New("payroll requires the staffing person matcher")
+		}
+		same, e := s.PayPeople.SamePayPerson(ctx, ids)
+		if e != nil {
+			return e
+		}
+		if !same {
+			return forbidden()
+		}
+		person, _, e := s.trialAssignments(ctx, u, ids, false)
+		if e != nil {
+			return e
+		}
+		var trials []string
 		for _, id := range ids {
 			if e = s.requirePeriodRun(ctx, u, id, month); e != nil {
 				return e
@@ -628,7 +614,7 @@ func (s *Store) RunBatch(ctx context.Context, cred f.Credentials, in p.TrialBatc
 	if err != nil {
 		return nil, err
 	}
-	return
+	return readOriginalResult(out, err)
 }
 
 // A shared allowance stream can contain several decisions and posts.
@@ -1012,8 +998,8 @@ func (s *Store) readTrial(ctx context.Context, cred f.Credentials, key string, l
 	}
 	cancel := lookup == p.CancelTrial
 	action := "read"
-	if lookup == p.RefreshTrialActions {
-		action = "refresh"
+	if lookup == p.RefreshTrialActions || lookup == p.TrialByRequest {
+		action = "receipt"
 	}
 	if cancel {
 		action = "run"
@@ -1034,6 +1020,9 @@ func (s *Store) readTrial(ctx context.Context, cred f.Credentials, key string, l
 			return e
 		}
 		_, r, e := s.assignmentRights(ctx, u, id, true)
+		if e == st.PayAssignmentAbsent {
+			return rightsFailure(e)
+		}
 		if e != nil {
 			return e
 		}
@@ -1051,6 +1040,23 @@ func (s *Store) readTrial(ctx context.Context, cred f.Credentials, key string, l
 			out.CanCancel, e = s.originalPermit(ctx, u, "run", out)
 			if e != nil {
 				return e
+			}
+		}
+		if out.CanCancel || cancel {
+			var adopted bool
+			// Both cancellation and confirmation own the assignment lock.
+			e = u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM payroll.income_trial t
+ JOIN payroll.regular_seal r ON (r.instance_id,r.proposal_id)=(t.instance_id,t.proposal_id)
+ WHERE t.instance_id=$1 AND t.trial_id=$2 AND NOT EXISTS(
+ SELECT FROM payroll.regular_reversal x WHERE x.instance_id=r.instance_id AND x.original_id=r.result_id))`, s.Instance, out.ID).Scan(&adopted)
+			if e != nil {
+				return e
+			}
+			if adopted {
+				out.CanCancel = false
+				if cancel {
+					return conflict("试算已用于正式工资，不能取消")
+				}
 			}
 		}
 		if cancel {
@@ -1077,17 +1083,18 @@ func (s *Store) readTrial(ctx context.Context, cred f.Credentials, key string, l
 		projectEligibility(&out, r.CanRead("history"))
 		return s.projectPayrollTrial(ctx, u, &out)
 	})
-	if err != nil {
-		return p.Trial{}, err
-	}
-	return
+	return readOriginalResult(out, err)
 }
 func (s *Store) TrialReceipt(ctx context.Context, cred f.Credentials, key string) (p.Trial, error) {
 	return s.ReadTrial(ctx, cred, key, p.TrialByRequest)
 }
 
 func (s *Store) activeWindows(ctx context.Context, u *unit, id string, period f.Period) ([]f.Period, error) {
-	return st.ActivePayPeriods(ctx, s.Assignments, u.enterprise, u.subject, id, u.today, period)
+	periods, err := st.ActivePayPeriods(ctx, s.Assignments, u.enterprise, u.subject, id, u.today, period)
+	if _, classified := err.(forecastLookupFailure); classified {
+		return nil, err
+	}
+	return periods, st.PayAssignmentFailure(err)
 }
 
 func (s *Store) readBatchTrials(ctx context.Context, u *unit, ids, trials []string, rights map[string]bool) (out []p.Trial, err error) {
@@ -1134,28 +1141,14 @@ func (s *Store) BatchReceipt(ctx context.Context, cred f.Credentials, key string
 	if !f.ValidID(key) {
 		return nil, missing()
 	}
-	err = s.within(ctx, cred, "read", func(ctx context.Context, u *unit) error {
-		var ids, trials []string
-		e := u.tx.QueryRow(ctx, "SELECT assignments::text[],trials::text[] FROM payroll.trial_batch WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, u.subject, key).Scan(&ids, &trials)
-		if errors.Is(e, pgx.ErrNoRows) {
+	err = s.within(ctx, cred, "receipt", func(ctx context.Context, u *unit) error {
+		var found bool
+		var e error
+		out, _, found, e = s.savedTrialBatch(ctx, u, key)
+		if e == nil && !found {
 			return missing()
 		}
-		if e != nil {
-			return e
-		}
-		rights := map[string]bool{}
-		for _, id := range ids {
-			_, r, e := s.assignmentRights(ctx, u, id, true)
-			if e != nil {
-				return e
-			}
-			rights[id] = r.CanRead("history")
-		}
-		out, e = s.readBatchTrials(ctx, u, ids, trials, rights)
 		return e
 	})
-	if err != nil {
-		return nil, err
-	}
-	return
+	return readOriginalResult(out, err)
 }

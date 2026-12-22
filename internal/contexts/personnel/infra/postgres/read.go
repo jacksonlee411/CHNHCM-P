@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -488,4 +489,51 @@ func (v *directoryLookup) Candidates(ids []string) ([]p.Summary, string, error) 
 	}
 	values, err := pgx.CollectRows(rows, pgx.RowToStructByPos[p.Summary])
 	return values, v.keyword, err
+}
+
+// CandidateDirectory authenticates only after an independently visible
+// row exists. It never reads a name before checking this person's fields.
+func (s *Store) CandidateDirectory(ctx context.Context, c f.Credentials) (p.CandidateName, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	directory, _, err := s.AuthorizeDirectory(ctx, tx, c)
+	if err != nil {
+		return nil, err
+	}
+	if directory.CurrentDirectory == nil {
+		return nil, d.Denied()
+	}
+	return func(id string) (p.Summary, bool, error) {
+		var v p.Summary
+		ac, err := directory.CurrentDirectory()
+		if err != nil {
+			return v, false, err
+		}
+		if !ac.Allows("read", id, "name", "number") {
+			return v, false, nil
+		}
+		if err = requiredPolicy(&request{a: ac}); err != nil {
+			return v, false, err
+		}
+		var until *time.Time
+		err = tx.QueryRow(ctx, `SELECT b.head,b.person_id,n.name,b.number,case when isfinite(b.ordinary_until) then b.ordinary_until end
+ FROM personnel.person b LEFT JOIN personnel.identity_payload n
+ ON (b.instance_id,b.person_id,b.head)=(n.instance_id,n.person_id,n.version)
+ WHERE b.instance_id=$1 AND b.person_id=$2 FOR SHARE OF b`, ac.Principal.InstanceID, id).Scan(&v.SourceVersion, &v.ID, &v.Name, &v.Number, &until)
+		if err != nil {
+			return p.Summary{}, false, noRows(err)
+		}
+		if until != nil {
+			if !ac.At.Before(*until) {
+				return p.Summary{}, false, nil
+			}
+			ac.RetainUntil(*until)
+		}
+		if v.ID != id || v.SourceVersion == "" || v.Name == "" || v.Number == "" {
+			return p.Summary{}, false, d.Missing()
+		}
+		return v, true, nil
+	}, nil
 }

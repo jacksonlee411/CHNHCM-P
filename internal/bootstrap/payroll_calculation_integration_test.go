@@ -1038,7 +1038,7 @@ func checkExcludedSalary321(t *testing.T, x *payrollCase, m *queryManager, group
 	if limited["absenceRevision"] != nil || limited["status"] != "READY" || limited["gross"] != "30.00" {
 		t.Error("无缺勤读权只见获权工资结果", limited["status"], limited["gross"])
 	}
-	receipt := x.b.call("GET", payrollAPI+"/trial-receipts/"+key, nil, "", 200)
+	receipt := x.passiveTrial326(payrollAPI + "/trial-receipts/" + key)
 	t.Log("排除基本工资且无映射，零缺勤、申请、原号、首算及查回、同键、回执", x.frequency, zero["revision"], key, first["id"], first["gross"], first["status"], original["status"], repeated["status"], receipt["status"])
 	for _, v := range []planBody{first, original, repeated, receipt} {
 		if v["id"] != first["id"] || v["status"] != "READY" || v["gross"] != "30.00" || v["absenceRevision"] != zero["revision"] {
@@ -1857,7 +1857,7 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 	if fixed["status"] != "READY" || fixed["gross"] != "30.00" || combined != "8030.00" || adoptions() != 0 {
 		t.Fatal("未使用的缺勤不应让固定附加或整人合计失效")
 	}
-	receipt := x.b.call("GET", payrollAPI+"/trial-batches/"+batchKey, nil, "", 200)
+	receipt := x.passiveTrial326(payrollAPI + "/trial-batches/" + batchKey)
 	for _, raw := range receipt["trials"].([]any) {
 		trial := raw.(planBody)
 		if trial["status"] != "READY" || trial["id"] != originals[trial["assignmentId"].(string)] {

@@ -62,7 +62,7 @@ WHERE d.instance_id=$1 AND d.period @> $2::date AND EXISTS (
 		out.Items, out.Page = inputPage(items, query.Page, query.Size)
 		return nil
 	})
-	return
+	return committedResult(out, err)
 }
 
 func (s *Store) readCalculationDefinition(ctx context.Context, u *unit, definition, day string) (p.CalculationProgram, error) {
@@ -165,5 +165,5 @@ func (s *Store) PreviewCalculationRuleAction(ctx context.Context, cred f.Credent
 		out.ProgramID, out.ExpectedRevision = target.id, target.head
 		return nil
 	})
-	return
+	return committedResult(out, err)
 }

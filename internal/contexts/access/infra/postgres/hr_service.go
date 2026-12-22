@@ -121,7 +121,7 @@ func (m *manager) resolveHRService(role access.Definition, proposed *access.HRSe
 		}
 		row.IncludeSubareas = proposed.IncludeSubareas
 		*proposed = row
-		m.paySelectionDay, m.paySelectionUntil = m.today, until
+		m.protectSelection(until)
 		return nil
 	}
 	return foundation.Fail(409, "ACCESS_HR_SERVICE_CHANGED", "所选 HR 服务目录记录已变化，请重新选择")
@@ -179,6 +179,6 @@ func (m *manager) hrServiceCandidates(q access.ScopeSearch, right string, terms 
 	})
 	start, end, page := window(access.ManagementQuery{Page: q.Page - 1, PageSize: 20}, len(matches))
 	out.HRServices, out.Total, out.Page = matches[start:end], len(matches), page+1
-	m.paySelectionDay, m.paySelectionUntil = m.today, q.Until
+	m.protectSelection(q.Until)
 	return out, nil
 }

@@ -113,6 +113,8 @@
         "payroll225.spec.ts",
         "payroll228.spec.ts",
         "payroll226.spec.ts",
+        "payroll-entry040.spec.ts",
+        "payroll045.spec.ts",
         "payroll-trial043.spec.ts"
       ],
       "backend_prefixes": [

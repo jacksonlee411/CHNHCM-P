@@ -3,7 +3,6 @@ package postgres
 import (
 	"cmp"
 	"context"
-	"errors"
 	"maps"
 	"slices"
 	"time"
@@ -144,9 +143,6 @@ func (s *Store) periodCandidates(ctx context.Context, u *unit, calendar p.PayPer
 			return nil, err
 		}
 	}
-	if err = s.includeTrialOwners(ctx, u, calendar.ID, person, posts); err != nil {
-		return nil, err
-	}
 	assignments := slices.Sorted(maps.Keys(posts))
 	if lockTerms {
 		if err := s.lockPayAssignments(ctx, assignments...); err != nil {
@@ -161,23 +157,37 @@ func (s *Store) periodCandidates(ctx context.Context, u *unit, calendar p.PayPer
 	for _, id := range byPerson {
 		post := posts[id]
 		post.active, err = s.activeWindows(ctx, u, id, period)
+		if err != nil && u.forecasting {
+			// An unreadable old assignment must not turn into a current
+			// contributor. Confirm absence from the unfiltered M04 period.
+			if !s.forecastAbsence(err) {
+				return nil, rightsFailure(err)
+			}
+			ids, e := s.forecastRoster(ctx, person, calendar.Month)
+			if e != nil {
+				return nil, e
+			}
+			if slices.Contains(ids, id) {
+				return nil, forbidden()
+			}
+			err = nil
+		}
 		// Keep a denied contributor in the scope so no partial combined
 		// amount is shown. Missing M04 facts invalidate the whole set.
-		if errors.Is(err, st.PayAssignmentDenied) {
+		if err == st.PayAssignmentDenied {
 			post.denied = true
-			post.current = !post.historyOnly
+			post.current = true
 			posts[id] = post
 			continue
+		}
+		if err == st.PayAssignmentAbsent || err == st.PayAssignmentUnpublished {
+			return nil, rightsFailure(err)
 		}
 		if err != nil {
 			return nil, err
 		}
-		if len(post.active) == 0 || post.historyOnly {
-			if post.history {
-				posts[id] = post
-			} else {
-				delete(posts, id)
-			}
+		if len(post.active) == 0 {
+			delete(posts, id)
 			continue
 		}
 		if _, post.hasProgram = configured[id]; post.hasProgram {
@@ -206,7 +216,7 @@ func (s *Store) periodCandidates(ctx context.Context, u *unit, calendar p.PayPer
 	// Absence and attendance share the same M07/M08 assignment-month slot.
 	for _, id := range assignments {
 		post := posts[id]
-		if len(post.active) > 0 || post.history {
+		if len(post.active) > 0 {
 			head, err := s.worktimeHead(ctx, u, id, calendar.Month, "absence")
 			if err != nil {
 				return nil, err

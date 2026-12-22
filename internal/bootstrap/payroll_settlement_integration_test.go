@@ -3,8 +3,16 @@
 package bootstrap_test
 
 import (
+	"bytes"
+	"chnhcm.local/chnhcm/internal/bootstrap"
 	f "chnhcm.local/chnhcm/internal/foundation"
+	"encoding/json"
+	"errors"
+	"github.com/jackc/pgx/v5/pgconn"
+	"net/http/httptest"
+	"net/url"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -153,7 +161,7 @@ func (x *payrollCase) assess226(month, gross, personal string) {
 				in["employerAmount"] = "200"
 			}
 		}
-		x.b.call("POST", path, in, f.NewID(), 200)
+		x.historicalAssessment(path, in, f.NewID(), 200)
 	}
 }
 func (x *payrollCase) financialCounts() [4]int {
@@ -206,11 +214,22 @@ func TestDualPayerSeal226(t *testing.T) {
 	// Abort inside the third participant, after the first two participants wrote.
 	x.f.exec("CREATE FUNCTION public.stop226() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION '226 isolated rollback'; END $$; CREATE TRIGGER pause226 BEFORE INSERT ON contribution.deduction FOR EACH ROW EXECUTE FUNCTION public.stop226()")
 	key := f.NewID()
-	reject("confirm", cmd, key, 503)
+	reject("confirm", cmd, key, 409)
+	// Only the pre-upgrade fixture can reach these old statutory writes.
+	rollback := func() {
+		t.Helper()
+		before, pubs := x.financialCounts(), publications()
+		_, err := x.restoreOriginal(x.b.subject, period, candidate["id"].(string), key)
+		var failure *pgconn.PgError
+		if !errors.As(err, &failure) || failure.Message != "226 isolated rollback" || x.financialCounts() != before || publications() != pubs || x.f.scalar("SELECT count(*) FROM payroll.settlement_receipt WHERE request_id=$1", key) != 0 {
+			t.Fatal("legacy rollback", err)
+		}
+	}
+	rollback()
 	x.f.exec("DROP TRIGGER pause226 ON contribution.deduction")
 	// Fail the last publication after both statutory facts and events exist.
 	x.f.exec("CREATE TRIGGER pause226 BEFORE INSERT ON payroll.settlement_outbox FOR EACH ROW EXECUTE FUNCTION public.stop226()")
-	reject("confirm", cmd, key, 503)
+	rollback()
 	x.f.exec("DROP TRIGGER pause226 ON payroll.settlement_outbox")
 
 	second := x.f.login("admin", x.f.password)
@@ -229,7 +248,14 @@ func TestDualPayerSeal226(t *testing.T) {
 		}
 		go func() {
 			<-start
-			code, v, e := b.response("POST", prefix+"confirm", cmd, request)
+			// Both imports contend for the same historical publication.
+			_, e := x.restoreOriginal(b.subject, period, candidate["id"].(string), request)
+			code := 409
+			var v planBody
+			var fault *f.Fault
+			if e == nil || errors.As(e, &fault) && fault.Status == 409 {
+				code, v, e = b.response("POST", prefix+"confirm", cmd, request)
+			}
 			results <- outcome{request, code, v, e}
 		}()
 	}
@@ -307,7 +333,7 @@ func TestDualPayerSeal226(t *testing.T) {
 	confirm300 := func(period, month, target string) planBody {
 		x.assess226(month, "10300", "1000")
 		cand := x.b.call("POST", prefix+"prepare", planBody{"periodId": period}, f.NewID(), 200)
-		res := x.b.call("POST", prefix+"confirm", planBody{"periodId": period, "candidateId": cand["id"]}, f.NewID(), 200)
+		res := x.importPriorPublication(cand["id"].(string))
 		if res["grossCents"] != 1030000.0 {
 			t.Fatal(res)
 		}
@@ -346,7 +372,17 @@ func TestDualPayerSeal226(t *testing.T) {
 func (x *payrollCase) bank226(result planBody) {
 	x.t.Helper()
 	path := "/api/v1/payment/results/" + result["id"].(string)
-	call := func(in planBody) planBody { return x.b.call("POST", path, in, f.NewID(), 200) }
+	var creditKey string
+	call := func(in planBody) planBody {
+		key := f.NewID()
+		out := x.b.call("POST", path, in, key, 200)
+		line, _ := in["lineId"].(string)
+		if line != "" {
+			creditKey = key
+		}
+		x.readBankCommand(result["id"].(string), key, out["id"].(string), line)
+		return out
+	}
 	attempt := call(planBody{"action": "prepare"})
 	id := attempt["id"]
 	bank := func(action, reference string, line planBody) planBody {
@@ -384,6 +420,19 @@ func (x *payrollCase) bank226(result planBody) {
 		x.t.Fatal("未知状态未先查证", preserved)
 	}
 	x.restart()
+	x.readBankCommand(result["id"].(string), creditKey, id.(string), side["id"].(string))
+	for _, change := range []planBody{{"amount": "1999.99"}, {"reference": "CN-SIM-LINE-226 "}, {"action": "query"}} {
+		retry := planBody{"action": "credit", "requestId": id, "lineId": side["id"], "reference": "CN-SIM-LINE-226", "amount": "2000.00"}
+		for k, v := range change {
+			retry[k] = v
+		}
+		before := paymentFacts(x.f)
+		if got := x.b.call("POST", path, retry, creditKey, 409); got["code"] != "COMMAND_REUSE" {
+			x.t.Fatal("变更同号", got)
+		}
+		x.readBankCommand(result["id"].(string), creditKey, id.(string), side["id"].(string))
+		assertPaymentUnchanged(x.t, x.f, before)
+	}
 	after := bank("query", "", nil)
 	if after["status"] != "PARTIAL" {
 		x.t.Fatal(after)
@@ -440,7 +489,7 @@ func TestContinuousSettlement226(t *testing.T) {
 				return x.b.call("POST", prefix+"/prepare", planBody{"periodId": period}, f.NewID(), 200)
 			}
 			confirm := func(v planBody) planBody {
-				return x.b.call("POST", prefix+"/confirm", planBody{"periodId": period, "candidateId": v["id"]}, f.NewID(), 200)
+				return x.importPriorPublication(v["id"].(string))
 			}
 			publish := func(v planBody) planBody {
 				return x.b.call("POST", payrollAPI+"/results/"+v["id"].(string)+"/publish", planBody{}, f.NewID(), 200)
@@ -655,4 +704,35 @@ func TestPayrollProcessing226(t *testing.T) {
 		t.Fatal(replay)
 	}
 	t.Log("原授予全职折算一次、改序后毛薪及原版重演", award["revision"], partTime["gross"], revised["gross"], replay["gross"], old["id"])
+}
+
+// Seed only the historical originals under test. Reads, including hidden
+// selections and revocations, always use the current application handler.
+func (x *payrollCase) historicalAssessment(path string, in planBody, key string, want int) planBody {
+	x.t.Helper()
+	data, err := json.Marshal(in)
+	must(x.t, err)
+	origin, err := url.Parse(x.f.server.URL)
+	must(x.t, err)
+	req := httptest.NewRequest("POST", path, bytes.NewReader(data))
+	parts := strings.Split(req.URL.Path, "/")
+	if len(parts) != 7 || parts[6] != "assessment" || (parts[3] != "tax" && parts[3] != "contribution") {
+		x.t.Fatal(path)
+	}
+	req.SetPathValue("assignmentId", parts[5])
+	for _, cookie := range x.b.client.Jar.Cookies(origin) {
+		req.AddCookie(cookie)
+	}
+	req.Header.Set("X-CHNHCM-Request-ID", f.NewID())
+	req.Header.Set("X-CSRF-Token", x.b.csrf)
+	req.Header.Set("Idempotency-Key", key)
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	bootstrap.HistoricalAssessmentFixture(x.f.runtime, w, req, parts[3])
+	if w.Code != want {
+		x.t.Fatalf("historical assessment fixture status %d want %d %s", w.Code, want, w.Body.String())
+	}
+	var v planBody
+	must(x.t, json.Unmarshal(w.Body.Bytes(), &v))
+	return v
 }

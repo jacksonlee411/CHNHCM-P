@@ -46,7 +46,7 @@ func (m *manager) validatePayrollScope(scope string, proposed *access.PayrollSco
 		proposed.Groups[i] = r.Group
 		proposed.Payer, proposed.Definition = r.Payer, r.Definition
 	}
-	m.paySelectionDay, m.paySelectionUntil = m.today, until
+	m.protectSelection(until)
 	return nil
 }
 
@@ -87,7 +87,7 @@ func (m *manager) payrollCandidates(q access.ScopeSearch, right string, terms ap
 		if !allows(draft) {
 			out.SelectionIssue = "一份有效管理委派须覆盖全部已选薪资组"
 		}
-		m.paySelectionDay, m.paySelectionUntil = m.today, q.Until
+		m.protectSelection(q.Until)
 		return out, nil
 	}
 	choices := map[string]access.ScopeValue{}
@@ -126,6 +126,6 @@ func (m *manager) payrollCandidates(q access.ScopeSearch, right string, terms ap
 	out.Total = len(matches)
 	start, end, page := window(access.ManagementQuery{Page: q.Page - 1, PageSize: 20}, out.Total)
 	out.Page, out.Rows = page+1, matches[start:end]
-	m.paySelectionDay, m.paySelectionUntil = m.today, q.Until
+	m.protectSelection(q.Until)
 	return out, nil
 }

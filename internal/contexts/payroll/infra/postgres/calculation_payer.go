@@ -222,7 +222,7 @@ func (s *Store) PayerCalculationChoices(ctx context.Context, cred f.Credentials,
 		out.Items, out.Page = inputPage(items, query.Page, query.Size)
 		return nil
 	})
-	return
+	return committedResult(out, err)
 }
 
 func (s *Store) checkCalculationPayer(ctx context.Context, u *unit, value p.PayerCalculationOption) error {
@@ -259,7 +259,7 @@ func (s *Store) PayerCalculationOption(ctx context.Context, cred f.Credentials, 
 		}
 		return s.payerAudit(ctx, u, &out)
 	})
-	return
+	return committedResult(out, err)
 }
 
 func (s *Store) PayerCalculationRevision(ctx context.Context, cred f.Credentials, payer, revision string) (out p.PayerCalculationOption, err error) {
@@ -281,7 +281,7 @@ func (s *Store) PayerCalculationRevision(ctx context.Context, cred f.Credentials
 		}
 		return s.payerAudit(ctx, u, &out)
 	})
-	return
+	return committedResult(out, err)
 }
 
 func (s *Store) SavePayerCalculationOption(ctx context.Context, cred f.Credentials, payer, key string, in p.PayerCalculationCommand) (out p.PayerCalculationOption, err error) {
@@ -337,7 +337,7 @@ VALUES ($1,$2,$3,nullif($4,'')::uuid,daterange($5::date,NULL,'[)'),$6,$7,$8) RET
 		}
 		return s.payerAudit(ctx, u, &out)
 	})
-	return
+	return committedResult(out, err)
 }
 
 func (s *Store) preparePayerOption(ctx context.Context, u *unit, payer string, in p.PayerCalculationCommand) (out p.PayerCalculationOption, err error) {

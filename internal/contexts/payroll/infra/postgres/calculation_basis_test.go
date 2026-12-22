@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"errors"
 	"math/big"
 	"slices"
 	"testing"
@@ -451,7 +452,8 @@ func TestUndatedCoveredBasisAvailability321(t *testing.T) {
 			u := &unit{worktime: map[worktimeKey]WorktimeObservation{{"test", "2027-04", "absence"}: {}}}
 			calc := configuredTrial{store: &Store{}, unit: u, assignment: "test", period: monthPeriod("2027-04"), attendance: &w.Publication{Kind: "attendance", Revision: f.NewID(), Days: 1}}
 			err = calc.checkConfiguredBases("2027-04", whole, all, facts)
-			fault, ok := err.(*f.Fault)
+			var fault *f.Fault
+			ok := errors.As(err, &fault)
 			if (err != nil) != tc.pending || tc.pending && (!ok || fault.Status != 409 || fault.Message != "计薪依据待核") {
 				t.Fatalf("预检与实际分段条件不符 %+v", fault)
 			}

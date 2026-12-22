@@ -63,10 +63,11 @@ func (s *Store) ordinaryPayAccess(ctx context.Context, u *unit, id, day string, 
 	if cause := u.guard.UseError(); cause != nil {
 		return st.PayAssignment{}, rights, false, cause
 	}
-	if errors.Is(err, st.PayAssignmentDenied) {
+	if err == st.PayAssignmentDenied {
 		return st.PayAssignment{}, rights, false, nil
 	}
 	if err != nil {
+		err = st.PayAssignmentFailure(err)
 		if f, ok := fault(err); ok && (f.Status == 403 || f.Status == 404) {
 			err = unavailable()
 		}
@@ -208,7 +209,7 @@ func (s *Store) AwardReceipt(ctx context.Context, cred foundation.Credentials, k
 	if !foundation.ValidID(key) {
 		return v, unavailable()
 	}
-	err = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
+	err = s.readSalaryWithActivity(ctx, cred, false, func(ctx context.Context, u *unit) error {
 		var e error
 		v, e = s.readAwardReceipt(ctx, u, key)
 		return e

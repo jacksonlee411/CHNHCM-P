@@ -2,12 +2,33 @@ package postgres
 
 import (
 	"context"
+	"time"
 	"unicode/utf8"
 
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 )
+
+// BenefitEnrollmentNames is called only with the already authorized
+// enrollment identities. Keep the matching set's retention window through
+// the last session wait for the directory and for a single person's record.
+func (s *Store) BenefitEnrollmentNames(ctx context.Context, instance string, ids []string, search string, offset, limit int, protect bool) (access.QueryCandidates, error) {
+	g, _ := ctx.Value(guardContextKey{}).(*guard)
+	tx, ok := dbtx.From(ctx)
+	if g == nil || g.store != s || !ok || g.tx != tx || instance != s.Instance || len(ids) == 0 || s.GrantPeople == nil {
+		return access.QueryCandidates{}, managementDenied()
+	}
+	matches, err := s.GrantPeople(ctx, instance, ids, search, offset, limit, protect)
+	if err != nil {
+		return access.QueryCandidates{}, err
+	}
+	if until := matches.OrdinaryUntil; until != nil {
+		deadline := *until
+		g.queryChecks = append(g.queryChecks, func(now time.Time) bool { return now.Before(deadline) })
+	}
+	return matches, nil
+}
 
 // BenefitEnrollmentPeople supplies the M13 directory from currently granted
 // identities, after rechecking the read grant for each candidate person.
@@ -41,12 +62,12 @@ func (s *Store) BenefitEnrollmentPeople(ctx context.Context, cred access.Credent
 	out := access.BenefitEnrollmentPeoplePage{Page: page, Rows: []access.BenefitEnrollmentPersonOption{}}
 	if len(ids) > 0 {
 		const size = 20
-		rows, total, err := s.GrantPeople(ctx, s.Instance, ids, search, (page-1)*size, size, false)
+		matches, err := s.BenefitEnrollmentNames(ctx, s.Instance, ids, search, (page-1)*size, size, false)
 		if err != nil {
 			return access.BenefitEnrollmentPeoplePage{}, err
 		}
-		out.Total = total
-		for _, row := range rows {
+		out.Total = matches.Total
+		for _, row := range matches.Rows {
 			out.Rows = append(out.Rows, access.BenefitEnrollmentPersonOption{ID: row.ID, Name: row.Name, Number: row.Number})
 		}
 	}
@@ -89,6 +110,6 @@ func (m *manager) actualGrantPerson(id string) (bool, error) {
 	if !foundation.ValidID(id) {
 		return false, nil
 	}
-	rows, _, err := m.store.GrantPeople(m.ctx, m.instance, []string{id}, "", 0, 1, true)
+	rows, _, err := m.grantPeople([]string{id}, "", 0, 1, true)
 	return len(rows) == 1, err
 }

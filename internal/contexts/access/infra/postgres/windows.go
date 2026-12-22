@@ -154,6 +154,9 @@ func (g *guard) validateUseAt(now time.Time) (err error) {
 	}
 	g.lastObserved = now
 	for _, nested := range g.dependents {
+		if g.sessionLife != nil && nested.sessionLife != nil && nested.p.SessionID == g.p.SessionID && nested.p.InstanceID == g.p.InstanceID {
+			nested.sessionLife.until = g.sessionLife.until
+		}
 		if err := nested.validateUseAt(now); err != nil {
 			return err
 		}

@@ -47,6 +47,8 @@ func addFirstBusiness(add func(string, string, string, string)) {
 	const hire = "人员 → 直接入职"
 	add(access.CheckHireIdentity, "核对指定人员入职身份", hire, "Personnel")
 	add(access.DirectHire, "按职务直接首聘", hire, "EmploymentAllowed")
+	add(access.AdditionalJob, "按职务新增兼岗", "人员 → 人员名录 → 职务信息", "EmploymentAllowed")
+	add(access.AdditionalJobTarget, "查看兼岗拟任目标", "人员 → 人员名录 → 职务信息", "EmploymentAllowed")
 	add(access.DirectHireHistory, "查看按职务直接首聘原件", hire, "EmploymentAllowed")
 }
 
@@ -66,7 +68,7 @@ func withFirstFields(fields []string, write bool) []string {
 	if write {
 		add("document")
 	} else {
-		add(identityFields + " state")
+		add(identityFields + " state department job")
 	}
 	return fields
 }
@@ -74,7 +76,7 @@ func withFirstFields(fields []string, write bool) []string {
 // FirstBusiness distinguishes ordinary enterprise setup from named payroll
 // sources and from pre-existing reference duties with narrower semantics.
 func FirstBusiness(kind string, actions []string) bool {
-	if kind == "instance" || kind == access.DirectHireScope {
+	if kind == "instance" || kind == access.DirectHireScope || kind == access.AdditionalJobScope {
 		return true
 	}
 	if access.IsPaySourceKind(kind) {
@@ -82,7 +84,7 @@ func FirstBusiness(kind string, actions []string) bool {
 	}
 	for _, a := range actions {
 		switch a {
-		case access.RegisterPerson, access.CheckHireIdentity, access.DirectHire, access.DirectHireHistory:
+		case access.RegisterPerson, access.CheckHireIdentity, access.DirectHire, access.DirectHireHistory, access.AdditionalJob, access.AdditionalJobTarget:
 			return true
 		case "bu.reference.read", "graderate.reference":
 			continue
@@ -116,6 +118,8 @@ func firstPublication(actions []string, kind string, read, write []string) bool 
 		return one && kind == "enterprise" && len(read) == 0 && (sameFieldSet([]string{"name"}, write) || sameFieldSet([]string{"name", "document"}, write))
 	case access.CheckHireIdentity:
 		return one && kind == "person" && len(write) == 0 && domain.ContainsAll(read, []string{"name", "document"}) && domain.ContainsAll(strings.Fields(identityFields), read)
+	case access.AdditionalJob, access.AdditionalJobTarget:
+		return one && kind == access.AdditionalJobScope && ValidAdditionalJobFields(actions[0], read, write)
 	case access.DirectHire, access.DirectHireHistory:
 		return one && kind == access.DirectHireScope && len(write) == 0 && sameFieldSet([]string{"arrangement", "basis"}, read)
 	}
@@ -162,6 +166,20 @@ func firstPublication(actions []string, kind string, read, write []string) bool 
 		case "record.add":
 			return one && object == "job" && sameFieldSet([]string{"effectiveDate", "operationType", "gradeIds"}, write)
 		}
+	}
+	return false
+}
+
+// ValidAdditionalJobFields keeps the proposal check separate from the command.
+func ValidAdditionalJobFields(action string, read, write []string) bool {
+	if len(write) != 0 {
+		return false
+	}
+	switch action {
+	case access.AdditionalJob:
+		return sameFieldSet([]string{"arrangement", "basis", "department", "job"}, read)
+	case access.AdditionalJobTarget:
+		return sameFieldSet([]string{"arrangement", "basis"}, read)
 	}
 	return false
 }

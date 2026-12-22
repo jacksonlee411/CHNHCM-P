@@ -390,6 +390,10 @@ func TestContributionAuthorized135(t *testing.T) {
 	if _, e = read(query); e != nil {
 		t.Fatal("lost historic account access", e)
 	}
+	other := housing
+	other.StatutoryPersonID = a.OptionalText(c.people[1].person)
+	otherGrant := firstIssue(m, subject, firstRole(other, "contribution.read", "contributionBasis", ""), nil)
+	previewCoverage326(t, m, subject, basicHousing, false, "参缴账户", "SH-housing", "指定人员")
 	firstRevoke(m, subject, basicHousing)
 	for _, key := range []string{in.RequestID, f.NewID()} {
 		retry := in
@@ -403,6 +407,8 @@ func TestContributionAuthorized135(t *testing.T) {
 		}
 	}
 	t.Logf("revoked housing original=%s unchanged=%v", receipt.Original.Revision, beforeReplay)
+	// No grant on this account may remain for the existence check.
+	firstRevoke(m, subject, otherGrant)
 	for _, target := range []string{housing.TargetID, f.NewID()} {
 		e := with(acts, func(ctx context.Context, g a.Guard) error {
 			_, err := c.s.Choices(ctx, g, p.Browse{Purpose: "person", BusinessAt: day, Account: target, Page: 1})
@@ -426,8 +432,6 @@ func TestContributionAuthorized135(t *testing.T) {
 	t.Logf("replay=%s full=%s basic=%s missing housing denied, social count=4", in.RequestID, full, basicHousing)
 	// Social for one person plus housing for another must not short-circuit
 	// the authorized list. A grant on people does not include account labels.
-	other := housing
-	other.StatutoryPersonID = a.OptionalText(c.people[1].person)
 	firstIssue(m, subject, firstRole(other, "contribution.read", "contributionBasis", ""), nil)
 	for _, labels := range []bool{false, true} {
 		actions := []string{"contribution.read"}

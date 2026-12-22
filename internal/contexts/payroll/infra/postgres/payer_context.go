@@ -157,5 +157,5 @@ func (s *Store) PreviewPayerCalculation(ctx context.Context, cred f.Credentials,
 		}
 		return nil
 	})
-	return
+	return committedResult(out, err)
 }

@@ -13,7 +13,10 @@ import (
 	"strings"
 )
 
-type Store struct{ Instance string }
+type Store struct {
+	Instance            string
+	StatutoryPrincipals principalDirectory
+}
 
 const originalColumns = `b.revision::text, coalesce(b.previous_revision::text,''), b.person_id::text, b.assignment_id::text,
     to_char(b.month,'YYYY-MM'), b.authority_id::text,
@@ -37,7 +40,7 @@ func (s *Store) Current(ctx context.Context, person, month string) (*p.Assessmen
 		return nil, e
 	}
 	var out p.Assessment
-	e = scanOriginal(tx.QueryRow(ctx, "SELECT "+originalColumns+" FROM tax.assessment b WHERE instance_id=$1 AND person_id=$2 AND month=$3 ORDER BY ordinal DESC LIMIT 1", s.Instance, person, month+"-01"), &out)
+	e = scanOriginal(tx.QueryRow(ctx, "SELECT "+originalColumns+" FROM tax.assessment b WHERE instance_id=$1 AND person_id=$2 AND month=$3 AND NOT EXISTS (SELECT FROM tax.regular_assessment a JOIN tax.assessment x USING(instance_id,revision) WHERE x.instance_id=$1 AND x.person_id=$2 AND x.month=$3) ORDER BY ordinal DESC LIMIT 1", s.Instance, person, month+"-01"), &out)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -52,7 +55,7 @@ func (s *Store) Original(ctx context.Context, person, month, revision string) (*
 		return nil, f.Fail(404, "STATUTORY_ORIGINAL", "所选税费原件不可用")
 	}
 	var v p.Assessment
-	e = scanOriginal(tx.QueryRow(ctx, "SELECT "+originalColumns+" FROM tax.assessment b WHERE instance_id=$1 AND person_id=$2 AND month=$3 AND revision=$4", s.Instance, person, month+"-01", revision), &v)
+	e = scanOriginal(tx.QueryRow(ctx, "SELECT "+originalColumns+" FROM tax.assessment b WHERE instance_id=$1 AND person_id=$2 AND month=$3 AND revision=$4 AND NOT EXISTS (SELECT FROM tax.regular_assessment WHERE instance_id=$1 AND revision=$4)", s.Instance, person, month+"-01", revision), &v)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return nil, f.Fail(404, "STATUTORY_ORIGINAL", "所选税费原件不可用")
 	}
@@ -74,11 +77,11 @@ func (s *Store) Confirm(ctx context.Context, person, assignment, month, subject,
 	if e != nil {
 		return out, e
 	}
-	head, e := s.Current(ctx, person, month)
-	if e != nil {
+	if e = dbtx.Lock(ctx, "tax/request/"+s.Instance+"/"+subject+"/"+key); e != nil {
 		return out, e
 	}
-	if e = dbtx.Lock(ctx, "tax/request/"+s.Instance+"/"+subject+"/"+key); e != nil {
+	head, e := s.Current(ctx, person, month)
+	if e != nil {
 		return out, e
 	}
 	data, e := json.Marshal(in)
@@ -87,7 +90,7 @@ func (s *Store) Confirm(ctx context.Context, person, assignment, month, subject,
 	}
 	digest := sha256.Sum256(append([]byte(assignment+"/"+month+"/"), data...))
 	var saved []byte
-	e = scanOriginal(tx.QueryRow(ctx, "SELECT "+originalColumns+",b.digest FROM tax.assessment b WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3", s.Instance, subject, key), &out, &saved)
+	e = scanOriginal(tx.QueryRow(ctx, "SELECT "+originalColumns+",b.digest FROM tax.assessment b WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3 AND NOT EXISTS(SELECT FROM tax.regular_assessment WHERE instance_id=b.instance_id AND revision=b.revision)", s.Instance, subject, key), &out, &saved)
 	if e == nil {
 		if !bytes.Equal(saved, digest[:]) {
 			return p.Assessment{}, f.Fail(409, "STATUTORY_REQUEST", "原申请号已用于其他内容")
@@ -96,6 +99,21 @@ func (s *Store) Confirm(ctx context.Context, person, assignment, month, subject,
 	}
 	if !errors.Is(e, pgx.ErrNoRows) {
 		return out, e
+	}
+	if e = dbtx.Lock(ctx, "tax/deductions/"+s.Instance+"/"+person); e != nil {
+		return out, e
+	}
+	var regular bool
+	e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM tax.regular_assessment a JOIN tax.assessment x USING(instance_id,revision)
+ WHERE x.instance_id=$1 AND x.person_id=$2 AND x.month=$3) OR EXISTS(SELECT FROM tax.ledger l JOIN tax.opening o ON (o.instance_id,o.ledger_id)=(l.instance_id,l.id)
+ WHERE l.instance_id=$1 AND l.person_id=$2 AND l.income_year=extract(year FROM $3::date)
+ AND NOT EXISTS(SELECT FROM tax.source_record r WHERE r.instance_id=o.instance_id AND r.previous=o.revision))
+ OR EXISTS(SELECT FROM tax.command_receipt WHERE instance_id=$1 AND subject_id=$4 AND request_id=$5)`, s.Instance, person, month+"-01", subject, key).Scan(&regular)
+	if e != nil {
+		return out, e
+	}
+	if regular {
+		return out, pending()
 	}
 	previous := ""
 	if head != nil {
@@ -171,8 +189,32 @@ func (s *Store) SettlementEvent(ctx context.Context, result string) (id string, 
 	if err != nil {
 		return "", original, err
 	}
-	err = scanOriginal(tx.QueryRow(ctx, `SELECT `+originalColumns+`,e.event_id::text FROM tax.settlement_outbox e
+	var releasedTax, releasedGross int64
+	err = scanOriginal(tx.QueryRow(ctx, `SELECT `+originalColumns+`,e.event_id::text,coalesce(t.current_tax,0),coalesce(t.current_gross,0) FROM tax.settlement_outbox e
+        LEFT JOIN tax.promise_release r USING(instance_id,result_id)
+        LEFT JOIN tax.regular_assessment t ON t.instance_id=r.instance_id AND t.revision=e.source_revision
 		JOIN tax.assessment b ON (b.instance_id,b.revision)=(e.instance_id,e.source_revision)
-		WHERE e.instance_id=$1 AND e.result_id=$2`, s.Instance, result), &original, &id)
+		WHERE e.instance_id=$1 AND e.result_id=$2`, s.Instance, result), &original, &id, &releasedTax, &releasedGross)
+	original.AmountCents -= releasedTax
+	original.GrossCents -= releasedGross
 	return
+}
+
+// HasRegular locks the same person-month as the legacy and regular writers.
+// Never expose the unavailability of a protected assessment as a blank form.
+func (s *Store) HasRegular(ctx context.Context, person, month string) (bool, error) {
+	if !f.ValidID(person) || !f.ValidDate(month+"-01") {
+		return false, pending()
+	}
+	if err := dbtx.Lock(ctx, "tax/"+s.Instance+"/"+person+"/"+month); err != nil {
+		return false, err
+	}
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return false, err
+	}
+	var exists bool
+	err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM tax.assessment b JOIN tax.regular_assessment r USING(instance_id,revision)
+ WHERE b.instance_id=$1 AND b.person_id=$2 AND b.month=$3)`, s.Instance, person, month+"-01").Scan(&exists)
+	return exists, err
 }

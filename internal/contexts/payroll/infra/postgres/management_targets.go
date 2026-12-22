@@ -30,6 +30,12 @@ func (s *Store) ManagementTargets(ctx context.Context, ids []string) ([]a.Target
 
 // AttributionDirectory returns only identification fields for effective group relationships.
 func (s *Store) AttributionDirectory(ctx context.Context, day, payer string, protect bool) ([]a.PayrollChoice, error) {
+	return s.attributionDirectory(ctx, day, "", payer, protect)
+}
+
+// Resolve a monthly choice at each group's first applicable day. Day-based
+// administration queries still require both definitions on the specified date.
+func (s *Store) attributionDirectory(ctx context.Context, day, until, payer string, protect bool) ([]a.PayrollChoice, error) {
 	tx, err := dbtx.Require(ctx)
 	if err != nil {
 		return nil, err
@@ -40,32 +46,52 @@ func (s *Store) AttributionDirectory(ctx context.Context, day, payer string, pro
 		}
 	}
 	rows, err := tx.Query(ctx, `SELECT g.employer_id::text,d.id::text,d.code,d.name,d.revision::text,
- g.group_id::text,g.code,g.name,g.revision::text,coalesce(g.bu::text,''),coalesce(g.location,'')
+ g.group_id::text,g.code,g.name,g.revision::text,coalesce(g.bu::text,''),coalesce(g.location,''),greatest(lower(g.period),lower(d.period),$2::date)::text
  FROM payroll.group_period g JOIN payroll.definition_period d ON d.instance_id=g.instance_id AND d.id=g.definition_id
- WHERE g.instance_id=$1 AND g.period @> $2::date AND d.period @> $2::date AND ($3='' OR g.employer_id::text=$3)
- ORDER BY g.employer_id,g.group_id`, s.Instance, day, payer)
+ WHERE g.instance_id=$1 AND g.period && d.period
+ AND g.period * d.period && daterange($2::date,coalesce(nullif($4,'')::date,$2::date+1),'[)')
+ AND ($3='' OR g.employer_id::text=$3)
+ ORDER BY g.employer_id,g.group_id,lower(g.period),lower(d.period)`, s.Instance, day, payer, until)
 	if err != nil {
 		return nil, err
 	}
 	var contexts []a.PayerContext
+	var days []string
+	batches := map[string][]a.PayerContext{}
 	choices, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (v a.PayrollChoice, err error) {
 		var fact a.PayerContext
-		err = row.Scan(&fact.Entity, &v.Definition.ID, &v.Definition.Code, &v.Definition.Name, &v.Definition.Revision, &v.Group.ID, &v.Group.Code, &v.Group.Name, &v.Group.Revision, &fact.BU, &fact.Location)
+		var at string
+		err = row.Scan(&fact.Entity, &v.Definition.ID, &v.Definition.Code, &v.Definition.Name, &v.Definition.Revision, &v.Group.ID, &v.Group.Code, &v.Group.Name, &v.Group.Revision, &fact.BU, &fact.Location, &at)
+		days = append(days, at)
+		batches[at] = append(batches[at], fact)
 		contexts = append(contexts, fact)
 		return
 	})
 	if err != nil || len(choices) == 0 {
 		return choices, err
 	}
-	payers, err := s.Payers(ctx, contexts, day, protect)
-	if err != nil {
-		return nil, err
+	keep := make([]bool, len(choices))
+	for _, at := range days {
+		batch, ok := batches[at]
+		if !ok {
+			continue
+		}
+		delete(batches, at)
+		payers, err := s.Payers(ctx, batch, at, protect)
+		if err != nil {
+			return nil, err
+		}
+		for i, other := range days {
+			if other != at {
+				continue
+			}
+			choices[i].Payer, keep[i] = payers[contexts[i]]
+		}
 	}
 	matched := choices[:0]
-	for i, choice := range choices {
-		if current, ok := payers[contexts[i]]; ok {
-			choice.Payer = current
-			matched = append(matched, choice)
+	for i, v := range choices {
+		if keep[i] {
+			matched = append(matched, v)
 		}
 	}
 	return matched, nil

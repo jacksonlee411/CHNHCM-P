@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"reflect"
 	"slices"
 	"sort"
@@ -177,8 +178,16 @@ func (m *manager) statutoryLabels() ([]access.Target, error) {
 	// Key the display directory by the immutable scope version. The real
 	// business ID stays on Definition.TargetID for the editor and commands.
 	names := map[lookup]map[string]access.Target{}
-	for k, ids := range groups {
-		rows, e := m.statutoryDirectory(k.kind, ids, k.day)
+	// Keep the same order across views while the directories protect
+	// their sources through commit, including different effective dates.
+	keys := slices.SortedFunc(maps.Keys(groups), func(a, b lookup) int {
+		if a.kind != b.kind {
+			return strings.Compare(a.kind, b.kind)
+		}
+		return strings.Compare(a.day, b.day)
+	})
+	for _, k := range keys {
+		rows, e := m.statutoryDirectory(k.kind, groups[k], k.day)
 		if e != nil {
 			return nil, e
 		}

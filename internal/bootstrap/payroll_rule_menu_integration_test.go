@@ -189,7 +189,7 @@ func TestPayrollRuleDefinitionNormalAccess129(t *testing.T) {
 	m.clerk.call("POST", ruleAPI, change, foundation.NewID(), 403)
 	m.revoke(maintain)
 	readRole(m.account)
-	if got := m.clerk.call("GET", receipt, nil, "", 200); got["requestId"] != key || got["result"].(planBody)["revision"] != v1 {
+	if got := m.clerk.passiveReceipt326(receipt); got["requestId"] != key || got["result"].(planBody)["revision"] != v1 {
 		t.Fatal("应仅凭原键查到首次成功修订", got)
 	}
 	if got := ruleCounts(x); got != [3]int{1, 2, 2} {

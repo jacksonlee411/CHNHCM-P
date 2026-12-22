@@ -20,6 +20,24 @@ type StatutorySources interface {
 	StatutoryPeriods(ctx context.Context, person string, period foundation.Period) ([]StatutoryPeriod, error)
 }
 
+// StatutoryRoster reads the same ordered census in one transaction. The
+// result at each index is independent so callers retain their error order.
+// Use the returned context for PayAssignment in the same read transaction.
+// It carries only locked M04 facts. It never carries a decision.
+type StatutoryRoster interface {
+	PayPopulation(context.Context, []string, foundation.Period, string) (context.Context, []StatutoryEntry, error)
+}
+type StatutoryEntry struct {
+	Periods []StatutoryPeriod
+	Err     error
+}
+
+// InactiveAssignments confirms the exclusion of specific membership rows.
+// It cannot establish that an entire person is inactive or grant access.
+type InactiveAssignments interface {
+	ConfirmInactiveAssignments(context.Context, string, foundation.Period, []string) (bool, error)
+}
+
 // StatutoryCandidates supplies internal owner keys only. The consumer must
 // verify access and current assignment sources before exposing any row.
 type StatutoryCandidates interface {

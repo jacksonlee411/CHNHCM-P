@@ -194,6 +194,10 @@ type DirectoryKey struct {
 
 // DirectoryLookup holds a single authorized query in the caller's database
 // transaction. Both projections use the same retention and grant cutoff.
+// CandidateName is bound to the transaction which opened the directory.
+// A false result denotes a label that cannot be shown. An error aborts the list.
+type CandidateName func(id string) (Summary, bool, error)
+
 type DirectoryLookup interface {
 	Renew(context.Context) error
 	Candidates(ids []string) ([]Summary, string, error)

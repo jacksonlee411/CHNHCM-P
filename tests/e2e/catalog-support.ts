@@ -3,12 +3,15 @@ import { expect, type Page } from './fixtures';
 export const catalog = '/settings/business-objects';
 export async function openCatalog(page: Page) {
   const drawer = page.getByRole('button', { name: '打开导航', exact: true });
+  const switcher = page.getByRole('button', { name: '切换应用', exact: true });
+  // A reload can finish before the signed-in navigation is rendered.
+  await expect(drawer.or(switcher).first()).toBeVisible();
   if (await drawer.isVisible()) {
     await drawer.click();
     const settings = page.locator('#navigation-drawer').getByRole('button', { name: '设置', exact: true });
     if ((await settings.getAttribute('aria-expanded')) !== 'true') await settings.click();
   } else {
-    await page.getByRole('button', { name: '切换应用', exact: true }).click();
+    await switcher.click();
     await page.getByRole('menuitem', { name: '设置', exact: true }).click();
     await expect(page).toHaveURL(/\/settings\/organization\/business-units(?:\?.*)?$/);
   }

@@ -6,6 +6,7 @@ import (
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"context"
@@ -19,7 +20,7 @@ import (
 
 func (u *unit) statutoryPermission(ctx context.Context, action string) (bool, error) {
 	d, e := u.guard.Decide(ctx, a.Intent{Action: action, Kind: "payroll-target", EnterpriseID: u.enterprise})
-	return d.Allowed && slices.Contains(d.ReadFields, "amount"), e
+	return d.Allowed && slices.Contains(d.ReadFields, "amount"), rightsFailure(e)
 }
 func (u *unit) requireSettlement(ctx context.Context, action string) error {
 	ok, e := u.statutoryPermission(ctx, action)
@@ -32,14 +33,21 @@ func (u *unit) requireSettlement(ctx context.Context, action string) error {
 	return nil
 }
 func (s *Store) settlementMembers(ctx context.Context, u *unit, person string, calendar p.PayPeriod, lock bool) ([]string, error) {
+	required, e := s.currentSettlementMembers(ctx, u, person, calendar, lock)
+	if e == nil && len(required) == 0 {
+		return nil, conflict("工资期没有有效任职和已确认待遇")
+	}
+	return required, e
+}
+
+// An empty roster blocks new wages. Reading an existing result still has to
+// verify its adopted tax, contribution and payment originals.
+func (s *Store) currentSettlementMembers(ctx context.Context, u *unit, person string, calendar p.PayPeriod, lock bool) ([]string, error) {
 	posts, e := s.periodCandidates(ctx, u, calendar, person, lock)
 	if e != nil {
 		return nil, e
 	}
 	required := contributingAssignments(posts)
-	if len(required) == 0 {
-		return nil, conflict("工资期没有有效任职和已确认待遇")
-	}
 	for _, id := range required {
 		if _, _, err := s.assignmentRights(ctx, u, id, false); err != nil {
 			return nil, err
@@ -50,12 +58,50 @@ func (s *Store) settlementMembers(ctx context.Context, u *unit, person string, c
 func (s *Store) settlementHead(ctx context.Context, u *unit, person, period string) (v p.Settlement, e error) {
 	e = u.tx.QueryRow(ctx, "SELECT payroll.sealed_original_result(instance_id,id) FROM payroll.sealed_result WHERE instance_id=$1 AND period_id=$2 AND person_id=$3 ORDER BY ordinal DESC LIMIT 1", s.Instance, period, person).Scan(&v)
 	if errors.Is(e, pgx.ErrNoRows) {
-		e = nil
+		return p.Settlement{}, nil
+	}
+	if e == nil {
+		e = s.checkSealedOriginal(ctx, u, v)
 	}
 	return
 }
+
+// The amount delta comes from the candidate original, while the
+// publication chain is recorded separately. A disagreement is a missing
+// business basis, never evidence that a predecessor can be skipped.
+func (s *Store) checkSealedOriginal(ctx context.Context, u *unit, v p.Settlement) error {
+	if !f.ValidID(v.ID) || !f.ValidID(v.Candidate) || len(v.Trials) == 0 {
+		return conflict("工资确认原件不完整")
+	}
+	var valid bool
+	err := u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM payroll.sealed_result r
+ JOIN payroll.candidate_original c ON (c.instance_id,c.candidate_id)=(r.instance_id,r.candidate_id)
+ WHERE r.instance_id=$1 AND r.id=$2 AND r.candidate_id=$3 AND r.person_id=$4 AND r.period_id=$5
+ AND r.previous_result IS NOT DISTINCT FROM c.previous
+ AND coalesce(r.previous_result::text,'')=$6
+ AND r.previous_result IS NOT DISTINCT FROM
+ (SELECT prior.id FROM payroll.sealed_result prior WHERE (prior.instance_id,prior.person_id,prior.period_id)=(r.instance_id,r.person_id,r.period_id) AND prior.ordinal<r.ordinal ORDER BY prior.ordinal DESC LIMIT 1))`,
+		s.Instance, v.ID, v.Candidate, v.Person, v.Period, v.Previous).Scan(&valid)
+	if err != nil {
+		return err
+	}
+	if !valid {
+		return conflict("工资确认与差额前件不一致")
+	}
+	return nil
+}
+
 func (s *Store) previousSettlement(ctx context.Context, u *unit, v p.Settlement) (previous p.Settlement, err error) {
 	err = u.tx.QueryRow(ctx, "SELECT payroll.sealed_original_result(instance_id,id) FROM payroll.sealed_result WHERE instance_id=$1 AND id=$2 AND person_id=$3 AND period_id=$4", s.Instance, v.Previous, v.Person, v.Period).Scan(&previous)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = conflict("工资差额前件不完整")
+	}
+	if err == nil {
+		if previous.ID != v.Previous {
+			return previous, conflict("工资差额前件不一致")
+		}
+		err = s.checkSealedOriginal(ctx, u, previous)
+	}
 	return previous, err
 }
 
@@ -94,6 +140,14 @@ func (s *Store) candidateTrialsReady(ctx context.Context, u *unit, candidate p.S
 }
 
 func (s *Store) authorizeSettlement(ctx context.Context, u *unit, v p.Settlement, write, runPrevious bool) error {
+	if v.ID != "" && len(v.Trials) == 0 {
+		return conflict("工资试算原件不完整")
+	}
+	if v.Candidate != "" && v.ID != v.Candidate {
+		if err := s.checkSealedOriginal(ctx, u, v); err != nil {
+			return err
+		}
+	}
 	if v.Previous != "" {
 		// Earnings and net deltas carry the preceding result's amounts even
 		// when that assignment or its group is absent from the new result.
@@ -111,6 +165,11 @@ func (s *Store) authorizeSettlement(ctx context.Context, u *unit, v p.Settlement
 func (s *Store) authorizeSettlementTrials(ctx context.Context, u *unit, trials []p.Trial, write bool) error {
 	for _, t := range trials {
 		_, rights, e := s.assignmentRights(ctx, u, t.Assignment, write && u.action == "settlement")
+		// This assignment is already identified by a saved trial. A vanished
+		// assignment is inconsistent evidence, not a discretionary history row.
+		if e == st.PayAssignmentAbsent {
+			return rightsFailure(e)
+		}
 		if e != nil {
 			return e
 		}
@@ -214,6 +273,15 @@ func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period str
 	if e != nil {
 		return out, e
 	}
+	if s.RegularObligations != nil && obligation != nil {
+		regular, e := s.RegularObligations(ctx, person, month, obligation.Revision)
+		if e != nil {
+			return out, e
+		}
+		if regular {
+			return out, notRegular()
+		}
+	}
 	if obligation == nil {
 		return out, conflict("待补本期参缴义务")
 	}
@@ -312,10 +380,18 @@ func sameSettlementInputs(a, b p.Settlement) bool {
 	return e == nil && err == nil && bytes.Equal(x, y)
 }
 func receipt[T any](ctx context.Context, s *Store, u *unit, key, path string, body any, write func() (T, error)) (T, error) {
+	var zero T
+	if err := s.lockPayrollRequest(ctx, u, key, true); err != nil {
+		return zero, err
+	}
 	return dbtx.RecordedCommand(ctx, pgx.Identifier{"payroll", "settlement_receipt"}, s.Instance, u.subject, key, path, body, readSettlementReceipt, saveSettlementReceipt, write)
 }
 
 func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, action, key string, in p.SettlementCommand) (out p.Settlement, err error) {
+	regular := in.Proposal != "" || in.Revision != "" || in.Assessment != "" || in.Member != ""
+	if regular && (action != "prepare" || in.BonusOnly || !f.ValidID(in.Proposal) || !f.ValidID(in.Revision) || !f.ValidID(in.Assessment) || !f.ValidID(in.Member)) {
+		return out, invalid("请核对拟发清单与评估原号")
+	}
 	if !f.ValidID(in.Period) || (action != "prepare" && !f.ValidID(in.Candidate)) || action == "prepare" && in.Candidate != "" {
 		return out, invalid("请选择工资期及所办候选")
 	}
@@ -337,6 +413,9 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 				return v, e
 			}
 			if action == "prepare" {
+				if regular {
+					return s.prepareRegular(ctx, u, id, term.Person, head, in)
+				}
 				v, e = s.snapshot(ctx, u, term.Person, month, in.Period, head, true, in.BonusOnly)
 				if e != nil {
 					return v, e
@@ -382,12 +461,35 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 				return v, conflict("所选候选已办理")
 			}
 			if action == "cancel" {
+				link, err := s.regularLink(ctx, u, v.ID)
+				if err != nil {
+					return v, err
+				}
+				if link.proposal != "" {
+					plan, err := s.proposal(ctx, link.proposal, link.revision)
+					if err != nil {
+						return v, err
+					}
+					if plan.Assignment != id || plan.Person != term.Person || plan.Period != in.Period {
+						return v, missing()
+					}
+				}
 				v.State = "CANCELLED"
 				_, e = u.tx.Exec(ctx, "INSERT INTO payroll.candidate_cancellation(instance_id,id,subject_id) VALUES($1,$2,$3)", s.Instance, v.ID, u.subject)
 				return v, e
 			}
 			if action != "confirm" {
 				return v, invalid("工资办理动作无效")
+			}
+			link, e := s.regularLink(ctx, u, v.ID)
+			if e != nil {
+				return v, e
+			}
+			if link.proposal != "" {
+				return s.confirmRegular(ctx, u, id, v, head, link)
+			}
+			if !v.BonusOnly {
+				return v, notRegular()
 			}
 			if openOnlyBatch2(v, head) {
 				return v, conflict("本批新增计薪规则、一次输入及福利扣费仅作开放核对")
@@ -399,7 +501,7 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 			if e != nil {
 				return v, e
 			}
-			if e = s.statutoryTimes(ctx, &v); e != nil {
+			if e = s.statutoryTimes(ctx, u, &v); e != nil {
 				return v, e
 			}
 			same, e := s.sameSettlementBasis(ctx, v, checked)
@@ -429,12 +531,12 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 		if e = s.authorizeSettlementCommand(ctx, u, out, action); e != nil {
 			return e
 		}
-		if e = s.statutoryTimes(ctx, &out); e != nil {
+		if e = s.statutoryTimes(ctx, u, &out); e != nil {
 			return e
 		}
-		return s.projectSettlementTrials(ctx, u, out.Trials)
+		return s.projectSettlement(ctx, u, &out)
 	})
-	return
+	return committedResult(out, err)
 }
 
 func openOnlyBatch2(candidate, prior p.Settlement) bool {
@@ -486,6 +588,10 @@ func (s *Store) seal(ctx context.Context, u *unit, v p.Settlement) error {
 			}
 		}
 	}
+	return s.publishSettlement(ctx, u, v)
+}
+func (s *Store) publishSettlement(ctx context.Context, u *unit, v p.Settlement) error {
+	var e error
 	for _, n := range v.Net {
 		if n.Delta == 0 {
 			continue

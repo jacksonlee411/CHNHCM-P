@@ -102,6 +102,12 @@ for (const scale of [1, 2]) {
       await page.getByLabel('字段策略').first().selectOption({label:'新建字段策略'});
       await readable.getByRole('checkbox',{name:'工资金额',exact:true}).check();
       await page.getByRole('checkbox',{name:/反向处理工资$/}).check();
+      const preview = page.waitForResponse(r => r.url().endsWith('/access/preview'));
+      await page.getByRole('button',{name:'预览影响',exact:true}).focus();
+      await page.keyboard.press('Enter');
+      expect((await preview).status()).toBe(200);
+      await expect(page.getByText(/预览未保存/)).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
       const saved = page.waitForResponse(r => r.url().endsWith('/access/commands'));
       await save(page);
       const response = await saved;
@@ -198,8 +204,18 @@ async function createSecurityAccount(page: Page, user: string): Promise<string> 
   return account.body.target;
 }
 
-async function openSecurityGrants(page: Page, user: string) {
-  await menu(page, '授权', 'grants');
+async function openSecurityGrants(page: Page, user: string, fromRole = false) {
+  // Stay within Settings when following a saved role. Switching apps to
+  // the same home first replaces the desktop menu during its activation.
+  if (fromRole && await page.evaluate(() => matchMedia('(min-width:900px)').matches)) {
+    await click(page, '安全管理');
+    const grants = page.getByRole('menuitem', { name: '授权', exact: true });
+    await grants.press('Enter');
+    await expect(page).toHaveURL(url => url.pathname === directory + 'grants');
+    await expect(page.getByRole('heading', { level: 1, name: '授权', exact: true })).toBeVisible();
+  } else {
+    await menu(page, '授权', 'grants');
+  }
   await page.getByLabel('搜索登录名或显示名').fill(user);
   await click(page, '查询');
   await page.getByRole('link', { name: user, exact: true }).click();
@@ -660,6 +676,33 @@ async function journey(p: Page, changeRole = false) {
       .press('Enter');
     await expect(p).toHaveURL(new RegExp('q=' + user));
     await p.getByRole('link', { name: user, exact: true }).click();
+    const name = '权限查询' + tag;
+    const source = await p.context().browser()!.newContext({ baseURL: localConnection().webOrigin });
+    try {
+      const seed = await source.newPage();
+      await login(seed, 'admin');
+      await postAwardFixture(seed, 'persons', { submissionId: randomUUID(), name });
+    } finally {
+      await source.close();
+    }
+    const inquiry = p.getByRole('tab', { name: '实际查阅权限', exact: true });
+    await inquiry.focus();
+    await inquiry.press('Enter');
+    await p.getByRole('combobox', { name: '查阅内容', exact: true }).selectOption('directory');
+    await expect(p).toHaveURL(/inquiryKind=directory/);
+    const search = p.getByLabel('搜索姓名或人员编号', { exact: true });
+    await search.fill(name);
+    await search.press('Enter');
+    const who = p.getByRole('button', { name: new RegExp(name) });
+    await who.focus();
+    await who.press('Enter');
+    const refused = p.locator('#inquiry-result');
+    await expect(refused).toContainText('缺少相应的有效业务职责');
+    await expect(refused).toBeFocused();
+    await expect(refused).toBeInViewport();
+    await p.getByRole('button', { name: '返回查询结果' }).press('Enter');
+    await expect(who).toBeFocused();
+    await p.getByRole('tab', { name: '业务授予', exact: true }).press('Enter');
     async function grant(proxy: boolean) {
       await click(p, '授予权限');
       await p.getByRole('combobox', { name: /^角色\s*\*?$/ }).selectOption({ label: role });
@@ -670,6 +713,16 @@ async function journey(p: Page, changeRole = false) {
           .slice(0, 16);
         await p.getByLabel('代理到期').fill(time);
       }
+      const preview = p.getByRole('button', { name: '预览影响', exact: true });
+      await preview.focus();
+      await preview.press('Enter');
+      const changes = p.getByRole('status').filter({ hasText: '变更影响' });
+      await expect(changes).toContainText(user);
+      await expect(changes).toContainText(role);
+      await expect(changes).toContainText('预览未保存');
+      await changes.scrollIntoViewIfNeeded();
+      await expect(changes).toBeInViewport();
+      await expect(p.locator('.object-form')).toBeVisible();
       await save(p);
       await expect(p.locator('.object-form')).toHaveCount(0);
     }
@@ -987,6 +1040,72 @@ test('027 T04 委派管理员仅见获管归属，撤去职责后旧表单和直
       await request(root, 'GET', '/api/v1/access/accounts?q=' + draft.login)
     ).body;
     expect(accounts.total).toBe(0);
+    const accountsForPreview = await request(root, 'GET', '/api/v1/access/accounts?q=' + permitted);
+    // Keep one narrower mandate when a second one is withdrawn. A delayed
+    // preview from the previous visit must not restore the lost grant.
+    const recipient = accountsForPreview.body.accounts.find((row: { login: string }) => row.login === permitted).id;
+    const widerName = '部门名称查阅' + tag;
+    const wider = await rootCommand({
+      operation: 'role.add',
+      version: { kind: 'role', effectiveOn: '1900-01-01', name: widerName, actions: ['department.read'] },
+      newScope: { kind: 'scope', name: '可看名称的范围' + tag, targetKind: 'bu', targetId: a.id },
+      newFields: { kind: 'fields', name: '编码及名称' + tag, readFields: ['code', 'name'] },
+    });
+    let withdrawn = '';
+    const widerDef = (await request(root, 'GET', '/api/v1/access/roles?object=' + wider))
+      .body.versions.find((d: { id: string }) => d.id === wider);
+    for (const entry of [def, widerDef]) {
+      const binding = { role: entry.id, scope: entry.scope, fields: entry.fields };
+      const assigned = await rootCommand({
+        operation: 'mandate.issue', subject,
+        limit: { owner: a.id, rights: ['assign'], ...binding, maxProxyDays: 1 },
+      });
+      if (entry.id === wider) withdrawn = assigned;
+      await rootCommand({ operation: 'grant.issue', subject: recipient, ...binding, source: 'duty' });
+    }
+    await limited.goto('/');
+    await menu(limited, '授权', 'grants');
+    await limited.getByLabel('搜索登录名或显示名').fill(permitted);
+    await click(limited, '查询');
+    await limited.getByRole('link', { name: permitted, exact: true }).click();
+    const widerRow = limited.locator('.access-grant').filter({ hasText: widerName });
+    const retained = limited.locator('.access-grant').filter({ hasText: '甲办事上限' + tag });
+    const revoke = widerRow.getByRole('button', { name: '撤销此份授予' });
+    await expect(retained).toBeVisible();
+    await revoke.click();
+    const endpoint = '/api/v1/access/preview';
+    let release!: () => void, received!: (status: number) => void;
+    const hold = new Promise<void>(resolve => { release = resolve; });
+    const original = new Promise<number>(resolve => { received = resolve; });
+    await limited.route('**' + endpoint, async route => {
+      const response = await route.fetch();
+      received(response.status());
+      await hold;
+      await route.fulfill({ response });
+    }, { times: 1 });
+    const preview = limited.getByRole('button', { name: '预览影响', exact: true });
+    try {
+      await preview.click();
+      expect(await original).toBe(200);
+      await click(limited, '取消');
+      await revoke.click();
+      await rootCommand({ operation: 'mandate.revoke', subject, id: withdrawn });
+      const denied = limited.waitForResponse(r => r.url().endsWith(endpoint) && r.status() === 403);
+      await preview.click();
+      await denied;
+      await expect(limited.locator('#security-command-form')).toHaveCount(0);
+      await expect(widerRow).toHaveCount(0);
+      await expect(retained).toBeVisible();
+      const delayed = limited.waitForResponse(r => r.url().endsWith(endpoint) && r.ok());
+      release();
+      await delayed;
+      await expect(limited.getByText(widerName, { exact: false })).toHaveCount(0);
+      await expect(preview).toHaveCount(0);
+      await expect(retained).toBeVisible();
+    } finally {
+      release();
+    }
+
   } finally {
     await limitedContext.close();
     await rootContext.close();
@@ -2282,7 +2401,11 @@ for (const zoom of [1, 2]) {
 }
 
 for (const scale of [1, 2]) {
-  test('520 首次办理按职务直接首聘授权 ' + (scale === 2 ? '原生 200%' : '1440×900'), async () => {
+  for (const [title, action, additional, proposal] of [
+    ['首次办理按职务直接首聘授权', /按职务直接首聘$/, false, false],
+    ['按职务兼岗授权 办理', /按职务新增兼岗$/, true, false],
+    ['按职务兼岗授权 拟任读', /查看兼岗拟任目标$/, true, true],
+  ] as const) test('520 ' + title + ' ' + (scale === 2 ? '原生 200%' : '1440×900'), async () => {
     test.setTimeout(150000);
     requireTemporaryProfile();
     const width = scale === 2 ? 1280 : 1440;
@@ -2302,22 +2425,24 @@ for (const scale of [1, 2]) {
       expect(other.status).toBe(200);
       const user = 'hire-' + tag;
       const account = await createSecurityAccount(page, user);
-      const role = '按职务首聘 ' + tag;
+      const role = title + ' ' + tag;
+      const scope = additional ? '按职务兼岗' : '按职务直接首聘';
+      const department = additional ? '兼岗授权部门' : '首聘部门';
       await menu(page, '角色', 'roles');
       await click(page, '新建角色');
       await page.getByLabel('角色名称').fill(role);
-      await page.getByRole('checkbox', {name: /按职务直接首聘$/}).check();
+      await page.getByRole('checkbox', {name: action}).check();
       await page.getByLabel('范围策略').first().selectOption({label:'新建范围策略'});
       const target = page.getByLabel('业务目标');
       await target.selectOption({label:'指定人员'});
       await expect(page.getByLabel('范围内人员')).toBeVisible();
       await target.selectOption({label:'国家/地区目录'});
       await expect(page.getByLabel('范围内人员')).toHaveCount(0);
-      await target.selectOption({label:'按职务直接首聘'});
+      await target.selectOption({label:scope});
       const search = page.getByLabel('姓名或人员编号', {exact:true});
       await search.fill(name);
       await search.press('Tab');
-      const selected = page.getByRole('combobox', {name:/^首聘人员/});
+      const selected = page.getByRole('combobox', {name:additional ? /^兼岗人员/ : /^首聘人员/});
       await expect(selected).toBeFocused();
       const matches = selected.getByRole('option').filter({hasText:name});
       await expect(matches).toHaveCount(2);
@@ -2325,26 +2450,31 @@ for (const scale of [1, 2]) {
       expect(new Set(labels).size).toBe(2);
       await selected.selectOption(sample.id);
       await page.getByRole('combobox', {name:/^用人单位/}).selectOption(sample.employerId);
-      await page.getByLabel('首聘部门').selectOption(sample.departmentId);
-      await target.selectOption({label:'指定人员'});
-      await target.selectOption({label:'按职务直接首聘'});
+      await page.getByLabel(department).selectOption(sample.departmentId);
+      await target.selectOption({label:additional ? '按职务直接首聘' : '指定人员'});
+      await target.selectOption({label:scope});
       await expect(selected).toHaveValue('');
-      await expect(page.getByLabel('首聘部门')).toHaveValue('');
+      await expect(page.getByLabel(department)).toHaveValue('');
       await expect(page.getByRole('combobox', {name:/^用人单位/})).toHaveValue('');
       await search.fill(name);
       await selected.selectOption(sample.id);
       await page.getByRole('combobox', {name:/^用人单位/}).selectOption(sample.employerId);
-      await page.getByLabel('首聘部门').selectOption(sample.departmentId);
+      await page.getByLabel(department).selectOption(sample.departmentId);
       await page.getByLabel('字段策略').first().selectOption({label:'新建字段策略'});
       const read = page.getByRole('group', {name:'可读字段', exact:true});
-      for (const label of ['任职安排','任职依据']) await read.getByRole('checkbox',{name:label,exact:true}).check();
+      for (const label of (additional && !proposal ? ['任职安排','任职依据','部门','职务'] : ['任职安排','任职依据'])) await read.getByRole('checkbox',{name:label,exact:true}).check();
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
       await save(page);
       await expect(page.getByRole('heading', {name:role,exact:true})).toBeVisible();
       for (const value of [name,sample.department,sample.employer]) await expect(page.locator('body')).toContainText(value);
-      const row = (await openSecurityGrants(page,user))(role);
+      const row = (await openSecurityGrants(page, user, true))(role);
       await click(page,'授予权限');
+      const origin = page.getByRole('combobox', {name:/^授予来源/});
+      await origin.selectOption('proxy');
       await page.getByRole('combobox', {name:/^角色\s*\*?$/}).selectOption({label:role});
+      await expect(origin.getByRole('option', {name:/代理/})).toHaveCount(additional ? 0 : 1);
+      if (!additional) await origin.selectOption('duty');
+      await expect(origin).toHaveValue('duty');
       await save(page);
       await expect(row).toContainText('生效中');
       const undo = row.getByRole('button',{name:'撤销此份授予'});
@@ -2356,7 +2486,7 @@ for (const scale of [1, 2]) {
       await expect(row).toContainText('已撤销');
       const stored = await request(page,'GET','/api/v1/access/grants?subject='+account);
       expect(stored.body.grants).toMatchObject([{state:'revoked',source:'duty'}]);
-      console.log('520 直接首聘授权',stored.body.grants[0].id,sample.id,sample.employerId,sample.departmentId,pixels);
+      console.log('520',title,stored.body.grants[0].id,sample.id,sample.employerId,sample.departmentId,pixels);
     } finally {
       await session.close();
     }

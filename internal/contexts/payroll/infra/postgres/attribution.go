@@ -34,8 +34,7 @@ func (s *Store) attributions(ctx context.Context, u *unit, id string, span f.Per
 	for _, w := range windows {
 		parts, err := s.allocationWindows(ctx, u, id, w)
 		if err != nil {
-			var fault *f.Fault
-			if errors.As(err, &fault) && fault.Status == 409 {
+			if s.missingAllocation(err) {
 				return nil, nil
 			}
 			return nil, err
@@ -46,6 +45,14 @@ func (s *Store) attributions(ctx context.Context, u *unit, id string, span f.Per
 		}
 	}
 	return out, nil
+}
+
+func (s *Store) missingAllocation(err error) bool {
+	if _, forecast := s.Assignments.(*forecastAssignments); forecast {
+		return localCode(err) == "M10_CONFLICT"
+	}
+	var fault *f.Fault
+	return errors.As(err, &fault) && fault.Status == 409
 }
 
 // Both scope checks and salary calculation use every share of every active day.
@@ -63,7 +70,7 @@ func (s *Store) allocationWindows(ctx context.Context, u *unit, id string, span 
 		}
 		next = m.span.Until
 		sum := new(big.Rat)
-		for _, share := range m.m.Shares {
+		for i, share := range m.m.Shares {
 			percent, ok := new(big.Rat).SetString(share.Percent)
 			if !ok || percent.Sign() <= 0 {
 				return nil, conflict("归组比例无效")
@@ -82,7 +89,7 @@ func (s *Store) allocationWindows(ctx context.Context, u *unit, id string, span 
 					return nil, conflict(from + " 起支付主体已变化，请复核计薪归属")
 				}
 				from = g.span.Until
-				out = append(out, memberWindow{override: share.Eligibility, span: g.span, basis: p.MemberBasis{Membership: m.m.Revision, Reason: m.m.Basis, AssignmentSource: m.m.Source, Group: g.group, Percent: share.Percent, Legal: share.Legal}})
+				out = append(out, memberWindow{sharePosition: i + 1, shareLegal: share.Legal, override: share.Eligibility, span: g.span, basis: p.MemberBasis{Membership: m.m.Revision, Reason: m.m.Basis, AssignmentSource: m.m.Source, Group: g.group, Percent: share.Percent, Legal: share.Legal}})
 			}
 			if from != m.span.Until {
 				return nil, conflict(from + " 起缺少有效薪资组")
@@ -141,7 +148,7 @@ func (u *unit) permitsAttributions(ctx context.Context, action, id string, facts
 		seen[fact] = true
 		d, e := u.guard.Decide(ctx, a.Intent{Kind: "payroll-target", EnterpriseID: u.enterprise, Action: "payroll." + action, PayrollAssignment: id, Attribution: &fact})
 		if e != nil || !d.Allowed || action != "run" && !slices.Contains(d.ReadFields, "amount") {
-			return false, e
+			return false, rightsFailure(e)
 		}
 	}
 	return true, nil
@@ -153,7 +160,7 @@ func (s *Store) periodPermit(ctx context.Context, u *unit, action, id string, sp
 	}
 	entry, err := u.guard.Decide(ctx, a.Intent{Kind: "payroll-attribution-entry", EnterpriseID: u.enterprise, Action: "payroll." + action})
 	if err != nil || !entry.Allowed {
-		return false, err
+		return false, rightsFailure(err)
 	}
 	facts, err := s.attributions(ctx, u, id, span)
 	if err != nil {

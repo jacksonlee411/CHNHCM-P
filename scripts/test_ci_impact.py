@@ -142,9 +142,9 @@ class ImpactTests(unittest.TestCase):
         self.assertEqual(own['integration_shards'],0)
         enterprise=self.select('internal/contexts/organization/application/enterprise/service.go')
         self.assertRegex('TestStaffing307EnterpriseBothLockOrders',enterprise['integration_filter'])
-        self.assertLessEqual({'enterprise304.spec.ts', 'staffing307.spec.ts', 'personnel.spec.ts'},
+        self.assertLessEqual({'enterprise304.spec.ts', 'staffing307.spec.ts', 'personnel.spec.ts', 'payroll-entry040.spec.ts', 'payroll045.spec.ts'},
                              set(enterprise['browser_files']))
-        self.assertEqual((len(enterprise['browser_files']), enterprise['browser_shards']), (97, 44))
+        self.assertEqual((len(enterprise['browser_files']), enterprise['browser_shards']), (99, 44))
         staff=self.select('internal/contexts/staffing/application/commands.go')
         self.assertIn('staffing307.spec.ts',staff['browser_files'])
         self.assertIn('enterprise304.spec.ts',staff['browser_files'])

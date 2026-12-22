@@ -20,6 +20,7 @@ import (
 	tc "github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 	"io"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -99,8 +100,20 @@ func freshWithProbe(t *testing.T, start string, capturePredecessor bool, probe *
 	must(t, e)
 	port, e := c.MappedPort(ctx, "5432/tcp")
 	must(t, e)
+	endpoint := host + ":" + port.Port()
+	// Optional local capacity comparison. The destination is always the
+	// freshly created container. Never accept a database address as input.
+	if t.Name() == "TestAccessCapacity326" && os.Getenv("D326_DB_TRANSPORT") == "bridge" {
+		ip, err := c.ContainerIP(ctx)
+		must(t, err)
+		if ip == "" {
+			t.Fatal("no local container bridge address")
+		}
+		endpoint = net.JoinHostPort(ip, "5432")
+		t.Log("capacity database transport=bridge")
+	}
 	dsn := func(user, pass string) string {
-		u := url.URL{Scheme: "postgres", User: url.UserPassword(user, pass), Host: host + ":" + port.Port(), Path: "/chnhcm", RawQuery: "sslmode=disable"}
+		u := url.URL{Scheme: "postgres", User: url.UserPassword(user, pass), Host: endpoint, Path: "/chnhcm", RawQuery: "sslmode=disable"}
 		return u.String()
 	}
 	admin, e := pgxpool.New(ctx, dsn("postgres", password))

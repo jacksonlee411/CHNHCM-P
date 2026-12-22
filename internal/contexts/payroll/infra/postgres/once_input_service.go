@@ -143,7 +143,7 @@ func (s *Store) onceInputCommand(ctx context.Context, cred f.Credentials, key st
 		})
 		return err
 	})
-	return
+	return committedResult(out, err)
 }
 
 func (s *Store) SubmitOnceInput(ctx context.Context, cred f.Credentials, key string, in p.OnceInputSubmission) (p.OnceInput, error) {
@@ -170,14 +170,14 @@ func (s *Store) OnceInputRevision(ctx context.Context, cred f.Credentials, id, r
 		out, err = s.authorizeInput(ctx, u, "read", nil, record, nil)
 		return err
 	})
-	return
+	return committedResult(out, err)
 }
 
 func (s *Store) OnceInputReceipt(ctx context.Context, cred f.Credentials, operation, request string) (out p.OnceInput, err error) {
 	if !f.ValidID(request) || operation != "submit" && operation != "correct" && operation != "withdraw" {
 		return out, missing()
 	}
-	err = s.within(ctx, cred, "once-input", func(ctx context.Context, u *unit) error {
+	err = s.withinReceipt(ctx, cred, "once-input", func(ctx context.Context, u *unit) error {
 		var id, revision string
 		e := u.tx.QueryRow(ctx, `SELECT input_id::text,revision::text FROM payroll.once_input_receipt
 WHERE instance_id=$1 AND subject_id=$2 AND operation=$3 AND request_id=$4`, s.Instance, u.subject, operation, request).Scan(&id, &revision)
@@ -194,7 +194,7 @@ WHERE instance_id=$1 AND subject_id=$2 AND operation=$3 AND request_id=$4`, s.In
 		out, e = s.authorizeInput(ctx, u, "read", nil, record, nil)
 		return e
 	})
-	return
+	return committedResult(out, err)
 }
 
 func (s *Store) OnceInputs(ctx context.Context, cred f.Credentials, query p.OnceInputQuery) (out p.OnceInputs, err error) {
@@ -276,7 +276,7 @@ ORDER BY input_id`, s.Instance, query.Period, query.Assignment, query.Calendar, 
 		}
 		return nil
 	})
-	return
+	return committedResult(out, err)
 }
 
 func (s *Store) onceInputActions(ctx context.Context, u *unit, record onceInputRecord, visible p.OnceInput) ([]string, error) {
@@ -428,7 +428,7 @@ ORDER BY 2 DESC,3,4`, s.Instance)
 		slices.SortFunc(out.Periods, func(a, b p.PayPeriod) int { return strings.Compare(b.Month, a.Month) })
 		return nil
 	})
-	return
+	return committedResult(out, err)
 }
 
 func (s *Store) OnceInputTargets(ctx context.Context, cred f.Credentials, query p.OnceInputTargetQuery) (out p.OnceInputTargets, err error) {
@@ -497,7 +497,7 @@ func (s *Store) OnceInputTargets(ctx context.Context, cred f.Credentials, query 
 		out.Items, out.Page = inputPage(items, query.Page, query.Size)
 		return nil
 	})
-	return
+	return committedResult(out, err)
 }
 
 func (s *Store) inputTargetsForAssignment(ctx context.Context, u *unit, assignment string, query p.OnceInputTargetQuery, original *inputCorrectionSource) ([]p.OnceInputTargetOption, error) {

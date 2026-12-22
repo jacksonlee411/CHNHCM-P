@@ -245,7 +245,7 @@ func TestPayrollPayerAndCalendarPartialRead321(t *testing.T) {
 		t.Fatal(gone, after)
 	}
 	receipt := payrollAPI + "/setup-receipts/" + key
-	original := x.b.call("GET", receipt, nil, "", 200)
+	original := x.b.passiveReceipt326(receipt)
 	if original["operation"] != "calendar" || original["target"] != allowed["id"] || original["revision"] != gone["revision"] {
 		t.Fatal(original)
 	}

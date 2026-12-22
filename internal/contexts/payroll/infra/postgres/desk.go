@@ -58,7 +58,7 @@ func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (ou
 		var persons []string
 		candidates := map[string]deskCandidate{}
 		for _, id := range slices.Sorted(maps.Keys(posts)) {
-			candidate, visible, e := s.candidate(ctx, u, id, calendar, span, posts[id], posts[id].history)
+			candidate, visible, e := s.deskRow(ctx, u, id, calendar, span, posts[id])
 			row := candidate.term
 			if e != nil {
 				return e
@@ -175,17 +175,49 @@ func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (ou
 		}
 		return nil
 	})
-	if err != nil {
-		return p.Desk{}, err
-	}
-	return
+	return committedResult(out, err)
 }
 
 // Limit a historical bookmark to its own originals. A change in the
 // person's current cost assignments cannot affect access to those originals.
+// Historical trials add browseable rows, never current contributors.
+// An unrelated old post cannot acquire a dependency in the current payroll.
+func (s *Store) deskPopulation(ctx context.Context, u *unit, calendar p.PayPeriod, person string) (map[string]periodCandidate, error) {
+	posts, err := s.periodCandidates(ctx, u, calendar, person, false)
+	if err != nil {
+		return nil, err
+	}
+	all := maps.Clone(posts)
+	if err = s.includeTrialOwners(ctx, u, calendar.ID, person, all); err != nil {
+		return nil, err
+	}
+	return all, nil
+}
+
+func (s *Store) deskRow(ctx context.Context, u *unit, id string, calendar p.PayPeriod, span f.Period, post periodCandidate) (row deskCandidate, visible bool, err error) {
+	if !post.historyOnly {
+		return s.candidate(ctx, u, id, calendar, span, post, post.history)
+	}
+	visible, err = optionalHistory(ctx, u, func(ctx context.Context, child *unit) error {
+		child.worktime = maps.Clone(u.worktime)
+		child.benefits = maps.Clone(u.benefits)
+		var ok bool
+		var e error
+		row, ok, e = s.candidate(ctx, child, id, calendar, span, post, true)
+		if e != nil {
+			return e
+		}
+		if !ok {
+			return forbidden()
+		}
+		return nil
+	})
+	return
+}
+
 func (s *Store) deskPosts(ctx context.Context, u *unit, calendar p.PayPeriod, id string) (map[string]periodCandidate, error) {
 	if id == "" {
-		return s.periodCandidates(ctx, u, calendar, "", false)
+		return s.deskPopulation(ctx, u, calendar, "")
 	}
 	term, rights, err := s.assignmentRights(ctx, u, id, false)
 	if hidden(err) {
@@ -199,7 +231,7 @@ func (s *Store) deskPosts(ctx context.Context, u *unit, calendar p.PayPeriod, id
 		return nil, err
 	}
 	if allowed {
-		return s.periodCandidates(ctx, u, calendar, term.Person, false)
+		return s.deskPopulation(ctx, u, calendar, term.Person)
 	}
 	if !rights.CanRead("history") {
 		return nil, missing()
@@ -227,8 +259,11 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, calendar p.Pa
 		return candidate, false, nil
 	}
 	term, rights, e := s.assignmentRights(ctx, u, id, false)
-	if errors.Is(e, st.PayAssignmentDenied) || errors.Is(e, errSalaryReadDenied) {
+	if e == st.PayAssignmentDenied || e == errSalaryReadDenied {
 		return candidate, false, nil
+	}
+	if e == st.PayAssignmentAbsent {
+		return candidate, false, rightsFailure(e)
 	}
 	if e != nil {
 		return candidate, false, e

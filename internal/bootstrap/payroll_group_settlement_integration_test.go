@@ -180,7 +180,7 @@ func TestPayrollGroupSettlement223(t *testing.T) {
 		candidate := func() planBody {
 			return settlementRow(m.clerk, viewPath, "candidates", c)
 		}
-		if v := candidate(); (v["canConfirm"] == true) != single || (v["canCancel"] == true) != single {
+		if v := candidate(); v["canConfirm"] == true || (v["canCancel"] == true) != single {
 			t.Fatalf("%s 所选候选的操作不符", sample.name)
 		}
 		var sealB string
@@ -207,8 +207,8 @@ func TestPayrollGroupSettlement223(t *testing.T) {
 				beforePrepare(cancelKey)[2] != 1 || settlementRow(m.clerk, viewPath, "candidates", cancelled)["state"] != "CANCELLED" || x.settlementCounts(period, cancelled) != [2]int{} {
 				t.Fatal("取消及重送的原件不符", cancelled)
 			}
-			if v := candidate(); v["canConfirm"] != true || v["canCancel"] != true {
-				t.Fatal("补乙后原候选未开放", c)
+			if v := candidate(); v["canConfirm"] == true || v["canCancel"] != true || v["needsRecalculation"] == true {
+				t.Fatal("补乙后旧候选应仅可取消", c)
 			}
 			if x == unpaid {
 				partial := x.legacyCandidate(c, func(part p.AttributionSegment) bool { return part.Group == gb["id"] })
@@ -238,7 +238,7 @@ func TestPayrollGroupSettlement223(t *testing.T) {
 			}
 		}
 		sealKey := f.NewID()
-		sealed := m.clerk.call("POST", x.term+"/settlement/confirm", confirm, sealKey, 200)["id"].(string)
+		sealed := x.importPriorAs(m.clerk, c, sealKey)["id"].(string)
 		check([2]int{1, 0})
 		if single {
 			for _, actor := range []*browser{m.clerk, x.b} {
@@ -470,7 +470,7 @@ func TestPayrollGroupCorrection223(t *testing.T) {
 	stale := x.b.call("POST", prefix+"prepare", prepare, f.NewID(), 200)
 	staleID := stale["id"].(string)
 	originalTax := stale["tax"].(planBody)["revision"]
-	x.b.call("POST", "/api/v1/tax/assignments/"+x.id+"/assessment?month=2027-04", planBody{
+	x.historicalAssessment("/api/v1/tax/assignments/"+x.id+"/assessment?month=2027-04", planBody{
 		"expectedRevision": originalTax, "authorityId": x.sample.entity, "region": "上海合成样本",
 		"basisKind": "SYNTHETIC", "evidence": "更正本期税额", "amount": "125", "gross": "8000",
 	}, f.NewID(), 200)
@@ -486,7 +486,7 @@ func TestPayrollGroupCorrection223(t *testing.T) {
 	x.b.call("POST", prefix+"cancel", confirm(stale), f.NewID(), 200)
 	x.assess226("2027-04", "8000", "0")
 	initial := x.b.call("POST", prefix+"prepare", prepare, f.NewID(), 200)
-	old := x.b.call("POST", prefix+"confirm", confirm(initial), f.NewID(), 200)
+	old := x.importPriorPublication(initial["id"].(string))
 	membership := old["trials"].([]any)[0].(planBody)["attributions"].([]any)[0].(planBody)["membershipRevision"].(string)
 	b := x.payGroup("NEXT-223", "CALENDAR", 10)
 	x.memberCalendar(b, "2027-04", "", "", "")
@@ -514,9 +514,9 @@ func TestPayrollGroupCorrection223(t *testing.T) {
 	}
 	m.groupDuty(run, nil, x.group)
 	key := f.NewID()
-	next := m.clerk.call("POST", prefix+"confirm", confirm(draft), key, 200)
+	next := x.importPriorAs(m.clerk, draftID, key)
 	if next["previous"] != old["id"] || next["grossDeltaCents"] != 20000.0 || x.settlementCounts(period, draftID)[0] != 1 {
-		t.Fatal("仅乙组封存权应能确认本版工资，与甲组前版差额 200 元")
+		t.Fatal("乙组获权重送旧封存，须保留甲组前版及差额 200 元")
 	}
 	m.revoke(readA)
 	m.clerk.call("POST", prefix+"confirm", confirm(draft), key, 404)
@@ -536,7 +536,7 @@ func TestPayrollGroupCorrection223(t *testing.T) {
 	publisher.clerk = x.f.login("correction-slip-reader", m.password)
 	publisher.grant(m.role("employment", "enterprise", m.enterprise), x.id, "duty", nil)
 	publisher.grant(m.role("basepay.history", "enterprise", m.enterprise), x.id, "duty", nil)
-	publisher.groupDuty(read, nil, x.group)
+	readOriginal := publisher.groupDuty(read, nil, x.group)
 	oldPub := publisher.groupDuty(pub, nil, x.group)
 	olderPath := payrollAPI + "/results/" + old["id"].(string) + "/publish"
 	older := settlementRow(publisher.clerk, view, "results", old["id"].(string))
@@ -553,13 +553,82 @@ func TestPayrollGroupCorrection223(t *testing.T) {
 	nextPath := payrollAPI + "/results/" + next["id"].(string) + "/publish"
 	publishKey := f.NewID()
 	slip := publisher.clerk.call("POST", nextPath, planBody{}, publishKey, 200)
-	x.award("CORRECT", "2027-04-01", "8400", corrected)
+	raiseAgain := x.award("CORRECT", "2027-04-01", "8400", corrected)
 	x.assess226("2027-04", "8400", "0")
 	last := x.b.call("POST", prefix+"prepare", prepare, f.NewID(), 200)
-	x.b.call("POST", prefix+"confirm", confirm(last), f.NewID(), 200)
+	x.importPriorPublication(last["id"].(string))
 	again := publisher.clerk.call("POST", nextPath, planBody{}, publishKey, 200)
 	if again["id"] != slip["id"] || again["resultId"] != next["id"] || x.settlementCounts(period, draftID)[1] != 1 {
 		t.Fatal("有后继时重送应查回同一张已发工资单")
+	}
+	// A was cancelled once, then sealed. R2 in B references the A result
+	// and was published. R3 in B was never published. R4's actual delta is
+	// B-only, but the preceding slip is still R2, not R3.
+	fourthAward := x.award("CORRECT", "2027-04-01", "8600", raiseAgain)
+	x.assess226("2027-04", "8600", "0")
+	fourth := x.b.call("POST", prefix+"prepare", prepare, f.NewID(), 200)
+	current := x.importPriorPublication(fourth["id"].(string))
+	currentID := current["id"].(string)
+	currentPath := payrollAPI + "/results/" + currentID + "/publish"
+	if row := settlementRow(publisher.clerk, view, "candidates", staleID); row["state"] != "CANCELLED" {
+		t.Fatal("获权时须保留已取消的准备", row["state"])
+	}
+	publisher.revoke(readOriginal)
+	if row := settlementRow(publisher.clerk, view, "results", currentID); row["canPublish"] == true || row["grossDeltaCents"] != 20000.0 {
+		t.Fatal("本次差额可查，必要前单不可读时不得发布", row["grossDeltaCents"], row["canPublish"])
+	}
+	requireHidden := func() {
+		t.Helper()
+		screen := publisher.clerk.call("GET", view, nil, "", 200)
+		if screen["slips"] != nil {
+			t.Fatal("前单受限时回显了发单记录")
+		}
+		rows, _ := screen["candidates"].([]any)
+		for _, row := range rows {
+			if row.(planBody)["id"] == staleID {
+				t.Fatal("已撤的无关甲组准备仍可见")
+			}
+		}
+	}
+	requireHidden()
+	issue := f.NewID()
+	publisher.clerk.call("POST", currentPath, planBody{}, issue, 404)
+	if x.settlementCounts(period, fourth["id"].(string))[1] != 0 {
+		t.Fatal("前单受限时产生新单")
+	}
+	readOriginal = publisher.groupDuty(read, nil, x.group)
+	replacement := publisher.clerk.call("POST", currentPath, planBody{}, issue, 200)
+	if replacement["replaces"] != slip["id"] {
+		t.Fatal("必须替代实际前单")
+	}
+	publisher.revoke(readOriginal)
+	requireHidden()
+	publisher.clerk.call("POST", currentPath, planBody{}, issue, 404)
+	if x.settlementCounts(period, fourth["id"].(string))[1] != 1 {
+		t.Fatal("前单失权重送不得重复发单")
+	}
+	publisher.groupDuty(read, nil, x.group)
+	if replay := publisher.clerk.call("POST", currentPath, planBody{}, issue, 200); replay["id"] != replacement["id"] {
+		t.Fatal("补权后必须取原工资单")
+	}
+	// This new synthetic publication deliberately has inconsistent
+	// evidence. No update or deletion of any original is allowed.
+	x.award("CORRECT", "2027-04-01", "8800", fourthAward)
+	x.assess226("2027-04", "8800", "0")
+	fifth := x.b.call("POST", prefix+"prepare", prepare, f.NewID(), 200)
+	x.f.exec(`CREATE FUNCTION public.mismatch326() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN NEW.previous_result:=NEW.id; RETURN NEW; END $$`)
+	x.f.exec("CREATE TRIGGER mismatch326 BEFORE INSERT ON payroll.sealed_result FOR EACH ROW EXECUTE FUNCTION public.mismatch326()")
+	fifthResult, seedError := x.restoreOriginal(x.b.subject, period, fifth["id"].(string), f.NewID())
+	must(t, seedError)
+	x.f.exec("DROP TRIGGER mismatch326 ON payroll.sealed_result")
+	x.f.exec("DROP FUNCTION public.mismatch326()")
+	if body := x.b.call("GET", view, nil, "", 409); body["results"] != nil || body["slips"] != nil {
+		t.Fatal("前件矛盾仍回显工资")
+	}
+	x.b.call("POST", payrollAPI+"/results/"+fifthResult.ID+"/publish", planBody{}, f.NewID(), 409)
+	if x.settlementCounts(period, fifth["id"].(string))[1] != 0 {
+		t.Fatal("前件矛盾产生工资单")
 	}
 	t.Logf("更正前版=%v 候选=%s 本版=%v 后继候选=%v 工资单=%v 缺甲试算 403 封存 0，补权封存 1，旧版首次发单 409 工资单 0，已发重送 1", old["id"], draftID, next["id"], last["id"], slip["id"])
 }

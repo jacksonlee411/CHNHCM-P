@@ -143,6 +143,7 @@ func (m *manager) versionImpact(d access.Definition, q access.ManagementQuery) (
 			}
 		}
 		if visible && (q.State != "impact" || live) {
+			m.protectGrantState(g)
 			if err := m.describeQueryTarget(&g); err != nil {
 				return nil, 0, 0, err
 			}
@@ -184,6 +185,7 @@ func (m *manager) versionImpact(d access.Definition, q access.ManagementQuery) (
 		}
 		if visible {
 			l := x.limit
+			m.protectSelection(l.Until)
 			state := "active"
 			if x.inactive || m.roleUnavailable(m.versions[definitionKey{"role", l.Role}], m.today) {
 				state = "disabled"
