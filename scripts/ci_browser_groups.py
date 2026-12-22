@@ -9,6 +9,7 @@ from ci_shards import SECONDS, browser_groups, browser_seconds
 DECLARATIONS = {'first-hire.spec.ts', 'access-management.spec.ts',
                 'payroll225.spec.ts', 'payroll226.spec.ts'}
 TRIAL = 'payroll-trial043.spec.ts'
+MENUS = {'payroll-entry040.spec.ts', 'payroll045.spec.ts'}
 
 
 def units_for(owner, cases):
@@ -16,12 +17,22 @@ def units_for(owner, cases):
     labels = {}
     declarations = {}
     variants = defaultdict(list)
+    menu_displays = defaultdict(list)
     for key, (line, title) in cases.items():
         _, src, _ = key
         if owner in DECLARATIONS:
             if src != owner or not line:
                 raise ValueError('cannot group shared declarations by line')
             labels[key] = declarations.setdefault(line, title)
+        elif owner in MENUS:
+            # The net pay loop interleaves two flows on the same line.
+            # Keep each desktop flow with its zoomed counterpart, even
+            # when their declarations are separate.
+            if src != owner:
+                raise ValueError('unexpected payroll menu source')
+            name = title.removesuffix(' 原生 200%').removesuffix(' 1440×900')
+            labels[key] = name
+            menu_displays[name].append(title[len(name):])
         elif owner.endswith('043.spec.ts'):
             pair = re.fullmatch(r'(.+)（(桌面|原生 200%)）', title)
             if not pair or src != (owner if owner == TRIAL else 'payroll043-cases.ts'):
@@ -34,6 +45,13 @@ def units_for(owner, cases):
             labels[key] = ''
     if any(pair != ['桌面', '原生 200%'] for pair in variants.values()):
         raise ValueError('043 requires desktop followed by native zoom')
+    for displays in menu_displays.values():
+        if displays == [' 1440×900', ' 原生 200%']:
+            continue
+        # Some 040 simulations only have a desktop scenario.
+        if owner == 'payroll-entry040.spec.ts' and displays in ([''], ['', ' 原生 200%']):
+            continue
+        raise ValueError('missing or misordered payroll menu displays')
     return labels
 
 
