@@ -82,8 +82,7 @@ export async function regular045(manager: Page, actor: Page, name: string) {
   );
   const { instanceId } = await call(manager, 'session');
   const admin = async (body: object) => (await call(manager, 'access/commands', { ...body, instanceId, requestId: randomUUID() })).target as string;
-  async function create(code: 'tax' | 'social' | 'income', label: string) {
-    const login = code + '045-' + tag;
+  async function create(code: 'tax' | 'social' | 'income', label: string, login = code + '045-' + tag) {
     const subject = await admin({ operation: 'account.create', owner: instanceId, login, displayName: label, password: 'admin1234567' });
     return { code, login, subject };
   }
@@ -167,6 +166,12 @@ export async function regular045(manager: Page, actor: Page, name: string) {
   });
   const registration = await taxFact('registrations', { registration: { region: 'SH', registrationNo: 'T' + tag } }, true);
   const { scopeId } = registration;
+  async function identityCorrector() {
+    const operator = await create('tax', '扣缴身份更正经办人', 'correct045-' + tag);
+    await grant(operator, 'tax_withholding', scopeId, 'tax.read', ['taxBasis']);
+    await grant(operator, 'tax_withholding', scopeId, 'tax.correct', [], ['taxBasis']);
+    return operator.login;
+  }
   for (const who of [tax, income])
     await grant(who, 'tax_withholding', scopeId, 'tax.read', ['taxBasis']);
   await grant(tax, 'tax_withholding', scopeId, 'tax.identity', [], ['taxBasis']);
@@ -193,7 +198,7 @@ export async function regular045(manager: Page, actor: Page, name: string) {
   await use045(actor, social.login);
   return {
     post, personId, authorityId, assignmentId, periodId: calendar.periodId, group, month, plannedPaymentDate: month + '-25', enrollmentRevisions, accounts, scopeId, ledgerId: opening.ledgerId, openingRevision: opening.revision,
-    grants,
+    grants, identityCorrector,
     logins: {
       payroll: duties.payroll!, bank: duties.bank!, cost: duties.cost!, tax: tax.login, social: social.login, income: income.login
     }

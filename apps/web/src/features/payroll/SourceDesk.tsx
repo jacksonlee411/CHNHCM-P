@@ -49,7 +49,11 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
   const parentKey = page === 'proofs' && !back ? state?.enrollmentKey : undefined;
   const origin = enrollmentVisit(session, parentKey);
   const enrollment = target.enrollment;
-  const steps = origin ? window.history.state?.idx - origin.index : 0;
+  // A corrected proof can adopt a newer registration. The previous
+  // registration stays a return destination, never a read predicate.
+  const previousKey = page === 'proofs' && !back && !enrollment ? state?.previousEnrollmentKey : undefined;
+  const returnVisit = origin ?? enrollmentVisit(session, previousKey);
+  const steps = returnVisit ? window.history.state?.idx - returnVisit.index : 0;
   // Earlier pages have their own opaque query keys. Keep the in-memory
   // lookup across the trip to a proof, including Back through older pages.
   const queries = useRef(restore?.queries ?? new Map<string, string>());
@@ -60,7 +64,9 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
   const index = ledgerReturnIndex(session, ledgerKey);
   const distance = index == null ? 0 : window.history.state?.idx - index;
   const ledgerReturn = Number.isSafeInteger(distance) && distance > 0;
-  const listState = parentKey ? { enrollmentKey: parentKey, sourceQuery: searchKey } : ledgerReturn ? { ledgerKey, sourceQuery: searchKey } : searchKey ? { sourceQuery: searchKey } : undefined;
+  const listState = parentKey ? { enrollmentKey: parentKey, sourceQuery: searchKey }
+    : previousKey ? { previousEnrollmentKey: previousKey, sourceQuery: searchKey }
+    : ledgerReturn ? { ledgerKey, sourceQuery: searchKey } : searchKey ? { sourceQuery: searchKey } : undefined;
   const [editor, setEditor] = useState<{ visit: string; edit: Edit }>();
   const edit = editor?.visit === key ? editor.edit : undefined;
   function setEdit(edit?: Edit) { setEditor(edit ? { visit: key, edit } : undefined); }
@@ -148,10 +154,17 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
     return () => window.removeEventListener('chnhcm-session-invalidated', clear);
   }, []);
 
-  function open(ref: SourceRef) {
+  function open(ref: SourceRef, replacedParent: boolean) {
     opener.current = rowKey(ref);
     setEdit(undefined);
-    navigate(new URLSearchParams(target.original(ref)), { state: listState });
+    const next = new URLSearchParams(target.original(ref));
+    if (replacedParent) {
+      // Load the actual saved proof by its own receipt. The old registration
+      // revision in the parent filter belongs only to the previous history entry.
+      next.delete('enrollment');
+      next.delete('enrollmentVersion');
+    }
+    navigate(next, { state: replacedParent ? { previousEnrollmentKey: parentKey, sourceQuery: searchKey } : listState });
   }
   function changePage(num: number, history = target.history, at = day, q = term) {
     const next = new URLSearchParams({ businessAt: at, page: String(num) });
@@ -184,7 +197,7 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
       {record && !target.history && (['correct', 'delete'] as const).map(op =>
         record.capabilities[op]?.allowed === true && <Button key={op} color={op === 'delete' ? 'error' : 'primary'}
           onClick={() => setEdit({ action: op, original: record })}>{actionLabel[op]}记录</Button>)}
-      {parentKey && (Number.isSafeInteger(steps) && steps > 0 ?
+      {(parentKey || previousKey) && (Number.isSafeInteger(steps) && steps > 0 ?
         <Button onClick={() => history(-steps)}>返回参保与缴存登记</Button> :
         <Button component={Link} to={regularMenu.enrollments.path}>返回参保与缴存登记</Button>)}
       {page === 'enrollments' && (rows.data || record) && <Button component={Link} ref={proofLink}

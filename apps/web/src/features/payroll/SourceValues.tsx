@@ -15,10 +15,10 @@ function Inputs({ fields, values, change, row }: ValueProps) {
         {options && Object.hasOwn(options, value) ? options[value] : value + unit}
       </ObjectDetailField>;
     }
-    // References are selected upstream. All editable values in the active
-    // source or an added line are required by its input contract.
+    const evidence = key === 'housingAverage2024Cents' || key === 'housingProof2024';
+    const required = !evidence || !!(values.housingAverage2024Cents?.trim() || values.housingProof2024?.trim());
     const title = unit ? label + '（' + unit + '）' : label;
-    return <ObjectTextField key={key} label={title} required
+    return <ObjectTextField key={key} label={title} required={required}
       data-source-field={row ? row + '的' + title : title}
       slotProps={options || type === 'day' ? undefined : { htmlInput: { pattern: '.*\\S.*' } }}
       type={type === 'day' ? 'date' : 'text'} value={value} select={!!options}

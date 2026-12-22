@@ -25,11 +25,13 @@ type Registration struct {
 	Number string `json:"registrationNo"`
 }
 type Identity struct {
-	Assignment   string `json:"assignmentId"`
-	Registration string `json:"registrationRevision"`
-	Residence    string `json:"residence"`
-	Method       string `json:"expenseMethod"`
-	Evidence     string `json:"evidence"`
+	HousingAverage2024 *int64 `json:"housingAverage2024Cents,omitempty"`
+	HousingProof2024   string `json:"housingProof2024,omitempty"`
+	Assignment         string `json:"assignmentId"`
+	Registration       string `json:"registrationRevision"`
+	Residence          string `json:"residence"`
+	Method             string `json:"expenseMethod"`
+	Evidence           string `json:"evidence"`
 }
 type Policy struct {
 	Region         string    `json:"region"`

@@ -299,3 +299,20 @@ func (p Policy) Validate() error {
 	_, err := p.selectBracket(0)
 	return err
 }
+
+// TransferHousingLimit is limited to the Shanghai full-month transfer
+// example. Do not treat a new employer's basis as the tax ceiling.
+// Excess payments require another taxable income path, not silent clipping.
+func TransferHousingLimit(region, month, payday, paidOn string, average, employee, paid int64) (int64, error) {
+	if region != "SH" || (month != "2025-07" && month != "2025-08") || !f.ValidDate(payday) || payday[:7] != month || payday != paidOn ||
+		average <= 0 || average > 3692100 || paid <= 0 || employee != paid || average*12%100 != 0 {
+		return 0, unavailable()
+	}
+	limit := average * 12 / 100
+	// The source domain already proved equal positive obligations.
+	// The individual limit applies separately to each side.
+	if employee > limit {
+		return 0, unavailable()
+	}
+	return limit, nil
+}

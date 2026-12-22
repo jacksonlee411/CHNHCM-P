@@ -624,7 +624,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,140)::bigint)
+     (SELECT (versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint]
+          OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint))
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,139)::bigint))
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,138)::bigint))
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,137)::bigint))
@@ -1239,7 +1240,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           ) spec(version,rel,cols)
           CROSS JOIN LATERAL (SELECT to_regclass(spec.rel) AS oid) r
           WHERE (spec.version=ANY(versions))<>(r.oid IS NOT NULL)
-            OR (spec.rel IN ('payroll.balance_member','payroll.balance_attribution','payroll.trial_payer_adoption') AND r.oid IS NOT NULL AND
+            OR (spec.rel IN ('payroll.balance_member','payroll.balance_attribution','payroll.trial_payer_adoption','tax.tax_identity') AND r.oid IS NOT NULL AND
               (NOT has_table_privilege('chnhcm_app',r.oid,'SELECT') OR NOT has_table_privilege('chnhcm_app',r.oid,'INSERT')
                 OR has_any_column_privilege('chnhcm_app',r.oid,'UPDATE') OR has_table_privilege('chnhcm_app',r.oid,'DELETE,TRUNCATE')))
             OR (spec.rel='tax.deduction_evidence' AND r.oid IS NOT NULL AND
@@ -1443,6 +1444,15 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
                    JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=x.att AND NOT a.attisdropped)='instance_id,id,previous')
           AND (136=ANY(versions))=coalesce((SELECT p.prosrc LIKE '%payment.local_credit_line%' AND p.prosrc LIKE '%payment.reversal_observation%'
             FROM pg_proc p WHERE p.oid=to_regprocedure('payment.command_result(uuid,uuid,uuid)')),false)
+          AND NOT EXISTS(SELECT FROM (VALUES ('housing_average_2024_cents','bigint'),('housing_average_2024_proof','text')) v(name,kind)
+            WHERE (159=ANY(versions))<>EXISTS(SELECT FROM pg_attribute a WHERE a.attrelid=to_regclass('tax.tax_identity')
+              AND a.attname=v.name AND a.atttypid=to_regtype(v.kind) AND NOT a.attisdropped AND NOT a.attnotnull AND NOT a.atthasdef
+              AND a.attgenerated='' AND a.attidentity=''))
+          AND (159=ANY(versions))=EXISTS(SELECT FROM pg_constraint c
+            WHERE c.conrelid=to_regclass('tax.tax_identity') AND c.conname='housing_average_2024_evidence' AND c.contype='c' AND c.convalidated
+            AND pg_get_expr(c.conbin,c.conrelid,true)='housing_average_2024_cents IS NULL AND housing_average_2024_proof IS NULL OR housing_average_2024_cents IS NOT NULL AND housing_average_2024_cents > 0 AND housing_average_2024_proof IS NOT NULL AND length(btrim(housing_average_2024_proof)) >= 1 AND length(btrim(housing_average_2024_proof)) <= 500')
+          AND (159=ANY(versions) OR NOT EXISTS(SELECT FROM pg_attribute a WHERE a.attrelid=to_regclass('tax.tax_identity')
+            AND a.attname IN ('housing_average_2024_cents','housing_average_2024_proof') AND NOT a.attisdropped))
           AND (140=ANY(versions))=EXISTS(SELECT FROM pg_attribute
             WHERE attrelid=to_regclass('payroll.trial_attribution_segment') AND attname='adoption_writer'
               AND atttypid='xid8'::regtype AND NOT attisdropped AND NOT attnotnull AND NOT atthasdef

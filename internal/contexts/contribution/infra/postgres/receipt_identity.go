@@ -110,8 +110,8 @@ func (s *Store) matchAssessment(ctx context.Context, q p.QuoteResult) error {
  AND item.delta_cents=$21 AND item.employer_delta_cents=$22 AND item.payroll_cents=$23 AND item.collected_cents=$24 AND item.reserved_cents=$25
  AND CASE WHEN EXISTS(SELECT FROM contribution.reservation_review x WHERE x.instance_id=item.instance_id AND x.revision=item.revision)
  THEN 'pending' ELSE e.eligibility END=$26
- AND pol.id=$27 AND e.declared_cents=$28 AND t.employee_bps=$29 AND t.employer_bps=$30)`,
-			s.Instance, b.Revision, l.ID, l.Revision, l.Previous, l.Kind, l.Account, b.Authority, b.Person, b.Month+"-01", l.Enrollment, l.EnrollmentVersion, l.Assignment, l.AccountVersion, l.PolicyVersion, l.BaseVersion, l.Proof.Revision, l.EmployeeCents, l.EmployerCents, l.BaseCents, l.DeltaCents, l.EmployerDeltaCents, l.PayrollCents, l.CollectedCents, l.ReservedCents, l.Status, l.Policy, l.DeclaredCents, l.EmployeeBPS, l.EmployerBPS).Scan(&ok)
+ AND pol.id=$27 AND e.declared_cents=$28 AND t.employee_bps=$29 AND t.employer_bps=$30 AND e.income_year=CASE WHEN $31::boolean THEN 2025 ELSE 2024 END)`,
+			s.Instance, b.Revision, l.ID, l.Revision, l.Previous, l.Kind, l.Account, b.Authority, b.Person, b.Month+"-01", l.Enrollment, l.EnrollmentVersion, l.Assignment, l.AccountVersion, l.PolicyVersion, l.BaseVersion, l.Proof.Revision, l.EmployeeCents, l.EmployerCents, l.BaseCents, l.DeltaCents, l.EmployerDeltaCents, l.PayrollCents, l.CollectedCents, l.ReservedCents, l.Status, l.Policy, l.DeclaredCents, l.EmployeeBPS, l.EmployerBPS, l.Transferred).Scan(&ok)
 		if err != nil {
 			return dependencyFailure(err)
 		}

@@ -52,11 +52,11 @@ func (s *Store) matchBooking(ctx context.Context, v p.AllocationResult, reversal
  AND coalesce(item.allocation_id::text,'')=$22 AND item.carried=$23 AND coalesce(c.original_id::text,'')=$24
  AND coalesce(c.cents,0)=$25 AND item.payroll_cents=$26 AND item.collected_cents=$27 AND item.reserved_cents=$28
  AND r.delta_cents=$29 AND r.employer_delta_cents=$30 AND coalesce(r.previous::text,'')=$31
- AND policy.id=$32 AND e.declared_cents=$33 AND rule.employee_bps=$34 AND rule.employer_bps=$35 AND e.eligibility=$36)`,
+ AND policy.id=$32 AND e.declared_cents=$33 AND rule.employee_bps=$34 AND rule.employer_bps=$35 AND e.eligibility=$36 AND e.income_year=CASE WHEN $37::boolean THEN 2025 ELSE 2024 END)`,
 			s.Instance, v.Result, reversal, b.Revision, l.ID, l.Revision, l.Kind, l.Account, b.Person, b.Month+"-01",
 			l.Enrollment, l.EnrollmentVersion, b.Assignment, l.AccountVersion, l.PolicyVersion, l.BaseVersion, l.EmployeeCents, l.EmployerCents, l.BaseCents,
 			l.Proof.Revision, l.Proof.ID, line.ID, line.Carried, line.Original, line.Cents, l.PayrollCents, l.CollectedCents, l.ReservedCents,
-			l.DeltaCents, l.EmployerDeltaCents, l.Previous, l.Policy, l.DeclaredCents, l.EmployeeBPS, l.EmployerBPS, l.Status).Scan(&valid)
+			l.DeltaCents, l.EmployerDeltaCents, l.Previous, l.Policy, l.DeclaredCents, l.EmployeeBPS, l.EmployerBPS, l.Status, l.Transferred).Scan(&valid)
 		if err != nil {
 			return dependencyFailure(err)
 		}

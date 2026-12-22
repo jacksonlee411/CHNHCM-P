@@ -10257,6 +10257,7 @@ export interface components {
             eligibility: string;
             /** @description 首次登记省略，更正仅可省略或沿用原号。 */
             incomeSource?: string;
+            /** @description 2024 表示本单位上年度月均工资，2025 仅表示上海 7 或 8 月整月调入本单位的首月工资。 */
             incomeYear: number;
             /** Format: int64 */
             declaredCents: number;
@@ -10275,6 +10276,7 @@ export interface components {
             kind: string;
             eligibility: string;
             incomeSource: string;
+            /** @description 2024 表示本单位上年度月均工资，2025 仅表示上海 7 或 8 月整月调入本单位的首月工资。 */
             incomeYear: number;
             /** Format: int64 */
             declaredCents: number;
@@ -10498,6 +10500,13 @@ export interface components {
             registrationRevision: string;
             residence: string;
             expenseMethod: string;
+            /**
+             * Format: int64
+             * @description 调入首月公积金扣税核限的本人 2024 年月均工资，单位分。
+             */
+            housingAverage2024Cents?: number;
+            /** @description 与上年度月均工资同时登记的证明号及版本。 */
+            housingProof2024?: string;
             evidence: string;
         };
         TaxPolicy: {

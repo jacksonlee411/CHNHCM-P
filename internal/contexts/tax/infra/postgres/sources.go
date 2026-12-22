@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	d "chnhcm.local/chnhcm/internal/contexts/tax/domain"
 	p "chnhcm.local/chnhcm/internal/contexts/tax/public"
@@ -204,9 +205,12 @@ func (s *RegularStore) saveValue(ctx context.Context, kind, rev, scope string, a
 		if !f.ValidID(a.AssignmentSource) || !f.ValidID(i.Assignment) || !f.ValidID(i.Registration) || i.Residence != "resident" || i.Method != "monthly" || strings.TrimSpace(i.Evidence) == "" {
 			return pending()
 		}
-		tag, e := tx.Exec(ctx, `INSERT INTO tax.tax_identity(instance_id,revision,assignment_id,assignment_source,registration_revision,residence,expense_method,evidence)
- SELECT $1,$2,$3,$4,$5,$6,$7,$8 FROM tax.source_record r WHERE r.instance_id=$1 AND r.revision=$5 AND r.scope_id=$9 AND r.kind='registration' AND r.action<>'delete'
- AND NOT EXISTS (SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision)`, s.Instance, rev, i.Assignment, a.AssignmentSource, i.Registration, i.Residence, i.Method, i.Evidence, scope)
+		if (i.HousingAverage2024 == nil) != (i.HousingProof2024 == "") || i.HousingAverage2024 != nil && (*i.HousingAverage2024 <= 0 || utf8.RuneCountInString(i.HousingProof2024) > 500 || strings.TrimSpace(i.HousingProof2024) != i.HousingProof2024) {
+			return pending()
+		}
+		tag, e := tx.Exec(ctx, `INSERT INTO tax.tax_identity(instance_id,revision,assignment_id,assignment_source,registration_revision,residence,expense_method,evidence,housing_average_2024_cents,housing_average_2024_proof)
+ SELECT $1,$2,$3,$4,$5,$6,$7,$8,$10,nullif($11::text,'') FROM tax.source_record r WHERE r.instance_id=$1 AND r.revision=$5 AND r.scope_id=$9 AND r.kind='registration' AND r.action<>'delete'
+ AND NOT EXISTS (SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision)`, s.Instance, rev, i.Assignment, a.AssignmentSource, i.Registration, i.Residence, i.Method, i.Evidence, scope, i.HousingAverage2024, i.HousingProof2024)
 		if e != nil {
 			return e
 		}

@@ -97,7 +97,7 @@ func (s *Store) quote(ctx context.Context, in p.QuoteRequest) (p.QuoteResult, er
 		return zero, e
 	}
 	if in.Purpose == "tax" {
-		q = taxEvidence(q)
+		return taxEvidence(q)
 	}
 	return q, nil
 }
@@ -479,11 +479,17 @@ func (s *Store) reverse(ctx context.Context, in p.ReverseRequest) (p.AllocationR
 
 // Tax consumes employee obligations and their own evidence. A tax projection
 // cannot be used as a payroll reservation or reveal employer costs.
-func taxEvidence(q p.QuoteResult) p.QuoteResult {
+func taxEvidence(q p.QuoteResult) (p.QuoteResult, error) {
 	b := q.Obligation
 	out := p.QuoteResult{Obligation: p.Obligation{Person: b.Person, Month: b.Month, Authority: b.Authority, Revision: b.Revision, Region: b.Region, AmountCents: b.AmountCents}}
 	for _, l := range q.Lines {
-		out.Lines = append(out.Lines, p.ObligationLine{ID: l.ID, Revision: l.Revision, Account: l.Account, AccountVersion: l.AccountVersion, Kind: l.Kind, Period: l.Period, Status: l.Status, EmployeeCents: l.EmployeeCents, Proof: l.Proof})
+		// Only the owner can compare the two assessment lines. In
+		// the supported transfer month the housing contributions must
+		// be positive and equal. Never project the employer's cost.
+		if l.Transferred && l.Kind == "housing" && (l.EmployeeCents <= 0 || l.EmployerCents != l.EmployeeCents) {
+			return p.QuoteResult{}, conflict()
+		}
+		out.Lines = append(out.Lines, p.ObligationLine{Transferred: l.Transferred, ID: l.ID, Revision: l.Revision, Account: l.Account, AccountVersion: l.AccountVersion, Kind: l.Kind, Period: l.Period, Status: l.Status, EmployeeCents: l.EmployeeCents, Proof: l.Proof})
 	}
-	return out
+	return out, nil
 }

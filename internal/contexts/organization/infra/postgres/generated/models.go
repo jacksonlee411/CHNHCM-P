@@ -8638,14 +8638,16 @@ type TaxSourceRecord struct {
 }
 
 type TaxTaxIdentity struct {
-	InstanceID           string
-	Revision             string
-	AssignmentID         string
-	AssignmentSource     string
-	RegistrationRevision string
-	Residence            string
-	ExpenseMethod        string
-	Evidence             string
+	InstanceID              string
+	Revision                string
+	AssignmentID            string
+	AssignmentSource        string
+	RegistrationRevision    string
+	Residence               string
+	ExpenseMethod           string
+	Evidence                string
+	HousingAverage2024Cents *int64
+	HousingAverage2024Proof *string
 }
 
 type TaxTaxPolicy struct {

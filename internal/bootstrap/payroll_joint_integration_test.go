@@ -278,19 +278,41 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			return g.RecordSessionActivity(ctx)
 		})
 	}
-	contributionSetupRead := grant("contribution_principal", entity, "contribution.setup.read", "contributionSetup", "")
-	grant("contribution_principal", entity, "contribution.setup", "", "contributionSetup")
+	sponsor := entity
+	if nextEmployer && transfer.sponsor != "" {
+		sponsor = transfer.sponsor
+		// Account setup reads the actual employer separately.
+		grant("contribution_principal", entity, "contribution.setup.read", "contributionSetup", "")
+	}
+	contributionSetupRead := grant("contribution_principal", sponsor, "contribution.setup.read", "contributionSetup", "")
+	grant("contribution_principal", sponsor, "contribution.setup", "", "contributionSetup")
 	taxSetupRead := grant("tax_principal", entity, "tax.setup.read", "taxSetup", "")
 	grant("tax_principal", entity, "tax.setup", "", "taxSetup")
-	var purpose, employer, source string
-	must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
-		for kind, dst := range map[string]*string{"principal": &purpose, "employer": &employer} {
+	var contributionPurpose, withholdingPurpose, employer, source string
+	must(t, with(func(ctx context.Context, g a.Guard, op *taxdb.Operator) error {
+		owners, err := op.Choices(ctx, tax.Browse{Purpose: "principal", BusinessAt: day, Page: 1})
+		if err != nil {
+			return err
+		}
+		for _, owner := range owners.Items {
+			if owner.ID == entity && owner.Capabilities["create"].Allowed {
+				withholdingPurpose = owner.SourceVersion
+			}
+		}
+		if withholdingPurpose == "" {
+			return fmt.Errorf("missing withholding principal")
+		}
+		for kind, dst := range map[string]*string{"principal": &contributionPurpose, "employer": &employer} {
 			list, e := social.Choices(ctx, g, c.Browse{Purpose: kind, Page: 1, BusinessAt: day})
 			if e != nil {
 				return e
 			}
+			want := sponsor
+			if kind == "employer" {
+				want = entity
+			}
 			for _, v := range list.Items {
-				if v.ID == entity {
+				if v.ID == want {
 					*dst = v.SourceVersion
 				}
 			}
@@ -318,7 +340,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 	}
 	save := func(kind string, v c.SourceValue) c.Source {
 		t.Helper()
-		v.Period, v.Authority = span, entity
+		v.Period, v.Authority = span, sponsor
 		if kind == "proof" {
 			if v.Proof.BusinessDay[:7] == "2025-07" {
 				v.Period.Until = "2025-08-01"
@@ -327,14 +349,37 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			}
 		}
 		if kind == "policy" || kind == "account" {
-			v.PurposeVersion = purpose
+			v.PurposeVersion = contributionPurpose
 		}
 		var row c.Source
-		must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
+		cmd := c.SourceCommand{RequestID: id(), Action: "create", SourceValue: v}
+		maintain := func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
 			var e error
-			row, e = social.Maintain(ctx, g, kind, c.SourceCommand{RequestID: id(), Action: "create", SourceValue: v})
+			row, e = social.Maintain(ctx, g, kind, cmd)
 			return e
-		}))
+		}
+		must(t, with(maintain))
+		if kind == "enrollment" && nextEmployer {
+			before := row
+			count := func() int {
+				return db.scalar("SELECT count(*) FROM contribution.source_record WHERE instance_id=$1", db.instance)
+			}
+			n := count()
+			must(t, with(maintain))
+			if row.ID != before.ID || row.Revision != before.Revision || row.Enrollment.IncomeSource != before.Revision || row.Enrollment.IncomeYear != 2025 || *row.Enrollment.Declared != 2200000 || count() != n {
+				t.Fatal("原号重送更换了申报原件")
+			}
+			duplicate := cmd
+			duplicate.RequestID = id()
+			err := with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
+				_, err := social.Maintain(ctx, g, kind, duplicate)
+				return err
+			})
+			var cause *f.Fault
+			if !errors.As(err, &cause) || cause.Status != 409 || cause.Code != "CONTRIBUTION_CHANGED" || count() != n {
+				t.Fatalf("调入首月同岗同险换号重复登记应拒绝且零新增，实际 %v", err)
+			}
+		}
 		return row
 	}
 	declared, monthlySpecial, monthlyWithheld := int64(1000000), int64(155000), int64(4350)
@@ -372,13 +417,13 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			policies = append(policies, save("policy", c.SourceValue{Policy: &c.PolicyInput{Kind: item.kind, Region: "SH", Published: day, Reference: "合成政策 " + item.kind, Lower: &lower, Upper: new(int64(3692100)), Employee: &item.employee, Employer: &item.unit}}))
 			registrationInput := c.SourceValue{Enrollment: &c.EnrollmentInput{Account: account.ID, AccountVersion: account.Revision, Person: person, Assignment: x.id, AssignmentSource: source, Kind: item.kind, Eligibility: "enrolled", IncomeYear: 2024, Declared: &declared}}
 			if nextEmployer && len(enrollments) == 0 {
-				// Actual new employment must be refused before using the controlled fixture.
+				// The new employer has no payroll in the previous calendar year.
 				count := func() int {
 					return db.scalar("SELECT count(*) FROM contribution.source_record WHERE instance_id=$1", db.instance)
 				}
 				before := count()
 				v := registrationInput
-				v.Period, v.Authority = span, entity
+				v.Period, v.Authority = span, sponsor
 				err := with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
 					_, e := social.Maintain(ctx, g, "enrollment", c.SourceCommand{RequestID: id(), Action: "create", SourceValue: v})
 					return e
@@ -387,10 +432,62 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 				if !errors.As(err, &fault) || fault.Status != 409 || fault.Code != "CONTRIBUTION_CHANGED" || count() != before {
 					t.Fatalf("真实转入不能申报新单位上年工资 %v", err)
 				}
-				original := social.Posts.(priorYearSource326)
-				social.Posts = qualifiedComparison326{original, person, entity, x.id, source}
-				defer func() { social.Posts = original }()
-				t.Log("真实转入登记拒绝且无新增。以下仅在 M12 模拟新单位上年资格，独立重建两类账户、证明和本期义务")
+				t.Log("真实转入登记上年度收入被拒绝且零新增。按调入后本单位整月工资重新登记")
+				attempted := *v.Enrollment
+				attempted.IncomeYear = 2025
+				attempted.Declared = new(int64(2200000))
+				reject := func(value c.EnrollmentInput, period f.Period, status int, code string) {
+					t.Helper()
+					input := v
+					input.Period = period
+					input.Enrollment = &value
+					e := with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
+						_, e := social.Maintain(ctx, g, "enrollment", c.SourceCommand{RequestID: id(), Action: "create", SourceValue: input})
+						return e
+					})
+					var cause *f.Fault
+					if !errors.As(e, &cause) || cause.Status != status || cause.Code != code || count() != before {
+						t.Fatalf("调入登记反例应为 %s，实际 %v", code, e)
+					}
+				}
+				borrowed := attempted
+				borrowed.IncomeSource = transfer.firstIncome
+				reject(borrowed, span, 400, "CONTRIBUTION_INPUT")
+				reject(attempted, f.Period{From: "2025-08-02", Until: span.Until}, 409, "CONTRIBUTION_CHANGED")
+				stale := attempted
+				stale.AssignmentSource = f.NewID()
+				reject(stale, span, 409, "CONTRIBUTION_CHANGED")
+				extra := attempted
+				must(t, with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
+					page, err := social.Choices(ctx, g, c.Browse{Purpose: "assignment", Person: person, Account: account.ID, BusinessAt: day, Page: 1})
+					if err != nil {
+						return err
+					}
+					if len(page.Items) != 2 {
+						return fmt.Errorf("转入候选任职数量 %d", len(page.Items))
+					}
+					for _, choice := range page.Items {
+						if choice.ID != x.id {
+							extra.Assignment, extra.AssignmentSource = choice.ID, choice.SourceVersion
+						}
+						if (choice.ID == x.id) != choice.Capabilities["create"].Allowed {
+							return fmt.Errorf("调入首月办理只可选主岗，主岗=%t 可登记=%t", choice.ID == x.id, choice.Capabilities["create"].Allowed)
+						}
+					}
+					return nil
+				}))
+				if extra.Assignment == x.id || !f.ValidID(extra.AssignmentSource) {
+					t.Fatal("缺兼岗原件")
+				}
+				reject(extra, span, 409, "CONTRIBUTION_CHANGED")
+
+			}
+			if nextEmployer {
+				// The new employer declares all known August wages: the two
+				// paid assignments and the separately paid August addition.
+				registrationInput.Enrollment.IncomeYear = 2025
+				registrationInput.Enrollment.Declared = new(int64(2200000))
+				monthlySpecial = 341000
 			}
 			reg := save("enrollment", registrationInput)
 			enrollments = append(enrollments, reg.Revision)
@@ -406,7 +503,14 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 					if unpaidPension && item.kind == "pension" && proofMonth == month {
 						status, paid = "unpaid", 0
 					}
-					proof := save("proof", c.SourceValue{Proof: &c.ProofInput{Enrollment: reg.ID, EnrollmentVersion: reg.Revision, Origin: "synthetic", Event: id(), Line: item.kind, Version: id(), Status: status, BusinessDay: proofMonth + "-23", Amount: &paid}})
+					proofDay := proofMonth + "-23"
+					if nextEmployer {
+						paid = int64(item.employee * 220)
+						if item.kind == "housing" {
+							proofDay = proofMonth + "-25"
+						}
+					}
+					proof := save("proof", c.SourceValue{Proof: &c.ProofInput{Enrollment: reg.ID, EnrollmentVersion: reg.Revision, Origin: "synthetic", Event: id(), Line: item.kind, Version: id(), Status: status, BusinessDay: proofDay, Amount: &paid}})
 					if proofMonth == month {
 						if item.kind == "housing" {
 							housingProof = proof
@@ -433,7 +537,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			}
 		}
 		if kind == "policy" || kind == "registration" {
-			v.PurposeVersion = purpose
+			v.PurposeVersion = withholdingPurpose
 		}
 		var row tax.Source
 		must(t, with(func(ctx context.Context, g a.Guard, op *taxdb.Operator) error {
@@ -443,6 +547,25 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 		}))
 		return row
 	}
+	if sponsor != entity {
+		// A contribution principal's purpose cannot substantiate a
+		// different entity's withholding registration.
+		count := func() int {
+			return db.scalar("SELECT count(*) FROM tax.source_record WHERE instance_id=$1", db.instance)
+		}
+		n := count()
+		err := with(func(ctx context.Context, _ a.Guard, op *taxdb.Operator) error {
+			_, err := op.Change(ctx, "registration", id(), tax.SourceCommand{Action: "create", SourceValue: tax.SourceValue{
+				Authority: entity, Period: year, PurposeVersion: contributionPurpose,
+				Registration: &tax.Registration{Region: "SH", Number: taxNumber},
+			}})
+			return err
+		})
+		var fault *f.Fault
+		if !errors.As(err, &fault) || fault.Status != 409 || fault.Code != "M11_VERIFICATION" || count() != n {
+			t.Fatalf("扣缴登记误用参缴单位用途应拒绝且零新增，实际 %v", err)
+		}
+	}
 	registration := saveTax("registration", tax.SourceValue{Registration: &tax.Registration{Region: "SH", Number: taxNumber}})
 	scope := registration.Scope
 	taxRead := grant("tax_withholding", scope, "tax.read", "taxBasis", "")
@@ -450,7 +573,11 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 	grant("tax_withholding", scope, "tax.identity", "", "taxBasis")
 	evaluateGrant := grant("tax_withholding", scope, "tax.evaluate", "", "")
 	recognizeGrant := grant("tax_withholding", scope, "tax.recognize", "", "")
-	saveTax("identity", tax.SourceValue{Scope: scope, Person: person, Identity: &tax.Identity{Assignment: x.id, Registration: registration.Revision, Residence: "resident", Method: "monthly", Evidence: "TEST"}})
+	identity := &tax.Identity{Assignment: x.id, Registration: registration.Revision, Residence: "resident", Method: "monthly", Evidence: "TEST"}
+	if nextEmployer {
+		identity.HousingAverage2024, identity.HousingProof2024 = new(int64(1000000)), "本人2024工资证明-1"
+	}
+	saveTax("identity", tax.SourceValue{Scope: scope, Person: person, Identity: identity})
 	saveTax("policy", tax.SourceValue{Scope: scope, Policy: &tax.Policy{Region: "SH", Published: "2025-01-01", Reference: "合成税率", MonthlyExpense: 500000, Brackets: []tax.Bracket{{Ceiling: 3600000, Rate: 300}, {Ceiling: 14400000, Rate: 1000, Quick: 252000}, {Ceiling: 30000000, Rate: 2000, Quick: 1692000}, {Ceiling: 42000000, Rate: 2500, Quick: 3192000}, {Ceiling: 66000000, Rate: 3000, Quick: 5292000}, {Ceiling: 96000000, Rate: 3500, Quick: 8592000}, {Rate: 4500, Quick: 18192000}}}})
 	saveTax("deduction", tax.SourceValue{Scope: scope, Person: person, Deduction: &tax.Deduction{Category: "none", Item: "none", Beneficiary: person, Proof: "NONE" + suffix, Revision: "1", Share: 10000, Amount: new(int64)}})
 	opening := &tax.Opening{Origin: "TAX06", Through: "2025-06"}
@@ -918,9 +1045,10 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 		if nextEmployer {
 			ledgerOffset = 1
 			tc.name += suffix
-			tc.withheld = 40350
 			if i == 2 {
-				tc.tax, tc.net, tc.withheld = 6000, 194000, 46350
+				tc.tax, tc.net, tc.withheld = 6000, 194000, 40770
+			} else {
+				tc.personal, tc.unit, tc.tax, tc.net, tc.withheld = 341000, 675400, 34770, 1624230, 34770
 			}
 		}
 		if single {
@@ -2448,6 +2576,12 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			}
 		}
 		t.Log("sealed", v.ID, "request", key, v.GrossDelta, v.NetDelta)
+		if sample == jointTransfer {
+			if i < 2 {
+				transfer.firstTax, transfer.firstCharges = ref.ID, contributionRevision
+			}
+			recheckProofs326(t, with, v.ID, transfer.firstTax, transfer.firstCharges)
+		}
 		if forecast {
 			httpPay(forecaster, candidateQuery(), "", nil, nil, 409)
 			httpPay(forecaster, proposalQuery, "", nil, nil, 409)
@@ -2691,6 +2825,10 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 		expected := map[string]int64{x.id: 1067741}
 		if side != nil {
 			expected = map[string]int64{x.id: 1004650, side.id: 800000}
+			if nextEmployer {
+				// New employer pays 12,000 on the main assignment less 3,410 and 347.70.
+				expected[x.id] = 824230
+			}
 		}
 		if unpaidPension {
 			expected[x.id] = 1002250
@@ -2703,7 +2841,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			post := row["assignmentId"].(string)
 			cents := expected[post]
 			if cents == 0 || row["cents"] != float64(cents) || row["payerId"] != entity {
-				t.Fatal("wrong payee or amount")
+				t.Fatalf("付款行与独立预期不符，主岗=%t，期望分=%d，实际分=%v，付款主体相符=%t", post == x.id, cents, row["cents"], row["payerId"] == entity)
 			}
 			delete(expected, post)
 			actual.Lines = append(actual.Lines, pay.CreditLine{Line: row["id"].(string), Assignment: post, Payer: entity, Reference: tc.name + "-" + post, Cents: cents})
@@ -3033,12 +3171,17 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 		total += v.NetDelta
 		x.b.call("POST", costPath, planBody{"action": "post", "journalId": journal["id"], "reference": "GL-" + tc.name}, id(), 200)
 		if sample == jointTransfer {
-			want := []int{2215000, 1345000, 1545000}[i]
+			want := []int{2215000, 1159000, 1359000}[i]
 			if db.scalar("SELECT taxable FROM tax.regular_assessment WHERE revision=$1", ref.ID) != want ||
 				db.scalar("SELECT count(*) FROM payroll.income_proposal WHERE id=$1 AND authority_id=$2", proposal.ID, entity) != 1 {
 				t.Fatal("计税主体或应税累计不符", taxNumber, tc.name)
 			}
 			if !nextEmployer {
+				transfer.firstIncome = housingEnrollment.Enrollment.IncomeSource
+				if !f.ValidID(transfer.firstIncome) {
+					t.Fatal("缺旧单位申报原件")
+				}
+				transfer.firstHousing, transfer.firstEnrollment, transfer.firstProof = housingEnrollment.Enrollment.Account, housingEnrollment.ID, housingProof.Revision
 				transfer.management, transfer.definitions, transfer.side, transfer.firstLedger = m, defs, side, ledger.Ledger
 				transfer.checkJuly = func() {
 					wantStatus := "confirmed"
@@ -3059,14 +3202,27 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 				return
 			}
 			transfer.checkJuly()
+			if transfer.firstHousing == housingEnrollment.Enrollment.Account || transfer.firstEnrollment == housingEnrollment.ID || transfer.firstProof == housingProof.Revision {
+				t.Fatal("转入沿用了原参缴账户、登记或凭据")
+			}
+			if i == 1 && (db.scalar(`SELECT count(*) FROM tax.applied_proof
+ WHERE revision=$1 AND kind='housing' AND proof_revision=$2 AND account_id=$3 AND business_day='2025-08-25'
+ AND paid=110000 AND ceiling=120000`, ref.ID, housingProof.Revision, housingEnrollment.Enrollment.Account) != 1 ||
+				db.scalar("SELECT sum(paid) FROM tax.applied_proof WHERE revision=$1", ref.ID) != 341000) {
+				t.Fatal("首月住房公积金日期、凭据、个人缴款或扣税限额不符")
+			}
+			if db.scalar("SELECT count(*) FROM contribution.deduction WHERE result_id=$1 AND authority_id=$2", v.ID, sponsor) != 1 ||
+				db.scalar("SELECT count(*) FROM tax.assessment WHERE revision=$1 AND authority_id=$2", ref.ID, entity) != 1 {
+				t.Fatal("参缴单位与扣缴主体原件不符")
+			}
 			if transfer.firstLedger == ledger.Ledger {
 				t.Fatal("扣缴主体共用了税账")
 			}
 			if i == 2 {
-				if total != 1998650 || db.scalar("SELECT count(*) FROM payroll.member_calendar WHERE instance_id=$1", db.instance) != 4 {
+				if total != 1818230 || db.scalar("SELECT count(*) FROM payroll.member_calendar WHERE instance_id=$1", db.instance) != 4 {
 					t.Fatal("换主体四历或八月净薪不符", total)
 				}
-				t.Log("T1 保留 22150、664.50。T2 累计 15450、463.50，追加扣税 60、净增 1940")
+				t.Log("T1 保留 22150、664.50。T2 累计 13590、407.70，追加扣税 60、净增 1940")
 				return
 			}
 			continue

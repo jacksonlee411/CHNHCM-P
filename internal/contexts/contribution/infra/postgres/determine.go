@@ -165,17 +165,32 @@ func (s *Store) calculateRegistered(ctx context.Context, g access.Guard, b p.Obl
 		if account.Account.Employer != employer {
 			return a, conflict()
 		}
+		if i > 0 && (v.IncomeYear != regs[0].Enrollment.IncomeYear || v.IncomeYear == 2025 && *v.Declared != *regs[0].Enrollment.Declared) {
+			return a, conflict()
+		}
 		if saved != nil && saved.vacant {
-			post := saved.bearing
-			if reg.Authority != b.Authority || reg.person != b.Person || v.Person != b.Person || v.IncomeYear != 2024 || v.AssignmentSource != post.Source || reg.employment != post.Employment || account.Account.Employer != post.Employer {
+			post, err := originalPost(saved.head, b.Person, b.Assignment)
+			if err != nil {
+				return a, err
+			}
+			if reg.Authority != b.Authority || reg.person != b.Person || v.Person != b.Person || v.AssignmentSource != post.Source || reg.employment != post.Employment || account.Account.Employer != post.Employer {
 				return a, verificationFailure{}
+			}
+			if i == 0 {
+				if err := s.verifyAdoptedIncome(ctx, post, reg.Period, v.IncomeYear); err != nil {
+					return a, err
+				}
 			}
 		}
 		for _, u := range a.uses {
 			if u.post.Assignment != b.Assignment {
 				continue
 			}
-			if !supportsDeclaredYear(u.post, v.IncomeYear) || u.post.Employment != reg.employment {
+			ok, err := s.supportsDeclaration(ctx, u.post, reg.Period, v.IncomeYear)
+			if err != nil {
+				return a, err
+			}
+			if !ok || u.post.Employment != reg.employment {
 				return a, conflict()
 			}
 			if u.post.Source != v.AssignmentSource {
@@ -212,7 +227,7 @@ func (s *Store) calculateRegistered(ctx context.Context, g access.Guard, b p.Obl
 			return a, e
 		}
 		l := p.ObligationLine{ID: f.NewID(), Revision: f.NewID(), Kind: v.Kind, Account: v.Account, AccountVersion: v.AccountVersion,
-			Enrollment: reg.ID, EnrollmentVersion: reg.Revision, Policy: policy.ID, PolicyVersion: policy.Revision, BaseVersion: f.NewID(), Assignment: b.Assignment,
+			Transferred: v.IncomeYear == 2025, Enrollment: reg.ID, EnrollmentVersion: reg.Revision, Policy: policy.ID, PolicyVersion: policy.Revision, BaseVersion: f.NewID(), Assignment: b.Assignment,
 			Status: v.Eligibility, Period: period, DeclaredCents: *v.Declared, BaseCents: amounts.Base, EmployeeCents: amounts.Employee, EmployerCents: amounts.Employer,
 			EmployeeBPS: rule.EmployeeBPS, EmployerBPS: rule.EmployerBPS, DeltaCents: amounts.Employee, EmployerDeltaCents: amounts.Employer}
 		if old != nil {
@@ -305,7 +320,7 @@ func (s *Store) compareSources(ctx context.Context, a assessment, q p.QuoteResul
 	}
 	for i, l := range a.quote.Lines {
 		prev := q.Lines[i]
-		if l.EnrollmentVersion != prev.EnrollmentVersion || l.PolicyVersion != prev.PolicyVersion || l.AccountVersion != prev.AccountVersion ||
+		if l.Transferred != prev.Transferred || l.EnrollmentVersion != prev.EnrollmentVersion || l.PolicyVersion != prev.PolicyVersion || l.AccountVersion != prev.AccountVersion ||
 			l.EmployeeCents != prev.EmployeeCents || l.EmployerCents != prev.EmployerCents || l.BaseCents != prev.BaseCents {
 			return false, nil
 		}

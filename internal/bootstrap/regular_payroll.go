@@ -55,11 +55,22 @@ func (r regularServices) taxOperator(ctx context.Context, g a.Guard) (*taxdb.Ope
 			}
 			return taxdb.VerificationFailure(err)
 		}
-		socialErr := social.CheckAdoption(ctx, result)
-		if socialErr != nil && !c.IsAdoptionChanged(socialErr) {
+		saved, changed, socialErr := social.CheckTaxAdoption(ctx, result)
+		if socialErr != nil {
 			return taxdb.VerificationFailure(socialErr)
 		}
-		if err != nil || socialErr != nil {
+		b := saved.Quote.Obligation
+		// The contribution principal may differ from the withholding
+		// authority. Tax resolves the latter from its own original.
+		history := t.Plan{Person: b.Person, Month: b.Month, ID: saved.Proposal, Revision: saved.ProposalVersion, Previous: saved.Previous, ContributionRevision: b.Revision}
+		applied := make([]taxdb.ContributionProof, 0, len(saved.Quote.Lines))
+		for _, line := range saved.Quote.Lines {
+			applied = append(applied, taxProof(b, line))
+		}
+		if e := r.taxes.CheckAppliedProofs(ctx, result, history, applied); e != nil {
+			return taxdb.VerificationFailure(e)
+		}
+		if err != nil || changed {
 			return t.AdoptionChanged()
 		}
 		return nil
@@ -124,12 +135,16 @@ func protectedProofs(ctx context.Context, s c.RegularService, plan t.Plan) (taxd
 			delete(carried, l.ID)
 			continue
 		}
-		proof := l.Proof
 		out.Expected = append(out.Expected, l.Kind+"/"+plan.Month)
-		out.Proofs = append(out.Proofs, taxdb.ContributionProof{Person: b.Person, Month: b.Month, Account: l.Account, Kind: l.Kind, Obligation: l.ID, Revision: l.Revision, ProofRevision: proof.Revision, Origin: proof.Origin, Event: proof.Event, Line: proof.Line, SourceVersion: proof.SourceVersion, Status: proof.Status, PaidOn: proof.PaidOn, BusinessDay: proof.BusinessDay, Paid: proof.AmountCents, Limit: l.EmployeeCents})
+		out.Proofs = append(out.Proofs, taxProof(b, l))
 	}
 	if len(carried) != 0 || left != 0 {
 		return taxdb.ContributionBasis{}, conflict()
 	}
 	return out, nil
+}
+
+func taxProof(b c.Obligation, l c.ObligationLine) taxdb.ContributionProof {
+	proof := l.Proof
+	return taxdb.ContributionProof{TransferHousing: l.Transferred && l.Kind == "housing", Person: b.Person, Month: b.Month, Account: l.Account, Kind: l.Kind, Obligation: l.ID, Revision: l.Revision, ProofRevision: proof.Revision, Origin: proof.Origin, Event: proof.Event, Line: proof.Line, SourceVersion: proof.SourceVersion, Status: proof.Status, PaidOn: proof.PaidOn, BusinessDay: proof.BusinessDay, Paid: proof.AmountCents, Limit: l.EmployeeCents}
 }

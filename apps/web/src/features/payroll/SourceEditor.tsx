@@ -26,7 +26,7 @@ type Props = {
   permitted: boolean | undefined;
   invalidate: () => void;
   cancel: () => void;
-  saved: (ref: SourceRef) => void;
+  saved: (ref: SourceRef, replacedParent: boolean) => void;
 };
 
 export function SourceEditor({ session, page, title, edit, enrollment, permitted, invalidate, cancel, saved, paused }: Props) {
@@ -45,15 +45,34 @@ export function SourceEditor({ session, page, title, edit, enrollment, permitted
   const checked = useVerifiedPicks(domain, picks, permitted);
   const chosen = checked.data?.enrollment;
   const matches = !enrollment || (chosen?.id === enrollment.id && chosen.revision === enrollment.revision);
-  const ready = !creating || (!!checked.data && matches && canCreateSource(page, checked.data));
+  const revisable = action === 'correct' && (page === 'enrollments' || page === 'proofs');
+  const reselecting = revisable && Object.keys(picks).length > 0;
+  const selected = choiceValues(checked.data ?? {});
+  // Corrections retain the same declared person, registration and authority.
+  // Submit just the verified references. Authorization remains on the service.
+  const same = page === 'enrollments'
+    ? selected.accountId === initial.values.accountId && selected.personId === initial.values.personId &&
+      selected.assignmentId === initial.values.assignmentId && !!selected.assignmentSource && !!selected.accountVersion
+    : selected.enrollmentId === initial.values.enrollmentId && !!selected.enrollmentVersion;
+  const ready = creating ? !!checked.data && matches && canCreateSource(page, checked.data)
+    : !reselecting || (!!checked.data && same);
+  const revision: Record<string, string> | undefined = reselecting && ready
+    ? page === 'enrollments'
+      ? { assignmentSource: selected.assignmentSource, accountVersion: selected.accountVersion }
+      : { enrollmentVersion: selected.enrollmentVersion }
+    : undefined;
+  const revised = revision ? { ...draft, values: { ...draft.values, ...revision } } : draft;
   const actionable = checked.unavailable ? false : !permitted || !creating ? permitted : !checked.data ? undefined : ready;
   const contentChanged = draft.lines.length > 0 || Object.entries(draft.values).some(
     ([key, value]) => !['from', 'until'].includes(key) && value !== (initial.values[key] ?? ''));
-  const changed = sourceChanged(page, initial, draft, original) || Object.keys(picks).length > 0;
+  const changed = sourceChanged(page, initial, revised, original) || ((creating || !ready) && Object.keys(picks).length > 0);
   const command = useRegularCommand<SourceCommand>({
     session, domain, target: { action, kind, id: original?.id }, permitted: actionable,
     invalidate, send: (body, requestId) => saveSource(page, session.csrf, body, requestId),
-    saved(receipt) { done.current = true; saved(receipt.original); },
+    saved(receipt) {
+      done.current = true;
+      saved(receipt.original, !!enrollment && !!revision && revision.enrollmentVersion !== enrollment.revision);
+    },
   });
   const locked = command.pending.length > 0 || command.busy;
   const exit = useDraftExit(changed || locked, () => done.current, () => { done.current = true; });
@@ -67,13 +86,18 @@ export function SourceEditor({ session, page, title, edit, enrollment, permitted
   }, [error]);
   useLayoutEffect(() => {
     if (!checked.unavailable) return;
-    change(initial);
+    if (creating) change(initial);
     pick({});
     fail('原选择已变化或不再可用，请重新选择。');
-  }, [checked.unavailable, initial]);
+  }, [checked.unavailable, initial, creating]);
 
   function switchObject(next: Picks, from = draft.values.from) {
     if (locked) return;
+    if (revisable) {
+      fail('');
+      pick(next);
+      return;
+    }
     const reset = () => {
       done.current = false;
       fail('');
@@ -113,7 +137,7 @@ export function SourceEditor({ session, page, title, edit, enrollment, permitted
     focus.current = waitForFocus();
     fail('');
     try {
-      const payload = creating ? { ...draft, values: { ...draft.values, ...choiceValues(checked.data ?? {}) } } : draft;
+      const payload = creating ? { ...draft, values: { ...draft.values, ...selected } } : revised;
       void command.submit(sourceCommand(page, payload, original, removing));
     } catch (e) {
       fail(message(e));
@@ -148,8 +172,13 @@ export function SourceEditor({ session, page, title, edit, enrollment, permitted
         <ObjectForm>
           <ObjectDetailSection title="适用期间">
             <ObjectTextField label="生效日" type="date" required value={draft.values.from ?? ''} disabled={removing}
-              onChange={e => creating && stages[page].length ? switchObject({}, e.target.value)
-                : change({ ...draft, values: { ...draft.values, from: e.target.value } })} />
+              onChange={e => {
+                if (creating && stages[page].length) switchObject({}, e.target.value);
+                else {
+                  if (revisable) pick({});
+                  change({ ...draft, values: { ...draft.values, from: e.target.value } });
+                }
+              }} />
             <ObjectTextField label="失效日（不含）" type="date" value={draft.values.until ?? ''} disabled={removing}
               onChange={e => change({ ...draft, values: { ...draft.values, until: e.target.value } })} />
           </ObjectDetailSection>
@@ -157,7 +186,22 @@ export function SourceEditor({ session, page, title, edit, enrollment, permitted
             <RegularSelection order={stages[page]} domain={domain} picks={checked.data} change={switchObject} day={draft.values.from ?? ''} />
             {!ready && stages[page].every(([key]) => picks[key]) && <Alert severity="info">{matches ? '当前选择暂不可办理。' : '请选择原参缴登记及对应修订。'}</Alert>}
           </ObjectDetailSection>}
-          {ready && <SourceValues page={page} draft={draft} change={removing ? undefined : next => { fail(''); change(next); }} />}
+          {revisable && <ObjectDetailSection title={page === 'proofs' ? '更新原参缴登记的修订' : '更新原任职和账户的版本'}>
+            <RegularSelection order={stages[page]} domain={domain} picks={checked.data} change={switchObject} day={draft.values.from ?? ''} />
+            {reselecting && <Button onClick={() => switchObject({})}>保留原版本</Button>}
+            {reselecting && !ready && stages[page].every(([key]) => picks[key]) &&
+              <Alert severity="info">{page === 'proofs' ? '请选择原参缴登记。' : '请选择原账户、人员和任职。'}</Alert>}
+          </ObjectDetailSection>}
+          {(ready || revisable) && <SourceValues page={page} draft={revised} change={removing ? undefined : next => {
+            fail('');
+            // Keep original references in the editable draft. Clearing the
+            // verified selection must restore them without losing other edits.
+            if (revision) {
+              const values = { ...next.values };
+              for (const key of Object.keys(revision)) values[key] = initial.values[key];
+              change({ ...next, values });
+            } else change(next);
+          }} />}
         </ObjectForm>
       </fieldset>
     </form>}

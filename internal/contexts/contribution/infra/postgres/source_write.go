@@ -55,7 +55,7 @@ func (r record) validate() error {
 	case "enrollment":
 		v := r.Enrollment
 		kinds := d.Kinds()
-		if v == nil || !ids(v.Person, v.Assignment, v.AssignmentSource, v.Account, v.AccountVersion, v.IncomeSource) || v.IncomeYear != 2024 ||
+		if v == nil || !ids(v.Person, v.Assignment, v.AssignmentSource, v.Account, v.AccountVersion, v.IncomeSource) || (v.IncomeYear != 2024 && v.IncomeYear != 2025) ||
 			!slices.Contains(kinds[:], v.Kind) || v.Declared == nil || *v.Declared <= 0 || v.Eligibility != "enrolled" || r.Until == "" {
 			return invalid()
 		}
@@ -236,7 +236,11 @@ func (s *Store) validateParent(ctx context.Context, g access.Guard, r *record) e
 		if u.post.Assignment != v.Assignment {
 			continue
 		}
-		if !supportsDeclaredYear(u.post, v.IncomeYear) || u.post.Source != v.AssignmentSource || r.employment != "" && u.post.Employment != r.employment {
+		ok, err := s.supportsDeclaration(ctx, u.post, r.Period, v.IncomeYear)
+		if err != nil {
+			return err
+		}
+		if !ok || u.post.Source != v.AssignmentSource || r.employment != "" && u.post.Employment != r.employment {
 			return conflict()
 		}
 		r.employment = u.post.Employment
@@ -489,6 +493,36 @@ func (s *Store) insertRecord(ctx context.Context, r record, subject string) erro
 // employer on the bearing assignment. A new concurrent job does not reset it.
 func supportsDeclaredYear(post st.StatutoryPeriod, year int) bool {
 	return year == 2024 && f.ValidDate(post.TermFrom) && post.TermFrom <= "2024-01-01" && (post.TermUntil == "" || post.TermUntil >= "2025-01-01")
+}
+
+// In the two supported Shanghai months the year and registration span
+// identify exactly one basis. Require the entire first calendar month.
+func (s *Store) supportsDeclaration(ctx context.Context, post st.StatutoryPeriod, period f.Period, year int) (bool, error) {
+	if year == 2024 {
+		return supportsDeclaredYear(post, year), nil
+	}
+	if year != 2025 || post.RecordNumber != 0 || post.TermFrom != period.From ||
+		post.TermUntil != "" && post.TermUntil < period.Until {
+		return false, nil
+	}
+	return s.checkTransfer(ctx, post, period)
+}
+
+func (s *Store) checkTransfer(ctx context.Context, post st.StatutoryPeriod, period f.Period) (bool, error) {
+	july := f.Period{From: "2025-07-01", Until: "2025-08-01"}
+	august := f.Period{From: july.Until, Until: "2025-09-01"}
+	if period != july && period != august {
+		return false, nil
+	}
+	source, ok := s.Posts.(st.StatutoryTransfers)
+	if !ok {
+		return false, verificationFailure{}
+	}
+	eligible, err := source.TransferredEmployment(ctx, post, period.From)
+	if err != nil {
+		return false, dependencyFailure(err)
+	}
+	return eligible, nil
 }
 
 func (s *Store) retained(ctx context.Context, person, expected string) error {

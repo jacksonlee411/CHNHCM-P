@@ -3,9 +3,6 @@
 package bootstrap_test
 
 import (
-	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
-	"context"
-	"slices"
 	"testing"
 
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
@@ -13,15 +10,20 @@ import (
 )
 
 type regularTransfer326 struct {
-	terminated  bool
-	management  *managementFixture
-	definitions map[string]p.BalanceDefinition
-	side        *payrollCase
-	firstLedger string
-	checkJuly   func()
+	sponsor                                                string
+	terminated                                             bool
+	management                                             *managementFixture
+	definitions                                            map[string]p.BalanceDefinition
+	side                                                   *payrollCase
+	firstLedger, firstTax, firstCharges                    string
+	firstHousing, firstEnrollment, firstProof, firstIncome string
+	checkJuly                                              func()
 }
 
-func TestRegularPayrollTransfer326(t *testing.T) {
+func TestRegularPayrollTransfer326(t *testing.T) { transferPayroll326(t, false) }
+func TestRegularPayrollAgency326(t *testing.T)   { transferPayroll326(t, true) }
+
+func transferPayroll326(t *testing.T, independentSponsor bool) {
 	x := jointPayrollNamed(t, "甲换扣缴主体")
 	change := &regularTransfer326{}
 	runRegularEmployer(t, jointTransfer, x, change)
@@ -46,6 +48,10 @@ func TestRegularPayrollTransfer326(t *testing.T) {
 		version := x.b.call("GET", path, nil, "", 200)["version"]
 		x.b.call("POST", path, planBody{"expectedVersion": version, "row": planBody{"id": f.NewID(), "role": role, "kind": "declaration", "basis": "八月新单位独立声明", "from": "2024-01-01"}}, f.NewID(), 200)
 	}
+	if independentSponsor {
+		change.sponsor = x.sample.h.create("SI326", "CN", "legal_person")["id"].(string)
+		x.b.call("POST", "/api/v1/legal-entities/"+change.sponsor+"/purposes", planBody{"expectedVersion": "", "row": planBody{"id": f.NewID(), "role": "contribution", "kind": "declaration", "basis": "独立参缴单位", "from": "2024-01-01"}}, f.NewID(), 200)
+	}
 	next.sample.hire = x.b.call("POST", "/api/v1/hires", planBody{
 		"person": x.sample.person, "employer": next.sample.entity, "department": x.sample.dep, "job": x.sample.job,
 		"arrival": day, "notice": "八月新单位入职", "rehireOf": planBody{"action": left["action"], "revision": left["revision"]},
@@ -60,33 +66,4 @@ func TestRegularPayrollTransfer326(t *testing.T) {
 	version := x.b.call("GET", root+"?businessAt="+day, nil, "", 200)["sourceVersion"]
 	x.b.call("POST", root+"/grade-records", planBody{"businessDate": day, "expectedSourceVersion": version, "grade": x.grade, "notice": "新单位初次任用"}, f.NewID(), 200)
 	runRegularEmployer(t, jointTransfer, &next, change)
-}
-
-// The 413/414 controlled comparison holds the independent prior-year
-// qualification fixed only at M12's source boundary. Real rehire does
-// not qualify (checked first). Neither M04 nor the taxable months, M10
-// census, source revisions, grants or any saved record are changed.
-type priorYearSource326 interface {
-	st.StatutorySources
-	st.OriginalStatutorySources
-	st.StatutoryVacancies
-	st.StatutoryCandidates
-}
-type qualifiedComparison326 struct {
-	priorYearSource326
-	person, employer, post, source string
-}
-
-func (q qualifiedComparison326) StatutoryPeriods(ctx context.Context, person string, period f.Period) ([]st.StatutoryPeriod, error) {
-	rows, err := q.priorYearSource326.StatutoryPeriods(ctx, person, period)
-	if err != nil || person != q.person || period.From < "2025-08-01" {
-		return rows, err
-	}
-	rows = slices.Clone(rows)
-	for i, p := range rows {
-		if p.Person == person && p.Employer == q.employer && p.Assignment == q.post && p.Source == q.source && p.TermFrom == "2025-08-01" {
-			rows[i].TermFrom = "2024-01-01"
-		}
-	}
-	return rows, nil
 }

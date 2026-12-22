@@ -40,6 +40,7 @@ type ContributionBasis struct {
 }
 
 type ContributionProof struct {
+	TransferHousing                                                                                                                    bool `json:"transferHousing,omitempty"`
 	Person, Month, Account, Kind, Obligation, Revision, ProofRevision, Origin, Event, Line, SourceVersion, Status, PaidOn, BusinessDay string
 	Paid, Limit                                                                                                                        int64
 }

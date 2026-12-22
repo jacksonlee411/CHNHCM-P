@@ -86,6 +86,12 @@ func TestRegularPayrollFirstGrantLocks(t *testing.T) {
 
 // Only the temporary T07 and department fixtures reconstruct older ledgers.
 func removeEmptyRegularPayrollFixture(f *fixture) {
+	if f.scalar("SELECT count(*) FROM tax.tax_identity WHERE housing_average_2024_cents IS NOT NULL OR housing_average_2024_proof IS NOT NULL") != 0 {
+		f.t.Fatal("00159 fixture contains evidence")
+	}
+	f.exec(`ALTER TABLE tax.tax_identity DROP CONSTRAINT housing_average_2024_evidence,
+ DROP COLUMN housing_average_2024_cents, DROP COLUMN housing_average_2024_proof;
+ DELETE FROM public.goose_db_version WHERE version_id=159`)
 	if f.scalar(`SELECT count(*) FROM payroll.trial_payer_adoption`) != 0 {
 		f.t.Fatal("00140 fixture contains originals")
 	}
