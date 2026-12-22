@@ -71,8 +71,21 @@ func (g *guard) CheckCandidates(ctx context.Context) error {
 	if err = g.checkSourceWindows(ctx, rules, ""); err != nil {
 		return err
 	}
+	g.indexEmployment(rules)
 	g.censusChecked = true
 	return nil
+}
+
+func (g *guard) indexEmployment(rules []queryRule) {
+	// Index only verified source rows, including future, disabled-by-time
+	// and negative predicates. An unrestricted target must be considered
+	// together with each explicitly named assignment, never as a fallback.
+	g.employmentByPost = make(map[string][]queryRule)
+	for _, rule := range rules {
+		if rule.action == "employment.read" {
+			g.employmentByPost[rule.assignment] = append(g.employmentByPost[rule.assignment], rule)
+		}
+	}
 }
 
 // An inquiry checks only its declared purpose. The live payroll census

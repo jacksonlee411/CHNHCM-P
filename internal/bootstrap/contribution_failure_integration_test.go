@@ -327,12 +327,27 @@ type placementRows135 struct {
 	previous string
 }
 
-func (tx *scanTx135) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
-	rows, err := tx.Tx.Query(ctx, sql, args...)
-	if err != nil || !strings.Contains(sql, "FROM staffing.assignment_placement_details") {
+type placementBatch135 struct {
+	pgx.BatchResults
+	tx *scanTx135
+}
+
+func (b placementBatch135) Query() (pgx.Rows, error) {
+	rows, err := b.BatchResults.Query()
+	if err != nil {
 		return rows, err
 	}
-	return &placementRows135{Rows: rows, tx: tx}, nil
+	return &placementRows135{Rows: rows, tx: b.tx}, nil
+}
+
+func (tx *scanTx135) SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults {
+	for _, q := range b.QueuedQueries {
+		if strings.Contains(q.SQL, "SELECT seg.assignment_id::text,seg.version::text") && strings.Contains(q.SQL, "staffing.assignment_placement_details") {
+			scan := q.Fn
+			q.Fn = func(rows pgx.BatchResults) error { return scan(placementBatch135{rows, tx}) }
+		}
+	}
+	return tx.Tx.SendBatch(ctx, b)
 }
 
 func (r *placementRows135) Scan(dst ...any) error {

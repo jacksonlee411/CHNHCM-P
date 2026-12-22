@@ -12,7 +12,14 @@ import (
 // Only ReadCandidate may finish this savepoint. The embedded transaction
 // cannot be committed by a business reader. Reusing the name shadows any
 // outer savepoint and RELEASE restores its predecessor.
-type candidateTx struct{ pgx.Tx }
+type candidateTx struct {
+	pgx.Tx
+	retained []func()
+}
+
+// OnRelease transfers locked read facts only after PostgreSQL has
+// transferred the corresponding locks to the enclosing transaction.
+func (c *candidateTx) OnRelease(fn func()) { c.retained = append(c.retained, fn) }
 
 func (c *candidateTx) IsSavepointOf(parent pgx.Tx) bool { return c.Tx == parent }
 func (c *candidateTx) Commit(context.Context) error     { return pgx.ErrTxClosed }
@@ -43,7 +50,7 @@ func (g *guard) ReadCandidate(ctx context.Context, read func(context.Context, ac
 		g.useFailure = err
 		return err
 	}
-	save := &candidateTx{tx}
+	save := &candidateTx{Tx: tx}
 	finished := false
 	defer func() {
 		if !finished {
@@ -58,7 +65,7 @@ func (g *guard) ReadCandidate(ctx context.Context, read func(context.Context, ac
 	life := *g.sessionLife
 	child := &guard{store: g.store, tx: save, requestContext: ctx, p: g.p, now: g.now,
 		lastObserved: g.lastObserved, policyVersion: g.policyVersion, sessionLife: &life,
-		queryLoaded: true, query: g.query, windows: g.windows, special: g.special,
+		queryLoaded: true, query: g.query, employmentByPost: g.employmentByPost, windows: g.windows, special: g.special,
 		hireTargets: g.hireTargets, sourceEnterprise: g.sourceEnterprise, departmentCalendar: g.departmentCalendar}
 	child.selectAt(g.now)
 	keep, err := read(dbtx.With(child.Bind(ctx), save), child)
@@ -83,6 +90,15 @@ func (g *guard) ReadCandidate(ctx context.Context, read func(context.Context, ac
 	}
 	if err = save.finish(ctx, true); err != nil {
 		return err
+	}
+	for _, fn := range save.retained {
+		fn()
+	}
+	// This is the identifier in the immutable initialization declaration,
+	// never a decision or a caller-supplied employer. Keep it only after
+	// the reader and its lock have survived the final validation.
+	if g.sourceEnterprise == "" {
+		g.sourceEnterprise = child.sourceEnterprise
 	}
 	child.tx = tx
 	// A subsequent renewal by another live request must also be observed

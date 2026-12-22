@@ -8,6 +8,7 @@ import (
 	"chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"context"
+	"encoding/json"
 	"errors"
 	"github.com/jackc/pgx/v5"
 )
@@ -15,16 +16,30 @@ import (
 // Payroll consumes the identity and effective interval only. Keep the
 // founding action, revision and head joins of assignmentIdentitySQL, without
 // constructing full hire, promotion or probation documents for every row.
+// Bind the founding action to an actual locked head before expanding its
+// published revision. OFFSET 0 preserves the keyed lateral lookup even on
+// fresh databases where estimates for each instance are still one row.
 const payIdentitySQL = `SELECT e.id,t.id,t.record_number,e.person_id,e.employer_id,
- coalesce(r.entry_department,origin.department_id::text,t.department_id::text),coalesce(origin.job_id,t.job_id),h.version,
+ coalesce(e.entry_department,t.department_id::text),coalesce(e.job_id,t.job_id),h.version,
  lower(t.period)::text,coalesce((SELECT x.first_inactive::text FROM staffing.assignment_exit x JOIN staffing.assignment_member xm USING(instance_id,assignment_id,action_id)
  WHERE x.instance_id=t.instance_id AND x.assignment_id=t.id AND xm.version=h.version),upper(t.period)::text,''),
  EXISTS(SELECT FROM staffing.assignment_member cm JOIN staffing.employment_action c ON (c.instance_id,c.id)=(cm.instance_id,cm.action_id)
  WHERE (cm.instance_id,cm.assignment_id,cm.version)=(h.instance_id,h.assignment_id,h.version) AND c.kind='CancelHire'),coalesce(t.bu_id::text,'')
- FROM staffing.employment_action a JOIN staffing.employment e ON (e.instance_id,e.id)=(a.instance_id,a.employment_id)
- JOIN staffing.assignment t ON (t.instance_id,t.id)=(a.instance_id,a.assignment_id)
- JOIN staffing.assignment_head h ON (h.instance_id,h.assignment_id)=(a.instance_id,a.assignment_id) ` + assignmentRevisionJoin +
-	` WHERE a.instance_id=$1 AND a.kind IN ('Hire','AdditionalAssignment','ParallelEmployment','Rehire') `
+ FROM staffing.assignment t
+ JOIN staffing.assignment_head h ON (h.instance_id,h.assignment_id)=(t.instance_id,t.id)
+ JOIN LATERAL (
+ SELECT emp.id,emp.person_id,emp.employer_id,coalesce(r.entry_department,origin.department_id::text) AS entry_department,origin.job_id
+ FROM staffing.assignment_member m
+ JOIN staffing.employment_action a ON (a.instance_id,a.assignment_id,a.id)=(m.instance_id,m.assignment_id,m.action_id)
+ JOIN LATERAL (SELECT id,person_id,employer_id FROM staffing.employment WHERE instance_id=a.instance_id AND id=a.employment_id OFFSET 0) emp ON true
+ JOIN LATERAL (SELECT instance_id,action_id,revision,entry_department,business_date FROM staffing.employment_revision_details
+ WHERE (instance_id,action_id,revision)=(m.instance_id,m.action_id,m.revision) OFFSET 0) r ON true
+ LEFT JOIN staffing.employment_revision_publication issued ON (issued.instance_id,issued.action_id,issued.revision)=(r.instance_id,r.action_id,r.revision)
+ LEFT JOIN staffing.assignment_placement_details origin ON (origin.instance_id,origin.assignment_id,origin.version)=(issued.instance_id,issued.assignment_id,issued.version) AND origin.period @> r.business_date
+ WHERE (m.instance_id,m.assignment_id,m.version)=(h.instance_id,h.assignment_id,h.version)
+ AND a.kind IN ('Hire','AdditionalAssignment','ParallelEmployment','Rehire') OFFSET 0
+ ) e ON true
+ WHERE t.instance_id=$1 `
 
 type payIdentity struct {
 	foundation.Period
@@ -167,7 +182,26 @@ func (s *Store) payAssignment(ctx context.Context, enterprise, subject, id, day,
 		return out, nil
 	}
 	var grade *h.GradeRef
-	e = tx.QueryRow(ctx, `SELECT department_id,job_id,published_grade,coalesce(location_id::text,''),lower(period)::text,coalesce(upper(period)::text,'') FROM staffing.assignment_placement_details WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period @> $4::date`, s.Instance, id, a.SourceVersion, day).Scan(&out.Department, &out.Job, &grade, &out.Location, &out.SegmentFrom, &out.SegmentUntil)
+	// Decode the business placement only after the individual decision.
+	var found bool
+	if locked {
+		for _, segment := range b.segments[id] {
+			if segment.Includes(day) && segment.source == a.SourceVersion {
+				out.Department, out.Job, out.Location = segment.department, segment.job, segment.location
+				out.SegmentFrom, out.SegmentUntil = segment.From, segment.Until
+				if len(segment.grade) > 0 {
+					if err := json.Unmarshal(segment.grade, &grade); err != nil {
+						return out, err
+					}
+				}
+				found = true
+				break
+			}
+		}
+	}
+	if !found {
+		e = tx.QueryRow(ctx, `SELECT department_id,job_id,published_grade,coalesce(location_id::text,''),lower(period)::text,coalesce(upper(period)::text,'') FROM staffing.assignment_placement_details WHERE instance_id=$1 AND assignment_id=$2 AND version=$3 AND period @> $4::date`, s.Instance, id, a.SourceVersion, day).Scan(&out.Department, &out.Job, &grade, &out.Location, &out.SegmentFrom, &out.SegmentUntil)
+	}
 	if e != nil && !errors.Is(e, pgx.ErrNoRows) {
 		return out, e
 	}
@@ -184,22 +218,39 @@ func (s *Store) payAssignment(ctx context.Context, enterprise, subject, id, day,
 	if grade != nil {
 		out.Grade, out.GradeName, out.GradeSource, out.GradeAdoption = grade.ID, grade.Name, grade.Source, grade.Revision
 	}
-	// Readers depend on the same job publication through their final check.
-	if e = lock(ctx, tx, true, objectGuard(d.Job), s.Instance, out.Job); e != nil {
-		return out, e
+	// Only a retained candidate can publish its job to the next reader.
+	// A rolled-back lock must never authenticate a later publication.
+	key := [2]string{enterprise, out.Job}
+	var job d.Timeline
+	var reused bool
+	if locked {
+		job, reused = b.jobs[key]
 	}
-	var raw []byte
-	var head string
-	e = tx.QueryRow(ctx, "SELECT source_id,publication FROM staffing.job_published_head WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3", s.Instance, enterprise, out.Job).Scan(&head, &raw)
-	if errors.Is(e, pgx.ErrNoRows) {
-		return out, st.PayAssignmentUnpublished
-	}
-	if e != nil {
-		return out, e
-	}
-	job, e := decode(raw, d.Job)
-	if e != nil {
-		return out, e
+	if !reused {
+		if e = lock(ctx, tx, true, objectGuard(d.Job), s.Instance, out.Job); e != nil {
+			return out, e
+		}
+		var raw []byte
+		var head string
+		e = tx.QueryRow(ctx, "SELECT source_id,publication FROM staffing.job_published_head WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3", s.Instance, enterprise, out.Job).Scan(&head, &raw)
+		if errors.Is(e, pgx.ErrNoRows) {
+			return out, st.PayAssignmentUnpublished
+		}
+		if e != nil {
+			return out, e
+		}
+		job, e = decode(raw, d.Job)
+		if e != nil {
+			return out, e
+		}
+		if job.ID != out.Job || head != job.Source {
+			return out, st.PayAssignmentUnpublished
+		}
+		if locked {
+			if save, ok := tx.(interface{ OnRelease(func()) }); ok && tx != b.parent {
+				save.OnRelease(func() { b.jobs[key] = job })
+			}
+		}
 	}
 	ix := d.At(job, day)
 	if ix+1 < len(job.Records) && (out.NextChange == "" || job.Records[ix+1].Date < out.NextChange) {
@@ -210,7 +261,7 @@ func (s *Store) payAssignment(ctx context.Context, enterprise, subject, id, day,
 		out.Family, out.JobSource, out.JobRevision = r.Data["jobFamilyId"], job.Source, r.Revision
 		out.JobRecord = r.ID
 	}
-	if job.ID != out.Job || head != job.Source || !foundation.ValidID(out.JobSource) || !foundation.ValidID(out.JobRecord) || !foundation.ValidID(out.JobRevision) {
+	if !foundation.ValidID(out.JobSource) || !foundation.ValidID(out.JobRecord) || !foundation.ValidID(out.JobRevision) {
 		return out, st.PayAssignmentUnpublished
 	}
 	return out, nil

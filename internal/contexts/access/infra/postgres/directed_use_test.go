@@ -9,6 +9,7 @@ import (
 
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -216,12 +217,23 @@ func TestEmploymentAssignmentSelection326(t *testing.T) {
 			if tc.extra.scope != "" {
 				tc.extra.action = "employment.read"
 			}
-			allowed, err := s.employmentDecision(t.Context(), g, append(rules, tc.extra), "read", tc.term, tc.capability)
+			all := append(rules, tc.extra)
+			allowed, err := s.employmentDecision(t.Context(), g, all, "read", tc.term, tc.capability)
 			if err != nil || allowed != tc.permitted {
 				t.Fatalf("allowed=%t err=%v", allowed, err)
 			}
 			if allowed && (g.validateUseAt(cut) == nil) != tc.continuous {
 				t.Fatal("wrong continuity at day change")
+			}
+			// Exercise the indexed path through the same public query, with
+			// the same time boundary and independently specified outcomes.
+			tx := &timeTx326{now: cut.Add(-time.Second)}
+			indexed := &guard{tx: tx, now: tx.now, queryLoaded: true, query: all}
+			indexed.indexEmployment(all)
+			ctx := dbtx.With(indexed.Bind(t.Context()), tx)
+			got, e := s.EmploymentQuery(ctx, tx, indexed.p.ID, "read", tc.term, tc.capability)
+			if e != nil || got != tc.permitted || got && (indexed.validateUseAt(cut) == nil) != tc.continuous {
+				t.Fatalf("indexed employment query allowed=%t err=%v", got, e)
 			}
 		})
 	}

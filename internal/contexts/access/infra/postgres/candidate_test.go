@@ -20,6 +20,9 @@ type timeTx326 struct {
 	fail  string
 	depth int
 }
+
+func (r *timeTx326) Conn() *pgx.Conn { return nil }
+
 type reading326 struct{ time.Time }
 
 func (r reading326) Scan(dest ...any) error {
@@ -213,6 +216,48 @@ func TestEmploymentContinuity326(t *testing.T) {
 			}
 			if err := g.validateUseAt(resume); (err == nil) != (test == "endpoint" || test == "independent") {
 				t.Fatal("discontinuity", err)
+			}
+		})
+	}
+}
+
+// A job read under a discarded lock must never reach the parent, including
+// on a failed release or an interruption discovered after the read.
+func TestCandidateRetainedFacts326(t *testing.T) {
+	for _, mode := range []string{"keep", "discard", "error", "expired", "release"} {
+		t.Run(mode, func(t *testing.T) {
+			at := time.Now()
+			tx := &timeTx326{now: at}
+			g := &guard{now: at, censusChecked: true, tx: tx, sessionLife: &sessionLife{until: at.Add(time.Hour)}}
+			if mode == "release" {
+				tx.fail = "release savepoint x03_candidate"
+			}
+			called := 0
+			err := g.ReadCandidate(dbtx.With(g.Bind(t.Context()), tx), func(ctx context.Context, child a.Guard) (bool, error) {
+				inner, err := dbtx.Require(ctx)
+				if err != nil {
+					return false, err
+				}
+				child.(*guard).sourceEnterprise = "initialized"
+				inner.(*candidateTx).OnRelease(func() {
+					called++
+					if tx.depth != 0 {
+						t.Fatal("发布时保存点未释放")
+					}
+				})
+				if mode == "error" {
+					return false, errors.New("read failed")
+				}
+				if mode == "expired" {
+					child.(*guard).queryChecks = []func(time.Time) bool{func(time.Time) bool { return false }}
+				}
+				return mode != "discard", nil
+			})
+			if (g.sourceEnterprise == "initialized") != (mode == "keep") {
+				t.Fatal("企业原件未按保存点状态保留")
+			}
+			if (err == nil) != (mode == "keep" || mode == "discard") || (mode == "keep" && called != 1) || (mode != "keep" && called != 0) {
+				t.Fatal("保留的事实或读取结果错误", called, err)
 			}
 		})
 	}

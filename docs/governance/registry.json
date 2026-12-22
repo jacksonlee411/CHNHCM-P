@@ -6402,12 +6402,12 @@
         "M09",
         "M10"
       ],
-      "scope": "由 D 集中建设现有权限平台。先核已用授权连续有效及任职读取，再按业务结果接入范围查询和管理员诊断。",
+      "scope": "由 D 集中建设现有权限平台。先核已用授权连续有效及任职读取，接入范围查询和管理员诊断，复核工资实际选人、对照千人容量与授权准确性。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-21",
-        "reviewer": "独立项目评审代理 access_review，未参与编写、实施或整改",
-        "scope": "326 第 8 节方案三轮独评。第一项及第 8 节集中接续，覆盖授权业务规则、共用判定、授予说明、批量读取和业务接入。实施后结果分列。",
+        "date": "2026-12-22",
+        "reviewer": "独立项目评审代理 access_review、review326，未参与编写、实施或整改",
+        "scope": "326 第 8 节方案三轮独评。第一项及第 8 节集中接续，覆盖授权业务规则、共用判定、授予说明、批量读取和业务接入。第 10.1 节工资选人与读取优化方案三轮独评通过。实施后结果分列。",
         "result": "accepted",
         "evidence": "docs/verification/326-access-platform.md"
       },
@@ -40851,16 +40851,21 @@
         ],
         "format": "numbered",
         "status": "draft",
-        "date": "2026-12-21",
+        "date": "2026-12-22",
         "base_commit": "a87124ec654bc11ee48042b7e714c02d49aaa6b2",
         "working_tree": "dirty",
-        "change_description": "D 集中建设授权平台，核实连续授权、字段、管理归属、逐岗读取、管理说明和接入检查。",
+        "change_description": "D 集中建设授权平台，核实连续授权、字段、管理归属、逐岗读取、管理说明和接入检查。从 1a7eb51e5 继续验证选人规模、执行计划与业务等价。",
         "environment": "D 固定树，Go、隔离 PostgreSQL 18.6 和 Chromium 临时实例。",
         "scope": "X03 平台规则、管理入口、普通授权和只读范围，M02、M04、M09、M10 相关使用方。",
         "purpose": "acceptance",
-        "conclusion": "第一项方案三轮、实施后五轮独评通过。接续方案三轮、实施后六轮独评通过。032 整份采纳，本次核对四个业务入口和授予说明。",
+        "conclusion": "第一项方案三轮、实施后五轮独评通过。接续方案三轮、实施后六轮独评通过。032 整份采纳，本次核对四个业务入口和授予说明。第 10.1 节方案三轮通过，实测分档见第 12 节。",
         "evidence_access": "repository",
         "results": [
+          {
+            "check": "第 10.1 节方案独评及复核",
+            "result": "passed",
+            "evidence": "docs/verification/326-access-platform.md"
+          },
           {
             "check": "第一项方案独评及整改复核",
             "result": "passed",

@@ -71,14 +71,19 @@ func (g *guard) queryRules(ctx context.Context) ([]queryRule, error) {
 		return g.query, nil
 	}
 	// Take the same ordered version locks as publication before reading any predicates.
-	// Select directed grants before resolving their role periods, then materialize the distinct version keys.
+	// Collect this principal's grant keys once, then resolve the targets
+	// as a set. A per-grant join can rescan the entire instance on a fresh
+	// database or repeatedly scan a small table even with both keys bound.
 	_, err := g.tx.Exec(ctx, `WITH version_keys AS MATERIALIZED (
  SELECT DISTINCT refs.kind,refs.id FROM access.grant_configuration_period b
  CROSS JOIN LATERAL (VALUES ('role',b.role_id),('scope',b.scope_id),('fields',b.fields_id)) refs(kind,id)
  WHERE b.instance_id=$1 AND b.principal_id=$2 AND b.operation<>'revoke'
  AND b.grant_id=ANY(ARRAY(
-  SELECT t.grant_id FROM access.query_target t JOIN access.grant_assignment a USING(instance_id,grant_id)
-  WHERE t.instance_id=$1 AND a.principal_id=$2
+  SELECT t.grant_id FROM access.query_target t
+  WHERE t.instance_id=$1 AND t.grant_id=ANY(ARRAY(
+   SELECT a.grant_id FROM access.grant_assignment a
+   WHERE a.instance_id=$1 AND a.principal_id=$2
+  ))
  ))
 )
 SELECT v.version_id FROM version_keys k JOIN access.policy_version v
@@ -180,6 +185,12 @@ func (s *Store) EmploymentQuery(ctx context.Context, tx pgx.Tx, actor, action st
 	rules, e := g.queryRules(ctx)
 	if e != nil {
 		return false, e
+	}
+	if idx := g.employmentByPost; idx != nil && action == "read" && t.Assignment != "" && !capability {
+		rules = idx[t.Assignment]
+		if len(idx[""]) > 0 {
+			rules = append(slices.Clip(rules), idx[""]...)
+		}
 	}
 	return s.employmentDecision(ctx, g, rules, action, t, capability, fields...)
 }

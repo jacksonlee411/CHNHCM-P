@@ -27,6 +27,13 @@ type StatutorySources interface {
 type StatutoryRoster interface {
 	PayPopulation(context.Context, []string, foundation.Period, string) (context.Context, []StatutoryEntry, error)
 }
+
+// IndividualPayReader allows an individual census and later assignment
+// reads to share locked facts in one read-only traversal, never decisions.
+type IndividualPayReader interface {
+	IndividualPayReads(context.Context, foundation.Period, string) context.Context
+}
+
 type StatutoryEntry struct {
 	Periods []StatutoryPeriod
 	Err     error
