@@ -368,15 +368,21 @@ export function AccessInquiry({ v, params, change }: {
   change: Change;
 }) {
   const query = params.get('personQuery') ?? '';
-  const directory = params.get('inquiryKind') === 'directory';
+  const kind = params.get('inquiryKind') || 'employment';
+  const directory = kind === 'directory';
+  const [selected, setSelected] = useState(kind);
   const [input, setInput] = useState(query);
   useEffect(() => setInput(query), [query]);
-  const run = (kind: string) => change({
-    inquiryKind: kind,
+  const run = (choice: string) => change({
+    inquiryKind: choice,
     checkTarget: '',
     personQuery: input.trim(),
     gp: '',
   }, 'inquiry-query');
+  // The URL can change before the router commits its next render. Retire
+  // the old search and its targets in the select event itself. The next
+  // completed read mounts a fresh form keyed by its subject type.
+  if (selected !== kind) return <p role="status">正在切换查阅内容…</p>;
   const label = (row: NonNullable<View['inquiry']>[number]) => [
     row.name, row.number, ...(!directory ? [
       row.record ? '兼岗 ' + row.record : '主岗', row.departmentName, row.from,
@@ -398,7 +404,10 @@ export function AccessInquiry({ v, params, change }: {
     <>
       <div className="grant-query" id="inquiry-query" role="search" aria-label="查阅权限查询" tabIndex={-1}>
         <label>查阅内容
-          <select aria-label="查阅内容" value={directory ? 'directory' : 'employment'} onChange={e => run(e.target.value)}>
+          <select aria-label="查阅内容" value={selected} onChange={e => {
+            setSelected(e.target.value);
+            run(e.target.value);
+          }}>
             <option value="employment">指定任职</option>
             <option value="directory">姓名和人员编号</option>
           </select>
@@ -407,7 +416,7 @@ export function AccessInquiry({ v, params, change }: {
           label="搜索姓名或人员编号"
           value={input}
           onChange={setInput}
-          onSearch={() => run(directory ? 'directory' : 'employment')}
+          onSearch={() => run(selected)}
         />
         {query && <TablePagination
           component="div" className="grant-pager" count={v.total} page={v.page ?? 0}

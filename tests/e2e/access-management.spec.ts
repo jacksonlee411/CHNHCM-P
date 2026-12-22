@@ -688,15 +688,37 @@ async function journey(p: Page, changeRole = false) {
     const inquiry = p.getByRole('tab', { name: '实际查阅权限', exact: true });
     await inquiry.focus();
     await inquiry.press('Enter');
-    await p.getByRole('combobox', { name: '查阅内容', exact: true }).selectOption('directory');
+    const subjectKind = p.getByRole('combobox', { name: '查阅内容', exact: true });
+    await subjectKind.selectOption('directory');
     await expect(p).toHaveURL(/inquiryKind=directory/);
     const search = p.getByLabel('搜索姓名或人员编号', { exact: true });
     await search.fill(name);
     await search.press('Enter');
     await expect(p).toHaveURL(url =>
       url.searchParams.get('personQuery') === name && url.searchParams.get('inquiryKind') === 'directory');
-    await expect(p.getByRole('combobox', { name: '查阅内容', exact: true })).toHaveValue('directory');
+    await expect(subjectKind).toHaveValue('directory');
     const who = p.getByRole('button', { name: new RegExp(name) });
+    await expect(who).toBeVisible();
+    // This person has no assignment. Reuse the same search while switching
+    // both ways, and verify the server used the selected kind each time.
+    for (const source of ['employment', 'directory']) {
+      const [response] = await Promise.all([
+        p.waitForResponse(r => {
+          const url = new URL(r.url());
+          return r.request().method() === 'GET' && url.pathname === '/api/v1/access/grants' &&
+            url.searchParams.get('panel') === 'diagnosis' && url.searchParams.get('source') === source &&
+            url.searchParams.get('q') === name;
+        }),
+        subjectKind.selectOption(source),
+      ]);
+      expect(response.status()).toBe(200);
+      await expect(subjectKind).toHaveValue(source);
+      await expect(search).toHaveValue(name);
+      if (source === 'employment') {
+        await expect(p.getByText('没有符合条件的记录', { exact: true })).toBeVisible();
+        await expect(who).toHaveCount(0);
+      } else await expect(who).toBeVisible();
+    }
     await who.focus();
     await who.press('Enter');
     const refused = p.locator('#inquiry-result');

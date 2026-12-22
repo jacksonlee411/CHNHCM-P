@@ -286,12 +286,20 @@ async function noQuantity(page: Page, admin: Page) {
   console.info('043 出勤明确零', confirmation.revision, posted.result.id, '执行至同号读取及后续可见毫秒', received - pressed, Date.now() - received);
 
   async function reread() {
-    const [response] = await Promise.all([
-      page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/trials/' + posted.result.id)),
-      page.reload(),
+    // Only the new document's active read can establish the changed field
+    // projection. A poll from the old document can finish during a reload.
+    await page.reload({ waitUntil: 'commit' });
+    const [trial] = await Promise.all([
+      page.waitForResponse(r => {
+        const url = new URL(r.url());
+        return r.request().method() === 'GET' && url.pathname === '/api/v1/payroll/trials/' + posted.result.id &&
+          url.searchParams.get('passive') !== 'true';
+      }).then(response => {
+        expect(response.status()).toBe(200);
+        return response.json();
+      }),
+      page.waitForLoadState('load'),
     ]);
-    expect(response.status()).toBe(200);
-    const trial = await response.json();
     expect(trial.id).toBe(posted.result.id);
     await expect(zero).toBeVisible();
     return trial;

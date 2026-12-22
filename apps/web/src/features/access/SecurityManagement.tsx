@@ -606,9 +606,7 @@ function ManagementDetail({
       else next.delete(k);
     }
     if (next.toString() === params.toString()) data.refresh();
-    // Remove the previous inquiry form before another Enter can submit
-    // its old subject type under the new URL.
-    else setParams(next, { flushSync: 'inquiryKind' in values });
+    else setParams(next);
   };
   useEffect(() => {
     if (!v) return;
@@ -1534,7 +1532,7 @@ function ManagementDetail({
                       }
                     </h2>
                     {v.panel === 'diagnosis' && (
-                      <AccessInquiry v={v} params={params} change={change} />
+                      <AccessInquiry key={params.get('inquiryKind') || 'employment'} v={v} params={params} change={change} />
                     )}
                     {v.panel === 'grants' && (
                       <BusinessGrants
