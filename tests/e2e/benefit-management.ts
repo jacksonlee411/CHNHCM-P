@@ -1232,8 +1232,25 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
     }
     await expect(button('查回结果')).toBeVisible();
     await expect(button('原申请重试')).toHaveCount(0);
-    await click('查回结果');
-    await page.getByRole('link', { name: '查看本次原件' }).press('Enter');
+    // Focus the receipt link while the confirmed request is still being
+    // retired. Finishing local cleanup must not take the next keystroke.
+    const receiptLink = page.getByRole('link', { name: '查看本次原件' });
+    const costPage = page.locator('.object-page');
+    const cleanupGate = await holdBenefit(page, costKey);
+    try {
+      await click('查回结果');
+      await receiptLink.focus();
+      await expect(receiptLink).toBeFocused();
+      await expect(costPage).toHaveAttribute('aria-busy', 'true');
+      expect(await pendingBenefit(page, costKey)).toMatchObject({ requestId: next.body.requestId });
+    } finally {
+      await cleanupGate.evaluate((release) => release());
+      await cleanupGate.dispose();
+    }
+    await expect(costPage).toHaveAttribute('aria-busy', 'false');
+    expect(await pendingBenefit(page, costKey)).toBeUndefined();
+    await expect(receiptLink).toBeFocused();
+    await page.keyboard.press('Enter');
     await expect(page.getByText(next.data.revision, { exact: true })).toBeVisible();
     await expect(page.getByText('0.00', { exact: true })).toBeVisible();
     expect(next.body).toMatchObject({ costId: first.data.id, expected: withdrawn.data.revision });
