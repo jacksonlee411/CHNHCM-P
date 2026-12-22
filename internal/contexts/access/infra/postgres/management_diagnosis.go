@@ -435,7 +435,17 @@ func (m *manager) diagnose(account a.ManagedAccount, g *a.ManagedGrant) error {
 			}
 		}
 	}
-	if (g.Purpose != "employment" && g.Purpose != "directory") || g.BoundTarget == "" {
+	if !directedFamily(g.Purpose) || g.BoundTarget == "" {
+		switch g.Purpose {
+		case "payroll":
+			g.Diagnosis = append(g.Diagnosis, "核对工资查阅时需确认支付主体、工资定义、薪资组、所属月的全部任职及归组分摊。累计和分项还须分别核对累计查阅和相关来源权限。")
+		case "tax":
+			g.Diagnosis = append(g.Diagnosis, "请按扣缴主体、个人和所得月份核对税账、扣缴登记及有关原件。工资查阅权限不能代替税务资料查阅权限。")
+		case "contribution":
+			g.Diagnosis = append(g.Diagnosis, "请按经办账户、人员、参缴月和任职核对登记、缴费义务和凭据。查阅个人缴费依据和单位承担金额需要各自相应的字段权限。")
+		case "basepay":
+			g.Diagnosis = append(g.Diagnosis, "人群范围不代表具体任职已获权。请在实际查阅权限中单独核对该岗的基本工资。")
+		}
 		g.Diagnosis = append(g.Diagnosis, "清单反映角色配置和生效状态。尚未指定完整业务事实，无法确认具体办理结果。")
 		return nil
 	}
@@ -453,11 +463,41 @@ func (m *manager) diagnoseTarget(account a.ManagedAccount, g *a.ManagedGrant) er
 		g.Diagnosis = append(g.Diagnosis, "原对象不在当前范围内或缺少有效业务资料，无法确认。")
 		return nil
 	}
-	result, err := m.targetDecision(account, g.Purpose, *target)
-	if err == nil {
+	for _, purpose := range inquiryKinds(g.Purpose) {
+		result, err := m.targetDecision(account, purpose, *target)
+		if err != nil {
+			return err
+		}
 		g.Diagnosis = append(g.Diagnosis, result.message)
 	}
-	return err
+	return nil
+}
+
+// A change to employment visibility can affect both ordinary pay
+// inquiries. Never infer rights to another job of the same person.
+func inquiryKinds(purpose string) []string {
+	switch purpose {
+	case "basepay":
+		return []string{"basepay", "basepay-history"}
+	case "employment":
+		return []string{"employment", "basepay", "basepay-history"}
+	case "directory":
+		return []string{"directory"}
+	}
+	return nil
+}
+func inquiryActions(purpose string) []string {
+	switch purpose {
+	case "directory":
+		return []string{"directory.read"}
+	case "employment":
+		return []string{"employment.read"}
+	case "basepay":
+		return []string{"employment.read", "basepay.read"}
+	case "basepay-history":
+		return []string{"employment.read", "basepay.read", "basepay.history"}
+	}
+	return nil
 }
 
 type targetResult struct {
@@ -468,11 +508,12 @@ type targetResult struct {
 // A management inquiry reads the target principal's actual publications.
 // It never authenticates as that principal or writes to their session.
 func (m *manager) targetDecision(account a.ManagedAccount, purpose string, target a.QueryCandidate) (out targetResult, err error) {
-	if !m.root || purpose != "directory" && purpose != "employment" {
+	if !m.root || len(inquiryActions(purpose)) == 0 {
 		return out, managementDenied()
 	}
+	label := map[string]string{"directory": "查阅姓名和人员编号", "employment": "查阅指定任职", "basepay": "查阅该岗基本工资金额", "basepay-history": "查阅该岗基本工资历史"}[purpose]
 	if account.State != "active" {
-		return targetResult{true, false, "账号已停用，不能办理。"}, nil
+		return targetResult{true, false, label + " · 账号已停用，不能办理。"}, nil
 	}
 	_, err = generated.New(m.tx).LockPolicyShared(m.ctx, generated.LockPolicySharedParams{InstanceID: m.instance, PrincipalID: account.ID})
 	if err != nil {
@@ -489,77 +530,136 @@ func (m *manager) targetDecision(account a.ManagedAccount, purpose string, targe
 	if probe.now.In(f.Shanghai).Format(time.DateOnly) != m.today {
 		return out, changedManagement()
 	}
-	if err = probe.checkSourceWindows(m.ctx, rules, purpose); err != nil {
-		if err == incompleteSources {
-			out.message = "授权依据不完整，无法确认查阅权限。"
-			return out, nil
-		}
-		return out, err
+	actions := inquiryActions(purpose)
+	local := probe.now.In(f.Shanghai)
+	midnight := time.Date(local.Year(), local.Month(), local.Day()+1, 0, 0, 0, 0, f.Shanghai)
+	if m.authorityUntil.IsZero() || midnight.Before(m.authorityUntil) {
+		m.authorityUntil = midnight
 	}
-	action := purpose + ".read"
-	label := "查阅姓名和人员编号"
-	fields := []string{"name", "number"}
-	term := a.QueryTerm{Person: target.ID}
-	allowed := false
-	if purpose == "employment" {
-		label = "查阅指定任职"
-		fields = []string{"arrangement", "basis"}
-		term = a.QueryTerm{Assignment: target.ID, Person: target.Person, Employer: target.Employer, Department: target.Department, CurrentDepartment: target.Department, CurrentGrade: target.CurrentGrade, CurrentDay: m.today, DepartmentIsCurrent: true}
-		if term.Person == "" || target.MissingPlacement || term.Employer == "" {
-			out.message = "当前任职资料不完整，无法确认。"
-			return out, nil
+	// Reconcile each dependency, even on a denial, before explaining
+	// the first missing permission. No session is opened for this account.
+	checked := ""
+	for _, action := range actions {
+		family := purposeFor(action)
+		if family == checked {
+			continue
 		}
-		allowed, err = m.store.employmentDecision(m.ctx, probe, rules, "read", term, false, fields...)
-		if err != nil {
+		if err = probe.checkSourceWindows(m.ctx, rules, family); err != nil {
+			if err == incompleteSources {
+				out.message = label + " · 授权依据不完整，无法确认查阅权限。"
+				return out, nil
+			}
 			return out, err
 		}
-	} else {
-		live := a.PersonAccess{At: probe.now, Grants: directoryGrants(rules, probe.now)}
-		allowed = live.Allows("read", target.ID, fields...)
+		checked = family
 	}
-	reason := "缺少相应的有效业务职责"
-	if allowed {
-		reason = "已取得此项查阅权限"
-	} else {
+	action := actions[0]
+	allowed := false
+	var matched []queryRule
+	if purpose == "directory" {
+		live := a.PersonAccess{At: probe.now, Grants: directoryGrants(rules, probe.now)}
+		allowed = live.Allows("read", target.ID, "name", "number")
 		for _, r := range rules {
-			if r.action != action || !r.live(probe.now) || r.source != "" || r.item != "" {
-				continue
+			if r.action == action && r.source == "" && r.item == "" && r.matches(a.QueryTerm{Person: target.ID}, false) {
+				matched = append(matched, r)
 			}
-			matches := r.matches(term, false)
-			if matches && r.payScope != nil && purpose == "employment" {
-				matches, err = m.store.matchesResponsibility(m.ctx, probe, r.payScope, term)
-				if err != nil {
-					return out, err
+		}
+	} else {
+		term := a.QueryTerm{Assignment: target.ID, Person: target.Person, Employer: target.Employer, Department: target.Department, CurrentDepartment: target.Department, CurrentGrade: target.CurrentGrade, CurrentDay: m.today, DepartmentIsCurrent: true}
+		if term.Person == "" || target.MissingPlacement || term.Employer == "" {
+			out.message = label + " · 当前任职资料不完整，无法确认。"
+			return out, nil
+		}
+		set, e := m.store.employmentRules(m.ctx, probe, rules, "read", term, false, "arrangement", "basis")
+		if e != nil {
+			return out, e
+		}
+		matched = set.today
+		allowed = set.authorize(probe, employmentAllowed)
+		if !allowed {
+			// The actual reader drops incomplete field grants before doing a
+			// scope check. Inspect these only to explain a negative decision.
+			var partial []queryRule
+			for _, r := range rules {
+				if r.action == action && !r.deny && r.matchesAssignment(term, false) && !domain.ContainsAll(r.fields, []string{"arrangement", "basis"}) {
+					partial = append(partial, r)
 				}
 			}
-			if !matches {
-				if reason == "缺少相应的有效业务职责" {
-					reason = "不在当前管理范围内"
-					if r.assignment != "" {
-						reason = "未取得该任职的查阅权限"
-					}
+			fields, err := m.store.directedRules(m.ctx, probe, partial, term, false, false)
+			if err != nil {
+				return out, err
+			}
+			matched = append(matched, fields.today...)
+		}
+		if allowed && len(actions) > 1 {
+			term.DepartmentIsCurrent = false
+			set, e = m.store.salaryRules(m.ctx, probe, rules, term)
+			if e != nil {
+				return out, e
+			}
+			matched = set.today
+			for _, needed := range actions[1:] {
+				action = needed
+				allowed = set.salaryDecision(probe, salaryUse{action: strings.TrimPrefix(action, "basepay.")})
+				if !allowed {
+					break
 				}
-				continue
-			}
-			if r.deny {
-				reason = "存在明确的拒绝规定"
-				break
-			}
-			if !domain.ContainsAll(r.fields, fields) {
-				reason = "没有一份许可覆盖全部必要字段"
 			}
 		}
 	}
+	// Retain permissions, not individual grants. A seamless replacement
+	// or another assignment expiring does not invalidate this decision.
+	if purpose == "directory" && allowed {
+		check := func(at time.Time) bool {
+			live := a.PersonAccess{At: at, Grants: directoryGrants(matched, at)}
+			return live.Allows("read", target.ID, "name", "number")
+		}
+		probe.queryChecks = append(probe.queryChecks, domain.RetainUse(probe.now, ruleChanges(matched, probe.now), check))
+	}
+	if !allowed {
+		// Do not serve a stale explanation if its matched predicates change.
+		for _, r := range matched {
+			if r.action != action {
+				continue
+			}
+			for _, at := range []*time.Time{r.from, r.until} {
+				if at != nil && at.After(probe.now) && at.Before(m.authorityUntil) {
+					m.authorityUntil = *at
+				}
+			}
+		}
+	}
+	m.inquiryChecks = append(m.inquiryChecks, probe.queryChecks...)
+	if err = probe.ValidateUse(); err != nil {
+		return out, err
+	}
+	reason := inquiryReason(allowed, action, matched, probe.now)
 	// A past proxy can explain a missing permission only for its own
 	// bound target. It never contributes to the live decision.
 	if !allowed && reason == "缺少相应的有效业务职责" {
+		// A live responsibility directed at this assignment, or a
+		// population assignment, may be outside its current department/grade.
+		// Unrelated directed grants and denies give no explanation here.
+		if purpose != "directory" {
+			for _, r := range rules {
+				if r.action != action || r.deny || r.assignment != target.ID && (r.assignment != "" || r.scope != "assignment_population" || r.payScope == nil) {
+					continue
+				}
+				if r.live(probe.now) {
+					reason = "职责范围未覆盖该岗当前的单位、部门或职级"
+					if r.until != nil && r.until.Before(m.authorityUntil) {
+						m.authorityUntil = *r.until
+					}
+				}
+			}
+		}
 		history, e := m.grants(account.ID, "", "")
 		if e != nil {
 			return out, e
 		}
 		notes := []string{}
 		for _, prior := range history {
-			if prior.Denied || prior.BoundTarget != target.ID || prior.Purpose != purpose {
+			if prior.Denied || prior.BoundTarget != target.ID || prior.Purpose != purposeFor(action) {
 				continue
 			}
 			actions, _ := m.grantActions(prior)
@@ -586,22 +686,15 @@ func (m *manager) targetDecision(account a.ManagedAccount, purpose string, targe
 			reason += "，" + strings.Join(notes, "、")
 		}
 	}
-	out = targetResult{true, allowed, label + " · " + reason + "。仅核当前授权，查阅时还须满足资料用途和保存期限。"}
-	local := probe.now.In(f.Shanghai)
-	midnight := time.Date(local.Year(), local.Month(), local.Day()+1, 0, 0, 0, 0, f.Shanghai)
-	if m.authorityUntil.IsZero() || midnight.Before(m.authorityUntil) {
-		m.authorityUntil = midnight
-	}
-	for _, r := range rules {
-		if r.action != action {
-			continue
+
+	note := "仅核当前授权，查阅时还须满足资料用途和保存期限。"
+	if len(actions) > 1 {
+		if !allowed {
+			reason = map[string]string{"employment.read": "任职查阅未通过", "basepay.read": "基本工资金额查阅未通过", "basepay.history": "基本工资历史查阅未通过"}[action] + "，" + reason
 		}
-		for _, at := range []*time.Time{r.from, r.until} {
-			if at != nil && at.After(probe.now) && (m.authorityUntil.IsZero() || m.authorityUntil.After(*at)) {
-				m.authorityUntil = *at
-			}
-		}
+		note = "仅核此任职的普通查阅权限，未查询金额、历史记录或人力资源服务委派。"
 	}
+	out = targetResult{true, allowed, label + " · " + reason + "。" + note}
 	return out, nil
 }
 
@@ -615,7 +708,7 @@ func (m *manager) inquire(q a.ManagementQuery, account a.ManagedAccount, v *a.Ma
 	if purpose == "" {
 		purpose = "employment"
 	}
-	if purpose != "directory" && purpose != "employment" {
+	if len(inquiryActions(purpose)) == 0 {
 		return managementDenied()
 	}
 	v.Targets = nil
@@ -672,7 +765,7 @@ func (m *manager) previewTargets(in a.ManagementCommand, before map[string]previ
 	var targets []a.ManagedGrant
 	switch in.Operation {
 	case "grant.issue":
-		if !f.ValidID(in.QueryTarget) {
+		if !f.ValidID(in.QueryTarget) || in.From != nil && in.From.After(*at) {
 			return nil, nil
 		}
 		r, ok := m.roleAt(in.Role, m.today)
@@ -683,6 +776,18 @@ func (m *manager) previewTargets(in a.ManagementCommand, before map[string]previ
 	case "grant.revoke":
 		if x, ok := before[in.ID]; ok {
 			targets = append(targets, x.grant)
+		}
+	case "version.disable":
+		if in.Version == nil || !f.ValidID(in.ID) {
+			return nil, nil
+		}
+		// Snapshot grants carry the binding effective on the preview day,
+		// including a scope selected for just one grant.
+		for _, id := range slices.Sorted(maps.Keys(before)) {
+			row := before[id]
+			if row.active && usesPolicy(in.Version.Kind, in.ID, row.grant.Scope, row.grant.Fields) {
+				targets = append(targets, row.grant)
+			}
 		}
 	default:
 		if in.Version == nil || !strings.HasPrefix(in.Operation, "role.") {
@@ -698,11 +803,9 @@ func (m *manager) previewTargets(in a.ManagementCommand, before map[string]previ
 	seen := map[[3]string]bool{}
 	var checks []targetComparison
 	for _, g := range targets {
-		key := [3]string{g.Subject, g.Purpose, g.BoundTarget}
-		if seen[key] || g.BoundTarget == "" || g.Purpose != "directory" && g.Purpose != "employment" {
+		if g.BoundTarget == "" || !directedFamily(g.Purpose) {
 			continue
 		}
-		seen[key] = true
 		account, err := m.account(g.Subject)
 		if err != nil {
 			return nil, err
@@ -714,11 +817,18 @@ func (m *manager) previewTargets(in a.ManagementCommand, before map[string]previ
 		if target == nil {
 			continue
 		}
-		previous, err := m.targetDecision(account, g.Purpose, *target)
-		if err != nil {
-			return nil, err
+		for _, purpose := range inquiryKinds(g.Purpose) {
+			key := [3]string{g.Subject, purpose, g.BoundTarget}
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			previous, err := m.targetDecision(account, purpose, *target)
+			if err != nil {
+				return nil, err
+			}
+			checks = append(checks, targetComparison{account, purpose, *target, previous})
 		}
-		checks = append(checks, targetComparison{account, g.Purpose, *target, previous})
 	}
 	return checks, nil
 }
@@ -752,6 +862,10 @@ func (m *manager) compareTargets(v *a.ManagementPreview, checks []targetComparis
 	return nil
 }
 
+func usesPolicy(kind, id, scope, fields string) bool {
+	return kind == "fields" && fields == id || kind == "scope" && scope == id
+}
+
 // Both the removed and the proposed start can change a live interval.
 // A correction must not conceal reinstatement between two inactive dates.
 func (m *manager) previewDays(in a.ManagementCommand) []string {
@@ -764,7 +878,7 @@ func (m *manager) previewDays(in a.ManagementCommand) []string {
 		for _, schedule := range m.schedules {
 			for _, role := range schedule {
 				if role.EffectiveOn > m.today && !role.Inactive &&
-					(d.Kind == "fields" && role.Fields == in.ID || d.Kind == "scope" && role.Scope == in.ID) {
+					usesPolicy(d.Kind, in.ID, role.Scope, role.Fields) {
 					days = append(days, role.EffectiveOn)
 				}
 			}
@@ -793,4 +907,22 @@ func (m *manager) previewDays(in a.ManagementCommand) []string {
 	}
 	slices.Sort(days)
 	return days
+}
+
+func inquiryReason(allowed bool, action string, matched []queryRule, at time.Time) string {
+	reason := "已取得此项查阅权限"
+	if !allowed {
+		reason = "缺少相应的有效业务职责"
+		for _, r := range matched {
+			if r.action != action || !r.live(at) {
+				continue
+			}
+			if r.deny {
+				reason = "存在明确的拒绝规定"
+				break
+			}
+			reason = "没有一份许可覆盖全部必要字段"
+		}
+	}
+	return reason
 }

@@ -409,6 +409,8 @@ export function AccessInquiry({ v, params, change }: {
             run(e.target.value);
           }}>
             <option value="employment">指定任职</option>
+            <option value="basepay">基本工资金额</option>
+            <option value="basepay-history">基本工资历史</option>
             <option value="directory">姓名和人员编号</option>
           </select>
         </label>

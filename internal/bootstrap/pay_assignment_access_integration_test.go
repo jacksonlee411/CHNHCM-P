@@ -156,6 +156,33 @@ func TestPayAssignmentAccessOutcomes(t *testing.T) {
 		}
 	})
 	probe(func(ctx context.Context, tx pgx.Tx) {
+		before, e := staff.GrantTerms(ctx, "enterprise", p.enterprise, p.secondary, today, true)
+		must(t, e)
+		if len(before) != 1 || before[0].CurrentGrade != p.grade || before[0].MissingPlacement {
+			t.Fatal("缺原始职级基准")
+		}
+		_, e = tx.Exec(ctx, "ALTER TABLE staffing.assignment_segment DISABLE TRIGGER immutable_fact")
+		must(t, e)
+		tag, e := tx.Exec(ctx, `UPDATE staffing.assignment_segment s SET grade_is_object=false FROM staffing.assignment_head h
+ WHERE (s.instance_id,s.assignment_id,s.version)=(h.instance_id,h.assignment_id,h.version)
+ AND h.instance_id=$1 AND h.assignment_id=$2 AND s.period @> $3::date AND s.grade_id IS NOT NULL`, p.instance, p.secondary, today)
+		must(t, e)
+		if tag.RowsAffected() != 1 {
+			t.Fatal("未改变职级原件标识")
+		}
+		after, e := staff.GrantTerms(ctx, "enterprise", p.enterprise, p.secondary, today, true)
+		must(t, e)
+		if len(after) != 1 || after[0].CurrentGrade != "" || !after[0].MissingPlacement {
+			t.Fatal("旧职级列不能覆盖缺失的发布原件")
+		}
+		term, found, e := staff.HRServiceReportTermAt(ctx, p.secondary, today)
+		must(t, e)
+		if !found || term.Grade != "" {
+			t.Fatal("报表不得使用未发布的职级")
+		}
+
+	})
+	probe(func(ctx context.Context, tx pgx.Tx) {
 		// Withhold the publication in this transaction only. Keep the assignment
 		// segment unchanged, so a reader using just its job ID would still pass.
 		row, err := staff.PayAssignment(ctx, p.enterprise, p.account, p.secondary, day, today, false)
@@ -170,6 +197,11 @@ func TestPayAssignmentAccessOutcomes(t *testing.T) {
 		must(t, err)
 		_, err = staff.PayAssignment(ctx, p.enterprise, p.account, p.secondary, day, today, false)
 		checkHidden(err, st.PayAssignmentUnpublished)
+		terms, err := staff.GrantTerms(ctx, "enterprise", p.enterprise, p.secondary, today, true)
+		must(t, err)
+		if len(terms) != 1 || !terms[0].MissingPlacement {
+			t.Fatal("缺职务发布时管理核对不得报告资料完整")
+		}
 	})
 	p.revoke(p.secondaryEmploymentGrant)
 	departmentGrant := p.grant(p.queryManager.role("employment", "department", p.operations), p.secondary, "duty", nil)

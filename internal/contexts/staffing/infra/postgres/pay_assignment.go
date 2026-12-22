@@ -227,24 +227,9 @@ func (s *Store) payAssignment(ctx context.Context, enterprise, subject, id, day,
 		job, reused = b.jobs[key]
 	}
 	if !reused {
-		if e = lock(ctx, tx, true, objectGuard(d.Job), s.Instance, out.Job); e != nil {
-			return out, e
-		}
-		var raw []byte
-		var head string
-		e = tx.QueryRow(ctx, "SELECT source_id,publication FROM staffing.job_published_head WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3", s.Instance, enterprise, out.Job).Scan(&head, &raw)
-		if errors.Is(e, pgx.ErrNoRows) {
-			return out, st.PayAssignmentUnpublished
-		}
+		job, e = s.publishedPayJob(ctx, tx, enterprise, out.Job)
 		if e != nil {
 			return out, e
-		}
-		job, e = decode(raw, d.Job)
-		if e != nil {
-			return out, e
-		}
-		if job.ID != out.Job || head != job.Source {
-			return out, st.PayAssignmentUnpublished
 		}
 		if locked {
 			if save, ok := tx.(interface{ OnRelease(func()) }); ok && tx != b.parent {
@@ -252,6 +237,11 @@ func (s *Store) payAssignment(ctx context.Context, enterprise, subject, id, day,
 			}
 		}
 	}
+	e = applyPublishedJob(&out, job, day)
+	return out, e
+}
+
+func applyPublishedJob(out *st.PayAssignment, job d.Timeline, day string) error {
 	ix := d.At(job, day)
 	if ix+1 < len(job.Records) && (out.NextChange == "" || job.Records[ix+1].Date < out.NextChange) {
 		out.NextChange = job.Records[ix+1].Date
@@ -262,9 +252,9 @@ func (s *Store) payAssignment(ctx context.Context, enterprise, subject, id, day,
 		out.JobRecord = r.ID
 	}
 	if !foundation.ValidID(out.JobSource) || !foundation.ValidID(out.JobRecord) || !foundation.ValidID(out.JobRevision) {
-		return out, st.PayAssignmentUnpublished
+		return st.PayAssignmentUnpublished
 	}
-	return out, nil
+	return nil
 }
 
 // OriginalPayPeriods projects only the dates of the pinned M04 revision.
@@ -351,4 +341,29 @@ func (s *Store) PayRosterPeople(ctx context.Context) ([]string, error) {
 		return nil, e
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// The actual reader and the projection of a named assignment use the same
+// locked job publication. The projection never returns job or salary data.
+func (s *Store) publishedPayJob(ctx context.Context, tx pgx.Tx, enterprise, id string) (d.Timeline, error) {
+	if e := lock(ctx, tx, true, objectGuard(d.Job), s.Instance, id); e != nil {
+		return d.Timeline{}, e
+	}
+	var raw []byte
+	var head string
+	e := tx.QueryRow(ctx, "SELECT source_id,publication FROM staffing.job_published_head WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3", s.Instance, enterprise, id).Scan(&head, &raw)
+	if errors.Is(e, pgx.ErrNoRows) {
+		return d.Timeline{}, st.PayAssignmentUnpublished
+	}
+	if e != nil {
+		return d.Timeline{}, e
+	}
+	job, e := decode(raw, d.Job)
+	if e != nil {
+		return d.Timeline{}, e
+	}
+	if job.ID != id || head != job.Source {
+		return d.Timeline{}, st.PayAssignmentUnpublished
+	}
+	return job, nil
 }

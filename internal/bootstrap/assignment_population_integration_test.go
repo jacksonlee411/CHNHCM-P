@@ -96,6 +96,12 @@ func TestAssignmentPopulationReadScope(t *testing.T) {
 	check(p.secondary, 404)
 	p.today("2026-12-16")
 	verifySalary(p.secondary)
+	for id, want := range map[string]bool{p.main: false, p.secondary: true} {
+		v := viewMgmt(t, p.root, "grants?subject="+reader.account+"&panel=diagnosis&source=basepay&record="+id)
+		if strings.Contains(v.Diagnosis, "已取得此项查阅权限") != want || !want && !strings.Contains(v.Diagnosis, "职责范围未覆盖") {
+			t.Fatal("部门和职级人群的金额权限不符", v.Diagnosis)
+		}
+	}
 	// The manager's one mandate covers one role, Operations and actual P5.
 	role := reader.role("basepay", "assignment_population", p.instance)
 	otherRole := reader.role("basepay", "assignment_population", p.instance)
@@ -117,6 +123,10 @@ func TestAssignmentPopulationReadScope(t *testing.T) {
 	outside := *scope
 	outside.Departments = []a.ScopeValue{{ID: p.x.dep}}
 	grant.PayScope = &outside
+	limited.call("GET", "/api/v1/access/grants?subject="+reader.account+"&panel=diagnosis&source=basepay-history&record="+p.secondary, nil, "", 403)
+	outOfScope := grant
+	outOfScope.Instance, outOfScope.Request = p.instance, f.NewID()
+	limited.call("POST", "/api/v1/access/preview", outOfScope, "", 403)
 	p.cmd(limited, grant, 403)
 	grant.Role, grant.ConfigID, grant.PayScope = otherRole.ID, otherRole.ID, scope
 	p.cmd(limited, grant, 403)
