@@ -116,6 +116,9 @@ func (s *Store) regularTrialOrigin(ctx context.Context, u *unit, v p.Settlement,
 			v = p.Settlement{BonusOnly: true, Previous: predecessors[0], Person: t.Person, Period: t.PeriodID}
 		}
 	}
+	if v.BonusOnly && u.reviewHistory == nil {
+		u.reviewHistory = map[string]p.Settlement{}
+	}
 	for v.BonusOnly {
 		if v.Previous == "" {
 			return "", false, nil
@@ -137,6 +140,9 @@ func (s *Store) authorizeSettlementCommand(ctx context.Context, u *unit, v p.Set
 	var previous p.Settlement
 	if v.BonusOnly {
 		if v.Previous != "" {
+			if u.reviewHistory == nil {
+				u.reviewHistory = map[string]p.Settlement{}
+			}
 			var e error
 			previous, e = s.previousSettlement(ctx, u, v)
 			if e != nil {

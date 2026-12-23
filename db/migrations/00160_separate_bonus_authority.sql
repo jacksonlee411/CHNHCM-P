@@ -1,5 +1,10 @@
 -- +goose Up
 -- No old candidate, adopted revision or historical officer is inferred.
+-- The original revision is the authority for whether M10 was consulted.
+-- Existing revisions predate this check. Zero is reserved for unconsumed awards.
+ALTER TABLE compensation.bonus_revision_outbox ADD COLUMN bonus_scope_size integer
+    CHECK (bonus_scope_size >= 0);
+
 CREATE INDEX bonus_grant_person_period ON compensation.bonus_grant(instance_id,person_id,effective_date,id);
 
 -- One immutable anchor for each out-of-band customer publication. Prefixes

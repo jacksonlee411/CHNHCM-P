@@ -14,12 +14,20 @@ import (
 
 type bonusTrace327 struct {
 	trace326
+	chainQuery                                                                                         atomic.Pointer[pgx.TraceQueryStartData]
+	chainReads, chainRows                                                                              atomic.Int64
+	historyQuery                                                                                       atomic.Pointer[pgx.TraceQueryStartData]
+	historyReads, historyRows, identities                                                              atomic.Int64
+	predecessors                                                                                       atomic.Int64
+	scopeQuery                                                                                         atomic.Pointer[pgx.TraceQueryStartData]
 	feed                                                                                               atomic.Pointer[pgx.TraceQueryStartData]
 	reads, sets, rows, tax, fee                                                                        atomic.Int64
 	scopeWrites, scopeRows, scopeReads, scopeReceipts, monthly, periods, benefits, attendance, batches atomic.Int64
 	posts, rosterRows                                                                                  atomic.Int64
 }
 type bonusFeed327 struct{}
+type historyFeed327 struct{}
+type chainFeed327 struct{}
 type rosterFeed327 struct{}
 type bonusStart327 struct {
 	at         time.Time
@@ -28,6 +36,15 @@ type bonusStart327 struct {
 
 func (tr *bonusTrace327) begin() bonusStart327 {
 	tr.feed.Store(nil)
+	tr.scopeQuery.Store(nil)
+	tr.historyQuery.Store(nil)
+	tr.chainQuery.Store(nil)
+	tr.chainReads.Store(0)
+	tr.chainRows.Store(0)
+	tr.historyReads.Store(0)
+	tr.historyRows.Store(0)
+	tr.identities.Store(0)
+	tr.predecessors.Store(0)
 	tr.reads.Store(0)
 	tr.rows.Store(0)
 	tr.tax.Store(0)
@@ -44,6 +61,23 @@ func (tr *bonusTrace327) TraceQueryStart(ctx context.Context, c *pgx.Conn, q pgx
 		ctx = context.WithValue(ctx, rosterFeed327{}, true)
 	}
 	switch {
+	case strings.HasPrefix(q.SQL, "WITH RECURSIVE chain AS (") && strings.Contains(q.SQL, "t.assignment_source::text FROM chain c"):
+		q.Args = append([]any(nil), q.Args...)
+		tr.chainQuery.Store(&q)
+		tr.chainReads.Add(1)
+		ctx = context.WithValue(ctx, chainFeed327{}, true)
+	case strings.HasPrefix(q.SQL, "SELECT person_id FROM staffing.assignment WHERE instance_id=$1 AND id=$2"):
+		tr.identities.Add(1)
+	case strings.HasPrefix(q.SQL, "SELECT payroll.sealed_original_result(instance_id,id) FROM payroll.sealed_result WHERE instance_id=$1 AND person_id=$2 AND period_id=$3 AND id<>$4"):
+		q.Args = append([]any(nil), q.Args...)
+		tr.historyQuery.Store(&q)
+		tr.historyReads.Add(1)
+		ctx = context.WithValue(ctx, historyFeed327{}, true)
+	case strings.HasPrefix(q.SQL, "SELECT payroll.sealed_original_result(instance_id,id) FROM payroll.sealed_result WHERE instance_id=$1 AND id=$2 AND person_id=$3 AND period_id=$4"):
+		tr.predecessors.Add(1)
+	case strings.Contains(q.SQL, "FROM payroll.bonus_review_scope o") && !strings.HasPrefix(q.SQL, "EXPLAIN"):
+		q.Args = append([]any(nil), q.Args...)
+		tr.scopeQuery.Store(&q)
 	case strings.Contains(q.SQL, "coalesce(r.fact,compensation.bonus_original_grant(g))"):
 		tr.reads.Add(1)
 		q.Args = append([]any(nil), q.Args...)
@@ -59,6 +93,12 @@ func (tr *bonusTrace327) TraceQueryStart(ctx context.Context, c *pgx.Conn, q pgx
 	return tr.trace326.TraceQueryStart(ctx, c, q)
 }
 func (tr *bonusTrace327) TraceQueryEnd(ctx context.Context, c *pgx.Conn, r pgx.TraceQueryEndData) {
+	if ctx.Value(chainFeed327{}) != nil {
+		tr.chainRows.Add(r.CommandTag.RowsAffected())
+	}
+	if ctx.Value(historyFeed327{}) != nil {
+		tr.historyRows.Add(r.CommandTag.RowsAffected())
+	}
 	if ctx.Value(rosterFeed327{}) != nil {
 		tr.rosterRows.Add(r.CommandTag.RowsAffected())
 	}
@@ -201,5 +241,67 @@ func (d *bonusOffices327) checkScope(count int, action string, body planBody, ke
 	if tr.scopeReads.Load() != 1 || tr.scopeWrites.Load() != 0 {
 		t.Fatal("查回重复取原范围或重写")
 	}
+	d.scopePlan(action)
 	return result
+}
+
+func (d *bonusOffices327) scopePlan(action string) {
+	t, h := d.x.t, d.x.f
+	t.Helper()
+	q := d.trace.scopeQuery.Load()
+	if q == nil || len(q.Args) != 3 || q.Args[1] != action {
+		t.Fatal("没有捕获原范围查询", action)
+	}
+	n := h.scalar("SELECT count(*) FROM payroll.bonus_review_scope WHERE instance_id=$1 AND source_kind=$2 AND source_id=$3", q.Args...)
+	total := h.scalar("SELECT count(*) FROM payroll.bonus_review_scope")
+	rows, err := h.runtime.Pool.Query(h.ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+q.SQL, q.Args...)
+	must(t, err)
+	_, visits, loops := planAccess326(t, rows, "bonus_review_scope")
+	t.Log("原范围", action, "访问", visits, "循环", loops, "所需", n, "全表", total)
+	if n < 1 || action != "prepare" && n >= total || loops != 1 || visits < float64(n) || visits > float64(total) {
+		t.Fatal("原范围明细访问异常")
+	}
+}
+
+func (d *bonusOffices327) historyPlan(n int, id string) {
+	t, h, tr := d.x.t, d.x.f, &d.trace
+	t.Helper()
+	for _, area := range []string{"payment", "cost"} {
+		start := tr.begin()
+		d.x.b.call("GET", "/api/v1/"+area+"/results/"+id, nil, "", 200)
+		t.Logf("历次封存 %d 版 %s 驱动 %d SQL %d 历史查询 %d 行 %d 任职查人 %d", n, area, tr.calls.Load()-start.calls, tr.sql.Load()-start.sql+tr.sets.Load(), tr.historyReads.Load(), tr.historyRows.Load(), tr.identities.Load())
+		q := tr.historyQuery.Load()
+		if q == nil || tr.historyReads.Load() != 1 || tr.historyRows.Load() != int64(max(0, n-2)) || tr.identities.Load() < 1 || tr.identities.Load() > int64(min(n+1, 4)) {
+			t.Fatal("履约历史读取超限")
+		}
+		total := h.scalar("SELECT count(*) FROM payroll.sealed_result")
+		rows, err := h.runtime.Pool.Query(h.ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+q.SQL, q.Args...)
+		must(t, err)
+		_, visits, loops := planAccess326(t, rows, "sealed_result")
+		t.Log("历次封存含过滤", n, area, visits, "循环", loops, "表行", total)
+		if loops != 1 || visits > float64(2*total) {
+			t.Fatal("履约封存计划超限", visits, loops, total)
+		}
+	}
+}
+
+// Only the legacy compatibility cases have a published regular predecessor
+// followed by a separate result. Reopen the real statement after sealing.
+func (d *bonusOffices327) carriedPlan(period string, posts int, gross int64) {
+	t, h, tr := d.x.t, d.x.f, &d.trace
+	t.Helper()
+	d.statement(d.x.term+"/settlement/bonus-statement", planBody{"periodId": period}, gross)
+	q := tr.chainQuery.Load()
+	t.Log("保留常规原岗", posts, "读取", tr.chainReads.Load(), "行", tr.chainRows.Load())
+	if q == nil || tr.chainReads.Load() != 1 || tr.chainRows.Load() != int64(posts) {
+		t.Fatal("没有一次返回全部常规原岗")
+	}
+	rows, err := h.runtime.Pool.Query(h.ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+q.SQL, q.Args...)
+	must(t, err)
+	_, visits, loops := planAccess326(t, rows, "sealed_result")
+	total := h.scalar("SELECT count(*) FROM payroll.sealed_result")
+	t.Log("保留常规追溯", posts, "封存访问", visits, "循环", loops, "表行", total)
+	if loops < 1 || visits > float64(2*total) {
+		t.Fatal("单发追溯超出范围")
+	}
 }

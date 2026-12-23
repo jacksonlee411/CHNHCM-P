@@ -371,14 +371,15 @@ func (s *Store) BonusAction(ctx context.Context, cred f.Credentials, id, key str
 					return err
 				}
 			}
-			if e := s.readBonusReceipt(ctx, u, v); e != nil {
+			var size int
+			if e := s.readBonusReceipt(ctx, u, v, &size); e != nil {
 				return e
 			}
 			if v.Action == "CORRECT" || v.Action == "WITHDRAW" {
 				if s.RecheckBonus == nil || !f.ValidID(v.Revision) {
 					return unavailable()
 				}
-				return s.RecheckBonus(ctx, u.guard, u.credentials, u.enterprise.ID, u.today, v.Revision)
+				return s.RecheckBonus(ctx, u.guard, u.credentials, u.enterprise.ID, u.today, v.Revision, size)
 			}
 			return nil
 		}
@@ -435,7 +436,7 @@ func (s *Store) BonusAction(ctx context.Context, cred f.Credentials, id, key str
 		if replayed {
 			return nil
 		}
-		return s.readBonusReceipt(ctx, u, out)
+		return s.readBonusReceipt(ctx, u, out, nil)
 	})
 	if e != nil {
 		return c.BonusReceipt{}, e
@@ -686,7 +687,7 @@ func (s *Store) allocateBonus(ctx context.Context, u *unit, cycle c.BonusCycle, 
 	_, err = u.tx.Exec(ctx, "INSERT INTO compensation.bonus_outbox VALUES($1,$2)", s.Instance, g.ID)
 	return out, err
 }
-func (s *Store) readBonusReceipt(ctx context.Context, u *unit, v c.BonusReceipt) error {
+func (s *Store) readBonusReceipt(ctx context.Context, u *unit, v c.BonusReceipt, scopeSize *int) error {
 	cycle, err := s.bonusCycle(ctx, u, v.Cycle)
 	if err != nil {
 		return err
@@ -713,10 +714,18 @@ func (s *Store) readBonusReceipt(ctx context.Context, u *unit, v c.BonusReceipt)
 	selected := basis.Selected
 	if v.Revision != "" {
 		var before string
-		err = u.tx.QueryRow(ctx, `SELECT v.assignment_id::text,CASE WHEN v.version=2 THEN g.assignment_id::text ELSE p.assignment_id::text END
+		var count int
+		err = u.tx.QueryRow(ctx, `SELECT coalesce(d.bonus_scope_size,0),v.assignment_id::text,CASE WHEN v.version=2 THEN g.assignment_id::text ELSE p.assignment_id::text END
  FROM compensation.bonus_grant_revision v JOIN compensation.bonus_grant g ON (g.instance_id,g.id)=(v.instance_id,v.grant_id)
+ JOIN compensation.bonus_revision_outbox d ON (d.instance_id,d.revision_id)=(v.instance_id,v.id)
  LEFT JOIN compensation.bonus_grant_revision p ON (p.instance_id,p.grant_id,p.version)=(v.instance_id,v.grant_id,v.version-1)
- WHERE v.instance_id=$1 AND v.id=$2 AND v.grant_id=$3`, s.Instance, v.Revision, v.Grant).Scan(&selected, &before)
+ WHERE v.instance_id=$1 AND v.id=$2 AND v.grant_id=$3`, s.Instance, v.Revision, v.Grant).Scan(&count, &selected, &before)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return unavailable()
+		}
+		if scopeSize != nil {
+			*scopeSize = count
+		}
 		if err != nil {
 			return err
 		}
@@ -753,7 +762,7 @@ func (s *Store) BonusReceipt(ctx context.Context, cred f.Credentials, key string
 		if err != nil {
 			return err
 		}
-		return s.readBonusReceipt(ctx, u, v)
+		return s.readBonusReceipt(ctx, u, v, nil)
 	})
 	if e != nil {
 		return c.BonusReceipt{}, e

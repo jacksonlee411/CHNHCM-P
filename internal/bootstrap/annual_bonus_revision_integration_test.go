@@ -169,12 +169,32 @@ func (x *payrollCase) checkGrantRevisions(input planBody, side *payrollCase) {
 	refuseGrant(wrongRoster)
 	confirm(stale, 409)
 	original := seal(16000)
+	offices.historyPlan(1, original["id"].(string))
+	cost := func(r planBody) string { return "/api/v1/cost/results/" + r["id"].(string) }
+	x.b.call("POST", cost(original), planBody{"action": "open", "postingMonth": "2027-09"}, f.NewID(), 200)
+	makeJournal := planBody{"action": "prepare", "postingMonth": "2027-09"}
 	check("SEALED", 400000)
 	paymentAgainst = payment(original)
 	revise("CORRECT", x.id, 1800000, 200)
 	check("SEALED", 200000)
 	x.b.call("POST", payment(original), planBody{"action": "prepare"}, f.NewID(), 409)
+	x.b.call("POST", cost(original), makeJournal, f.NewID(), 409)
 	paid := seal(18000)
+	journalKey := f.NewID()
+	journal := x.b.call("POST", cost(paid), makeJournal, journalKey, 200)
+	var postedCents float64
+	for _, raw := range journal["entries"].([]any) {
+		item := raw.(planBody)
+		if item["assignmentId"] != x.id || item["payerId"] != x.sample.entity {
+			t.Fatal("原凭证承担岗或主体不符")
+		}
+		postedCents += item["deltaCents"].(float64)
+	}
+	if postedCents != 1800000 {
+		t.Fatal("单发成本应为18000元", postedCents)
+	}
+	postKey := f.NewID()
+	post := planBody{"action": "post", "reference": "GL-327-" + f.NewID(), "journalId": journal["id"]}
 	bank := func(in planBody, code int) planBody { return x.b.call("POST", payment(paid), in, f.NewID(), code) }
 	reduction := planBody{"action": "CORRECT", "lineId": line["id"], "expectedRoster": 2, "expectedAllocation": revision, "amountCents": 1600000, "assignmentId": x.id, "reason": "合成授予修订"}
 	nextCheck := offices.statement(w.path+"/statement", reduction, 1600000)
@@ -195,6 +215,15 @@ func (x *payrollCase) checkGrantRevisions(input planBody, side *payrollCase) {
 	revise("CORRECT", x.id, 1600000, 200)
 	if existing := bank(planBody{"action": "prepare"}, 200); existing["id"] != attempt["id"] {
 		t.Fatal("历史付款重试丢失原请求")
+	}
+	if x.b.call("POST", cost(paid), makeJournal, journalKey, 200)["id"] != journal["id"] || x.b.call("POST", cost(paid), makeJournal, f.NewID(), 200)["id"] != journal["id"] {
+		t.Fatal("变化后重新制证")
+	}
+	for range 2 {
+		r := x.b.call("POST", cost(paid), post, postKey, 200)
+		if r["id"] != journal["id"] || r["receipt"] != post["reference"] {
+			t.Fatal("原过账回执变化")
+		}
 	}
 	corrected := seal(16000)
 	if corrected["netDeltaCents"] != -200000.0 {
@@ -239,9 +268,12 @@ func (x *payrollCase) checkGrantRevisions(input planBody, side *payrollCase) {
 		t.Fatal("撤回或换岗后正式消费不唯一", withdrawn["netDeltaCents"])
 	}
 	current = payment(withdrawn)
+	offices.historyPlan(5, withdrawn["id"].(string))
 	owed(1600000)
 	x.f.exec("DELETE FROM access.fixture_base_pay_grant WHERE instance_id=$1 AND principal_id=$2 AND assignment_id=$3 AND action='history'", x.f.instance, x.b.subject, x.id)
 	x.b.call("GET", current, nil, "", 403)
+	x.b.call("GET", cost(withdrawn), nil, "", 403)
+	x.b.call("POST", cost(paid), post, postKey, 403)
 	changed := maps.Clone(moveInput)
 	changed["amountCents"] = 1599900
 	receipts := x.f.scalar("SELECT count(*) FROM compensation.bonus_receipt")

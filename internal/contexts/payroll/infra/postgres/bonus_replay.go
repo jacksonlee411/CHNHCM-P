@@ -13,7 +13,7 @@ import (
 // Save only what cannot be recovered from the original sealed wage. The
 // period duty can include groups outside the award day. They never inherit
 // the duty to seal a separate payment.
-func (s *Store) saveBonusReview(ctx context.Context, u *unit, revision string, prior, proposed p.Settlement) error {
+func (s *Store) saveBonusReview(ctx context.Context, u *unit, revision string, prior, proposed p.Settlement) (int, error) {
 	ids := make([]string, 0, len(prior.Trials)+len(proposed.Trials))
 	for _, v := range []p.Settlement{prior, proposed} {
 		for _, t := range v.Trials {
@@ -34,10 +34,11 @@ func (s *Store) saveWageReview(ctx context.Context, u *unit, action string, v p.
 	default:
 		return noEvidence()
 	}
-	return s.saveReviewScope(ctx, u, action, v.ID, result, candidate, v.Month, u.bonusPeriodIDs, p.Settlement{})
+	_, err := s.saveReviewScope(ctx, u, action, v.ID, result, candidate, v.Month, u.bonusPeriodIDs, p.Settlement{})
+	return err
 }
 
-func (s *Store) saveReviewScope(ctx context.Context, u *unit, kind, source string, result, candidate any, month string, ids []string, proposed p.Settlement) error {
+func (s *Store) saveReviewScope(ctx context.Context, u *unit, kind, source string, result, candidate any, month string, ids []string, proposed p.Settlement) (int, error) {
 	var records [][]any
 	retain := func(id string, proposed bool, parts []a.PayrollAttribution) {
 		if len(parts) == 0 {
@@ -56,14 +57,14 @@ func (s *Store) saveReviewScope(ctx context.Context, u *unit, kind, source strin
 	for _, id := range ids {
 		parts, err := s.attributions(ctx, u, id, monthPeriod(month))
 		if err != nil {
-			return err
+			return 0, err
 		}
 		retain(id, false, parts)
 	}
 	for _, t := range proposed.Trials {
 		complete, err := s.originalGroupComplete(ctx, u, proposed, t)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		var parts []a.PayrollAttribution
 		if complete {
@@ -72,16 +73,16 @@ func (s *Store) saveReviewScope(ctx context.Context, u *unit, kind, source strin
 		retain(t.Assignment, true, parts)
 	}
 	if len(records) == 0 {
-		return noEvidence()
+		return 0, noEvidence()
 	}
 	count, err := u.tx.CopyFrom(ctx, pgx.Identifier{"payroll", "bonus_review_scope"}, []string{"instance_id", "source_kind", "source_id", "position", "original_result", "original_candidate", "assignment_id", "proposed", "payer_id", "definition_id", "group_id"}, pgx.CopyFromRows(records))
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if count != int64(len(records)) {
-		return noEvidence()
+		return 0, noEvidence()
 	}
-	return nil
+	return len(records), nil
 }
 
 type reviewTarget struct {
@@ -133,7 +134,7 @@ func (s *Store) readReviewScope(ctx context.Context, u *unit, kind, source strin
 	if err = rows.Err(); err != nil {
 		return out, err
 	}
-	if kind != "grant" && (size <= 0 || size != n) {
+	if size != n || kind != "grant" && size <= 0 {
 		return out, missing()
 	}
 	return out, nil
@@ -152,13 +153,13 @@ func (s *Store) checkWageReview(ctx context.Context, u *unit, action, id string,
 // Recheck the original action before comparing its payload, including for
 // a replay submitted as a different action. No current head or new decision
 // is a substitute for the authority over this specific historical change.
-func (s *Store) RecheckBonusChange(ctx context.Context, g a.Guard, cred f.Credentials, enterprise, today, revision string) error {
+func (s *Store) RecheckBonusChange(ctx context.Context, g a.Guard, cred f.Credentials, enterprise, today, revision string, size int) error {
 	tx, err := dbtx.Require(ctx)
 	if err != nil {
 		return err
 	}
 	u := &unit{tx: tx, guard: g, cred: cred, subject: g.Principal().ID, operator: g.Principal().Login, enterprise: enterprise, today: today, action: "receipt"}
-	scope, err := s.readReviewScope(ctx, u, "grant", revision, 0)
+	scope, err := s.readReviewScope(ctx, u, "grant", revision, size)
 	if err != nil {
 		return err
 	}

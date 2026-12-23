@@ -45,7 +45,7 @@ func tryBonusLock(ctx context.Context, u *unit, key string, shared bool) error {
 
 // CheckBonusChange is called with the original M09 transaction and guard.
 // The exclusive award-month lock is already held, so upstream locks cannot wait.
-func (s *Store) CheckBonusChange(ctx context.Context, g a.Guard, cred f.Credentials, enterprise, today string, before, next c.BonusGrant, export bool, register func(func(context.Context) error)) (result p.BonusStatementResult, err error) {
+func (s *Store) CheckBonusChange(ctx context.Context, g a.Guard, cred f.Credentials, enterprise, today string, before, next c.BonusGrant, export bool, register func(int, func(context.Context) error)) (result p.BonusStatementResult, err error) {
 	tx, err := dbtx.Require(ctx)
 	if err != nil {
 		return result, err
@@ -77,12 +77,13 @@ func (s *Store) CheckBonusChange(ctx context.Context, g a.Guard, cred f.Credenti
 		return result, err
 	}
 	if !export {
-		if err = s.saveBonusReview(ctx, u, next.Revision, head, proposed); err != nil {
+		size, err := s.saveBonusReview(ctx, u, next.Revision, head, proposed)
+		if err != nil {
 			return result, err
 		}
-	}
-	if u.verifyBonus != nil {
-		register(u.verifyBonus)
+		register(size, u.verifyBonus)
+	} else if u.verifyBonus != nil {
+		register(0, u.verifyBonus)
 	}
 	return u.bonusCheck.result, nil
 }

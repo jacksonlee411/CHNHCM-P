@@ -6675,6 +6675,86 @@
             ]
           },
           {
+            "entry": "履约历史付款及成本 / payroll",
+            "source": "internal/contexts/payroll/infra/postgres/settlement_read.go",
+            "test_file": "internal/bootstrap/bonus_authority_integration_test.go",
+            "test": "TestSeparateBonus327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "按一版、五版查原人期其他结果次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 5,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
+            "entry": "履约历史付款及成本 / payroll",
+            "source": "internal/contexts/payroll/infra/postgres/settlement.go",
+            "test_file": "internal/bootstrap/bonus_authority_integration_test.go",
+            "test": "TestSeparateBonus327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "核原岗位时按任职查人员次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 2
+              },
+              {
+                "size": 5,
+                "observed": 4,
+                "limit": 4
+              }
+            ]
+          },
+          {
+            "entry": "单发更正确认原号 / payroll",
+            "source": "internal/contexts/payroll/infra/postgres/settlement_scope.go",
+            "test_file": "internal/bootstrap/bonus_authority_integration_test.go",
+            "test": "TestSeparateBonusRecovery327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "原号查回或重送的前次工资原件读取次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 12,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
+            "entry": "常规准备与评估 / payroll",
+            "source": "internal/contexts/payroll/infra/postgres/regular_settlement.go",
+            "test_file": "internal/bootstrap/payroll_joint_integration_test.go",
+            "test": "TestRegularLockOrder327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "准备执行 SQL 数，双岗由 TestRegularTwoPostLockOrder327 同路径取数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 676,
+                "limit": 676
+              },
+              {
+                "size": 2,
+                "observed": 881,
+                "limit": 881
+              }
+            ]
+          },
+          {
             "entry": "单发准备 / payroll",
             "source": "internal/contexts/payroll/infra/postgres/attribution.go",
             "test_file": "internal/bootstrap/bonus_authority_integration_test.go",

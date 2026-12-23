@@ -92,7 +92,7 @@ func (s *Store) checkSealedOriginal(ctx context.Context, u *unit, v p.Settlement
 }
 
 func (s *Store) previousSettlement(ctx context.Context, u *unit, v p.Settlement) (previous p.Settlement, err error) {
-	// The M09 review follows the same immutable chain for several posts.
+	// M09 changes and M10 commands follow the same chain across posts and actions.
 	// Reuse only verified originals inside this transaction, never decisions.
 	if prior, ok := u.reviewHistory[v.Previous]; ok && prior.Period == v.Period && prior.Person == v.Person {
 		return prior, nil
@@ -175,7 +175,17 @@ func (s *Store) authorizeSettlementTrials(ctx context.Context, u *unit, trials [
 }
 
 func (s *Store) authorizeTrialScope(ctx context.Context, u *unit, trials []p.Trial, write, lock bool) error {
+	// Within this single read, the assignment and current history field
+	// are common to all its revisions. Always check each trial's original
+	// payroll attribution, even where a post occurs more than once.
+	checked := make(map[string]bool)
 	for _, t := range trials {
+		if !write && !lock && checked[t.Assignment] {
+			if err := s.requireOriginal(ctx, u, t, false); err != nil {
+				return err
+			}
+			continue
+		}
 		_, rights, e := s.assignmentRights(ctx, u, t.Assignment, lock && u.action == "settlement")
 		// This assignment is already identified by a saved trial. A vanished
 		// assignment is inconsistent evidence, not a discretionary history row.
@@ -187,6 +197,9 @@ func (s *Store) authorizeTrialScope(ctx context.Context, u *unit, trials []p.Tri
 		}
 		if !rights.CanRead("history") {
 			return forbidden()
+		}
+		if !write && !lock {
+			checked[t.Assignment] = true
 		}
 		if e = s.requireOriginal(ctx, u, t, write); e != nil {
 			return e

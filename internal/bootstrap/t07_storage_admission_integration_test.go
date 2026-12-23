@@ -607,6 +607,7 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
 		{"missing_bonus_edition", "DELETE FROM public.goose_db_version WHERE version_id=160", "INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(160,true)"},
 		{"missing_bonus_register_key", "ALTER TABLE payroll.bonus_register DROP CONSTRAINT bonus_register_pkey", "ALTER TABLE payroll.bonus_register ADD PRIMARY KEY(instance_id,edition)"},
 		{"missing_bonus_segment_key", "ALTER TABLE payroll.bonus_statement_segment DROP CONSTRAINT bonus_statement_segment_pkey", "ALTER TABLE payroll.bonus_statement_segment ADD PRIMARY KEY(instance_id,pair_id,previous_side,position)"},
+		{"missing_award_scope_count", "ALTER TABLE compensation.bonus_revision_outbox RENAME COLUMN bonus_scope_size TO lost_size", "ALTER TABLE compensation.bonus_revision_outbox RENAME COLUMN lost_size TO bonus_scope_size"},
 		{"missing_bonus_scope_count", "ALTER TABLE payroll.settlement_receipt RENAME COLUMN bonus_scope_size TO lost_size", "ALTER TABLE payroll.settlement_receipt RENAME COLUMN lost_size TO bonus_scope_size"},
 		{"missing_bonus_scope_candidate", "ALTER TABLE payroll.bonus_review_scope RENAME COLUMN original_candidate TO lost_id", "ALTER TABLE payroll.bonus_review_scope RENAME COLUMN lost_id TO original_candidate"},
 		{"missing_bonus_review_group", "ALTER TABLE payroll.bonus_review_scope RENAME COLUMN group_id TO absent_group", "ALTER TABLE payroll.bonus_review_scope RENAME COLUMN absent_group TO group_id"},

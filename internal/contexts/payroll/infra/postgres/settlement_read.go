@@ -536,13 +536,22 @@ func (s *Store) PublishPayslip(ctx context.Context, cred f.Credentials, id, key 
 // assignment in this person-period. Lock the series first, then check the
 // full original scope once for each distinct trial, including later heads.
 func (s *Store) authorizeFulfillmentHistory(ctx context.Context, u *unit, v p.Settlement) error {
-	rows, err := u.tx.Query(ctx, "SELECT payroll.sealed_original_result(instance_id,id) FROM payroll.sealed_result WHERE instance_id=$1 AND person_id=$2 AND period_id=$3 AND id<>$4 ORDER BY ordinal", s.Instance, v.Person, v.Period, v.ID)
+	rows, err := u.tx.Query(ctx, "SELECT payroll.sealed_original_result(instance_id,id) FROM payroll.sealed_result WHERE instance_id=$1 AND person_id=$2 AND period_id=$3 AND id<>$4 AND id IS DISTINCT FROM nullif($5,'')::uuid ORDER BY ordinal", s.Instance, v.Person, v.Period, v.ID, v.Previous)
 	if err != nil {
 		return err
 	}
 	originals, err := pgx.CollectRows(rows, pgx.RowTo[p.Settlement])
 	if err != nil {
 		return err
+	}
+	// authorizedResult has already validated the immediate predecessor.
+	// Reuse only its immutable trials. Recheck access under the series lock.
+	if v.Previous != "" {
+		prior, ok := u.reviewHistory[v.Previous]
+		if !ok || prior.ID != v.Previous {
+			return conflict("工资差额前件不完整")
+		}
+		originals = append(originals, prior)
 	}
 	seen := map[string]bool{}
 	for _, t := range v.Trials {
@@ -581,6 +590,7 @@ func (s *Store) WithResult(ctx context.Context, cred f.Credentials, id, action s
 		return forbidden()
 	}
 	return s.within(ctx, cred, mode, func(ctx context.Context, u *unit) error {
+		u.reviewHistory = map[string]p.Settlement{}
 		v, e := s.authorizedResult(ctx, u, id, action)
 		if e != nil {
 			return e

@@ -1,9 +1,11 @@
 package postgres
 
 import (
+	"context"
+
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
-	"context"
+	f "chnhcm.local/chnhcm/internal/foundation"
 )
 
 // Resolve the actual day once per assignment. A payroll declaration may
@@ -135,20 +137,28 @@ func (s *Store) carriedEmploymentSources(ctx context.Context, u *unit, prior p.S
 	if !prior.BonusOnly || len(refs) == 0 {
 		return refs, nil
 	}
+	// The current, already verified result is separate. Start with its
+	// predecessor. Resolve one primary key per hop before checking ownership
+	// so even a short payroll history is not rescanned at each level.
+	if !f.ValidID(prior.Previous) {
+		return nil, noEvidence()
+	}
 	rows, err := u.tx.Query(ctx, `WITH RECURSIVE chain AS (
- SELECT r.previous_result,r.candidate_id,coalesce(c.bonus_only,false) AS separate
- FROM payroll.sealed_result r JOIN payroll.candidate_original c USING(instance_id,candidate_id)
- WHERE r.instance_id=$1 AND r.id=$2 AND r.person_id=$3 AND r.period_id=$4
+ SELECT r.previous_result,r.candidate_id,r.ordinal,coalesce(c.bonus_only,false) AS separate
+ FROM (SELECT previous_result,candidate_id,ordinal,person_id,period_id FROM payroll.sealed_result WHERE instance_id=$1 AND id=$2 LIMIT 1) r
+ CROSS JOIN LATERAL (SELECT bonus_only FROM payroll.candidate_original WHERE instance_id=$1 AND candidate_id=r.candidate_id LIMIT 1) c
+ WHERE r.person_id=$3 AND r.period_id=$4
  UNION ALL
- SELECT r.previous_result,r.candidate_id,coalesce(c.bonus_only,false)
- FROM chain h JOIN payroll.sealed_result r ON r.instance_id=$1 AND r.id=h.previous_result
- JOIN payroll.candidate_original c ON (c.instance_id,c.candidate_id)=(r.instance_id,r.candidate_id)
- WHERE h.separate AND r.person_id=$3 AND r.period_id=$4
+ SELECT r.previous_result,r.candidate_id,r.ordinal,coalesce(c.bonus_only,false)
+ FROM chain h
+ CROSS JOIN LATERAL (SELECT previous_result,candidate_id,ordinal,person_id,period_id FROM payroll.sealed_result WHERE instance_id=$1 AND id=h.previous_result LIMIT 1) r
+ CROSS JOIN LATERAL (SELECT bonus_only FROM payroll.candidate_original WHERE instance_id=$1 AND candidate_id=r.candidate_id LIMIT 1) c
+ WHERE h.separate AND r.ordinal<h.ordinal AND r.person_id=$3 AND r.period_id=$4
  )
  SELECT t.assignment_id::text,t.assignment_source::text FROM chain c
- JOIN payroll.candidate_trial x ON x.instance_id=$1 AND x.candidate_id=c.candidate_id
- JOIN payroll.trial_original t USING(instance_id,trial_id)
- WHERE NOT c.separate AND t.person_id=$3 AND t.period_id=$4`, s.Instance, prior.ID, prior.Person, prior.Period)
+ CROSS JOIN LATERAL (SELECT trial_id FROM payroll.candidate_trial WHERE instance_id=$1 AND candidate_id=c.candidate_id ORDER BY position1) x
+ CROSS JOIN LATERAL (SELECT assignment_id,assignment_source,person_id,period_id FROM payroll.trial_original WHERE instance_id=$1 AND trial_id=x.trial_id LIMIT 1) t
+ WHERE NOT c.separate AND t.person_id=$3 AND t.period_id=$4`, s.Instance, prior.Previous, prior.Person, prior.Period)
 	if err != nil {
 		return nil, err
 	}

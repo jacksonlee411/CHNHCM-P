@@ -102,7 +102,7 @@ func TestGroupSettlementLegacyBonus223(t *testing.T) {
 	x.memberCalendar(b, "2027-08", "", "", "")
 	previous := first["trials"].([]any)[0].(planBody)["attributions"].([]any)[0].(planBody)["membershipRevision"].(string)
 	x.membership(b, "2027-08-01", "单发奖金归乙", previous)
-	x.issueBonus223(period, x.id, 3500000)
+	offices := x.issueBonus223(period, x.id, 3500000)
 	m := x.newPeriodClerk("payroll.read", "payroll.run", "bonus.read", "bonus.performance", "tax.assess", "contribution.assess")
 	seal := m.payrollRole("单发封存", "payroll.seal")
 	publish := m.payrollRole("单发工资单", "payroll.publish")
@@ -145,6 +145,7 @@ func TestGroupSettlementLegacyBonus223(t *testing.T) {
 	if x.settlementCounts(period, legacy.ID) != [2]int{1, 1} {
 		t.Fatal("补齐奖金发布权后计数不符")
 	}
+	offices.carriedPlan(period, 1, 3500000)
 	t.Logf("35,000 元旧型奖金：候选=%s 试算=%s 原奖金=%v 封存=%s 工资单=%v", legacy.ID, trial.ID, grant["grantId"], result, slip["id"])
 }
 
@@ -249,7 +250,7 @@ func TestPayrollSeparateBonusRetainsOtherPost129(t *testing.T) {
 	regular := x.b.call("POST", prefix+"prepare", planBody{"periodId": period}, f.NewID(), 200)
 	x.importPriorPublication(regular["id"].(string))
 	x.settlementBonus223()
-	x.issueBonus223(period, x.id, 5000000)
+	offices := x.issueBonus223(period, x.id, 5000000)
 	ordinary := side.run(period, f.NewID())
 	single := x.b.call("POST", prefix+"prepare", planBody{"periodId": period, "bonusOnly": true}, f.NewID(), 200)
 	if single["grossCents"] != 5000000.0 || len(single["trials"].([]any)) != 2 {
@@ -268,6 +269,7 @@ func TestPayrollSeparateBonusRetainsOtherPost129(t *testing.T) {
 		t.Fatal("兼岗普通试算应待重算", current["status"])
 	}
 	x.b.call("POST", prefix+"confirm", planBody{"periodId": period, "candidateId": single["id"]}, f.NewID(), 200)
+	offices.carriedPlan(period, 2, 5000000)
 }
 
 func TestPayrollBonusGrantDay321(t *testing.T) {
@@ -327,8 +329,9 @@ func TestPayrollBonusGrantDay321(t *testing.T) {
 	}
 }
 
-func (x *payrollCase) issueBonus223(period, assignment string, cents int64) {
+func (x *payrollCase) issueBonus223(period, assignment string, cents int64) *bonusOffices327 {
 	d := newOffices327(x, period, "2027-08", assignment)
 	check := d.statement(x.term+"/settlement/bonus-statement", planBody{"periodId": period}, cents)
 	d.issue(check, 1, 0, 0, 0)
+	return d
 }

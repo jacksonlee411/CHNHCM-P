@@ -176,10 +176,6 @@ func checkBonusRecovery327(t *testing.T, count int) {
 	query := planBody{"periodId": period}
 	in := planBody{"periodId": period, "bonusOnly": true}
 	prepare := func() planBody { t.Helper(); return x.b.call("POST", wages+"prepare", in, f.NewID(), 200) }
-	seal := func(v planBody) planBody {
-		t.Helper()
-		return x.b.call("POST", wages+"confirm", planBody{"candidateId": v["id"], "periodId": period}, f.NewID(), 200)
-	}
 	gross := int64(1800000 + (count-1)*10000)
 	check := d.statement(wages+"bonus-statement", query, gross)
 	if len(check.Facts.After) != count {
@@ -339,6 +335,11 @@ func checkBonusRecovery327(t *testing.T, count int) {
 	d.issue(next, 2, 16000, 3000, 4000)
 	replay := f.NewID()
 	applied := x.b.call("POST", primary.path, change, replay, 200)
+	d.trace.begin()
+	if again := x.b.call("POST", primary.path, change, replay, 200); again["revisionId"] != applied["revisionId"] || d.trace.scopeReads.Load() != 1 {
+		t.Fatal("重送授予原号应只取一次原范围且不重复修订")
+	}
+	d.scopePlan("grant")
 	if late != nil {
 		x.replayGroup327(primary.path, change, late, replay, applied, func(allow bool) {
 			for _, op := range []struct {
@@ -382,7 +383,22 @@ func checkBonusRecovery327(t *testing.T, count int) {
 		t.Fatal("拟办和实际已落的清单不一致")
 	}
 	d.issue(actual, 2, 16000, 3000, 4000)
-	result := seal(prepare())
+	nextCandidate := prepare()
+	amendKey := f.NewID()
+	amendBody := planBody{"candidateId": nextCandidate["id"], "periodId": period}
+	result := x.b.call("POST", wages+"confirm", amendBody, amendKey, 200)
+	for _, method := range []string{"GET", "POST"} {
+		d.trace.begin()
+		if method == "GET" {
+			x.b.call("GET", payrollAPI+"/command-receipts/"+amendKey, nil, "", 200)
+		} else if again := x.b.call("POST", wages+"confirm", amendBody, amendKey, 200); again["id"] != result["id"] {
+			t.Fatal("按原号重复封存")
+		}
+		t.Log(method, "更正确认原号读取前件", d.trace.predecessors.Load(), "范围", d.trace.scopeReads.Load())
+		if d.trace.predecessors.Load() != 1 || d.trace.scopeReads.Load() != 1 {
+			t.Fatal("未定点核原工资与范围")
+		}
+	}
 	if result["netDeltaCents"] != -196000.0 || result["netCents"] != float64(gross-219000) {
 		t.Fatal("应退 1960 元", result["netDeltaCents"])
 	}
@@ -396,6 +412,30 @@ func checkBonusRecovery327(t *testing.T, count int) {
 		t.Fatal("重复更正或遗漏承接")
 	}
 	d.verifyHistory()
+	// Simulate damaged evidence only after all business and archive checks.
+	size := h.scalar("SELECT bonus_scope_size FROM compensation.bonus_revision_outbox WHERE revision_id=$1", applied["revisionId"])
+	if size < 2 || size != h.scalar("SELECT count(*) FROM payroll.bonus_review_scope WHERE source_kind='grant' AND source_id=$1", applied["revisionId"]) {
+		t.Fatal("授予明细缺少应有计数")
+	}
+	h.exec("ALTER TABLE payroll.bonus_review_scope DISABLE TRIGGER immutable_fact")
+	other := maps.Clone(change)
+	other["amountCents"] = 1500000
+	h.exec("INSERT INTO payroll.bonus_review_scope SELECT instance_id,source_kind,source_id,position+$2,original_result,original_candidate,assignment_id,proposed,payer_id,definition_id,group_id FROM payroll.bonus_review_scope WHERE source_kind='grant' AND source_id=$1 AND position=1", applied["revisionId"], size)
+	x.b.call("POST", primary.path, change, replay, 404)
+	x.b.call("POST", primary.path, other, replay, 404)
+	for _, pos := range []int{size, 1} {
+		h.exec("DELETE FROM payroll.bonus_review_scope WHERE source_kind='grant' AND source_id=$1 AND position >= $2", applied["revisionId"], pos)
+		if pos == 1 {
+			h.exec("DELETE FROM access.subject_grant WHERE principal_id=$1 AND action='tax.assess'", x.b.subject)
+		}
+		x.b.call("POST", primary.path, change, replay, 404)
+		x.b.call("POST", primary.path, other, replay, 404)
+	}
+	h.exec("ALTER TABLE payroll.bonus_review_scope ENABLE TRIGGER immutable_fact")
+	if h.scalar("SELECT count(*) FROM compensation.bonus_grant_revision") != 1 {
+		t.Fatal("缺行后额外修订")
+	}
+	t.Log("授予核权应有", size, "缺末行、全缺并撤税权，同载及异载均隐藏")
 	t.Logf("%d 笔合计 %d，个税 200→160，个人 30 不变，单位 20→40，实退 1960。原工资 %v，授予更正 %v，工资更正 %v。", count, gross/100, first["id"], applied["revisionId"], result["id"])
 }
 

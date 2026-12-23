@@ -149,11 +149,15 @@ export async function loseBonusReply(page: Page, action: 'prepare' | 'confirm' |
       await expect(gross.first()).toBeVisible();
       const resume = suspendHistory();
       try {
-        const [hidden] = await Promise.all([
+        const [denied, hidden] = await Promise.all([
+          page.waitForResponse(r => r.request().method() === 'GET' &&
+            /\/payroll\/assignments\/[^/]+\/settlement\?/.test(r.url()) && new URL(r.url()).searchParams.has('periodId')),
           page.waitForResponse(r => r.request().method() === 'GET' && r.url().endsWith('/command-receipts/' + key)),
           check.press('Enter'),
         ]);
         expect(hidden.status()).toBe(404);
+        expect(denied.status()).toBe(403);
+        await expect(page.getByRole('button', {name: '重新读取', exact: true})).toBeVisible();
         await expect(gross).toHaveCount(0, {timeout: 45000});
         await expect(page.getByRole('button', {name: '按原请求重试' + label, exact: true})).toHaveCount(0);
         expect(page.url()).toBe(url);

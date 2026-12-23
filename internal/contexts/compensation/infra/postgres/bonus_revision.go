@@ -77,6 +77,7 @@ func (s *Store) reviseBonusGrant(ctx context.Context, u *unit, cycle c.BonusCycl
 	if err != nil {
 		return out, err
 	}
+	scopeSize := 0
 	if impact.Status == "UNCONSUMED" {
 		if preview != nil {
 			return out, f.Fail(409, "BONUS_UNCONSUMED", "未消费的授予请直接维护，单发时按实际授予核对")
@@ -89,7 +90,7 @@ func (s *Store) reviseBonusGrant(ctx context.Context, u *unit, cycle c.BonusCycl
 			if s.CheckBonus == nil {
 				return out, d.Conflict()
 			}
-			result, e := s.CheckBonus(ctx, u.guard, u.credentials, u.enterprise.ID, u.today, previous, next, preview != nil, func(check func(context.Context) error) { u.verifyBonus = check })
+			result, e := s.CheckBonus(ctx, u.guard, u.credentials, u.enterprise.ID, u.today, previous, next, preview != nil, func(n int, check func(context.Context) error) { scopeSize, u.verifyBonus = n, check })
 			if cause := u.guard.ValidateUse(); cause != nil {
 				return out, cause
 			}
@@ -99,6 +100,9 @@ func (s *Store) reviseBonusGrant(ctx context.Context, u *unit, cycle c.BonusCycl
 			if preview != nil {
 				*preview = result
 				return out, nil
+			}
+			if scopeSize < 1 {
+				return out, d.Conflict()
 			}
 		}
 		locked, e := s.BonusImpact(ctx, line.Grant, true)
@@ -125,7 +129,7 @@ func (s *Store) reviseBonusGrant(ctx context.Context, u *unit, cycle c.BonusCycl
 	if err != nil {
 		return out, err
 	}
-	_, err = u.tx.Exec(ctx, "INSERT INTO compensation.bonus_revision_outbox VALUES($1,$2)", s.Instance, next.Revision)
+	_, err = u.tx.Exec(ctx, "INSERT INTO compensation.bonus_revision_outbox(instance_id,revision_id,bonus_scope_size) VALUES($1,$2,$3)", s.Instance, next.Revision, scopeSize)
 	return c.BonusReceipt{Cycle: cycle.ID, Line: line.ID, Version: line.Version, Grant: next.ID, Revision: next.Revision, Action: in.Action}, err
 }
 

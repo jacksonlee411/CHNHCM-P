@@ -22,9 +22,9 @@ import (
 )
 
 type Store struct {
-	RecheckBonus         func(context.Context, access.Guard, foundation.Credentials, string, string, string) error
+	RecheckBonus         func(context.Context, access.Guard, foundation.Credentials, string, string, string, int) error
 	CanCheckBonus        func(context.Context, access.Guard, string) (bool, error)
-	CheckBonus           func(context.Context, access.Guard, foundation.Credentials, string, string, public.BonusGrant, public.BonusGrant, bool, func(func(context.Context) error)) (pay.BonusStatementResult, error)
+	CheckBonus           func(context.Context, access.Guard, foundation.Credentials, string, string, public.BonusGrant, public.BonusGrant, bool, func(int, func(context.Context) error)) (pay.BonusStatementResult, error)
 	DepartmentDirectory  access.ScopeDirectory
 	BonusImpact          func(context.Context, string, bool) (public.BonusImpact, error)
 	RosterPeople         func(context.Context) ([]string, error)

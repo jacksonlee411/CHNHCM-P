@@ -1498,6 +1498,11 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             WHERE (159=ANY(versions))<>EXISTS(SELECT FROM pg_attribute a WHERE a.attrelid=to_regclass('tax.tax_identity')
               AND a.attname=v.name AND a.atttypid=to_regtype(v.kind) AND NOT a.attisdropped AND NOT a.attnotnull AND NOT a.atthasdef
               AND a.attgenerated='' AND a.attidentity=''))
+          AND (160=ANY(versions))=EXISTS(SELECT FROM pg_attribute a WHERE a.attrelid=to_regclass('compensation.bonus_revision_outbox')
+              AND a.attname='bonus_scope_size' AND a.atttypid='integer'::regtype AND NOT a.attisdropped AND NOT a.attnotnull
+              AND NOT a.atthasdef AND a.attgenerated='' AND a.attidentity='')
+          AND (160=ANY(versions) OR NOT EXISTS(SELECT FROM pg_attribute a WHERE a.attrelid=to_regclass('compensation.bonus_revision_outbox')
+              AND a.attname='bonus_scope_size' AND NOT a.attisdropped))
           AND (160=ANY(versions))=EXISTS(SELECT FROM pg_attribute a WHERE a.attrelid=to_regclass('payroll.settlement_receipt')
               AND a.attname='bonus_scope_size' AND a.atttypid='integer'::regtype AND NOT a.attisdropped AND NOT a.attnotnull
               AND NOT a.atthasdef AND a.attgenerated='' AND a.attidentity='')
