@@ -137,6 +137,13 @@ func (s *Store) regularTrialOrigin(ctx context.Context, u *unit, v p.Settlement,
 }
 
 func (s *Store) authorizeSettlementCommand(ctx context.Context, u *unit, v p.Settlement, action string) error {
+	return s.checkSettlementAction(ctx, u, v, action, false)
+}
+
+// Only settlementReceipt can identify an original recorded before migration
+// 160. Replaying it requires the original payroll actions and today's scope,
+// without granting access to a new assessment or a new confirmation.
+func (s *Store) checkSettlementAction(ctx context.Context, u *unit, v p.Settlement, action string, legacyReceipt bool) error {
 	var previous p.Settlement
 	if v.BonusOnly {
 		if v.Previous != "" {
@@ -173,7 +180,7 @@ func (s *Store) authorizeSettlementCommand(ctx context.Context, u *unit, v p.Set
 		return err
 	}
 	if v.BonusOnly {
-		if action != "cancel" {
+		if !legacyReceipt && action != "cancel" {
 			if err := u.requireSeparateAccess(ctx); err != nil {
 				return err
 			}

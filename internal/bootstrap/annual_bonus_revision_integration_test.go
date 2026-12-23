@@ -3,6 +3,8 @@
 package bootstrap_test
 
 import (
+	"bytes"
+	"encoding/json"
 	"maps"
 
 	f "chnhcm.local/chnhcm/internal/foundation"
@@ -98,10 +100,13 @@ func (x *payrollCase) checkGrantRevisions(input planBody, side *payrollCase) {
 			t.Fatalf("预期%s和余额%d，实际 %+v %+v", status, available, sheet["availableCents"], l["impact"])
 		}
 	}
+	var lastKey string
+	from := x.term
 	receipt := func(action string, in planBody, code int) planBody {
 		t.Helper()
 		key := f.NewID()
-		target := x.term + "/settlement/" + action
+		lastKey = key
+		target := from + "/settlement/" + action
 		out := x.b.call("POST", target, in, key, code)
 		path := payrollAPI + "/command-receipts/" + key
 		if code == 200 {
@@ -263,6 +268,7 @@ func (x *payrollCase) checkGrantRevisions(input planBody, side *payrollCase) {
 	}
 	x.b.call("POST", payment(moved), planBody{"action": "prepare"}, f.NewID(), 409)
 	revise("WITHDRAW", side.id, 0, 200)
+	from = side.term
 	withdrawn := confirm(prepare(), 200)
 	if withdrawn["netDeltaCents"] != -1600000.0 || x.f.scalar("SELECT count(*) FROM payroll.bonus_consumption WHERE grant_id=$1", first["grantId"]) != 1 {
 		t.Fatal("撤回或换岗后正式消费不唯一", withdrawn["netDeltaCents"])
@@ -271,6 +277,18 @@ func (x *payrollCase) checkGrantRevisions(input planBody, side *payrollCase) {
 	offices.historyPlan(5, withdrawn["id"].(string))
 	owed(1600000)
 	x.f.exec("DELETE FROM access.fixture_base_pay_grant WHERE instance_id=$1 AND principal_id=$2 AND assignment_id=$3 AND action='history'", x.f.instance, x.b.subject, x.id)
+	deskSide := x.b.call("GET", side.term+"/settlement?periodId="+period, nil, "", 200)
+	if deskSide["canPay"] == true || deskSide["canPost"] == true {
+		t.Fatal("失去旧岗历史后仍提示可办理")
+	}
+	for _, response := range []planBody{deskSide, x.b.call("GET", payrollAPI+"/command-receipts/"+lastKey, nil, "", 200), x.b.call("POST", side.term+"/settlement/confirm", planBody{"periodId": period, "candidateId": withdrawn["candidateId"]}, lastKey, 200)} {
+		payload, er := json.Marshal(response)
+		must(t, er)
+		if bytes.Contains(payload, []byte(x.id)) {
+			t.Fatal("兼岗响应残留已撤权旧岗")
+		}
+	}
+	t.Log("撤旧岗历史权，兼岗详情及原号不再返回旧岗，付款与成本入口隐藏")
 	x.b.call("GET", current, nil, "", 403)
 	x.b.call("GET", cost(withdrawn), nil, "", 403)
 	x.b.call("POST", cost(paid), post, postKey, 403)

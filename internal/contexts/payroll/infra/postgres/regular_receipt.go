@@ -179,7 +179,7 @@ func (s *Store) settlementReceipt(ctx context.Context, u *unit, out *p.RegularRe
 		if err = s.requireSettlementScope(ctx, u, "reverse", v); err != nil {
 			return err
 		}
-	} else if err = s.authorizeSettlementCommand(ctx, u, v, out.Action); err != nil {
+	} else if err = s.checkSettlementAction(ctx, u, v, out.Action, v.BonusOnly && scopeSize == nil && (out.Action == "prepare" || out.Action == "confirm")); err != nil {
 		return err
 	}
 	if scopeSize != nil {

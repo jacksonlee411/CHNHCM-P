@@ -281,7 +281,7 @@ func (s *Store) settlementInputs(ctx context.Context, u *unit, person string, ca
 			}
 		}
 	} else {
-		ids, e = s.settlementMembers(ctx, u, person, calendar, u.action == "settlement")
+		ids, e = s.settlementMembers(ctx, u, person, calendar, u.action == "settlement", prior.Trials...)
 		if e != nil {
 			return nil, nil, e
 		}
@@ -379,6 +379,26 @@ func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period str
 	}
 	if obligation == nil {
 		return out, conflict("待补本期参缴义务")
+	}
+	// Batch-two open trials have no right to consume either half of a
+	// separate award. A signed pair is usable only through checkSeparate.
+	if s.BonusTax != nil {
+		original, err := s.BonusTax.SeparateOriginal(ctx, tax.Revision)
+		if err != nil {
+			return out, err
+		}
+		if original.Pair != "" {
+			return out, noEvidence()
+		}
+	}
+	if s.BonusContributions != nil {
+		original, err := s.BonusContributions.SeparateOriginal(ctx, obligation.Revision)
+		if err != nil {
+			return out, err
+		}
+		if original.Pair != "" {
+			return out, noEvidence()
+		}
 	}
 	for _, t := range out.Trials {
 		// Every earning post must share the withholding responsibility. The
@@ -502,7 +522,9 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 		if e = dbtx.Lock(ctx, "payroll/settle/"+s.Instance+"/"+term.Person+"/"+in.Period); e != nil {
 			return e
 		}
+		written := false
 		out, e = receipt(ctx, s, u, key, action+"/"+id, in, func() (v p.Settlement, e error) {
+			written = true
 			head, e := s.settlementHead(ctx, u, term.Person, in.Period)
 			if e != nil {
 				return v, e
@@ -631,9 +653,13 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 		if e != nil {
 			return e
 		}
-		// RecordedCommand returns the saved original without running the write on replay.
-		if e = s.authorizeSettlementCommand(ctx, u, out, action); e != nil {
-			return e
+		// lockPayrollRequest already checked the recorded action, its scope
+		// and every original before comparing the digest. Only a fresh write
+		// needs its resulting originals authorized here.
+		if written {
+			if e = s.authorizeSettlementCommand(ctx, u, out, action); e != nil {
+				return e
+			}
 		}
 		if e = s.statutoryTimes(ctx, u, &out); e != nil {
 			return e

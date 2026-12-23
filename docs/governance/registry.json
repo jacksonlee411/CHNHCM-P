@@ -6755,6 +6755,26 @@
             ]
           },
           {
+            "entry": "单发后追溯原工资 / payroll",
+            "source": "internal/contexts/payroll/infra/postgres/bonus_sources.go",
+            "test_file": "internal/bootstrap/payroll_settlement_legacy_scope_integration_test.go",
+            "test": "TestPayrollSeparateBonusRetainsOtherPost129",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "追溯常规工资的封存访问行数，单岗见同文件 TestGroupSettlementLegacyBonus223，双岗同时核对原岗",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 4
+              },
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 4
+              }
+            ]
+          },
+          {
             "entry": "单发准备 / payroll",
             "source": "internal/contexts/payroll/infra/postgres/attribution.go",
             "test_file": "internal/bootstrap/bonus_authority_integration_test.go",

@@ -256,6 +256,30 @@ func TestPayrollSeparateBonusRetainsOtherPost129(t *testing.T) {
 	if single["grossCents"] != 5000000.0 || len(single["trials"].([]any)) != 2 {
 		t.Fatal("单发应携带双岗已封的工资", single["grossCents"])
 	}
+	// A prepared separate award is now the current statutory pair. An
+	// open trial with the very same gross must not use those decisions.
+	h := x.f
+	counts := func() [3]int {
+		return [3]int{h.scalar("SELECT count(*) FROM payroll.settlement_candidate"), h.scalar("SELECT count(*) FROM payroll.trial"), h.scalar("SELECT count(*) FROM payroll.settlement_receipt")}
+	}
+	before := counts()
+	h.exec("CREATE TABLE public.saved_tax_access327 AS SELECT * FROM access.subject_grant WHERE principal_id=$1 AND action='tax.assess'", x.b.subject)
+	h.exec("DELETE FROM access.subject_grant WHERE principal_id=$1 AND action='tax.assess'", x.b.subject)
+	for range 2 {
+		key := f.NewID()
+		x.b.call("POST", prefix+"prepare", planBody{"periodId": period}, key, 409)
+		x.b.call("GET", payrollAPI+"/command-receipts/"+key, nil, "", 404)
+		if counts() != before {
+			t.Fatal("普通准备错误采用单发双证", before, counts())
+		}
+		if h.scalar("SELECT count(*) FROM access.subject_grant WHERE principal_id=$1 AND action='tax.assess'", x.b.subject) == 0 {
+			h.exec("INSERT INTO access.subject_grant SELECT * FROM public.saved_tax_access327")
+			if h.scalar("SELECT count(*) FROM public.saved_tax_access327") == 0 {
+				t.Fatal("未撤销测试税权")
+			}
+		}
+	}
+	t.Log("双岗原工资与单发合计50000，撤税权及恢复后普通准备均拒绝", before, counts())
 	x.b.call("POST", "/api/v1/worktime/assignments/"+side.id+"/absence?month=2027-08", planBody{"days": 0, "dates": []string{}}, f.NewID(), 200)
 	for _, raw := range single["trials"].([]any) {
 		row := raw.(planBody)
