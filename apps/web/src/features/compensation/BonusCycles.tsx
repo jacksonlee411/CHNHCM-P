@@ -1,6 +1,7 @@
+import { bonusRequests, retireBonusRequest, storeBonusRequests, type BonusLocator } from './bonusLocators';
 import { BonusStatementButton } from '../payroll/BonusStatementButton';
 import { RaiseLinks, raisePath } from './RaiseCycles';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Button, MenuItem, Stack, Typography } from '@mui/material';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiError, unwrap, sessionGuard, type Models } from '@chnhcm/api-client';
@@ -41,10 +42,42 @@ function cents(text: string) {
   const [yuan, fen = ''] = text.split('.');
   return Number(yuan) * 100 + Number(fen.padEnd(2, '0'));
 }
-function useBonusSave(session: Session, id: string, refresh: () => void) {
+function mayCorrectGrant(line: Models['BonusLine'] | undefined) {
+  return line?.state === 'GRANTED' && line.impact?.status !== 'IN_FLIGHT';
+}
+function useBonusSave(session: Session, id: string, refresh: () => void, selection?: string, editor?: object, blockSheet?: () => void) {
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
   const active = useRef(false);
+  const visit = useRef(0);
+  useLayoutEffect(() => {
+    const end = () => { visit.current++; setOffer(undefined); };
+    const restore = (event: PageTransitionEvent) => { if (event.persisted) end(); };
+    window.addEventListener('pageshow', restore);
+    const visibility = () => { if (document.visibilityState !== 'visible') end(); };
+    window.addEventListener('blur', end);
+    window.addEventListener('pagehide', end);
+    document.addEventListener('visibilitychange', visibility);
+    return () => {
+      end();
+      window.removeEventListener('pageshow', restore);
+      window.removeEventListener('blur', end);
+      window.removeEventListener('pagehide', end);
+      document.removeEventListener('visibilitychange', visibility);
+    };
+  }, [session.instanceId, session.subjectId, id, selection, editor]);
+  function guard() {
+    const generation = visit.current;
+    const same = sessionGuard();
+    return () => {
+      if (generation !== visit.current) return false;
+      try { return same(); } catch { return false; }
+    };
+  }
+  function match(result: Models['BonusReceipt'], line?: string, action?: string) {
+    if (!result.cycleId || (id && result.cycleId !== id) || (line && result.lineId !== line) ||
+        (action && action !== result.action)) throw Error('当前无法核对原申请。');
+  }
   const prefix = ['bonus-pending', session.instanceId, session.subjectId, id, ''].join('/');
   function hasPending(lineId: string) {
     try {
@@ -53,90 +86,145 @@ function useBonusSave(session: Session, id: string, refresh: () => void) {
       return false;
     }
   }
-  async function checkLine(lineId: string) {
+  const [offer, setOffer] = useState<{ line: string; prior: string; signature: string; pending: string }>();
+  const clearOffer = () => setOffer(undefined);
+  function pending(line: string) {
+    try { return bonusRequests(prefix + line); } catch { return []; }
+  }
+  async function readReceipt(prior: BonusLocator, line?: string) {
+    const result = unwrap(await api.GET('/api/v1/compensation/bonus-receipts/{key}', {
+      params: { path: { key: prior.key } },
+    }));
+    match(result, line, prior.action);
+    return result;
+  }
+  async function checkLine(line: string, key: string) {
     if (active.current) return;
-    const current = sessionGuard();
+    let current: () => boolean;
+    try { current = guard(); } catch { setError('请先检查浏览器存储。'); return; }
     active.current = true;
     setBusy(true);
+    clearOffer();
+    const name = prefix + line;
     try {
-      const saved = sessionStorage.getItem(prefix + lineId);
-      if (!saved) return;
-      const { key } = JSON.parse(saved) as { key: string };
-      unwrap(await api.GET('/api/v1/compensation/bonus-receipts/{key}', { params: { path: { key } } }));
-      if (current()) {
-        sessionStorage.removeItem(prefix + lineId);
-        setError('');
-        refresh();
-      }
+      const prior = bonusRequests(name).find(r => r.key === key);
+      if (!prior) return;
+      await readReceipt(prior, line);
+      if (!current()) return;
+      retireBonusRequest(name, prior);
+      setError('');
+      refresh();
     } catch (e) {
-      if (current()) setError(e instanceof ApiError && e.status === 404 ? '原申请尚无可查回执，请按原输入重试' : message(e));
+      if (current()) {
+        if (e instanceof ApiError && (e.status === 401 || e.status === 403)) blockSheet?.();
+        else refresh();
+        setError(e instanceof ApiError && e.status === 404 ? '当前查不到原申请，请核对工作表和原输入。' : message(e));
+      }
     } finally {
       active.current = false;
-      if (current()) setBusy(false);
+      setBusy(false);
     }
   }
-  async function save(input: Command) {
+  async function verifyLine(input: Command) {
+    const sheet = unwrap(await api.GET(detail, { params: { path: { id }, query: { passive: true } } }));
+    const row = sheet.lines.find(l => l.id === input.lineId);
+    const duty = ['CORRECT', 'WITHDRAW', 'GRANT'].includes(input.action) ? 'grant'
+      : ['RESERVE', 'RELEASE'].includes(input.action) ? 'allocate' : 'manage';
+    if (sheet.cycle.id !== id || !row || !sheet.actions?.includes(duty) ||
+        (input.action === 'CORRECT' || input.action === 'WITHDRAW') && !mayCorrectGrant(row) ||
+        input.action === 'EXIT' && row.state === 'RESERVED' && !sheet.actions.includes('allocate') ||
+        row.rosterVersion !== input.expectedRoster || row.allocationVersion !== input.expectedAllocation)
+      throw Error('原申请仍待查明，请核对当前行及可办事项。');
+  }
+  async function save(input: Command, another = false) {
     if (active.current) return;
+    let current: () => boolean;
+    try { current = guard(); } catch { setError('请先检查浏览器存储。'); return; }
     active.current = true;
     setBusy(true);
     setError('');
-    const current = sessionGuard();
+    clearOffer();
     const name = prefix + (input.lineId || input.action);
-    let sent = false;
+    let sent: BonusLocator | undefined;
+    let replay = false;
     try {
       const raw = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(input)));
-      const signature = Array.from(new Uint8Array(raw), (n) => n.toString(16).padStart(2, '0')).join('');
-      const saved = sessionStorage.getItem(name);
-      const prior = saved ? (JSON.parse(saved) as { key: string; signature: string }) : undefined;
+      const signature = Array.from(new Uint8Array(raw), n => n.toString(16).padStart(2, '0')).join('');
+      if (!current()) return;
+      const waiting = bonusRequests(name);
+      const snapshot = JSON.stringify(waiting);
+      const prior = waiting.find(row => row.signature === signature) ?? waiting.at(-1);
+      const change = input.lineId && (input.action === 'CORRECT' || input.action === 'WITHDRAW');
+      if (another && (!change || !prior || prior.signature === signature || !offer ||
+          offer.line !== input.lineId || offer.prior !== prior.key || offer.signature !== signature || offer.pending !== snapshot))
+        throw Error('输入或待查申请已变化，请重新核对。');
       if (prior) {
+        replay = prior.signature === signature;
+        let result: Models['BonusReceipt'] | undefined;
         try {
-          const result = unwrap(
-            await api.GET('/api/v1/compensation/bonus-receipts/{key}', {
-              params: { path: { key: prior.key } },
-            }),
-          );
+          result = await readReceipt(prior, input.lineId);
+        } catch (e) {
           if (!current()) return;
-          sessionStorage.removeItem(name);
+          if (!(e instanceof ApiError && e.status === 404)) throw e;
+        }
+        if (!current()) return;
+        if (result) {
+          retireBonusRequest(name, prior);
           refresh();
-          if (prior.signature === signature) return result;
+          if (replay) return result;
           setError('上一笔已办理，请核对最新结果后提交本次修改');
           return;
-        } catch (e) {
-          if (!(e instanceof ApiError && e.status === 404)) throw e;
-          if (prior.signature !== signature) {
-            setError('上一笔尚无可查回执，请按原输入重试');
-            return;
+        }
+        if (!replay && !another) {
+          // A 404 alone cannot prove non-delivery. Refresh for the
+          // operator's review, without sending the changed request.
+          if (change && input.lineId)
+            setOffer({ line: input.lineId, prior: prior.key, signature, pending: snapshot });
+          setError('当前查不到上一笔回执，请核对工作表和原输入。');
+          refresh();
+          return;
+        }
+        if (id && input.lineId) {
+          try { await verifyLine(input); }
+          catch (e) {
+            if (current()) blockSheet?.();
+            throw e;
           }
         }
       }
       if (!current()) return;
-      const key = prior?.key || crypto.randomUUID(),
-        header = { 'X-CSRF-Token': session.csrf, 'Idempotency-Key': key };
-      sessionStorage.setItem(name, JSON.stringify({ key, signature }));
-      sent = true;
+      if (snapshot !== JSON.stringify(bonusRequests(name))) throw Error('待查申请已变化，请重新核对。');
+      const request = replay && prior ? prior : { key: crypto.randomUUID(), signature, action: input.action };
+      if (!replay) storeBonusRequests(name, [...waiting, request]);
+      const header = { 'X-CSRF-Token': session.csrf, 'Idempotency-Key': request.key };
+      sent = request;
       const result = unwrap(
         id
           ? await api.POST(detail, { params: { path: { id }, header }, body: input })
           : await api.POST(endpoint, { params: { header }, body: input }),
       );
       if (!current()) return;
-      sessionStorage.removeItem(name);
+      match(result, input.lineId, input.action);
+      retireBonusRequest(name, request);
       refresh();
       return result;
     } catch (e) {
       if (current()) {
         setError(message(e));
+        if (!sent && e instanceof ApiError && (e.status === 401 || e.status === 403)) blockSheet?.();
         if (sent && e instanceof ApiError && [400, 401, 403, 404, 409, 422].includes(e.status)) {
-          sessionStorage.removeItem(name);
+          if (!replay) {
+            try { retireBonusRequest(name, sent); } catch { setError('请保留原号，稍后再查。'); }
+          }
           refresh();
         }
       }
     } finally {
       active.current = false;
-      if (current()) setBusy(false);
+      setBusy(false);
     }
   }
-  return { error, setError, busy, save, hasPending, checkLine };
+  return { error, setError, busy, save, hasPending, pending, checkLine, offer, clearOffer };
 }
 const dateLabels = {
   periodFrom: '考核起日',
@@ -457,12 +545,41 @@ export function BonusSheet({ session }: { session: Session }) {
     selected = params.get('line') || '',
     navigate = useNavigate(),
     location = useLocation();
-  const passive = useRef(false);
+  const visit = JSON.stringify([session.instanceId, session.subjectId, id]);
+  const lastVisit = useRef<string | undefined>(undefined);
+  const [suspended, suspend] = useState(false), [generation, advance] = useState(0);
+  const [blocked, block] = useState(false);
+  const resume = () => {
+    block(false);
+    suspend(false);
+    advance(i => i + 1);
+  };
+  // Do not accept an earlier visit's worksheet or historical rows after
+  // a blur, even if blur and focus were dispatched in a single task.
+  useLayoutEffect(() => {
+    const hide = () => { suspend(true); sequence.current++; setPreview(undefined); };
+    const show = () => { if (document.visibilityState === 'visible') resume(); };
+    const visibility = () => { if (document.visibilityState !== 'visible') hide(); else show(); };
+    const restored = (event: PageTransitionEvent) => { if (event.persisted) { hide(); show(); } };
+    window.addEventListener('blur', hide);
+    window.addEventListener('focus', show);
+    window.addEventListener('pagehide', hide);
+    window.addEventListener('pageshow', restored);
+    document.addEventListener('visibilitychange', visibility);
+    return () => {
+      window.removeEventListener('blur', hide);
+      window.removeEventListener('focus', show);
+      window.removeEventListener('pagehide', hide);
+      window.removeEventListener('pageshow', restored);
+      document.removeEventListener('visibilitychange', visibility);
+    };
+  }, []);
+  const worksheet = suspended || blocked ? undefined : JSON.stringify([visit, generation]);
   const view = useRead(
-      session.subjectId + id,
+      worksheet,
       () => {
-        const background = passive.current;
-        passive.current = false;
+        const background = lastVisit.current === visit;
+        lastVisit.current = visit;
         return api.GET(detail, { params: { path: { id }, query: { passive: background } } }).then(unwrap);
       },
       'retain',
@@ -471,7 +588,7 @@ export function BonusSheet({ session }: { session: Session }) {
   const line = sheet?.lines.find((l) => l.id === selected);
   const original = params.has('version');
   const history = useRead(
-    line ? line.id + '/' + line.rosterVersion : undefined,
+    line ? JSON.stringify([worksheet, line.id, line.rosterVersion]) : undefined,
     () =>
       api
         .GET('/api/v1/compensation/bonus-cycles/{id}/lines/{line}/history', {
@@ -490,9 +607,18 @@ export function BonusSheet({ session }: { session: Session }) {
     [preview, setPreview] = useState<Basis>();
   const [dirty, setDirty] = useState(false);
   const mode = editor?.action ?? '';
-  const cmd = useBonusSave(session, id, view.invalidate);
+  // The history query can observe a later withdrawal of worksheet
+  // permission. An unavailable historical version (404) alone does
+  // not invalidate the authorized current worksheet.
+  const deniedRead = history.status === 401 || history.status === 403 ||
+    view.status === 401 || view.status === 403 || view.status === 404;
+  const cmd = useBonusSave(session, id, () => {
+    view.invalidate();
+    history.invalidate();
+  }, JSON.stringify([location.key, selected, worksheet, deniedRead, !!(sheet && selected && !line)]), editor, () => block(true));
   const sequence = useRef(0);
   const cancel = () => {
+    cmd.clearOffer();
     sequence.current++;
     setEditor(undefined);
     setPreview(undefined);
@@ -501,8 +627,11 @@ export function BonusSheet({ session }: { session: Session }) {
   const exit = useDraftExit(dirty, () => false, cancel);
   const title = sheet?.cycle.name || '年度奖金工作表';
   usePageTitle(title);
-  useEffect(() => {
-    if (view.status === 403 || view.status === 404 || (sheet && selected && !line) ||
+  const grantMode = mode === 'CORRECT' || mode === 'WITHDRAW';
+  const grantAllowed = !!sheet?.actions?.includes('grant') && mayCorrectGrant(line);
+  useLayoutEffect(() => {
+    if (deniedRead) block(true);
+    if (blocked || deniedRead || grantMode && sheet && !grantAllowed || (sheet && selected && !line) ||
         (editor?.line && editor.line.lineId !== selected)) {
       cancel();
       setAmount('');
@@ -511,11 +640,10 @@ export function BonusSheet({ session }: { session: Session }) {
       setReason('');
       setRef('');
     }
-  }, [view.status, sheet, selected, line, editor]);
+  }, [deniedRead, sheet, selected, line, editor, blocked, grantMode, grantAllowed]);
   useEffect(() => {
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
-        passive.current = true;
         view.refresh();
         if (selected) history.refresh();
       }
@@ -547,12 +675,16 @@ export function BonusSheet({ session }: { session: Session }) {
     cmd.setError('');
   };
   const change = (fn: (s: string) => void, value: string) => {
+    if (cmd.busy) return;
+    cmd.clearOffer();
     sequence.current++;
     fn(value);
     setPreview(undefined);
     setDirty(true);
   };
-  async function submit(action: string) {
+  async function submit(action: string, another = false) {
+    if (!sheet || cmd.busy || (action === 'CORRECT' || action === 'WITHDRAW') &&
+        (!grantAllowed || !editor?.line || editor.line.lineId !== selected)) return;
     const input: Command = action === 'CLOSE' || isFundingAction(action)
       ? { action }
       : { action, ...(editor?.line ?? (line && lineVersion(line))) };
@@ -584,14 +716,22 @@ export function BonusSheet({ session }: { session: Session }) {
       if (['TRANSFER', 'RETURN', 'RESERVE'].includes(action)) input.departmentPool = pool;
       if (['RESERVE', 'CORRECT', 'WITHDRAW', 'EXIT'].includes(action)) input.reason = reason;
       if (action === 'CORRECT') input.assignmentId = payer;
-      if (await cmd.save(input)) cancel();
+      if (await cmd.save(input, another)) cancel();
     } catch (e) {
       cmd.setError(message(e));
     }
   }
   const acts = sheet?.actions || [];
   const open = !sheet?.cycle.closedAt;
-  const pendingLines = sheet?.lines.some(l => cmd.hasPending(l.id));
+  // Only grant corrections and withdrawals remain available after
+  // close. Keep untyped legacy numbers available on terminal lines.
+  // Only the server can decide that the entire cycle is ready to close.
+  const pendingLines = sheet?.lines.some(l => {
+    if (!cmd.hasPending(l.id)) return false;
+    const rows = cmd.pending(l.id);
+    return !['GRANTED', 'WITHDRAWN'].includes(l.state) || rows.length === 0 ||
+      rows.some(r => r.action !== undefined && r.action !== 'CORRECT' && r.action !== 'WITHDRAW');
+  });
   const grantRevisions = params.getAll('grantRevision');
   const grantRevision = grantRevisions[0];
   const rosterVersion = Number(params.get('version'));
@@ -604,7 +744,7 @@ export function BonusSheet({ session }: { session: Session }) {
     editor?.line && line && editor.line.lineId === line.id &&
     (editor.line.expectedRoster !== line.rosterVersion || editor.line.expectedAllocation !== line.allocationVersion);
   const canContinue = mode === 'CORRECT' || mode === 'WITHDRAW'
-    ? line?.state === 'GRANTED' && line.impact?.status !== 'IN_FLIGHT' && acts.includes('grant')
+    ? mayCorrectGrant(line) && acts.includes('grant')
     : open && !line?.grantId && line?.state !== 'EXITED' &&
       (mode === 'FREEZE' || mode === 'EXIT' ? acts.includes('manage') : acts.includes('allocate') && !line?.basis.issue);
   const poolDepartment = line?.basis.posts.find(
@@ -634,6 +774,7 @@ export function BonusSheet({ session }: { session: Session }) {
     >
       <Stack spacing={2} sx={group}>
         {(view.error || cmd.error) && <Alert severity="error">{view.error || cmd.error}</Alert>}
+        {blocked && !suspended && <Button onClick={resume}>重新核对工作表</Button>}
         {sheet && (
           <>
             <Typography>
@@ -670,6 +811,7 @@ export function BonusSheet({ session }: { session: Session }) {
                     }}
                     label="部门预算池"
                     value={pool}
+                    disabled={cmd.busy}
                     onChange={(e) => change(setPool, e.target.value)}
                   >
                     {sheet.pools?.map((p) => (
@@ -682,11 +824,13 @@ export function BonusSheet({ session }: { session: Session }) {
                 <ObjectTextField
                   label="拨付原号"
                   value={ref}
+                  disabled={cmd.busy}
                   onChange={(e) => change(setRef, e.target.value)}
                 />
                 <ObjectTextField
                   label="本次拨付（元）"
                   value={amount}
+                  disabled={cmd.busy}
                   onChange={(e) => change(setAmount, e.target.value)}
                 />
                 <Button disabled={cmd.busy} onClick={() => submit(mode)}>
@@ -750,9 +894,11 @@ export function BonusSheet({ session }: { session: Session }) {
                   {line.name} · 名单第 {line.rosterVersion} 版
                 </Typography>
                 {open && line.closeIssue && acts.includes('manage') && <Typography>结案待办 · {line.closeIssue}</Typography>}
-                {!cmd.busy && cmd.hasPending(line.id) && (
-                  <Button onClick={() => cmd.checkLine(line.id)}>按原号查明本行结果</Button>
-                )}
+                {!cmd.busy && cmd.pending(line.id).map((entry, index, items) => (
+                  <Button key={entry.key} onClick={() => cmd.checkLine(line.id, entry.key)}>
+                    {items.length === 1 ? '按原号查明本行结果' : '查明申请 ' + entry.key}
+                  </Button>
+                ))}
                 <BasisDetails basis={line.basis} />
                 {line.state === 'EXITED' && <Typography>退出依据　{line.reason}</Typography>}
                 {line.state !== 'DRAFT' && line.state !== 'EXITED' && (
@@ -854,6 +1000,7 @@ export function BonusSheet({ session }: { session: Session }) {
                       }}
                       label="发薪任职"
                       value={payer}
+                      disabled={cmd.busy}
                       onChange={(e) => change(setPayer, e.target.value)}
                     >
                       <MenuItem value="">按制度取唯一合格任职</MenuItem>
@@ -870,11 +1017,13 @@ export function BonusSheet({ session }: { session: Session }) {
                         <ObjectTextField
                           label="合成绩效系数"
                           value={coef}
+                          disabled={cmd.busy}
                           onChange={(e) => change(setCoef, e.target.value)}
                         />
                         <ObjectTextField
                           label="合成样本来源及版本"
                           value={ref}
+                          disabled={cmd.busy}
                           onChange={(e) => change(setRef, e.target.value)}
                         />
                       </>
@@ -894,17 +1043,18 @@ export function BonusSheet({ session }: { session: Session }) {
                 {open && mode === 'EXIT' && (
                   <>
                     {line.state === 'RESERVED' && <Typography>退出同时释放本行预占 {money(line.amountCents)} 元</Typography>}
-                    <ObjectTextField label="退出依据" value={reason} onChange={(e) => change(setReason, e.target.value)} />
+                    <ObjectTextField label="退出依据" value={reason} disabled={cmd.busy} onChange={(e) => change(setReason, e.target.value)} />
                     <Button disabled={cmd.busy} onClick={() => submit('EXIT')}>保存退出</Button>
                   </>
                 )}
-                {['CORRECT', 'WITHDRAW'].includes(mode) && (
+                {grantMode && grantAllowed && editor?.line?.lineId === line.id && (
                   <>
                     {mode === 'CORRECT' && (
                       <>
                         <ObjectTextField
                           label="更正后奖金（元）"
                           value={amount}
+                          disabled={cmd.busy}
                           onChange={(e) => change(setAmount, e.target.value)}
                         />
                         <ObjectTextField
@@ -917,6 +1067,7 @@ export function BonusSheet({ session }: { session: Session }) {
                           }}
                           label="承接发薪任职"
                           value={payer}
+                          disabled={cmd.busy}
                           onChange={(e) => change(setPayer, e.target.value)}
                         >
                           {line.payAssignments?.map((p) => (
@@ -930,6 +1081,7 @@ export function BonusSheet({ session }: { session: Session }) {
                     <ObjectTextField
                       label="撤改依据"
                       value={reason}
+                      disabled={cmd.busy}
                       onChange={(e) => change(setReason, e.target.value)}
                     />
                     {acts.includes('statement') && line.impact && line.impact.status !== 'UNCONSUMED' && (
@@ -948,6 +1100,12 @@ export function BonusSheet({ session }: { session: Session }) {
                         }}
                       />
                     )}
+                    {cmd.offer?.line === line.id && !versionChanged && (
+                      <Alert severity="warning">
+                        原申请 {cmd.offer.prior} 的办理结果仍待查明。本次输入与原申请不同。
+                        <Button disabled={cmd.busy} onClick={() => submit(mode, true)}>保留原号，另办本次申请</Button>
+                      </Alert>
+                    )}
                     <Button disabled={cmd.busy} onClick={() => submit(mode)}>
                       {mode === 'CORRECT' ? '保存授予更正' : '确认撤回授予'}
                     </Button>
@@ -964,6 +1122,7 @@ export function BonusSheet({ session }: { session: Session }) {
                         }}
                         label="占用预算池"
                         value={pool}
+                        disabled={cmd.busy}
                         onChange={(e) => change(setPool, e.target.value)}
                       >
                         <MenuItem value="">周期额度</MenuItem>
@@ -975,11 +1134,13 @@ export function BonusSheet({ session }: { session: Session }) {
                     <ObjectTextField
                       label="最终分配（元）"
                       value={amount}
+                      disabled={cmd.busy}
                       onChange={(e) => change(setAmount, e.target.value)}
                     />
                     <ObjectTextField
                       label="改额依据"
                       value={reason}
+                      disabled={cmd.busy}
                       onChange={(e) => change(setReason, e.target.value)}
                     />
                     <Button disabled={cmd.busy} onClick={() => submit('RESERVE')}>
