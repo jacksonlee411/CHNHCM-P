@@ -7820,6 +7820,46 @@
             ]
           },
           {
+            "entry": "单发配对现头 / checkPairedHead",
+            "source": "internal/contexts/payroll/infra/postgres/bonus_check.go",
+            "test_file": "internal/bootstrap/bonus_authority_integration_test.go",
+            "test": "TestSeparateBonusSegments327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "同人同工资期候选总数及现头、直接前件定位累计访问候选行数（按本人候选数）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 3,
+                "limit": 3
+              },
+              {
+                "size": 3,
+                "observed": 5,
+                "limit": 5
+              }
+            ]
+          },
+          {
+            "entry": "单发无配对现头 / checkUnpairedHead",
+            "source": "internal/contexts/payroll/infra/postgres/bonus_check.go",
+            "test_file": "internal/bootstrap/bonus_authority_integration_test.go",
+            "test": "TestSeparateBonusSegments327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "清单排除已受理新件的驱动调用次数及暖往返次数（按一笔或三笔授予，与 TestSeparateBonusRecovery327 合验）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 3,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
             "entry": "单发准备 / payroll",
             "source": "internal/contexts/payroll/infra/postgres/attribution.go",
             "test_file": "internal/bootstrap/bonus_authority_integration_test.go",

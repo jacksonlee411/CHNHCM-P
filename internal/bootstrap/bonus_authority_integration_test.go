@@ -270,6 +270,12 @@ func checkBonusRecovery327(t *testing.T, count int) {
 		retry := f.NewID()
 		func() {
 			defer d.maskPair327()()
+			d.trace.headCalls[0].Store(0)
+			activity := sessionTimes326(x.b)
+			if denied := x.b.call("POST", wages+"bonus-statement", query, retry, 409); denied["code"] != "M10_CONFLICT" || activity != sessionTimes326(x.b) {
+				t.Fatal("无配对标记却交付清单或计活")
+			}
+			d.measureHead327(3, 0)
 			d.rejectHead327(wages, query, in, retry, bonusCounts327("saved_pair327", "assessment", "obligation"))
 		}()
 		candidate = x.b.call("POST", wages+"prepare", in, retry, 200)

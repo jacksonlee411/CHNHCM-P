@@ -606,7 +606,7 @@ func (d *bonusOffices327) measureHead327(grants, which int) {
 	if which == 1 && q.Args[9].(int) > 1 {
 		byKey++
 	}
-	if _, ok := seen["settlement_candidate"]; !ok || seen["settlement_candidate"] > float64(size+byKey) || seen["candidate_original"] > float64(byKey) || seen["bonus_statement"] > float64(size+byKey) {
+	if _, ok := seen["settlement_candidate"]; !ok || seen["settlement_candidate"] > float64(size+byKey) || seen["candidate_original"] > float64(byKey) || seen["bonus_statement"] > float64(size+byKey) || seen["bonus_review_scope"] > float64(size) {
 		t.Fatal("受理原件访问超限", grants, size, seen)
 	}
 	for pass := 0; pass < 2; pass++ {
@@ -614,7 +614,17 @@ func (d *bonusOffices327) measureHead327(grants, which int) {
 		calls, sql := tr.calls.Load(), tr.sql.Load()
 		rows, e := conn.Query(h.ctx, q.SQL, q.Args...)
 		must(t, e)
-		if !rows.Next() || rows.Next() {
+		if !rows.Next() {
+			t.Fatal("受理原件未定位")
+		}
+		if which == 0 {
+			var accepted bool
+			must(t, rows.Scan(&accepted))
+			if accepted != (size > 0) {
+				t.Fatal("本例未检出本人已受理的原件或串入他人", size, accepted)
+			}
+		}
+		if rows.Next() {
 			t.Fatal("受理原件定位不唯一")
 		}
 		must(t, rows.Err())
