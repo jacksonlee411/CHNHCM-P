@@ -6673,6 +6673,46 @@
                 "limit": 4
               }
             ]
+          },
+          {
+            "entry": "区划初始化 / 续办",
+            "source": "internal/contexts/organization/application/geoarea/catalog.go",
+            "test_file": "internal/bootstrap/geoarea327_integration_test.go",
+            "test": "TestGeoAreaAuthorization327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "ReadGrants 调用次数",
+            "samples": [
+              {
+                "size": 224,
+                "observed": 23,
+                "limit": 23
+              },
+              {
+                "size": 234,
+                "observed": 23,
+                "limit": 23
+              }
+            ]
+          },
+          {
+            "entry": "区划初始化 / 已发布重送",
+            "source": "internal/contexts/organization/application/geoarea/catalog.go",
+            "test_file": "internal/bootstrap/geoarea327_integration_test.go",
+            "test": "TestGeoAreaAuthorization327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "ReadGrants 调用次数",
+            "samples": [
+              {
+                "size": 224,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 234,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
           }
         ]
       },

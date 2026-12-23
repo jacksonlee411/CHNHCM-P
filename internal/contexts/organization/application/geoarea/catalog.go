@@ -22,6 +22,22 @@ type Mapping struct {
 	Origin   d.Origin
 }
 
+func catalogFields() []string {
+	return []string{"code", "scheme", "nature", "level", "countryRegionId", "parentAreaId", "name", "effectiveDate", "operationType", "operationReason"}
+}
+
+func requireCatalog(ctx context.Context, u Unit) error {
+	// This deployment command targets a known package. Report missing
+	// authority separately from a missing business object or source.
+	for _, action := range []string{"read", "history.read"} {
+		if _, e := require(ctx, u, action, nil); e != nil {
+			return e
+		}
+	}
+	_, e := require(ctx, u, "create", catalogFields())
+	return e
+}
+
 func (s Service) InitializeCatalog(ctx context.Context, c access.Credentials, p CatalogPublication, commands []org.GeoAreaCommand) error {
 	if p.Count != len(commands) || p.Count != map[string]int{"CN": 3209, "HK": 21, "TW": 390, "MO": 10}[p.CountryCode] || p.Count == 0 {
 		return fault("M02_INVALID_INPUT", "", "区域目录包不完整")
@@ -42,21 +58,10 @@ func (s Service) InitializeCatalog(ctx context.Context, c access.Credentials, p 
 	if e != nil {
 		return e
 	}
-	check := func(u Unit) error {
-		// This deployment command targets a known package. Report missing
-		// authority separately from a missing business object or source.
-		for _, action := range []string{"read", "history.read"} {
-			if _, e := require(ctx, u, action, nil); e != nil {
-				return e
-			}
-		}
-		_, e := require(ctx, u, "create", []string{"code", "scheme", "nature", "level", "countryRegionId", "parentAreaId", "name", "effectiveDate", "operationType", "operationReason"})
-		return e
-	}
 	complete := false
 	existing := []Mapping{}
 	if e = s.read(ctx, c, func(u Unit) error {
-		if e := check(u); e != nil {
+		if e := requireCatalog(ctx, u); e != nil {
 			return e
 		}
 		var e error
@@ -88,36 +93,18 @@ func (s Service) InitializeCatalog(ctx context.Context, c access.Credentials, p 
 		// A closed not_applied submission is immutable. Its next deterministic ID
 		// is the same on every process restart and concurrent initializer.
 		for {
-			closed := false
-			if e = s.read(ctx, c, func(u Unit) error {
-				if e := check(u); e != nil {
-					return e
-				}
-				v, e := u.FindResult(ctx, cmd.SubmissionID)
-				if e != nil {
-					return e
-				}
-				if v != nil {
-					if v.DecodeError != nil {
-						return v.DecodeError
-					}
-					closed = v.Result.Outcome == "not_applied"
-				}
-				return nil
-			}); e != nil {
-				return e
+			result, err := s.maintain(ctx, c, cmd)
+			if err != nil {
+				return err
 			}
-			if !closed {
+			if result.Outcome != "not_applied" {
 				break
 			}
 			cmd.SubmissionID = stableSubmissionID("geoarea.resume:" + cmd.SubmissionID)
 		}
-		if _, e = s.maintain(ctx, c, cmd); e != nil {
-			return e
-		}
 	}
 	return s.Store.WithinGeoAreaWrite(ctx, c, func(u Unit) error {
-		if e := check(u); e != nil {
+		if e := requireCatalog(ctx, u); e != nil {
 			return e
 		}
 		if e := u.PublishCatalog(ctx, p, expected); e != nil {

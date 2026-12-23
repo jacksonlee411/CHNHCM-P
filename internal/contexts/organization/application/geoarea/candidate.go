@@ -84,7 +84,7 @@ func metadata(cmd org.GeoAreaCommand) (Terminal, []string, error) {
 	switch cmd.Action {
 	case "CREATE":
 		t.ObjectID = cmd.Import.ID
-		fields = []string{"code", "name", "effectiveDate", "operationType", "operationReason"}
+		fields = catalogFields()
 		if !foundation.ValidID(t.ObjectID) {
 			return t, nil, fault("M02_INVALID_INPUT", "", "来源对象标识无效")
 		}
