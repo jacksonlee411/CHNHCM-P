@@ -434,7 +434,7 @@ func TestSeparateBonusDesk327(t *testing.T) {
 		t.Log("待办张数、主动及被动调用、被动活动", n, activeCalls, passiveCalls, d.trace.touches.Load())
 	}
 	prefix := x.term + "/settlement/"
-	x.b.call("POST", prefix+"confirm", planBody{"periodId": period, "candidateId": first}, f.NewID(), 200)
+	initial := x.b.call("POST", prefix+"confirm", planBody{"periodId": period, "candidateId": first}, f.NewID(), 200)
 	doc := d.statement(prefix+"bonus-statement", planBody{"periodId": period}, 2000000)
 	d.issue(doc, 2, 10000, 0, 0)
 	next := x.b.call("POST", prefix+"prepare", planBody{"periodId": period, "bonusOnly": true}, f.NewID(), 200)
@@ -459,4 +459,24 @@ func TestSeparateBonusDesk327(t *testing.T) {
 	}
 	t.Log("不改授予换证，封存、旧候选与新待办分别判断")
 	d.trace.check(x, start, 1, true)
+	body := planBody{"periodId": period, "candidateId": next["id"]}
+	key := f.NewID()
+	seal := func() planBody { return x.b.call("POST", prefix+"confirm", body, key, 200) }
+	changed := seal()
+	if initial["netCents"] != 2000000.0 || changed["netCents"] != 1990000.0 || changed["netDeltaCents"] != -10000.0 ||
+		changed["grossDeltaCents"] != 0.0 || changed["previous"] != initial["id"] || changed["candidateId"] != next["id"] ||
+		changed["id"] == initial["id"] || changed["id"] == nil || !reflect.DeepEqual(changed, seal()) {
+		t.Fatal("同额换证后原号、前件与税后差额", initial["id"], changed["previous"], changed["netCents"], changed["netDeltaCents"])
+	}
+	if x.f.scalar(`SELECT count(*) FROM payroll.bonus_statement n
+		JOIN payroll.bonus_statement o ON o.instance_id=n.instance_id AND o.tax_original=n.prior_tax_original
+		  AND o.contribution_original=n.prior_contribution_original
+		JOIN tax.bonus_source a ON a.instance_id=n.instance_id AND a.original_id=n.tax_original AND a.pair_id=n.pair_id
+		JOIN contribution.bonus_source c ON c.instance_id=n.instance_id AND c.original_id=n.contribution_original AND c.pair_id=n.pair_id
+		WHERE o.candidate_id=$1 AND n.candidate_id=$2 AND n.statement_hash=$3 AND a.source_version=2 AND c.source_version=2`, first, next["id"], doc.Digest) != 1 ||
+		x.f.scalar("SELECT count(*) FROM compensation.bonus_grant_revision") != 0 ||
+		x.f.scalar("SELECT count(*) FROM payroll.bonus_consumption") != 1 {
+		t.Fatal("同额换证的原双证、后继、授予或消费不符")
+	}
+	t.Log("同额换证封存及同号查回，税前 20000 元，税后 19900 元，净差额 -100 元，授予未更正，单次消费")
 }

@@ -153,10 +153,18 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 		var got tax.Source
 		key := next()
 		cmd := tax.SourceCommand{Action: "create", SourceValue: v}
-		for range 2 {
+		verifyOpening := splitDeclarations && kind == "opening" && v.Opening.Origin == "TAX06"
+		if verifyOpening {
+			rejectOpening327(t, h, &s, permit, subject, f.NewID(), cmd, "重复来源行", app)
+			rejectOpening327(t, h, &s, permit, subject, f.NewID(), cmd, "一月负收入", app)
+		}
+		for attempt := range 2 {
+			if verifyOpening && attempt == 1 {
+				rejectOpening327(t, h, &s, permit, subject, key, cmd, "同号异额", app)
+			}
 			must(t, app(func(ctx context.Context) error {
 				row, e := s.Maintain(ctx, permit, subject, key, kind, cmd)
-				if got.ID != "" && row.Revision != got.Revision {
+				if got.ID != "" && (row.Revision != got.Revision || row.ID != got.ID) {
 					return errors.New("changed source on retry")
 				}
 				got = row
@@ -271,6 +279,8 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 	var adopted []string
 	adoption := deductionSeries327{h: h, s: &s, channel: payStore, operator: subject, permit: permit, freshUntilAppend: race == "adoption-fresh"}
 	var previous string
+	var julyPlan tax.Plan
+	var julyProof taxdb.ContributionBasis
 	var out07, out08a paydb.LocalReversal
 	var augPeriod, augResult string
 	var netSum int64
@@ -510,6 +520,11 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 				t.Fatal("追加对照", month, e)
 			}
 			ledger(v, prior, "confirmed")
+			if splitDeclarations && i == 1 {
+				// This exact plan, period, predecessor and contribution
+				// evidence just succeeded against the July ledger.
+				julyPlan, julyProof = plan, proof
+			}
 			plan.PlannedDate = month + "-25"
 			e = app(func(ctx context.Context) error {
 				_, e := s.Assess(ctx, subject, "test", next(), other)
@@ -531,6 +546,29 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 				return [5]int{h.scalar("SELECT count(*) FROM tax.regular_assessment"), h.scalar("SELECT count(*) FROM tax.command_receipt"), h.scalar("SELECT count(*) FROM tax.promise"), h.scalar("SELECT count(*) FROM tax.ledger_entry"), h.scalar("SELECT count(*) FROM tax.payment_use")}
 			}
 			before = totals()
+			if splitDeclarations {
+				currentPlan, currentProof := plan, proof
+				plan, proof = julyPlan, julyProof
+				late := input
+				late.Proposal, late.Revision = plan.ID, plan.Revision
+				if plan.Month != "2025-07" || plan.PlannedDate != "2025-07-29" || plan.Previous == "" || plan.Period == currentPlan.Period || late.ExpectedVersion != 3 || plan.Lines[0].Cents != 200000 {
+					t.Fatal("倒录的七月原拟发、前件或累计账版本不符")
+				}
+				e := app(func(ctx context.Context) error {
+					ref, e := s.Assess(ctx, subject, "test", next(), late)
+					if ref.ID != "" || ref.Member != "" {
+						t.Fatal("倒录返回成功件", ref.ID)
+					}
+					return e
+				})
+				var fault *f.Fault
+				if !errors.As(e, &fault) || fault.Status != 409 || fault.Code != "M11_REGULAR_BASIS" || totals() != before {
+					t.Fatal("八月确认后倒录七月未按时序拒绝或新增办理", e)
+				}
+				plan, proof = currentPlan, currentProof
+				ledger(3, 106800, "confirmed")
+				t.Log("八月已确认，按七月原期、前件和同一拟发倒录 2000 元，当前账版 3，拒绝且五表不增")
+			}
 			err := admin(func(ctx context.Context) error {
 				if e := payStore.ImportLocalReversal(ctx, out07); e != nil {
 					return e
@@ -1517,4 +1555,50 @@ func checkOtherWithholding327(t *testing.T, ctx context.Context, s *taxdb.Regula
 		}
 		t.Log("第一主体六月已享3000元，第二主体同月同项期初拒绝，回执与两账无新增", proof, fault.Code)
 	}
+}
+
+// Compare all persisted rows, not only counts. The malformed statements
+// precede the valid opening so that a uniqueness check cannot mask them.
+func rejectOpening327(t *testing.T, h *fixture, s *taxdb.RegularStore, permit taxdb.SourceAccess, subject, key string, cmd tax.SourceCommand, reason string, app func(func(context.Context) error) error) {
+	t.Helper()
+	snapshot := func() (data [5][]string) {
+		for i, table := range []string{"command_receipt", "source_record", "ledger", "opening", "opening_month"} {
+			must(t, h.admin.QueryRow(h.ctx, "SELECT ARRAY(SELECT r::text FROM tax."+table+" r ORDER BY r::text)").Scan(&data[i]))
+		}
+		return
+	}
+	before := snapshot()
+	v := *cmd.Opening
+	v.Months = slices.Clone(v.Months)
+	cmd.Opening = &v
+	if len(v.Months) != 6 || v.Origin != "TAX06" {
+		t.Fatal("个税期初样本不符")
+	}
+	code := "M11_REGULAR_BASIS"
+	switch reason {
+	case "重复来源行":
+		v.Months[5].Line = v.Months[0].Line
+	case "一月负收入":
+		v.Months[0].Income = taxValue(int64(-1))
+	case "同号异额":
+		if len(before[3]) != 1 || len(before[4]) != 6 {
+			t.Fatal("期初或月份数不符")
+		}
+		v.Months[5].Income = taxValue(int64(800001))
+		code = "M11_PENDING"
+	default:
+		t.Fatal(reason)
+	}
+	err := app(func(ctx context.Context) error {
+		row, err := s.Maintain(ctx, permit, subject, key, "opening", cmd)
+		if row.ID != "" || row.Revision != "" {
+			t.Fatal("错误申请返回期初原件", reason)
+		}
+		return err
+	})
+	var fault *f.Fault
+	if !errors.As(err, &fault) || fault.Status != 409 || fault.Code != code || !reflect.DeepEqual(before, snapshot()) {
+		t.Fatal("期初未按原规则拒绝或五表变化", reason, err)
+	}
+	t.Log("个税期初拒绝，回执、来源、累计账、期初及月明细不变", reason, code)
 }
