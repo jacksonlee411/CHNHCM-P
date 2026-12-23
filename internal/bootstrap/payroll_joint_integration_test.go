@@ -1412,9 +1412,28 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			t.Log("freeze", lock, old.Revision, next.Revision, request.Expected, contributionRevision, release, "housing proof", housingProof.Revision, "proposal", proposeKey, actual.ID, "assessment", evalKey, assessment.ID)
 			return
 		}
+		if sample == jointStandard && n == 3 {
+			if prior == "" || len(adds) != 1 || !f.ValidID(element) || element == adds[0] {
+				t.Fatal("追加缺少原封存或原输入")
+			}
+			before := counts()
+			for _, wrong := range []string{element, id()} {
+				payload.Additional = []string{wrong}
+				refused, err := propose()
+				var fault *f.Fault
+				if !errors.As(err, &fault) || fault.Status != 409 || fault.Code != "M10_CONFLICT" || !reflect.DeepEqual(refused, p.Proposal{}) || counts() != before || db.scalar("SELECT count(*) FROM payroll.regular_receipt WHERE request_id=$1", proposeKey) != 0 {
+					t.Fatal("未知或错误追加来源未拒绝", err)
+				}
+			}
+			payload.Additional = adds
+			t.Log("同一前件及试算，元素号和无关号均拒，恢复真实追加号后沿用请求", proposeKey)
+		}
 		blocked("proposal", func() error { _, e := propose(); return e })
 		proposal, e := propose()
 		must(t, e)
+		if sample == jointStandard && n == 3 && db.scalar("SELECT count(*) FROM payroll.income_member WHERE proposal_id=$1 AND kind='add' AND source_id=$2 AND source_revision=$3 AND cents=200000", proposal.ID, adds[0], addRevision327) != 1 {
+			t.Fatal("原号恢复后未采用原追加输入")
+		}
 		t.Log("proposal", proposal.ID, proposal.Revision, proposal.Gross, proposal.Personal)
 		if sample == jointStandard && (n == 0 || n == 3) {
 			x.incomeEvidence327(credentials(clerk), c.QuoteRequest{Person: person, Month: month, Expected: contributionRevision, Assignments: posts, Purpose: "tax"}, prior, julyOriginal)
