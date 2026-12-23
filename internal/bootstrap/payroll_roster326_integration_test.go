@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"maps"
+	"math"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -204,18 +205,25 @@ func visits326(t *testing.T, rows pgx.Rows, table string) float64 {
 	return v
 }
 
-func planAccess326(t *testing.T, rows pgx.Rows, table string) (visits, tuples float64, loops int) {
+func planAccess326(t *testing.T, rows pgx.Rows, table string, readings ...map[string]float64) (visits, tuples float64, loops int) {
+	t.Helper()
+	return measurePlan326(t, rows, table, nil, readings...)
+}
+func measurePlan326(t *testing.T, rows pgx.Rows, table string, probe func(string, int, float64), readings ...map[string]float64) (visits, tuples float64, loops int) {
 	t.Helper()
 	type node struct {
-		Kind     string  `json:"Node Type"`
-		Index    string  `json:"Index Name"`
-		Filtered float64 `json:"Rows Removed by Filter"`
-		Table    string  `json:"Relation Name"`
-		Loops    int     `json:"Actual Loops"`
-		Rows     float64 `json:"Actual Rows"`
-		Hits     int     `json:"Shared Hit Blocks"`
-		Reads    int     `json:"Shared Read Blocks"`
-		Children []node  `json:"Plans"`
+		Kind         string  `json:"Node Type"`
+		CTE          string  `json:"CTE Name"`
+		Index        string  `json:"Index Name"`
+		Filtered     float64 `json:"Rows Removed by Filter"`
+		JoinFiltered float64 `json:"Rows Removed by Join Filter"`
+		Rechecked    float64 `json:"Rows Removed by Index Recheck"`
+		Table        string  `json:"Relation Name"`
+		Loops        int     `json:"Actual Loops"`
+		Rows         float64 `json:"Actual Rows"`
+		Hits         int     `json:"Shared Hit Blocks"`
+		Reads        int     `json:"Shared Read Blocks"`
+		Children     []node  `json:"Plans"`
 	}
 	type statement struct {
 		Root node    `json:"Plan"`
@@ -230,6 +238,31 @@ func planAccess326(t *testing.T, rows pgx.Rows, table string) (visits, tuples fl
 	var walk func(node)
 	walk = func(v node) {
 		t.Logf("plan %s table=%s rows=%.2f loops=%d hit=%d read=%d", v.Kind, v.Table, v.Rows, v.Loops, v.Hits, v.Reads)
+		if len(readings) > 0 && v.Index != "" {
+			t.Log("索引", v.Index)
+		}
+		if len(readings) > 0 && v.JoinFiltered+v.Rechecked+v.Filtered > 0 {
+			t.Logf("plan %s table=%s filter=%.2f recheck=%.2f join_filter=%.2f loops=%d", v.Kind, v.Table, v.Filtered, v.Rechecked, v.JoinFiltered, v.Loops)
+		}
+		if probe != nil && v.CTE != "" {
+			t.Log("中间结果", v.CTE, v.Rows, v.Loops)
+			probe("cte:"+v.CTE, v.Loops, v.Rows)
+		}
+		if probe != nil && v.Table != "" {
+			probe(v.Table, v.Loops, v.Rows)
+		}
+		if v.Table != "" && len(readings) == 1 {
+			// PG18 prints per-loop averages with two decimals. Recover
+			// each integer before adding output, filter and recheck counts.
+			for _, avg := range []float64{v.Rows, v.Filtered, v.Rechecked} {
+				n := float64(v.Loops)
+				lo, hi := math.Ceil((avg-0.005)*n-1e-9), math.Floor((avg+0.005)*n+1e-9)
+				if lo != hi {
+					t.Fatalf("执行计划节点 %s 均值 %.4f 循环 %d 无法唯一还原访问行数", v.Table, avg, v.Loops)
+				}
+				readings[0][v.Table] += hi
+			}
+		}
 		if v.Table == table || table == "query_target" && v.Index == "query_target_pkey" {
 			visits += float64(v.Loops) * max(1.0, v.Rows+v.Filtered)
 			tuples += float64(v.Loops) * (v.Rows + v.Filtered)

@@ -13,6 +13,9 @@ import (
 )
 
 type bonusTrace327 struct {
+	taxHead                                                                    atomic.Int64
+	whole, allowance, byAssignment, byRoster, withdrawals, allowPost, allowAll atomic.Int64
+	baseQuery, allowanceQuery, grantQuery                                      atomic.Pointer[pgx.TraceQueryStartData]
 	trace326
 	chainQuery                                                                                         atomic.Pointer[pgx.TraceQueryStartData]
 	chainReads, chainRows                                                                              atomic.Int64
@@ -36,6 +39,16 @@ type bonusStart327 struct {
 
 func (tr *bonusTrace327) begin() bonusStart327 {
 	tr.feed.Store(nil)
+	tr.baseQuery.Store(nil)
+	tr.grantQuery.Store(nil)
+	tr.allowanceQuery.Store(nil)
+	tr.allowPost.Store(0)
+	tr.allowAll.Store(0)
+	tr.whole.Store(0)
+	tr.byAssignment.Store(0)
+	tr.byRoster.Store(0)
+	tr.allowance.Store(0)
+	tr.withdrawals.Store(0)
 	tr.scopeQuery.Store(nil)
 	tr.historyQuery.Store(nil)
 	tr.chainQuery.Store(nil)
@@ -46,6 +59,7 @@ func (tr *bonusTrace327) begin() bonusStart327 {
 	tr.identities.Store(0)
 	tr.predecessors.Store(0)
 	tr.reads.Store(0)
+	tr.taxHead.Store(0)
 	tr.rows.Store(0)
 	tr.tax.Store(0)
 	tr.fee.Store(0)
@@ -78,11 +92,39 @@ func (tr *bonusTrace327) TraceQueryStart(ctx context.Context, c *pgx.Conn, q pgx
 	case strings.Contains(q.SQL, "FROM payroll.bonus_review_scope o") && !strings.HasPrefix(q.SQL, "EXPLAIN"):
 		q.Args = append([]any(nil), q.Args...)
 		tr.scopeQuery.Store(&q)
-	case strings.Contains(q.SQL, "coalesce(r.fact,compensation.bonus_original_grant(g))"):
+	case strings.HasPrefix(q.SQL, "SELECT grant_id::text FROM payroll.bonus_consumption WHERE instance_id=$1 AND grant_id=ANY("):
+		tr.withdrawals.Add(1)
+	case strings.HasPrefix(q.SQL, "SELECT p.start_date::text,coalesce(p.until_date") && strings.Contains(q.SQL, "FROM compensation.award_period p "):
+		q.Args = append([]any(nil), q.Args...)
+		tr.baseQuery.Store(&q)
+	case strings.HasPrefix(q.SQL, "WITH latest AS (") && strings.Contains(q.SQL, "(e).person_id=$4"):
+		q.Args = append([]any(nil), q.Args...)
+		tr.allowanceQuery.Store(&q)
+		tr.allowance.Add(1)
+	case strings.HasPrefix(q.SQL, "WITH latest AS (") && strings.Contains(q.SQL, "compensation.allowance_delivery_header(e)"):
+		q.Args = append([]any(nil), q.Args...)
+		tr.allowanceQuery.Store(&q)
+		if q.Args[3] == "" {
+			tr.allowAll.Add(1)
+		} else {
+			tr.allowPost.Add(1)
+		}
+	case strings.HasPrefix(q.SQL, "SELECT coalesce(r.fact,compensation.bonus_original_grant(g)) FROM"):
+		q.Args = append([]any(nil), q.Args...)
+		tr.grantQuery.Store(&q)
+		if q.Args[1] == "" {
+			tr.byRoster.Add(1)
+		} else {
+			tr.byAssignment.Add(1)
+		}
+	case strings.HasPrefix(q.SQL, "SELECT coalesce(r.fact,compensation.bonus_original_grant(g)),o.grant_id"):
 		tr.reads.Add(1)
 		q.Args = append([]any(nil), q.Args...)
 		tr.feed.Store(&q)
+		tr.grantQuery.Store(&q)
 		ctx = context.WithValue(ctx, bonusFeed327{}, true)
+	case strings.Contains(q.SQL, " FROM tax.assessment b WHERE instance_id=$1 AND person_id=$2 AND month=$3 AND NOT EXISTS"):
+		tr.taxHead.Add(1)
 	case strings.Contains(q.SQL, "FROM tax.bonus_source "):
 		tr.tax.Add(1)
 	case strings.Contains(q.SQL, "FROM contribution.bonus_source "):
@@ -202,8 +244,12 @@ func (tr *bonusTrace327) observeSQL(sql string, args []any) bool {
 	if strings.Contains(sql, "FROM payroll.membership_period") && strings.Contains(sql, "lower(period * daterange") {
 		tr.monthly.Add(1)
 	}
-	if strings.Contains(sql, "FROM compensation.award_period p JOIN compensation.award_delivery") {
+	if strings.Contains(sql, "FROM compensation.award_period p ") {
 		if len(args) == 4 && args[3] == "" {
+			tr.whole.Add(1)
+			return false
+		}
+		if strings.Contains(sql, "d.person_id=$4") {
 			tr.periods.Add(1)
 			return true
 		}

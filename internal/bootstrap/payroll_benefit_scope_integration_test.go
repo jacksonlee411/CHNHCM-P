@@ -798,6 +798,9 @@ func TestPayrollCostHistoryOnly321(t *testing.T) {
 	x.memberCalendar(next, "2027-04", "", "", "")
 	x.membership(next, apr, "原日转入乙组", prior)
 	newer := x.run(period, f.NewID())
+	empty := x.period("2027-05", "CALENDAR")
+	trace := &bonusTrace327{}
+	x.restartTracing(trace)
 	m := x.newPeriodClerk()
 	m.groupDuty(m.payrollRole("只读甲组原件", "payroll.read"), nil, x.group)
 	path := payrollAPI + "/workbench?period=" + period + "&assignment=" + x.id
@@ -818,6 +821,7 @@ func TestPayrollCostHistoryOnly321(t *testing.T) {
 	open := sync.OnceFunc(func() { close(gate.release) })
 	defer open()
 	store.Assignments = gate
+	trace.begin()
 	ch := payCall321(m.clerk, "GET", path, nil)
 	select {
 	case <-gate.held:
@@ -839,6 +843,16 @@ func TestPayrollCostHistoryOnly321(t *testing.T) {
 	read := m.clerk.call("GET", payrollAPI+"/trials/"+old["id"].(string), nil, "", 200)
 	if read["gross"] != "8000.00" || costRows321(x) != before {
 		t.Fatal("获权旧原行和写入不符")
+	}
+	desk = m.clerk.call("GET", x.term+"/settlement?periodId="+period, nil, "", 200)
+	for _, k := range []string{"canSeal", "canCheckBonus", "canPrepareBonus", "canPublish"} {
+		if desk[k] == true {
+			t.Fatal("仅有历史权不得新办", k)
+		}
+	}
+	m.clerk.call("GET", x.term+"/settlement?periodId="+empty, nil, "", 404)
+	if trace.periods.Load()+trace.whole.Load()+trace.reads.Load()+trace.allowance.Load()+trace.byRoster.Load() != 0 || len(probe.called)+len(probe.locked) != 0 {
+		t.Fatal("历史书签读取了当期全人待遇")
 	}
 	t.Log("旧甲原号、不可读新乙、另一岗正额、按人发现 0、计数", old["id"], newer["id"], changed.Revision, before)
 }

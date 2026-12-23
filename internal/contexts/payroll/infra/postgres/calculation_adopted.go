@@ -302,7 +302,7 @@ func quotedAmountAvailable(row comp.PeriodDelivery) bool {
 }
 
 func (s *Store) adoptedOverrideTargets(ctx context.Context, u *unit, assignment, component, day string) (map[string]overrideSource, error) {
-	rows, err := s.Feed.PeriodDeliveries(ctx, dayPeriod(day), assignment)
+	rows, err := s.Feed.PeriodDeliveries(ctx, dayPeriod(day), comp.DeliverySelection{Assignment: assignment})
 	if err != nil {
 		return nil, err
 	}

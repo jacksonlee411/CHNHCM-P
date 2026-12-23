@@ -468,7 +468,7 @@ func (s *Store) calculateTrial(ctx context.Context, u *unit, id, periodID, key s
 		if len(out.Lines) == 0 {
 			useFirstTrialMember(&out, &members[0].basis)
 		}
-		originals, e := s.Feed.PeriodDeliveries(ctx, period, id)
+		originals, e := s.Feed.PeriodDeliveries(ctx, period, c.DeliverySelection{Assignment: id})
 		if e != nil {
 			return e
 		}
@@ -812,7 +812,7 @@ func (s *Store) trialUsesAbsence(ctx context.Context, v *p.Trial) (bool, error) 
 	}
 	// A configured replacement may have suppressed the base line itself.
 	// The independent absence deduction still uses the adopted salary.
-	sources, err := s.Feed.PeriodDeliveries(ctx, monthPeriod(v.Month), v.Assignment)
+	sources, err := s.Feed.PeriodDeliveries(ctx, monthPeriod(v.Month), c.DeliverySelection{Assignment: v.Assignment})
 	if err != nil {
 		return false, err
 	}
@@ -841,7 +841,15 @@ func (s *Store) checkTrialSources(ctx context.Context, u *unit, id string, v *p.
 			return nil
 		}
 	}
-	grants, err := s.Feed.BonusGrants(ctx, id, monthPeriod(v.Month))
+	grants, known := u.selection.deskGrants(id, v)
+	if !known {
+		current, err := s.Feed.BonusGrants(ctx, id, monthPeriod(v.Month))
+		if err != nil {
+			return err
+		}
+		grants = current
+	}
+	consumed, err := s.consumedWithdrawals(ctx, u, grants)
 	if err != nil {
 		return err
 	}
@@ -849,11 +857,7 @@ func (s *Store) checkTrialSources(ctx context.Context, u *unit, id string, v *p.
 	for _, g := range grants {
 		revision, found := adoptedBonuses[g.ID]
 		delete(adoptedBonuses, g.ID)
-		include, err := s.payableBonus(ctx, u, g)
-		if err != nil {
-			return err
-		}
-		if !include && !found {
+		if g.Withdrawn && !consumed[g.ID] && !found {
 			continue
 		}
 		if !found || revision != g.Revision {

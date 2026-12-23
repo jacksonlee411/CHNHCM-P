@@ -28,18 +28,9 @@ func bonusMapping(records []p.Mapping, day string) (*p.Mapping, string) {
 	return mapping, ""
 }
 
-func (s *Store) payableBonus(ctx context.Context, u *unit, g c.BonusGrant) (bool, error) {
-	if !g.Withdrawn {
-		return true, nil
-	}
-	var consumed bool
-	err := u.tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM payroll.bonus_consumption WHERE instance_id=$1 AND grant_id=$2)", s.Instance, g.ID).Scan(&consumed)
-	return consumed, err
-}
-
 // A withdrawal that preceded consumption is absent from the payable set.
 // Resolve all withdrawn grants before deriving the assignment scope.
-func (s *Store) consumableBonuses(ctx context.Context, u *unit, grants []c.BonusGrant) ([]c.BonusGrant, error) {
+func (s *Store) consumedWithdrawals(ctx context.Context, u *unit, grants []c.BonusGrant) (map[string]bool, error) {
 	var withdrawn []string
 	for _, g := range grants {
 		if g.Withdrawn {
@@ -47,7 +38,10 @@ func (s *Store) consumableBonuses(ctx context.Context, u *unit, grants []c.Bonus
 		}
 	}
 	if len(withdrawn) == 0 {
-		return grants, nil
+		return nil, nil
+	}
+	if sel := u.selection; sel != nil && sel.withdrawals != nil && !slices.ContainsFunc(withdrawn, func(id string) bool { _, ok := sel.withdrawals[id]; return !ok }) {
+		return sel.withdrawals, nil
 	}
 	rows, err := u.tx.Query(ctx, "SELECT grant_id::text FROM payroll.bonus_consumption WHERE instance_id=$1 AND grant_id=ANY($2::uuid[])", s.Instance, withdrawn)
 	if err != nil {
@@ -57,9 +51,20 @@ func (s *Store) consumableBonuses(ctx context.Context, u *unit, grants []c.Bonus
 	if err != nil {
 		return nil, err
 	}
-	consumed := map[string]bool{}
+	consumed := make(map[string]bool, len(withdrawn))
+	for _, id := range withdrawn {
+		consumed[id] = false
+	}
 	for _, id := range ids {
 		consumed[id] = true
+	}
+	return consumed, nil
+}
+
+func (s *Store) consumableBonuses(ctx context.Context, u *unit, grants []c.BonusGrant) ([]c.BonusGrant, error) {
+	consumed, err := s.consumedWithdrawals(ctx, u, grants)
+	if err != nil || consumed == nil {
+		return grants, err
 	}
 	return slices.DeleteFunc(slices.Clone(grants), func(g c.BonusGrant) bool { return g.Withdrawn && !consumed[g.ID] }), nil
 }

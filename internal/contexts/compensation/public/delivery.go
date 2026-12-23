@@ -76,6 +76,24 @@ type AllowanceComponentPeriod struct {
 	ID, PlanCode, Code, Name string
 }
 
+// DeliverySelection selects exactly one population. Only a roster
+// request may opt into the whole period. Missing identity is never a roster.
+type DeliverySelection struct {
+	Assignment, Person string
+	WholePeriod        bool
+}
+
+func (s DeliverySelection) Valid() bool {
+	switch {
+	case s.WholePeriod:
+		return s.Person == "" && s.Assignment == ""
+	case s.Person != "":
+		return s.Assignment == "" && foundation.ValidID(s.Person)
+	default:
+		return foundation.ValidID(s.Assignment)
+	}
+}
+
 type DeliveryFeed interface {
 	BonusGrants(context.Context, string, foundation.Period) ([]BonusGrant, error)
 	AssignmentBonusDeliveries(ctx context.Context, assignment string, history bool) ([]PeriodDelivery, error)
@@ -93,5 +111,5 @@ type DeliveryFeed interface {
 	AllowanceComponentPeriods(ctx context.Context, enterprise, component string, span foundation.Period) ([]AllowanceComponentPeriod, error)
 	DeliveryHead(context.Context, string) (int64, error)
 	DeliveryAt(context.Context, string, int64) (Delivery, error)
-	PeriodDeliveries(context.Context, foundation.Period, string) ([]PeriodDelivery, error)
+	PeriodDeliveries(context.Context, foundation.Period, DeliverySelection) ([]PeriodDelivery, error)
 }

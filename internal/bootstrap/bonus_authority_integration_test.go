@@ -458,7 +458,7 @@ func (d *bonusOffices327) verifyHistory() {
 	must(t, tx.Rollback(h.ctx))
 	t.Logf("当前名册已卸载，以原采用及不可变明细还原并核验 %d 对签发件", len(pairs))
 	t.Setenv("CHNHCM_BONUS_AUTHORITY_FILE", d.path)
-	d.x.restart()
+	d.x.restartTracing(&d.trace)
 }
 
 // Exercise the deployment path, including the instance's previously
@@ -632,7 +632,8 @@ func separateGroups327(t *testing.T, count int) {
 	readB := m.groupDuty(read, nil, b)
 	m.groupDuty(run, nil, x.group, last)
 	runB, runC := m.groupDuty(run, nil, b), m.groupDuty(run, nil, c)
-	m.groupDuty(m.payrollRole("授予日封存", "payroll.seal"), nil, x.group)
+	seal := m.payrollRole("授予日封存", "payroll.seal")
+	sealA := m.groupDuty(seal, nil, x.group)
 	prepareKey := f.NewID()
 	v := d.checkScope(count, "prepare", in, prepareKey)
 	check := func(action, key string, body, expected planBody, allowed bool) {
@@ -666,6 +667,18 @@ func separateGroups327(t *testing.T, count int) {
 	state(true)
 	m.revoke(readB)
 	old(false)
+	d.trace.begin()
+	state(false)
+	if d.trace.reads.Load()+d.trace.whole.Load()+d.trace.periods.Load() != 0 {
+		t.Fatal("仅有授予原件权时查看撤销取了当期人员待遇")
+	}
+	m.revoke(sealA)
+	row := settlementRow(x.b, x.term+"/settlement?periodId="+period, "candidates", v["id"].(string))
+	if row["canCancel"] == true || row["canConfirm"] == true {
+		t.Fatal("撤原封存权后仍能取消或确认")
+	}
+	x.b.call("POST", path+"cancel", confirm, f.NewID(), 403)
+	m.groupDuty(seal, nil, x.group)
 	state(false)
 	x.b.call("POST", path+"confirm", confirm, f.NewID(), 403)
 	m.groupDuty(read, nil, b)

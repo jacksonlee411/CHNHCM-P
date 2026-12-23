@@ -69,7 +69,16 @@ type Store struct {
 	CandidateDirectory   func(context.Context, f.Credentials) (person.CandidateName, error)
 	People               func(context.Context, f.Credentials, []string, string) ([]person.Summary, string, error)
 }
+
+// Read-only statement evidence. A new head always selects a different
+// revision pair. Permissions and time-dependent decisions are never stored.
+type separateOriginals struct {
+	tax          f.PairedOriginal
+	contribution contrib.SeparateSource
+}
+
 type unit struct {
+	deskOriginals    map[[2]string]separateOriginals
 	reviewHistory    map[string]p.Settlement
 	bonusCheck       *bonusCheck
 	bonusPeriodIDs   []string

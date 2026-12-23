@@ -492,7 +492,7 @@ func (c *configuredTrial) calculationEligibility(part memberWindow, item p.Calcu
 
 func (c *configuredTrial) calculationSources(component string) ([]comp.PeriodDelivery, error) {
 	if c.publishedSources == nil {
-		inputs, err := c.store.Feed.PeriodDeliveries(c.ctx, c.period, c.assignment)
+		inputs, err := c.store.Feed.PeriodDeliveries(c.ctx, c.period, comp.DeliverySelection{Assignment: c.assignment})
 		if err != nil {
 			return nil, err
 		}

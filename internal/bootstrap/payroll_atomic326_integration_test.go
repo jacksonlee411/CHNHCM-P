@@ -226,9 +226,10 @@ func (x *payrollCase) order327(clerk *browser, taxPath string, evaluation any, c
 	if calls <= 0 || calls > maxCalls || statements <= 0 || statements > maxSQL || tr.batches.Load() > 7 || tr.attendance.Load() > int64(len(posts)*2) || tr.benefits.Load() > int64(3+len(posts)*2) || tr.posts.Load() > int64(len(posts)) {
 		t.Fatal("准备超过本档原有调用、批次或来源读取上限")
 	}
-	if tr.periods.Load() != 1 || tr.rosterRows.Load() > int64(len(posts)+1) || len(initial["trials"].([]any)) != len(posts) {
+	if tr.periods.Load() != 1 || tr.rosterRows.Load() != int64(len(posts)) || tr.whole.Load() != 0 || tr.byRoster.Load() != 0 || tr.reads.Load() != 1 || tr.allowance.Load() != 1 || len(initial["trials"].([]any)) != len(posts) {
 		t.Fatal("准备重复读取成员集或涉及无关任职")
 	}
+	x.checkDelivery327(tr, f.Period{From: "2025-07-01", Until: "2025-08-01"}, true, posts...)
 	type outcome struct {
 		status int
 		body   map[string]any

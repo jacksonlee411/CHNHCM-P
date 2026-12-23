@@ -353,6 +353,44 @@ func (x *payrollCase) checkGrantRevisions(input planBody, side *payrollCase) {
 	}
 	x.f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) VALUES($1,$2,$3,'history')", x.f.instance, x.b.subject, x.id)
 	offices.verifyHistory()
+	// Add a second withdrawn grant without ever paying or consuming it.
+	extra, line2 := x.grants327(policy, 1)
+	r := extra.call(planBody{"action": "WITHDRAW", "lineId": line2["id"], "expectedRoster": 2, "expectedAllocation": 2, "amountCents": 0, "assignmentId": x.id, "reason": "同月未消费撤回"}, 200)
+	offices.trace.begin()
+	detail := x.b.call("GET", payrollAPI+"/workbench?period="+period+"&assignment="+side.id, nil, "", 200)
+	grants := 0
+	for _, item := range detail["terms"].([]any) {
+		sources, _ := item.(planBody)["sources"].([]any)
+		for _, source := range sources {
+			if g, ok := source.(planBody)["bonus"].(planBody); ok {
+				grants++
+				if g["assignmentId"] != side.id || g["grantId"] != first["grantId"] || g["withdrawn"] != true {
+					t.Fatal("撤回授予的原号或承担岗不符", g)
+				}
+			}
+		}
+	}
+	if grants != 1 {
+		t.Fatal("已消费撤回应保留承担岗", grants)
+	}
+	if offices.trace.withdrawals.Load() != 1 || offices.trace.reads.Load() != 1 || offices.trace.rows.Load() != 2 || x.f.scalar("SELECT count(*) FROM payroll.bonus_consumption WHERE grant_id=$1", r["grantId"]) != 0 {
+		t.Fatal("同月已消费和未消费撤回应合并核对", offices.trace.withdrawals.Load(), offices.trace.reads.Load(), offices.trace.rows.Load())
+	}
+	offices.trace.begin()
+	main := x.b.call("GET", payrollAPI+"/workbench?period="+period+"&assignment="+x.id, nil, "", 200)
+	if len(main["terms"].([]any)) != 1 || offices.trace.withdrawals.Load() != 1 || offices.trace.rows.Load() != 2 {
+		t.Fatal("主岗撤回消费范围", offices.trace.withdrawals.Load(), offices.trace.rows.Load())
+	}
+	for _, item := range main["terms"].([]any) {
+		sources, _ := item.(planBody)["sources"].([]any)
+		for _, source := range sources {
+			if g := source.(planBody)["bonus"]; g != nil {
+				t.Fatal("主岗不应采用未消费撤回或兼岗授予", g)
+			}
+		}
+	}
+	x.checkDelivery327(&offices.trace, f.Period{From: "2027-09-01", Until: "2027-10-01"}, false, x.id, side.id)
+	x.requireCurrentPublication327(r["revisionId"])
 	t.Log("原授予、工资及到账行", first["grantId"], paid["id"], bankLine["id"])
 }
 

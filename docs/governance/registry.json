@@ -6755,22 +6755,62 @@
             ]
           },
           {
-            "entry": "单发后追溯原工资 / payroll",
-            "source": "internal/contexts/payroll/infra/postgres/bonus_sources.go",
+            "entry": "单发待确认工资 / payroll",
+            "source": "internal/contexts/payroll/infra/postgres/settlement_read.go",
             "test_file": "internal/bootstrap/payroll_settlement_legacy_scope_integration_test.go",
-            "test": "TestPayrollSeparateBonusRetainsOtherPost129",
+            "test": "TestSeparateBonusDesk327",
             "evidence": "docs/verification/327-unified-delivery.md",
-            "metric": "追溯常规工资的封存访问行数，单岗见同文件 TestGroupSettlementLegacyBonus223，双岗同时核对原岗",
+            "metric": "同一前件待确认张数，读取本人当月授予次数",
             "samples": [
               {
                 "size": 1,
                 "observed": 1,
-                "limit": 4
+                "limit": 1
               },
               {
-                "size": 2,
+                "size": 4,
                 "observed": 1,
-                "limit": 4
+                "limit": 1
+              }
+            ]
+          },
+          {
+            "entry": "按人或任职取当期待遇 / compensation",
+            "source": "internal/contexts/compensation/infra/postgres/delivery.go",
+            "test_file": "internal/bootstrap/payroll_review225_integration_test.go",
+            "test": "TestReview225AllowanceHandover",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "另加多版人员时每种取件的驱动次数，含两把发布锁",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 5,
+                "limit": 5
+              },
+              {
+                "size": 3,
+                "observed": 5,
+                "limit": 5
+              }
+            ]
+          },
+          {
+            "entry": "全期相交津贴 / compensation",
+            "source": "internal/contexts/compensation/infra/postgres/delivery.go",
+            "test_file": "internal/bootstrap/payroll_review225_integration_test.go",
+            "test": "TestReview225AllowanceHandover",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "含过滤和复核的津贴明细访问数，按当次表行数两倍检查",
+            "samples": [
+              {
+                "size": 7,
+                "observed": 7,
+                "limit": 14
+              },
+              {
+                "size": 11,
+                "observed": 11,
+                "limit": 22
               }
             ]
           },

@@ -359,3 +359,72 @@ func (x *payrollCase) issueBonus223(period, assignment string, cents int64) *bon
 	d.issue(check, 1, 0, 0, 0)
 	return d
 }
+
+func TestSeparateBonusDesk327(t *testing.T) {
+	x := newPayrollPlan(t, "YEAR", "同月多份单发核算", "180000", true)
+	x.award("FIRST", "2026-11-01", "", nil)
+	period := x.period("2027-08", "CALENDAR")
+	x.declare226(x.sample.entity, "withholding")
+	x.declare226(x.sample.entity, "contribution")
+	x.settlementBonus223()
+	d := x.issueBonus223(period, x.id, 2000000)
+	ids := map[string]bool{}
+	var first string
+	for n := 1; n <= 4; n++ {
+		v := x.b.call("POST", x.term+"/settlement/prepare", planBody{"periodId": period, "bonusOnly": true}, f.NewID(), 200)
+		ids[v["id"].(string)] = true
+		if n == 1 {
+			first = v["id"].(string)
+		}
+		if n != 1 && n != 4 {
+			continue
+		}
+		start := d.trace.begin()
+		desk := x.b.call("GET", x.term+"/settlement?periodId="+period, nil, "", 200)
+		list := desk["candidates"].([]any)
+		if len(list) != n || len(ids) != n {
+			t.Fatal("待确认单发笔数", len(list), n)
+		}
+		for _, row := range list {
+			item := row.(planBody)
+			if !ids[item["id"].(string)] || item["state"] != "PENDING" || item["canConfirm"] != true || item["needsRecalculation"] == true {
+				t.Fatal("应逐笔核对同源待确认单发", item["id"], item["state"], item["canConfirm"], item["needsRecalculation"])
+			}
+		}
+		if d.trace.periods.Load() != 1 || d.trace.whole.Load() != 0 || d.trace.byRoster.Load() != 0 || d.trace.byAssignment.Load() != 0 || d.trace.allowance.Load() != 1 {
+			t.Fatal("单人待办范围偏离")
+		}
+		t.Log("当前个税依据调用，分别核准备预判与同头待办", n, d.trace.taxHead.Load())
+		if d.trace.taxHead.Load() != 2 {
+			t.Fatal("待办重复计算当前依据")
+		}
+		t.Log("同头待办", n, "人月授予", d.trace.reads.Load(), "双证", d.trace.tax.Load(), d.trace.fee.Load())
+		d.trace.check(x, start, 1, false)
+	}
+	prefix := x.term + "/settlement/"
+	x.b.call("POST", prefix+"confirm", planBody{"periodId": period, "candidateId": first}, f.NewID(), 200)
+	doc := d.statement(prefix+"bonus-statement", planBody{"periodId": period}, 2000000)
+	d.issue(doc, 2, 10000, 0, 0)
+	next := x.b.call("POST", prefix+"prepare", planBody{"periodId": period, "bonusOnly": true}, f.NewID(), 200)
+	start := d.trace.begin()
+	desk := x.b.call("GET", x.term+"/settlement?periodId="+period, nil, "", 200)
+	rows := desk["candidates"].([]any)
+	if len(rows) != 5 {
+		t.Fatal("原候选与后继单发件数", len(rows))
+	}
+	for _, row := range rows {
+		v := row.(planBody)
+		status := "SUPERSEDED"
+		if v["id"] == first {
+			status = "CONFIRMED"
+		}
+		if v["id"] == next["id"] {
+			status = "PENDING"
+		}
+		if v["state"] != status || (v["canConfirm"] == true) != (status == "PENDING") {
+			t.Fatal("封存和换证后待办状态", status, v["state"], v["canConfirm"])
+		}
+	}
+	t.Log("不改授予换证，封存、旧候选与新待办分别判断")
+	d.trace.check(x, start, 1, true)
+}

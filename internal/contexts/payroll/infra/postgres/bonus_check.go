@@ -497,14 +497,22 @@ func (s *Store) checkSeparate(ctx context.Context, u *unit, v *p.Settlement, pri
 	if (t == nil) != (b == nil) || prior.ID != "" && t == nil {
 		return noEvidence()
 	}
-	first, err := s.BonusTax.SeparateOriginal(ctx, facts.TaxHead)
-	if err != nil {
-		return err
+	key := [2]string{facts.TaxHead, facts.ContributionHead}
+	original, loaded := u.deskOriginals[key]
+	if !loaded {
+		original.tax, err = s.BonusTax.SeparateOriginal(ctx, facts.TaxHead)
+		if err != nil {
+			return err
+		}
+		original.contribution, err = s.BonusContributions.SeparateOriginal(ctx, facts.ContributionHead)
+		if err != nil {
+			return err
+		}
+		if u.deskOriginals != nil && original.tax.Pair != "" && original.contribution.Pair != "" {
+			u.deskOriginals[key] = original
+		}
 	}
-	second, err := s.BonusContributions.SeparateOriginal(ctx, facts.ContributionHead)
-	if err != nil {
-		return err
-	}
+	first, second := original.tax, original.contribution
 	facts.TaxOriginal, facts.ContributionOriginal = first.Seal.Original, second.Seal.Original
 	if first.Pair != second.Pair || first.Other != second.Seal.Original || second.Other != first.Seal.Original || first.Statement != second.Statement {
 		return noEvidence()

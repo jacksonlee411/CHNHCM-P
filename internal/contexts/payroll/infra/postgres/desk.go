@@ -182,13 +182,13 @@ func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (ou
 // person's current cost assignments cannot affect access to those originals.
 // Historical trials add browseable rows, never current contributors.
 // An unrelated old post cannot acquire a dependency in the current payroll.
-func (s *Store) deskPopulation(ctx context.Context, u *unit, calendar p.PayPeriod, person string) (map[string]periodCandidate, error) {
-	posts, err := s.periodCandidates(ctx, u, calendar, person, false)
+func (s *Store) deskPopulation(ctx context.Context, u *unit, calendar p.PayPeriod, selection c.DeliverySelection) (map[string]periodCandidate, error) {
+	posts, err := s.selectPeriodCandidates(ctx, u, calendar, selection, false)
 	if err != nil {
 		return nil, err
 	}
 	all := maps.Clone(posts)
-	if err = s.includeTrialOwners(ctx, u, calendar.ID, person, all); err != nil {
+	if err = s.includeTrialOwners(ctx, u, calendar.ID, selection.Person, all); err != nil {
 		return nil, err
 	}
 	return all, nil
@@ -217,7 +217,7 @@ func (s *Store) deskRow(ctx context.Context, u *unit, id string, calendar p.PayP
 
 func (s *Store) deskPosts(ctx context.Context, u *unit, calendar p.PayPeriod, id string) (map[string]periodCandidate, error) {
 	if id == "" {
-		return s.deskPopulation(ctx, u, calendar, "")
+		return s.deskPopulation(ctx, u, calendar, c.DeliverySelection{WholePeriod: true})
 	}
 	term, rights, err := s.assignmentRights(ctx, u, id, false)
 	if hidden(err) {
@@ -231,7 +231,7 @@ func (s *Store) deskPosts(ctx context.Context, u *unit, calendar p.PayPeriod, id
 		return nil, err
 	}
 	if allowed {
-		return s.deskPopulation(ctx, u, calendar, term.Person)
+		return s.deskPopulation(ctx, u, calendar, c.DeliverySelection{Person: term.Person})
 	}
 	if !rights.CanRead("history") {
 		return nil, missing()
@@ -285,7 +285,7 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, calendar p.Pa
 		if !hasTrial || !rights.CanRead("history") {
 			return candidate, false, nil
 		}
-		trials, e := s.periodTrials(ctx, u, id, calendar, false, false)
+		trials, e := s.periodTrials(ctx, u, id, calendar, trialList{originalsOnly: true})
 		candidate.masked = true
 		return candidate, len(trials) > 0, e
 	}
@@ -370,7 +370,7 @@ func (s *Store) candidate(ctx context.Context, u *unit, id string, calendar p.Pa
 
 func (s *Store) fillDeskRow(ctx context.Context, u *unit, row *p.Term, candidate deskCandidate, calendar p.PayPeriod, detail bool) error {
 	if row.History || candidate.current && !candidate.masked {
-		trials, e := s.periodTrials(ctx, u, row.Assignment, calendar, detail && row.History, !row.History)
+		trials, e := s.periodTrials(ctx, u, row.Assignment, calendar, trialList{all: detail && row.History, currentOnly: !row.History, originalsOnly: candidate.masked && !candidate.current})
 		if e != nil {
 			return e
 		}
@@ -635,14 +635,18 @@ func (s *Store) periodSource(ctx context.Context, u *unit, event c.Delivery, spa
 	return p.Source{OriginalFrom: originalFrom, Component: quote.Component, Purpose: event.Purpose, Period: span, Version: event.Version, ID: event.ID, Award: quote.ID, Revision: quote.Revision, Amount: quote.Amount, Frequency: quote.Frequency, Action: event.Action, Issue: issue, Mappings: ms, Mapping: current}, nil
 }
 
-func (s *Store) periodTrials(ctx context.Context, u *unit, id string, calendar p.PayPeriod, all, currentOnly bool) ([]p.TrialSummary, error) {
+type trialList struct {
+	all, currentOnly, originalsOnly bool
+}
+
+func (s *Store) periodTrials(ctx context.Context, u *unit, id string, calendar p.PayPeriod, list trialList) ([]p.TrialSummary, error) {
 	sql := `SELECT id::text,status,payroll.trial_original_result(instance_id,id),recorded_at FROM payroll.trial
  WHERE instance_id=$1 AND period_id=$2 AND assignment_id=$3 ORDER BY save_order DESC NULLS LAST,recorded_at DESC,id DESC`
 	general, e := u.permits(ctx, "read", id, "")
 	if e != nil {
 		return nil, e
 	}
-	if !all && general {
+	if !list.all && general {
 		sql += " LIMIT 1"
 	}
 	rows, e := u.tx.Query(ctx, sql, s.Instance, calendar.ID, id)
@@ -673,10 +677,12 @@ func (s *Store) periodTrials(ctx context.Context, u *unit, id string, calendar p
 				continue
 			}
 		}
-		if e = s.currentStatus(ctx, u, id, &v.trial); e != nil {
-			return nil, e
+		if !list.originalsOnly {
+			if e = s.currentStatus(ctx, u, id, &v.trial); e != nil {
+				return nil, e
+			}
 		}
-		if currentOnly {
+		if list.currentOnly {
 			if v.trial.Status != "READY" {
 				return out, nil
 			}
@@ -687,7 +693,7 @@ func (s *Store) periodTrials(ctx context.Context, u *unit, id string, calendar p
 			}
 		}
 		out = append(out, p.TrialSummary{TrialRef: v.trial.TrialRef, Gross: v.trial.Gross, RecordedAt: v.recorded.UTC().Format(time.RFC3339Nano)})
-		if !all {
+		if !list.all {
 			break
 		}
 	}

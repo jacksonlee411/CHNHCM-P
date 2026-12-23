@@ -170,6 +170,33 @@ func TestReview225AllowanceHandover(t *testing.T) {
 	if x.run(may, f.NewID())["gross"] != "8300.00" {
 		t.Fatal("补齐旧待遇的截止日后未恢复正常试算")
 	}
+	trace := &bonusTrace327{}
+	x.restartTracing(trace)
+	x.checkDelivery327(trace, f.Period{From: "2027-04-01", Until: "2027-05-01"}, false, x.id, side.id)
+	x.checkDelivery327(trace, f.Period{From: "2027-05-01", Until: "2027-06-01"}, false, x.id, side.id)
+	// Keep the first person's effective amounts unchanged while adding
+	// unrelated base-pay and allowance histories to the same month.
+	for i := range 3 {
+		y := x.hireAt326(337+i, "2027-04-01", "")
+		y.pay = "/api/v1/compensation/assignments/" + y.id + "/base-pay"
+		x.f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT $1,$2,$3,unnest(ARRAY['read','history','first','adjust','correct','withdraw','use'])", x.f.instance, x.b.subject, y.id)
+		main := "/api/v1/assignments/" + y.id
+		job := x.b.call("GET", main+"?businessAt=2027-04-01", nil, "", 200)
+		if job["state"].(planBody)["grade"] == nil {
+			x.b.call("POST", main+"/grade-records", planBody{"businessDate": "2027-04-01", "expectedSourceVersion": job["sourceVersion"], "grade": x.grade, "notice": "同月另一人"}, f.NewID(), 200)
+		}
+		orig := y.award("FIRST", "2027-04-01", "8000", nil)
+		y.award("CORRECT", "2027-04-01", "8020", orig)
+		body := maps.Clone(cmd)
+		body["payAssignment"] = y.id
+		endpoint := "/api/v1/compensation/assignments/" + y.id + "/allowances"
+		item := x.b.call("POST", endpoint, body, f.NewID(), 200)
+		body["validThrough"], body["allowanceId"], body["expectedVersion"] = "2027-04-30", item["allowanceId"], item["revision"]
+		x.b.call("POST", endpoint, body, f.NewID(), 200)
+		if i == 0 || i == 2 {
+			x.checkDelivery327(trace, f.Period{From: "2027-04-01", Until: "2027-05-01"}, true, x.id, side.id)
+		}
+	}
 }
 
 func TestReview225Recommendation(t *testing.T) {
