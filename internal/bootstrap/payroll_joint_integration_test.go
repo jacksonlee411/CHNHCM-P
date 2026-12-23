@@ -138,8 +138,12 @@ func TestRegularPayrollSingle7400(t *testing.T) { runRegularPayrollJoint(t, join
 
 func TestRegularPayrollUnchanged10000(t *testing.T) { runRegularPayrollJoint(t, jointUnchanged10000) }
 
-func TestRegularLockOrder327(t *testing.T)        { runRegularPayrollJoint(t, jointLock327) }
-func TestRegularTwoPostLockOrder327(t *testing.T) { runRegularPayrollJoint(t, jointTwoLock327) }
+func TestRegularLockOrder327(t *testing.T) {
+	runRegularPayrollJoint(t, jointLock327)
+}
+func TestRegularTwoPostLockOrder327(t *testing.T) {
+	runRegularPayrollJoint(t, jointTwoLock327)
+}
 
 type regularJointSample int
 
