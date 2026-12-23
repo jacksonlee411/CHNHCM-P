@@ -77,6 +77,10 @@ func (s *Store) reviseBonusGrant(ctx context.Context, u *unit, cycle c.BonusCycl
 		return out, err
 	}
 	if impact.Status == "IN_FLIGHT" {
+		// Refusal also discloses a fact obtained after waiting for the payment lock.
+		if e := u.guard.ValidateUse(); e != nil {
+			return out, e
+		}
 		return out, f.Fail(409, "BONUS_PAYMENT_PENDING", "原工资付款尚在途，请先按原请求查明到账结果")
 	}
 	version := line.Allocation + 1

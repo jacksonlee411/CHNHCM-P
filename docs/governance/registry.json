@@ -6593,6 +6593,86 @@
                 "limit": 64000
               }
             ]
+          },
+          {
+            "entry": "付款工作台及授予付款状态 / M14 attempt",
+            "source": "internal/contexts/payment/infra/postgres/history.go",
+            "test_file": "internal/bootstrap/payment_history327_integration_test.go",
+            "test": "TestPaymentHistory327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "attempt 访问行数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 20
+              },
+              {
+                "size": 12,
+                "observed": 24,
+                "limit": 42
+              }
+            ]
+          },
+          {
+            "entry": "付款工作台及授予付款状态 / M14 attempt_line",
+            "source": "internal/contexts/payment/infra/postgres/history.go",
+            "test_file": "internal/bootstrap/payment_history327_integration_test.go",
+            "test": "TestPaymentHistory327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "attempt_line 访问行数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 20
+              },
+              {
+                "size": 12,
+                "observed": 12,
+                "limit": 42
+              }
+            ]
+          },
+          {
+            "entry": "付款工作台及授予付款状态 / M14 observation",
+            "source": "internal/contexts/payment/infra/postgres/history.go",
+            "test_file": "internal/bootstrap/payment_history327_integration_test.go",
+            "test": "TestPaymentHistory327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "observation 访问行数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 36,
+                "limit": 90
+              },
+              {
+                "size": 12,
+                "observed": 47,
+                "limit": 112
+              }
+            ]
+          },
+          {
+            "entry": "付款工作台及授予付款状态 / M14 payroll_recovery",
+            "source": "internal/contexts/payment/infra/postgres/history.go",
+            "test_file": "internal/bootstrap/payment_history327_integration_test.go",
+            "test": "TestPaymentHistory327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "payroll_recovery 访问行数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 4
+              },
+              {
+                "size": 12,
+                "observed": 1,
+                "limit": 4
+              }
+            ]
           }
         ]
       },

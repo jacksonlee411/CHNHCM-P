@@ -1005,19 +1005,37 @@ func runIncomeFixture(t *testing.T, transfer, legacy bool, crossYear string) {
 	// Check two independent reversal branches, rolling the first one back.
 	rollback := errors.New("isolated reversal")
 	if err := admin(func(ctx context.Context) error {
-		if e := payStore.ImportLocalReversal(ctx, out08a); e != nil {
-			return e
-		}
-		for _, tc := range []struct {
-			ids  []string
-			want string
-		}{{nil, "SEALED"}, {[]string{augResult}, "PAID"}, {[]string{previous}, "IN_FLIGHT"}, {[]string{augResult, previous}, "IN_FLIGHT"}} {
-			status, e := payStore.SettlementPaymentStatus(ctx, person, augPeriod, tc.ids, true)
-			if e != nil {
-				return e
+		for stage := 0; stage < 3; stage++ {
+			src := pay.Source{Person: person, Period: augPeriod, Result: previous}
+			switch stage {
+			case 1:
+				if e := payStore.ImportLocalReversal(ctx, out08a); e != nil {
+					return e
+				}
+				src.Result = augResult
+				_, e := payStore.Apply(ctx, subject, next(), src, pay.Command{Action: "prepare"}, func() error { return nil })
+				requirePaymentConflict(t, e)
+			case 2:
+				attempt, e := payStore.Apply(ctx, subject, next(), src, pay.Command{Action: "query", Request: out08a.Request}, func() error { return nil })
+				if e != nil || attempt.Status != "REVIEW" {
+					return fmt.Errorf("撤回查证 %s %v", attempt.Status, e)
+				}
 			}
-			if status != tc.want {
-				return fmt.Errorf("payment status %v %s want %s", tc.ids, status, tc.want)
+			for _, ids := range [][]string{nil, {augResult}, {previous}, {augResult, previous}} {
+				want := "IN_FLIGHT"
+				if stage == 0 {
+					want = "PAID"
+					if len(ids) == 0 {
+						want = "SEALED"
+					}
+				}
+				status, e := payStore.SettlementPaymentStatus(ctx, person, augPeriod, ids, true)
+				if e != nil {
+					return e
+				}
+				if status != want {
+					return fmt.Errorf("payment status stage=%d %v %s want %s", stage, ids, status, want)
+				}
 			}
 		}
 		tx, e := dbtx.Require(ctx)

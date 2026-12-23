@@ -120,6 +120,7 @@ func (x *payrollCase) checkGrantRevisions(input planBody, side *payrollCase) {
 	bank(planBody{"action": "accepted", "requestId": attempt["id"], "reference": "合成受理223"}, 200)
 	bank(planBody{"action": "unknown", "requestId": attempt["id"]}, 200)
 	revise("CORRECT", x.id, 1600000, 409)
+	w.waitForPayment327(line, period, revision)
 	check("IN_FLIGHT", 200000)
 	bank(planBody{"action": "query", "requestId": attempt["id"]}, 200)
 	bank(planBody{"action": "credit", "requestId": attempt["id"], "lineId": bankLine["id"], "amount": "18000", "reference": "合成到账223"}, 200)

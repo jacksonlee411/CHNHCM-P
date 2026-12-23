@@ -5,54 +5,14 @@ import (
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"context"
-	"errors"
 	"github.com/jackc/pgx/v5"
 	"slices"
 	"strings"
-	"time"
 )
 
 type Store struct{ Instance string }
 
 func conflict(msg string) error { return f.Fail(409, "M14_PAYMENT", msg) }
-func (s *Store) read(ctx context.Context, source p.Source, id string) (v p.Attempt, e error) {
-	tx, e := dbtx.Require(ctx)
-	if e != nil {
-		return v, e
-	}
-	e = tx.QueryRow(ctx, "SELECT id::text,result_id::text,payment.original_lines(instance_id,id) FROM payment.attempt WHERE instance_id=$1 AND id=$2 AND person_id=$3 AND period_id=$4", s.Instance, id, source.Person, source.Period).Scan(&v.ID, &v.Result, &v.Lines)
-	if errors.Is(e, pgx.ErrNoRows) {
-		return v, f.Fail(404, "M14_REQUEST", "付款原请求不可用")
-	}
-	if e != nil {
-		return v, e
-	}
-	rows, e := tx.Query(ctx, `SELECT id::text,kind,reference,line,cents,recorded_at,result,event_id,paid_on,reversal_id,reversed_on FROM (
-   SELECT o.id,CASE WHEN x.reversal_id IS NULL THEN o.kind ELSE 'reversal' END AS kind,coalesce(r.reference,x.reference,'') AS reference,coalesce(o.line_id::text,'') AS line,o.cents,o.recorded_at,'' AS result,o.ordinal,
-    coalesce(c.event_id,x.event_id,'') AS event_id, coalesce(to_char(c.paid_on,'YYYY-MM-DD'),'') AS paid_on,
-    coalesce(x.reversal_id,'') AS reversal_id,coalesce(to_char(x.reversed_on,'YYYY-MM-DD'),'') AS reversed_on
-   FROM payment.observation o LEFT JOIN payment.channel_reply r ON (r.instance_id,r.id)=(o.instance_id,o.channel_reply)
-   LEFT JOIN payment.local_credit_line l ON (l.instance_id,l.attempt_id,l.line_id,l.reference,l.cents)=(r.instance_id,r.attempt_id,r.line_id,r.reference,r.cents)
-   LEFT JOIN payment.local_credit c ON (c.instance_id,c.event_id)=(l.instance_id,l.event_id)
-   LEFT JOIN payment.reversal_observation ro ON (ro.instance_id,ro.observation_id)=(o.instance_id,o.id)
-   LEFT JOIN payment.local_reversal x ON (x.instance_id,x.reversal_id)=(ro.instance_id,ro.reversal_id)
-   WHERE o.instance_id=$1 AND o.attempt_id=$2
-   UNION ALL SELECT id,'return',reference,line_id::text,cents,recorded_at,result_id::text,0,'','','','' FROM payment.payroll_recovery WHERE instance_id=$1 AND attempt_id=$2
-  ) obs ORDER BY recorded_at,ordinal,id`, s.Instance, id)
-	if e != nil {
-		return v, e
-	}
-	v.History, e = pgx.CollectRows(rows, func(r pgx.CollectableRow) (o p.Observation, e error) {
-		var t time.Time
-		e = r.Scan(&o.ID, &o.Kind, &o.Reference, &o.Line, &o.Cents, &t, &o.Result, &o.PaymentEvent, &o.PaidOn, &o.ReversalEvent, &o.ReversedOn)
-		o.RecordedAt = t.UTC().Format(time.RFC3339Nano)
-		return
-	})
-	if e != nil {
-		return v, e
-	}
-	return summarizeAttempt(v), nil
-}
 
 // Compute both current and historical status from each snapshot's own
 // immutable observations, starting with the original uncredited lines.
@@ -102,29 +62,6 @@ func summarizeAttempt(v p.Attempt) p.Attempt {
 	}
 	return v
 }
-func (s *Store) history(ctx context.Context, src p.Source, result string) ([]p.Attempt, error) {
-	tx, e := dbtx.Require(ctx)
-	if e != nil {
-		return nil, e
-	}
-	rows, e := tx.Query(ctx, "SELECT id::text FROM payment.attempt WHERE instance_id=$1 AND person_id=$2 AND period_id=$3 AND ($4::text='' OR result_id=nullif($4,'')::uuid) ORDER BY recorded_at", s.Instance, src.Person, src.Period, result)
-	if e != nil {
-		return nil, e
-	}
-	ids, e := pgx.CollectRows(rows, pgx.RowTo[string])
-	if e != nil {
-		return nil, e
-	}
-	out := []p.Attempt{}
-	for _, id := range ids {
-		v, e := s.read(ctx, src, id)
-		if e != nil {
-			return nil, e
-		}
-		out = append(out, v)
-	}
-	return out, nil
-}
 func (s *Store) Apply(ctx context.Context, subject, key string, src p.Source, in p.Command, check func() error) (p.Attempt, error) {
 	return dbtx.RecordedCommand(ctx, pgx.Identifier{"payment", "command_receipt"}, s.Instance, subject, key, src.Result, in, readCommand, saveCommand, func() (p.Attempt, error) {
 		if in.Action == "prepare" {
@@ -156,11 +93,14 @@ func (s *Store) apply(ctx context.Context, src p.Source, in p.Command) (v p.Atte
 		if e != nil {
 			return v, e
 		}
-		held := map[string]int64{}
+		// A later instruction in progress must not hide the one already issued.
 		for _, attempt := range history {
 			if attempt.Result == src.Result {
 				return attempt, nil
 			}
+		}
+		held := map[string]int64{}
+		for _, attempt := range history {
 			for _, line := range attempt.Lines {
 				held[line.Assignment+line.Payer] += line.Cents - line.Returned
 			}
