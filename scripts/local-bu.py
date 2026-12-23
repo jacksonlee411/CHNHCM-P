@@ -43,7 +43,31 @@ def build_fixed_web(dist, web_env):
             raise
 
 
-def configuration(create=False):
+def empty_payroll_start(args, conn, database):
+    """Check the original registration under the lifecycle lock, before writing it."""
+    info = runtime.registered_profile()
+    config = read_private(CONFIG, {})
+    requested = getattr(args, "empty_payroll", False)
+    mark = "empty_payroll"
+    if not requested and mark not in info and mark not in config:
+        return False
+    if (runtime.PROFILE == "default" or os.environ.get("CHNHCM_LOCAL_PROFILE") != runtime.PROFILE
+            or info.get("temporary") is not True or not runtime.PORTS.is_file()
+            or runtime.ports() != conn["ports"]
+            or set(conn["ports"].values()).intersection(runtime.DEFAULT_PORTS.values())):
+        raise RuntimeError("Select this checkout's named temporary profile with explicit independent ports")
+    if args.first_hire or args.sensitive_profile or any(k in config for k in (
+            "first_hire", "sensitive_profile", "hire_history_from")):
+        raise RuntimeError("Empty payroll startup cannot include development fixtures")
+    if mark in info or mark in config:
+        if info.get(mark) is not True or config.get(mark) is not True:
+            raise RuntimeError("Incomplete empty payroll registration")
+    elif not args.temporary or CONFIG.exists() or database is not None or runtime.processes():
+        raise RuntimeError("Empty payroll startup requires a new temporary profile")
+    return True
+
+
+def configuration(create=False, empty_payroll=False):
     if CONFIG.exists():
         return read_private(CONFIG)
     if not create:
@@ -52,6 +76,8 @@ def configuration(create=False):
                   api_password=secrets.token_urlsafe(32),
                   login="admin", password=DEVELOPMENT_LOGIN_PASSWORD,
                   reader_login="reader", reader_password=DEVELOPMENT_LOGIN_PASSWORD)
+    if empty_payroll:
+        config["empty_payroll"] = True
     write_private(CONFIG, config)
     return config
 
@@ -413,9 +439,13 @@ def execute(args):
     if args.command in ("up", "migrate"):
         # Inspect ownership and collisions before credentials, signals or DB writes.
         runtime.preflight(conn, database)
+    empty = False
     if args.command == "up":
-        runtime.register_profile(temporary=True if args.temporary else None, purpose=args.purpose)
-    config = configuration(args.command == "up")
+        empty = empty_payroll_start(args, conn, database)
+        info = runtime.register_profile(temporary=True if args.temporary else None, purpose=args.purpose)
+        if empty and not info.get("empty_payroll"):
+            write_private(runtime.PROFILE_INFO, dict(info, empty_payroll=True))
+    config = configuration(args.command == "up", empty_payroll=empty)
     env = environment(config, conn)
     if args.command == "access-admin":
         # Recovery remains available while either application listener is down.
@@ -491,7 +521,7 @@ def execute(args):
     for login, password, read_only in [(config["login"], config["password"], False),
                                         (config["reader_login"], config["reader_password"], True)]:
         enterprise = config.get("enterprise", dict(EnterpriseCode="LOCAL", EnterpriseName="本地学习企业"))
-        temporary = runtime.temporary_profile()
+        temporary = runtime.temporary_profile() and not empty
         declaration = dict(Instance=config["instance"], **enterprise, Login=login, Password=password,
                            ReadOnly=read_only, DevelopmentFixture=temporary)
         if temporary:
@@ -502,10 +532,16 @@ def execute(args):
             declaration["SensitiveProfileFixture"] = True
         if enable_hire and not read_only:
             declaration.update(HireIdentityFixture=True, EmploymentFixture=True)
-        if config.get("first_hire") and not read_only:
+        if empty and not read_only:
+            # Only in the original deployment declaration. Never use the
+            # separate persistent-only first-hire-rule command here.
+            declaration["FirstHireRule"] = dict(Version="T02-employee-1", From="2024-01-01")
+        elif config.get("first_hire") and not read_only:
             declaration["FirstHireRule"] = dict(Version="T02-employee-1", From="2027-04-01", HistoricalFixtureFrom=config.get("hire_history_from", "2026-01-01"))
         run([str(BIN / "upgrader"), "-mode", "initialize"], env, declaration)
-    for catalog in ("country-catalog", "geoarea-catalog"):
+    if empty:
+        print("空库验收模式已跳过国家及行政区划目录自动导入")
+    for catalog in (() if empty else ("country-catalog", "geoarea-catalog")):
         run([str(BIN / "upgrader"), "-mode", catalog, "-skip-unauthorized-catalog"], env,
             dict(login=config["login"], password=config["password"]))
     write_private(CONFIG, config)
@@ -555,6 +591,7 @@ def main():
     up.add_argument("--sensitive-profile", action="store_true", help="enable synthetic bank and health purposes for the local registrar")
     up.add_argument("--fixed-web", action="store_true", help="serve a profile-owned fixed frontend build with this API")
     up.add_argument("--temporary", action="store_true", help="mark a new named profile as disposable")
+    up.add_argument("--empty-payroll", action="store_true", help="start a new named temporary payroll instance without fixtures or automatic catalogs")
     up.add_argument("--purpose", help="short local environment purpose")
     for command in ("down", "status", "credentials-path", "migrate", "connection", "restart-api", "login-passwords", "access-admin", *BUSINESS_COMMANDS):
         subparser = commands.add_parser(command)
