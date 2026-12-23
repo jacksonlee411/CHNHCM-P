@@ -1382,7 +1382,20 @@ func TestContributionHistory135(t *testing.T) {
 	c.refused(deleteSource("enrollment", v.regs[0]))
 	c.run(deleteSource("proof", proof))
 	c.run(deleteSource("enrollment", v.regs[0]))
-	c.refused(deleteSource("enrollment", u.regs[0]))
+	used := u.regs[0]
+	beforeDelete := c.counts()
+	headers := c.h.f.scalar("SELECT count(*) FROM contribution.source_record")
+	remove := p.SourceCommand{RequestID: f.NewID(), Action: "delete", ID: used.ID, Expected: used.Revision}
+	for range 2 {
+		err := c.tx(func(ctx context.Context) error { _, e := c.s.Maintain(ctx, c.g, "enrollment", remove); return e })
+		var fault *f.Fault
+		if !errors.As(err, &fault) || fault.Status != 409 || fault.Code != "CONTRIBUTION_CHANGED" || beforeDelete != c.counts() ||
+			headers != c.h.f.scalar("SELECT count(*) FROM contribution.source_record") || c.h.f.scalar("SELECT count(*) FROM contribution.command_receipt WHERE request_id=$1", remove.RequestID) != 0 {
+			t.Fatal("已采用养老删除误办", err)
+		}
+	}
+	t.Log("已采用养老登记删除及原号重送均拒，来源和业务回执零增")
+	c.checkRestored327(v)
 	c.run(func(ctx context.Context) error {
 		history, e := c.s.Sources(ctx, c.g, "proof", p.Browse{Page: 1, History: true})
 		if e != nil {
@@ -1622,4 +1635,90 @@ func TestContributionTwoPosts327(t *testing.T) {
 		t.Fatal("参缴采用或收款行不唯一")
 	}
 	t.Logf("同一义务 %s，兼岗事务 %d 先排队被拒，原岗事务 %d 扣 1550 元，4 项明细，唯一采用与事件", q.Obligation.Revision, one, two)
+}
+
+// Keep the subsequent partial-period history case on its original data.
+func (c *contributionCase) checkRestored327(v *contributor) {
+	t := c.t
+	t.Helper()
+	counts := c.counts()
+	headers := c.h.f.scalar("SELECT count(*) FROM contribution.source_record")
+	for _, scheme := range []string{"social", "housing"} {
+		old := c.accounts[scheme]
+		value := old.SourceValue
+		detail := *value.Account
+		unit := 21
+		if scheme == "housing" {
+			unit = 501
+		}
+		detail.Unit = &unit
+		value.Account = &detail
+		cmd := p.SourceCommand{RequestID: f.NewID(), Action: "correct", ID: old.ID, Expected: old.Revision, SourceValue: value}
+		err := c.tx(func(ctx context.Context) error { _, e := c.s.Maintain(ctx, c.g, "account", cmd); return e })
+		var fault *f.Fault
+		if !errors.As(err, &fault) || fault.Status != 400 || fault.Code != "CONTRIBUTION_INPUT" || c.counts() != counts || c.h.f.scalar("SELECT count(*) FROM contribution.source_record") != headers {
+			t.Fatal(scheme, unit, "超界未拒或写入", err)
+		}
+		t.Log("单位账户参数拒绝", scheme, unit, fault.Code)
+	}
+	in := p.DetermineRequest{Assignment: v.main, Month: "2025-07", RequestID: f.NewID()}
+	for _, r := range v.regs {
+		in.Enrollments = append(in.Enrollments, r.Revision)
+	}
+	old := v.regs[0]
+	if old.Enrollment.Kind != "pension" {
+		t.Fatal("非养老样本")
+	}
+	err := c.tx(func(ctx context.Context) error { _, e := c.s.Determine(ctx, c.g, in); return e })
+	var fault *f.Fault
+	if !errors.As(err, &fault) || fault.Status != 409 || fault.Code != "CONTRIBUTION_CHANGED" || c.counts() != counts {
+		t.Fatal("撤去养老仍核定或写入", err)
+	}
+	stop := errors.New("discard restored enrollment branch")
+	err = c.tx(func(ctx context.Context) error {
+		value := old.SourceValue
+		detail := *value.Enrollment
+		detail.IncomeSource = ""
+		value.Enrollment = &detail
+		restored, e := c.s.Maintain(ctx, c.g, "enrollment", p.SourceCommand{RequestID: f.NewID(), Action: "create", SourceValue: value})
+		if e != nil {
+			return e
+		}
+		if restored.ID == old.ID || restored.Revision == old.Revision || restored.Enrollment.IncomeSource != restored.Revision {
+			t.Fatal("新登记串用已撤销原件")
+		}
+		in.Enrollments[0] = restored.Revision
+		got, e := c.s.Determine(ctx, c.g, in)
+		if e != nil {
+			return e
+		}
+		receipt, e := c.s.CommandReceipt(ctx, c.g, in.RequestID)
+		if e != nil {
+			return e
+		}
+		again, e := c.s.Determine(ctx, c.g, in)
+		if e != nil {
+			return e
+		}
+		if receipt.RequestID != in.RequestID || receipt.Original.ID != v.main || receipt.Original.Revision != got.Revision || receipt.Month != in.Month || !reflect.DeepEqual(again, got) {
+			t.Fatal("恢复后查回或重送有误")
+		}
+		if len(got.Items) != 5 {
+			t.Fatal("恢复后项目数", len(got.Items))
+		}
+		for _, row := range got.Items {
+			if row.Kind != "pension" {
+				continue
+			}
+			if row.EnrollmentVersion != restored.Revision || row.PolicyVersion != c.policies["pension"].Revision || row.AccountVersion != c.accounts["social"].Revision || row.BaseCents == nil || *row.BaseCents != 740000 || row.EmployeeCents != 59200 || row.EmployerCents == nil || *row.EmployerCents != 118400 {
+				t.Fatal("恢复未沿用上层依据")
+			}
+			t.Log("养老删除拒绝，原请求号重办采用新登记，沿用原账户和原政策", *row.BaseCents, row.EmployeeCents, *row.EmployerCents)
+			return stop
+		}
+		return errors.New("恢复后缺养老")
+	})
+	if !errors.Is(err, stop) || c.counts() != counts {
+		t.Fatal("养老恢复分支", err)
+	}
 }

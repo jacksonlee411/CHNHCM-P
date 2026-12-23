@@ -3772,6 +3772,12 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 		for _, previous := range policies {
 			val := previous.SourceValue
 			revised := *val.Policy
+			if single && revised.Kind == "housing" {
+				// Reprice only the four social schemes. A fresh determination
+				// still snapshots all five components under their original IDs.
+				newPolicy[revised.Kind] = previous.Revision
+				continue
+			}
 			revised.Published = "2025-09-18"
 			revised.Reference = "合成九月重核 " + revised.Kind
 			if revised.Kind != "housing" {
@@ -3862,7 +3868,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 				expected, ok := want[l.Kind]
 				old := oldLines[l.Kind]
 				if !ok || l.ID != old.ID || l.Previous != old.Revision || l.Revision == l.Previous || !f.ValidID(l.Revision) ||
-					l.PolicyVersion != newPolicy[l.Kind] || l.PolicyVersion == old.PolicyVersion || l.EnrollmentVersion != old.EnrollmentVersion ||
+					l.PolicyVersion != newPolicy[l.Kind] || (l.PolicyVersion == old.PolicyVersion) != (single && l.Kind == "housing") || l.EnrollmentVersion != old.EnrollmentVersion ||
 					l.AccountVersion != old.AccountVersion || l.BaseVersion == old.BaseVersion || !f.ValidID(l.BaseVersion) {
 					t.Fatal("wrong component lineage", m, l.Kind, l.ID, l.Previous, l.PolicyVersion)
 				}
