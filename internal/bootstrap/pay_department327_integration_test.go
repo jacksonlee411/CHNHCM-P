@@ -46,6 +46,10 @@ func (c *exchanges327) Read(b []byte) (int, error) {
 func departmentProbe327(cfg *pgx.ConnConfig, tr *departmentTrace327) *atomic.Int64 {
 	cfg.Tracer = tr
 	count := new(atomic.Int64)
+	countExchanges327(cfg, count)
+	return count
+}
+func countExchanges327(cfg *pgx.ConnConfig, count *atomic.Int64) {
 	dial := cfg.DialFunc
 	cfg.DialFunc = func(ctx context.Context, network, address string) (net.Conn, error) {
 		v, e := dial(ctx, network, address)
@@ -54,7 +58,6 @@ func departmentProbe327(cfg *pgx.ConnConfig, tr *departmentTrace327) *atomic.Int
 		}
 		return &exchanges327{Conn: v, rounds: count}, nil
 	}
-	return count
 }
 
 type departmentTrace327 struct {

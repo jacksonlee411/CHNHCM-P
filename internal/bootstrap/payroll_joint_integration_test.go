@@ -167,6 +167,7 @@ const (
 	jointZero
 	jointNewPayer
 	jointBenefit
+	jointEnrollment327
 	jointHandoff
 	jointLock327
 	jointTwoLock327
@@ -203,7 +204,12 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 		executionTrace = &executionTrace327{}
 		x.restartTracing(executionTrace)
 	}
-
+	var enrollTrace *enrollmentTrace327
+	if sample == jointEnrollment327 {
+		single = true
+		enrollTrace = &enrollmentTrace327{}
+		x.restartTracing(enrollTrace)
+	}
 	reprice := single || sample == jointUnchanged10000
 	nextEmployer := transfer != nil && transfer.management != nil
 	month, from, suffix, taxNumber := "2025-07", "2025-01-01", "", "T1"
@@ -416,6 +422,10 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 	declared, monthlySpecial, monthlyWithheld := int64(1000000), int64(155000), int64(4350)
 	if single {
 		declared, monthlySpecial, monthlyWithheld = 740000, 114700, 5559
+	}
+	if enrollTrace != nil {
+		x.checkEnrollments327(m, subject, employer, source, save, enrollTrace)
+		return
 	}
 	var housingEnrollment, housingProof, pensionProof c.Source
 	var policies []c.Source
@@ -3779,6 +3789,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 				return err
 			}))
 		}
+		authorization := m
 		for i, saved := range settled {
 			m := []string{"2025-07", "2025-08"}[i]
 			request := c.DetermineRequest{RequestID: id(), Assignment: x.id, Month: m, Expected: saved.Quote.Obligation.Revision, Enrollments: enrollments}
@@ -3881,6 +3892,9 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 				}
 				return nil
 			}))
+			if single && !lockProbe {
+				x.checkUnitAmounts327(authorization, clerk, subject, path, accountReads, grant, updated)
+			}
 			t.Log("adjustment", m, request.RequestID, request.Expected, updated.Revision, employee, employer)
 		}
 		if before != db.scalar(aggregate) {
