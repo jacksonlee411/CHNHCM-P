@@ -1695,7 +1695,8 @@ func TestPayrollSharesAndStopPeriods129(t *testing.T) {
 	add := input(middle, "2027-05-20", "ADD")
 	withAdd := x.run(period, foundation.NewID())
 	stop := input(middle, "2027-05-20", "STOP")
-	stopped := x.run(period, foundation.NewID())
+	stopKey := foundation.NewID()
+	stopped := x.run(period, stopKey)
 	if withAdd["gross"] != "8074.00" || stopped["gross"] != "8044.00" {
 		t.Fatal("下半月已获准的一次停止应挡下同日 30 元并保留另一组", withAdd["gross"], stopped["gross"])
 	}
@@ -1708,10 +1709,59 @@ func TestPayrollSharesAndStopPeriods129(t *testing.T) {
 		t.Fatal("停止的真实适用段应从开启资格覆盖日生效", current["calculationDecisions"])
 	}
 	x.b.call("POST", inputPath+"/"+stop["id"].(string)+"/withdrawals", planBody{"expectedRevision": stop["revision"]}, foundation.NewID(), 200)
-	m.clerk.call("GET", path, nil, "", 404)
+	checkStop := func(status int) {
+		t.Helper()
+		for _, endpoint := range []string{path, path + "/replay"} {
+			v := m.clerk.call("GET", endpoint, nil, "", status)
+			if status == 404 {
+				if v["id"] != nil || v["gross"] != nil || v["calculationDecisions"] != nil || v["lines"] != nil {
+					t.Fatal("已撤停止依据仍对无历史权用户可见")
+				}
+			} else if v["gross"] != "8044.00" || !slices.ContainsFunc(v["calculationDecisions"].([]any), func(raw any) bool {
+				item := raw.(planBody)
+				return item["inputRevision"] == stop["revision"] && item["outcome"] == "STOPPED" && item["from"] == "2027-05-16"
+			}) {
+				t.Fatal("恢复历史权后没有按原版列出无金额行的停止判定")
+			}
+		}
+	}
+	beforeHistory := trialRows321(x)
+	checkStop(404)
+	history := m.grant(m.role("basepay.history", "enterprise", m.enterprise), x.id, "duty", nil)
+	checkStop(200)
+	m.revoke(history)
+	checkStop(404)
+	m.grant(m.role("basepay.history", "enterprise", m.enterprise), x.id, "duty", nil)
+	checkStop(200)
+	receiptURL := payrollAPI + "/trial-receipts/" + stopKey
+	denied := func(b *browser) {
+		t.Helper()
+		v := b.call("GET", receiptURL, nil, "", 404)
+		if v["id"] != nil || v["lines"] != nil || v["gross"] != nil || v["calculationDecisions"] != nil {
+			t.Fatal("他人或失权原经办仍有原试算内容")
+		}
+	}
+	denied(m.clerk)
+	x.setHistory228(false)
+	denied(x.b)
+	x.setHistory228(true)
+	receipt := x.b.call("GET", receiptURL, nil, "", 200)
+	if receipt["id"] != stopped["id"] || receipt["gross"] != "8044.00" {
+		t.Fatal("按原申请号未取回原停止结果")
+	}
+	for _, raw := range receipt["lines"].([]any) {
+		calc, _ := raw.(planBody)["calculation"].(planBody)
+		if calc["inputRevision"] == stop["revision"] {
+			t.Fatal("停止原件产生了金额行")
+		}
+	}
 	if old := x.b.call("GET", path+"/replay", nil, "", 200); old["gross"] != "8044.00" {
 		t.Fatal("有历史权仍可重演已撤停止原件", old["gross"])
 	}
+	if trialRows321(x) != beforeHistory {
+		t.Fatal("查回或重演增加了试算原件")
+	}
+	t.Log("原经办撤历史和他人查申请号均404，恢复历史按原号取8044，停止无金额行，查回和重演无新增")
 	if latest := x.run(period, foundation.NewID()); latest["gross"] != "8074.00" {
 		t.Fatal("撤去停止后重新采用该笔附加", latest["gross"])
 	}

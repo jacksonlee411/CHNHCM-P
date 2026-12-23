@@ -281,6 +281,7 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 		}
 		plan := tax.Plan{ID: next(), Revision: next(), Period: next(), Month: tc.month, Person: person, Authority: authority, Assignment: j1, Assignments: []string{j1, j2},
 			PlannedDate: tc.day, Order: 1, ContributionRevision: next(), Personal: tc.personal}
+		previousPeriod := augPeriod
 		proof := taxdb.ContributionBasis{Revision: plan.ContributionRevision, Expected: []string{}}
 		if i < 2 {
 			plan.Debits = []tax.NetTransfer{{Assignment: j1, Payer: authority, Cents: 155000}}
@@ -401,6 +402,51 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 				}
 				ledger(1, 26100, "confirmed")
 			}
+		}
+		if i > 0 && !transfer && !legacy && sample == nil && !measure {
+			// Use the actual preceding confirmation for the right period. Do not
+			// infer the July result from rejection of a backdated August proposal.
+			original, basis := plan, proof
+			month, term, bearer, base, withheld, prior := "2025-07", previousPeriod, j1, int64(2415000), int64(6000), int64(66450)
+			if i == 2 {
+				month, term, bearer, base, withheld, prior = "2025-08", plan.Period, j2, 3760000, 17200, 106800
+			}
+			plan = tax.Plan{ID: next(), Revision: next(), Period: term, Month: month, Person: person, Authority: authority, Assignment: bearer, Assignments: []string{j1, j2}, PlannedDate: month + "-29", Order: 1, Previous: previous, ContributionRevision: next(), Lines: []tax.PlanLine{{ID: next(), Revision: next(), Assignment: bearer, Payer: authority, Cents: 200000}}}
+			proof = taxdb.ContributionBasis{Revision: plan.ContributionRevision, Expected: []string{}}
+			other := input
+			other.Proposal, other.Revision = plan.ID, plan.Revision
+			rollback := errors.New("discard separate timing and job comparison")
+			e := app(func(ctx context.Context) error {
+				a, e := s.Assess(ctx, subject, "test", next(), other)
+				if e != nil {
+					return e
+				}
+				tx, _ := dbtx.Require(ctx)
+				var actual int64
+				if e = tx.QueryRow(ctx, "SELECT taxable FROM tax.regular_assessment WHERE instance_id=$1 AND revision=$2", h.instance, a.ID).Scan(&actual); e != nil {
+					return e
+				}
+				if actual != base || a.Tax != withheld || a.Assignment != bearer || a.Version != v {
+					return fmt.Errorf("追加时序或承担任职不符 %s %d %+v", month, actual, a)
+				}
+				t.Log("原主体按时追加，办理日、是否换岗、应税、预扣", plan.PlannedDate, bearer == j2, actual, a.Tax)
+				return rollback
+			})
+			if !errors.Is(e, rollback) {
+				t.Fatal("追加对照", month, e)
+			}
+			ledger(v, prior, "confirmed")
+			plan.PlannedDate = month + "-25"
+			e = app(func(ctx context.Context) error {
+				_, e := s.Assess(ctx, subject, "test", next(), other)
+				if e != nil {
+					return e
+				}
+				return rollback
+			})
+			expectConflict(e)
+			ledger(v, prior, "confirmed")
+			plan, proof = original, basis
 		}
 		if i == 2 && !transfer && !legacy && sample == nil {
 			// R08 is confirmed. A withdrawal from the July credit must

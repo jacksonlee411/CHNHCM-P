@@ -131,7 +131,7 @@ func (x *payrollCase) order326(m *queryManager, grant string, seal func() (p.Set
 func (x *payrollCase) contend327(target string, first, second func(), lockKey ...string) {
 	t, db := x.t, x.f
 	t.Helper()
-	if target != "payroll.settlement_receipt" && target != "contribution.command_receipt" && target != "compensation.bonus_receipt" && target != "payment.command_receipt" && target != "payment.local_credit" && target != "tax.command_receipt" && target != "payment.local_reversal" {
+	if target != "payroll.settlement_receipt" && target != "contribution.command_receipt" && target != "compensation.bonus_receipt" && target != "payment.command_receipt" && target != "payment.local_credit" && target != "tax.command_receipt" && target != "payment.local_reversal" && target != "staffing.assignment" {
 		t.Fatal("unexpected barrier")
 	}
 	db.exec("CREATE FUNCTION public.hold327() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_advisory_xact_lock(3270123); RETURN NEW; END $$")
@@ -184,7 +184,12 @@ func (x *payrollCase) contend327(target string, first, second func(), lockKey ..
 	one := observe(holder.Conn().PgConn().PID(), "receipt")
 	b = start(second)
 	two := observe(one, "contender")
-	if len(lockKey) > 0 {
+	if target == "staffing.assignment" {
+		if len(lockKey) != 1 {
+			t.Fatal("缺少任职对应人")
+		}
+		x.observePersonLock327(one, two, lockKey[0], "ShareLock")
+	} else if len(lockKey) > 0 {
 		if db.scalar("SELECT count(*) FROM pg_locks WHERE pid=$1 AND locktype='advisory' AND NOT granted AND classid::bigint=(hashtextextended($2,0)>>32 & 4294967295) AND objid::bigint=(hashtextextended($2,0) & 4294967295)", two, lockKey[0]) != 1 {
 			t.Fatal("后手未在预期业务锁排队", one, two, lockKey)
 		}
