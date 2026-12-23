@@ -95,10 +95,12 @@ export async function regular045(manager: Page, actor: Page, name: string, dual 
   const grants: Record<'payroll' | 'bank' | 'cost' | 'social' | 'tax' | 'income', IssuedGrant[]> = {
     payroll: [], bank: [], cost: [], social: [], tax: [], income: [],
   };
+  const publisher: IssuedGrant[] = [];
   const duties = await settlementOperators(
-    manager, post, tag, ['payroll', 'bank', 'cost'], async (_key, work) => work(),
+    manager, post, tag, dual ? ['payroll', 'bank', 'cost', 'publisher'] : ['payroll', 'bank', 'cost'], async (_key, work) => work(),
     (duty, item) => {
       if (duty === 'payroll' || duty === 'bank' || duty === 'cost') grants[duty].push(item);
+      if (duty === 'publisher') publisher.push(item);
     }, dual,
   );
   const { instanceId } = await call(manager, 'session');
@@ -125,7 +127,17 @@ export async function regular045(manager: Page, actor: Page, name: string, dual 
     await call(actor, 'payroll/rules', { action: 'create', definitionId: group.definitionId, from: '2025-08-01',
       elements: [{ id: element, code: 'ADD08', name: '八月独立定额', method: 'FIXED', proration: 'NONE', amount: '2000', months: [12] }] });
   }
-  if (dual) await authorizeRules();
+  if (dual) {
+    const publish = grants.payroll.find(g => g.actions.includes('payroll.publish'))!;
+    expect(publish.actions).toEqual(['payroll.publish']);
+    const subject = publisher[0].subject;
+    expect(subject).not.toBe(publish.subject);
+    await admin({ operation: 'grant.revoke', subject: publish.subject, id: publish.grant, revision: 1 });
+    const grant = await admin({ operation: 'grant.issue', source: 'duty', subject, ...publish.binding });
+    grants.payroll.splice(grants.payroll.indexOf(publish), 1);
+    publisher.push({ ...publish, subject, grant });
+    await authorizeRules();
+  }
   async function create(code: 'tax' | 'social' | 'income', label: string, login = code + '045-' + tag) {
     const subject = await admin({ operation: 'account.create', owner: instanceId, login, displayName: label, password: 'admin1234567' });
     return { code, login, subject };
@@ -249,7 +261,7 @@ export async function regular045(manager: Page, actor: Page, name: string, dual 
   await use045(actor, social.login);
   return {
     post, personId, authorityId, assignmentId, periodId: calendar.periodId, group, month, plannedPaymentDate: month + '-25', enrollmentRevisions, accounts, scopeId, ledgerId: opening.ledgerId, openingRevision: opening.revision,
-    grants, identityCorrector, calendars, groups, element, instanceId,
+    grants, identityCorrector, calendars, groups, element, instanceId, publisher, publisherLogin: duties.publisher,
     logins: {
       payroll: duties.payroll!, bank: duties.bank!, cost: duties.cost!, tax: tax.login, social: social.login, income: income.login
     }

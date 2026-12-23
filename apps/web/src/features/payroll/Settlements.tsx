@@ -121,14 +121,17 @@ function SettlementAmounts({ v, selection }: { v: Models['WageSettlement']; sele
                 {line.displayAmount && <> · 本行 {line.displayAmount} 元</>}
                 {line.amount && line.frequency && <> · 核定 {line.amount} 元/{line.frequency === 'DAY' ? '天' : line.frequency === 'YEAR' ? '年' : '月'}</>}
                 {line.awardId && line.revision && (
-                  <Link
-                    id={['wage-base', v.id, t.id, number].join('-')}
-                    to={basePayOriginalPath(t.personId, t.assignmentId, line.awardId, line.revision)}
-                    state={{ payrollSource: true, returnLabel: '返回工资封存与更正' }}
-                    onClick={rememberSource}
-                  >
-                    查看基本工资核定原件
-                  </Link>
+                  <>
+                    {' · '}
+                    <Link
+                      id={['wage-base', v.id, t.id, number].join('-')}
+                      to={basePayOriginalPath(t.personId, t.assignmentId, line.awardId, line.revision)}
+                      state={{ payrollSource: true, returnLabel: '返回工资封存与更正' }}
+                      onClick={rememberSource}
+                    >
+                      查看基本工资核定原件
+                    </Link>
+                  </>
                 )}
               </Typography>
             );
@@ -170,20 +173,22 @@ function SettlementAmounts({ v, selection }: { v: Models['WageSettlement']; sele
             {yuan(e.cents)}，本次变动 {yuan(e.deltaCents)}
           </ObjectDetailField>
         ))}
-        {v.trials.map((t) => (
-          <Link
-            key={t.id}
-            id={'wage-trial-' + v.id + '-' + t.id}
-            onClick={rememberSource}
-            state={{ fromSettlement: true }}
-            to={
-              '/payroll/workbench?' +
-              new URLSearchParams({ period: t.periodId, assignment: t.assignmentId, trial: t.id })
-            }
-          >
-            查看{t.calendarName}工资行原件
-          </Link>
-        ))}
+        <Stack direction="row" spacing={2} useFlexGap flexWrap="wrap">
+          {v.trials.map((t) => (
+            <Link
+              key={t.id}
+              id={'wage-trial-' + v.id + '-' + t.id}
+              onClick={rememberSource}
+              state={{ fromSettlement: true }}
+              to={
+                '/payroll/workbench?' +
+                new URLSearchParams({ period: t.periodId, assignment: t.assignmentId, trial: t.id })
+              }
+            >
+              查看{t.calendarName}工资行原件
+            </Link>
+          ))}
+        </Stack>
         {(['tax', 'contribution'] as const).map(task => {
           const source = readableBasis(v[task]);
           if (!source) return null;

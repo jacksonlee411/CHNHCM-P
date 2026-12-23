@@ -159,6 +159,9 @@ export async function payrollMenu(page: Page, label: string) {
   if (label === '工资工作台' && new URL(page.url()).pathname !== '/payroll/workbench') {
     // Keep focus on the selected item while the native zoom drawer expands.
     await expect(target).toBeVisible();
+    // Let the menu finish opening before its own focus manager runs.
+    // The actionability check does not click the item.
+    await target.click({ trial: true });
     await target.focus();
     await expect(target).toBeFocused();
     const [request] = await Promise.all([
