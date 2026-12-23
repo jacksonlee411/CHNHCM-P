@@ -349,10 +349,36 @@ for (const zoomed of [false, true]) {
         expect(reopened.status()).toBe(200);
         await expect(source).toBeFocused();
         const originalQuery = new URL(original).searchParams;
-        await button('返回工资工作台').press('Enter');
+        const started = performance.now();
+        const [listing] = await Promise.all([
+          page.waitForRequest(request => {
+            const url = new URL(request.url());
+            return request.method() === 'GET' && url.pathname === '/api/v1/payroll/workbench' &&
+              !url.searchParams.has('assignment') && url.searchParams.get('passive') !== 'true';
+          }, { timeout: 30_000 }),
+          button('返回工资工作台').press('Enter'),
+        ]);
+        const returnedQuery = new URL(listing.url()).searchParams;
+        for (const key of ['period', 'ref', 'page']) {
+          expect(originalQuery.get(key)).toBeTruthy();
+          expect(returnedQuery.getAll(key)).toEqual([originalQuery.get(key)]);
+        }
+        const returned = await listing.response();
+        expect(returned?.status()).toBe(200);
+        const view = await returned!.json();
+        const delivered = performance.now();
+        const elapsed = listing.timing().responseEnd;
+        expect(elapsed).toBeGreaterThan(0);
+        expect(elapsed).toBeLessThan(10_000);
+        expect(view.period).toBe(originalQuery.get('period'));
+        expect(view.terms.map((term: { assignmentId: string }) => term.assignmentId).sort())
+          .toEqual([sample.assignment, sample.side].sort());
+        await expect(page.locator('a[data-object-link][href*="' + sample.side + '"]')).toBeFocused();
+        const focused = performance.now();
+        console.log('工作台列表请求、交付至回焦、回车至回焦（毫秒）', elapsed, focused - delivered, focused - started);
+        expect(focused - delivered).toBeLessThan(5_000);
         await expect(page).toHaveURL(url => ['period', 'ref', 'page'].every(key =>
           originalQuery.get(key) === url.searchParams.get(key)) && !url.searchParams.has('trial'));
-        await expect(page.locator('a[data-object-link][href*="' + sample.side + '"]')).toBeFocused();
         await expect(page.getByLabel('姓名或人员编号')).toHaveValue(name);
         await assign(sample.side, names[2], '自然日安排', false);
         const mistaken = await trial('733.33', '2027-05-12');
