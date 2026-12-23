@@ -8679,6 +8679,8 @@ type TaxRegularAssessment struct {
 	Ceiling              int64
 	RateBps              int64
 	Quick                int64
+	DeductionDigest      []byte
+	DeductionAtUpgrade   bool
 }
 
 type TaxSettlementOutbox struct {
