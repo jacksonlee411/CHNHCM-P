@@ -1,3 +1,4 @@
+import { focusTab, nativeTab } from './payroll043-support';
 import { legal408, location408 } from "./catalog408-journeys";
 import { desktopViewports } from './desktop-viewports.mjs';
 import { openPersonnel, openRegister } from './app-navigation';
@@ -890,7 +891,9 @@ async function concurrentJourney(page: Page, sample: Awaited<ReturnType<typeof s
   await choose('部门', sample.department);
   await choose('职务', sample.job);
   await page.getByLabel(/任用依据/).fill('兼任部门评审员');
+  await expect(button('保存')).toBeEnabled();
   await button('保存').focus();
+  await expect(button('保存')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('.object-detail-identity').filter({hasText:'1 号兼岗'})).toBeVisible();
   await expect(page.getByRole('tab', { name: '个人资料' })).toHaveCount(0);
@@ -2764,35 +2767,58 @@ async function secondaryPositionJourney(page:Page,sample:Awaited<ReturnType<type
     const hire=await request(page,'POST','/api/v1/hires',{person:sample.id,employer:sample.employerId,position:main.id,arrival:first,notice:'主岗聘任'},randomUUID());
     expect(hire.status,hire.body.message).toBe(200);
     await openAdditionalAssignment(page, sample, hire.body.assignment);
-    const positions=page.getByRole('combobox',{name:/^岗位/});
-    await positions.fill(second.name);await page.getByRole('option',{name:second.name,exact:true}).click();
-    await expect(page.getByText(second.department,{exact:true})).toBeVisible();await expect(page.getByText(second.job.name,{exact:true})).toBeVisible();
-    const end=page.getByRole('textbox',{name:/^最后任职日/});await end.fill('2027-04-30');await end.press('Tab');
-    await page.getByLabel(/任用依据/).fill('兼任第二岗位至四月底');
-    const save=page.getByRole('button',{name:'保存',exact:true});await expect(save).toBeEnabled();await save.focus();await expect(save).toBeFocused();
-    const [response] = await Promise.all([
-      page.waitForResponse(r => r.request().method() === 'POST' &&
-        new URL(r.url()).pathname === '/api/v1/assignments/' + hire.body.assignment + '/additional-assignments'),
-      page.keyboard.press('Enter'),
-    ]);
-    expect(response.status()).toBe(200);
-    const secondary = await response.json();
-    await expect(page.locator('.object-detail-identity').filter({hasText:'1 号兼岗'})).toBeVisible();
-    await expect(page.getByText(second.name+' · 占编',{exact:true})).toBeVisible();
-    for (const [day, secondarySeats] of [[first, 1], ['2027-04-30', 1], ['2027-05-01', 0]] as const) {
-      for (const [position, occupied] of [[main, 1], [second, secondarySeats]] as const) {
-        const usage = await request(page, 'GET', '/api/v1/positions/' + position.id + '/replenishment?businessAt=' + day);
-        expect(usage.status, usage.body.message).toBe(200);
-        expect(usage.body.occupied).toBe(occupied);
-      }
+    const notice=page.getByLabel(/任用依据/);
+    for (const [label, value] of [['部门',sample.department],['职务',sample.job]] as const) {
+      await page.getByRole('combobox',{name:new RegExp('^'+label)}).fill(value);
+      await page.getByRole('option',{name:value,exact:true}).click();
     }
-    await page.getByRole('button',{name:'新增兼岗 · '+first,exact:true}).click();
-    await expect(page.getByText([second.department,second.job.name,second.name].join(' · '),{exact:true})).toBeVisible();
-    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
-    for (const [receipt, position, recordNumber] of [[hire.body, main, 0], [secondary, second, 1]] as const) {
-      originals.push({action:receipt.action, revision:receipt.revision, assignment:receipt.assignment, position:position.id, recordNumber});
+    await notice.fill('兼任第二岗位至四月底');
+    const save=page.getByRole('button',{name:'保存',exact:true});
+    await expect(save).toBeEnabled();
+    // Headless Chromium can keep both tabs focused. The native browser
+    // exercises the actual tab switch. Both reload real policies and choices.
+    const tab=page.viewportSize()===null ? await nativeTab(page) : undefined;
+    try {
+      if (tab) await focusTab(tab,page);
+      await withCountedPolicies(page,async()=>{
+        if (tab) await focusTab(page,tab);
+        else await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        await expect(page.locator('#secondary-department,#secondary-job')).toHaveCount(0);
+        await expect(save).toBeDisabled();
+        const positions=page.getByRole('combobox',{name:/^岗位/});
+        await positions.fill(second.name);await page.getByRole('option',{name:second.name,exact:true}).click();
+        await expect(page.getByText(second.department,{exact:true})).toBeVisible();await expect(page.getByText(second.job.name,{exact:true})).toBeVisible();
+        await expect(notice).toHaveValue('兼任第二岗位至四月底');
+        await expect(save).toBeEnabled();
+        const end=page.getByRole('textbox',{name:/^最后任职日/});await end.fill('2027-04-30');await end.press('Tab');
+        await expect(save).toBeEnabled();await save.focus();await expect(save).toBeFocused();
+        const [response] = await Promise.all([
+          page.waitForResponse(r => r.request().method() === 'POST' &&
+            new URL(r.url()).pathname === '/api/v1/assignments/' + hire.body.assignment + '/additional-assignments'),
+          page.keyboard.press('Enter'),
+        ]);
+        expect(response.status()).toBe(200);
+        const secondary = await response.json();
+        await expect(page.locator('.object-detail-identity').filter({hasText:'1 号兼岗'})).toBeVisible();
+        await expect(page.getByText(second.name+' · 占编',{exact:true})).toBeVisible();
+        for (const [day, secondarySeats] of [[first, 1], ['2027-04-30', 1], ['2027-05-01', 0]] as const) {
+          for (const [position, occupied] of [[main, 1], [second, secondarySeats]] as const) {
+            const usage = await request(page, 'GET', '/api/v1/positions/' + position.id + '/replenishment?businessAt=' + day);
+            expect(usage.status, usage.body.message).toBe(200);
+            expect(usage.body.occupied).toBe(occupied);
+          }
+        }
+        await page.getByRole('button',{name:'新增兼岗 · '+first,exact:true}).click();
+        await expect(page.getByText([second.department,second.job.name,second.name].join(' · '),{exact:true})).toBeVisible();
+        await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+        for (const [receipt, position, recordNumber] of [[hire.body, main, 0], [secondary, second, 1]] as const) {
+          originals.push({action:receipt.action, revision:receipt.revision, assignment:receipt.assignment, position:position.id, recordNumber});
+        }
+      }, ['secondary']);
+    } finally {
+      await tab?.close();
     }
-  }, purposes);
+  }, ['hire']);
   const restored = await readSettings();
   expect(restored).toEqual(initial);
   for (const {action, revision, assignment, position, recordNumber} of originals) {

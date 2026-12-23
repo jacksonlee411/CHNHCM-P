@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import PersonIcon from '@mui/icons-material/Person';
 import { Alert, Autocomplete, Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -34,6 +34,7 @@ function SecondaryTarget({
   enabled,
   gradeRequired,
   choose,
+  verify,
 }: {
   kind: Kind;
   request: Omit<Search, 'kind' | 'search' | 'page'>;
@@ -42,6 +43,7 @@ function SecondaryTarget({
   selected?: Option;
   enabled: boolean;
   gradeRequired: boolean;
+  verify: (kind: Kind, value?: Option) => void;
   choose: (kind: Kind, value?: Option) => void;
 }) {
   const [typed, setTyped] = useState('');
@@ -62,14 +64,23 @@ function SecondaryTarget({
   useEffect(() => {
     if (unavailable) choose(kind);
   }, [unavailable, kind, choose]);
+  const checking = !!selected && !choices.data && !choices.error;
+  const verified = checking || unavailable ? undefined : selected;
+  // A target counts towards saving only while its current response is
+  // mounted. Clear it before paint on refocus, date or arrangement changes.
+  useLayoutEffect(() => {
+    if (!verified) return;
+    verify(kind, verified);
+    return () => verify(kind);
+  }, [verify, kind, verified]);
   const required = kind !== 'bu' && kind !== 'location' && (kind !== 'grade' || gradeRequired);
   return (
     <ObjectDetailField label={labels[kind]} inputId={'secondary-' + kind} required={required}>
       <Autocomplete
         id={'secondary-' + kind}
-        disabled={!enabled}
-        value={unavailable ? null : selected ?? null}
-        inputValue={unavailable ? '' : search}
+        disabled={!enabled || checking}
+        value={verified ?? null}
+        inputValue={checking || unavailable ? '' : search}
         options={choices.data ?? []}
         filterOptions={(v) => v}
         size="small"
@@ -107,6 +118,10 @@ export function SecondaryAssignmentPage({ session }: { session: Principal }) {
     [last, setLast] = useState(''),
     [notice, setNotice] = useState('');
   const [selected, setSelected] = useState<Partial<Record<Kind, Option>>>({});
+  const [verified, setVerified] = useState<Partial<Record<Kind, Option>>>({});
+  const verify = useCallback((kind: Kind, value?: Option) => {
+    setVerified(previous => previous[kind] === value ? previous : { ...previous, [kind]: value });
+  }, []);
   const choose = useCallback((kind: Kind, value?: Option) => {
     setSelected(previous => {
       if (kind === 'employer') return { employer: value };
@@ -157,7 +172,7 @@ export function SecondaryAssignmentPage({ session }: { session: Principal }) {
     finished: (r, recovery) => {
       if (recovery === 'other') return;
       if (r.outcome !== 'accepted') {
-        setSelected({});
+        view.invalidate();
         setError(r.outcome === 'not_applied' ? '原号已确认未执行。' : '原提交已拒绝。');
         return;
       }
@@ -169,9 +184,8 @@ export function SecondaryAssignmentPage({ session }: { session: Principal }) {
       });
     },
     failed: (e) => {
-      setSelected({});
       setError(message(e));
-      view.refresh();
+      view.invalidate();
     },
   });
   useEffect(() => {
@@ -189,6 +203,22 @@ export function SecondaryAssignmentPage({ session }: { session: Principal }) {
     if (arrangement.error || view.error || (data && !available)) setSelected({});
   }, [arrangement.error, view.error, data, available]);
   const arrangementMode=arrangement.data;
+  useLayoutEffect(() => {
+    if (!arrangementMode) return;
+    // A policy revision can switch between job, position and split periods
+    // without changing the dates. Drop only the paths that stopped applying.
+    setSelected(previous => {
+      const clearJob = !arrangementMode.jobRequired && (previous.department || previous.job);
+      const clearPosition = !arrangementMode.positionRequired && previous.position;
+      if (!clearJob && !clearPosition) return previous;
+      return {
+        ...previous,
+        ...(clearJob && { department: undefined, job: undefined }),
+        ...(clearPosition && { position: undefined }),
+        grade: undefined,
+      };
+    });
+  }, [arrangementMode]);
   const query = {
     from: effective,
     lastDay: last || undefined,
@@ -203,6 +233,7 @@ export function SecondaryAssignmentPage({ session }: { session: Principal }) {
     available &&
     effective &&
     arrangementMode &&
+    (Object.keys(selected) as Kind[]).every(kind => !selected[kind] || verified[kind] === selected[kind]) &&
     (!arrangementMode.jobRequired || (!!selected.department && !!selected.job)) &&
     (!arrangementMode.positionRequired || !!selected.position) &&
     (!arrangementMode.gradeRequired || !!selected.grade) &&
@@ -224,6 +255,7 @@ export function SecondaryAssignmentPage({ session }: { session: Principal }) {
       session={session}
       selected={selected[kind]}
       choose={choose}
+      verify={verify}
     />
   );
   function save() {
