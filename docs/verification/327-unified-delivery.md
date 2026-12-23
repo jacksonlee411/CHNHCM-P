@@ -51,3 +51,104 @@ review327 继续作为未参与编写、实施或整改的独立评审者，从�
 | 3 · `109b96839` | 重查全部 15 件及方案版本，回查 GitHub 关闭原因、未合并状态、两件在办和原址保管，核第三与第四批顺序、扩档和暂缓归档。整版未结 0 | 0 / 0 | 3 |
 
 首次预检 `a421659d7` 的生成物核对通过。执行 `make check`，317 项脚本、820 份 Markdown、边界、运行脚本、Go 测试与静态检查、前端类型及差异检查通过。运行末段修订了两处文档，最终候选另行预检。业务实库回归见第 4 节，未据此认定业务整版通过。受评后只补评审证据、登记及生成目录。最终 PR 和主线记录归 [#218](https://github.com/jacksonlee411/CHNHCM-P/issues/218)。
+
+## 6 第一阶段合入
+
+[PR #219](https://github.com/jacksonlee411/CHNHCM-P/pull/219) 从 `7ae1dea80` 合入 `7a453e530`。末版 `d2119dcd8`、预合并提交及合入版树均为 `1c3e11ab1c9748f873415ac9ddf5fc7d757b8276`。[本地预检及两次正式检查](https://github.com/jacksonlee411/CHNHCM-P/issues/218#issuecomment-7976916468)均通过。PR 与主线的 quality、integration、browser 汇总成功，按文档和工具变更选中 0 个 DB/API 分片和 0 个浏览器分片。第一阶段完成。其后 D 源分支已快进到同一主线，其余固定分支未动。
+
+## 7 第二阶段首轮排查
+
+### 7.1 口径与复跑
+
+以 `7a453e530` 核对[领域登记](../architecture/contexts.json)、[模块矩阵](../specs/x03/032-cross-module-responsibility-scope-matrix.md)和实际入口。按[工具及逐项记录](https://github.com/jacksonlee411/CHNHCM-P/issues/218#issuecomment-7977196810)复跑。只读工具分析 git 跟踪的 internal 和 db/queries。排除 `*_test.go`、`testdata` 和有标准生成标记的 Go 文件。不按编译标签筛选，保留集成测试专用实现。共 818 份 Go、11 份 sqlc 原文件的 68 个具名语句、11 个内部 SQL 片段及 11 处嵌入。共享目录只计一次。
+
+| 静态线索 | 数量及解释 |
+| --- | --- |
+| 数据库方法名 | Go 语法树 1,653 处，其中循环内 193 处。没有推断接收者类型，含同名调用、脚本和重试 |
+| 循环内的指定用权及人员调用 | 20 处。未分析跨函数和动态调用链 |
+| 至少四个 JOIN | 单个 Go 字符串 66 处、具名 SQL 3 处、嵌入片段 6 处。含注释和原型。分段计数不反映拼接后执行计划 |
+| 保存点 | 6 处文字，含回退、释放、迁移和观测器 |
+
+这些数字不能相加作为故障数。实库核验先查影响第三批的入口，按 [137](../governance/137-actions-and-validation.md#query-evidence) 分规模核实际计划、循环、过滤、缓冲区、访问行数、事务、锁、内存、SQL、驱动调用和实际往返。未实测的项目不作通过判断。
+
+| 模块 | 入口与初查 | D 下一项核验 |
+| --- | --- | --- |
+| M01 人员与名录 | StatutoryPerson 先锁人员，再按留存到期时刻读取 | 连同 M12 对照人数、等待后到期及改号，保留现权 |
+| M02 组织与基础资料 | 部门路径全选。嵌入式 SQL 选取片段 12 个 JOIN、上级游标 21 个 | #145 已复现，见下。#98 第 159～161 行另测计划、锁和整表路径 |
+| M03 职务、岗位与编制 | ChangeStaffingQuota 变动前复核用权，与 M04 共用 staffing | 核批量编制变动和单次重试，按实际事务计，不把重试当逐岗查询 |
+| M04 任职与人事事务 | StatutoryPeriods 可按单人进入任职集合，亦有预载路径 | 比较 M11、M12 调用方有无预载、长历史和兼岗，核调入月边界 |
+| M05 招聘录用 | AcceptedQuoteForHire 读岗位预留，store.append 写入 | 核多版录用及重试，逐次取预留、写入和锁分开计 |
+| M06 排班 | worktime 共用目录未见独立排班实现 | 不套用出勤的结果，首次排班时补人员班次矩阵 |
+| M07 出勤 | worktime 确认月结、撤回和回执 | 核多岗、月份与旧回执对访问量的影响 |
+| M08 缺勤 | 随已确认无薪缺勤给工资采用 | 查跨月更正及旧采用，分离出勤发布和工资读取 |
+| M09 薪酬 | ListPlans 和 ListRates 页内逐笔取指定修订 | 按实际页大小、历史深度分档，核隐藏项目与分页顺序 |
+| M10 工资核算 | 工资累计选人按人进入 ReadCandidate。任职当前版 84 人已验 84 次，原千人 1,000 次 | 拆开每人用权、保存点、分摊、分页及驱动调用。此结论不覆盖整组核算 |
+| M11 个人所得税 | Choices 逐扣缴范围及人员核 employmentAt，汇齐后过滤与分页 | 比较指定人员与整范围，核跨期任职、稀疏可见和无权末人 |
+| M12 社保与公积金 | personChoices 按整账户取候选，再查任职、身份及权限 | 先核一人和多人真实调用量，再查人员锁、重算与授权失效 |
+| M13 福利 | 上下文标计划，实际有登记、费用、撤回、回执及 4 份 SQL | 追 sqlc 生成调用、ReceiptForTarget 关联与跨岗费用，不能因直接调用为零排除 |
+| M14 资金执行 | [付款](../../internal/contexts/payment/infra/postgres/payments.go#L128)及[实付证据](../../internal/contexts/payment/infra/postgres/evidence.go#L78)另核。[本地回执](../../internal/contexts/payment/infra/postgres/integration_channel.go#L1)仅在隔离集成测试按行锁引用、重送比原行 | 核实办理和重送的访问量与争用，区分入口。外部渠道未验 |
+| M15 成本 | journal.History、Apply 和原件读取 | 比较工资差额更正前后版本、行数与重试防重 |
+| M16 资格与能力档案 | 未见独立业务查询 | 首次接入查人员资格历史 |
+| M17 绩效 | 未见独立业务查询 | 首次接入查评价范围、分页和汇总 |
+| M18 学习与发展 | 未见独立业务查询 | 首次接入查课程与人员关系 |
+| M19 盘点与继任 | 未见独立业务查询 | 首次接入查候选人及可见范围 |
+| M20 员工服务 | 未见独立业务查询 | 首次接入查跨域待办列表 |
+| X01 共享值与协议 | foundation 不拥有独立业务 SQL | 独立数据库访问不适用，公共函数的开销归调用方 |
+| X02 业务配置 | RecommendationAt、RecommendationHistory | 查薪酬逐笔采用与历史长度关系 |
+| X03 账号与授权 | candidate.go 建立、释放或回退保存点，另有会话复核 | 对照逐人和批量，核拒绝、撤权、等待、回退后的锁及依赖 |
+| X04 技术调度 | 未见独立调度器。共用 dbtx、rulesource 计设施 | 沿调用方核事务、锁和原命令回执 |
+| X05 渠道适配 | 未见独立适配器。M14 本地通道单列 | 按实际渠道接入查重投及原号，设施只计一次 |
+| X06 分析与报表 | report.run 有界重试，snapshots.publish 逐项写入 | 分开统计每次重试和每条快照，核分页与导出 |
+
+### 7.2 先复验的访问路径
+
+- [参缴选人](../../internal/contexts/contribution/infra/postgres/directory.go#L378)整账户取得候选后逐人核[任职](../../internal/contexts/staffing/infra/postgres/statutory.go#L20)和[人员](../../internal/contexts/personnel/infra/postgres/statutory.go#L18)。[扣缴选人](../../internal/contexts/tax/infra/postgres/choices.go#L146)也会逐人核[任职](../../internal/contexts/tax/infra/postgres/operator.go#L214)。按指定一人、整范围、跨月多岗和仅末人可见对照，先辨别已有预载。人员改号与资料留存到期须在等待后重核。
+- [工资选人](../../internal/contexts/payroll/infra/postgres/regular_choices.go#L497)逐人调用[试读](../../internal/contexts/access/infra/postgres/candidate.go#L41)。名册索引已有上限，会话、授权及保存点的开销仍需核查。核拒读后是否正确释放依赖，末人资料错误不得因满页漏报。
+- [薪酬计划](../../internal/contexts/compensation/infra/postgres/plan_read.go#L191)和[职级标准](../../internal/contexts/compensation/infra/postgres/rate_read.go#L274)按页内修订逐笔取值。分开测页大小与总候选数，维持原顺序和可见字段。[福利回执](../../db/queries/benefits/recovery.sql#L11)须沿生成调用回查。
+
+### 7.3 两份已停送审的遗留
+
+**部门状态。** 用 `c9995d3919` 的部门路径集成测试经 Go overlay 单独补入 TestDepartmentPath133ExplicitStatusCompleteSelection。当前[路径全选](../../internal/contexts/organization/application/department/query.go#L261)未按日准备可读状态。六个子项中四个失败。三种明确状态均选出 0 个部门，预期为 2、1、1。显式选择应成功却返回 400 M02_INVALID_SELECTION。全部状态及无状态读权通过。在本版产品文件上仅叠加原四行取状态逻辑，六项通过。两次含制样和回收分别用时 42.42、51.29 秒。对照未改主线，正式修复、选片验证与 #98 容量问题分列。
+
+**业务单元。** 原 [#209 首败](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/50132966462/job/154594937953) 第 44 片 29 过 2 败，保留原结论。两题在[丢失响应重试](../../tests/e2e/lifecycle-pair.spec.ts#L35)及[保存校验与撤权](../../tests/e2e/lifecycle-pair.spec.ts#L42)的准备步骤失败。当前按题名和实际清单复查，两题已在第 48 片第 32、33 项。旧版与当前用例及其 bu-support.ts 文件对象相同。[同版产品正式记录](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51192163566/job/158122723011)分别用时 12.5、20.6 秒，整片 39/39。旧脚本未引入。此两题不能证明工资菜单已验。
+
+### 7.4 首轮排查的独立评审
+
+review327 未参与编制、实施或整改。方案和实施各重新计轮，以下范围仅为静态清单、复跑工具及部门对照。两项工具测试通过，独立复跑的清单逐字节相同，SHA-256 为 `18bc8579386716cb7c19831b0eac51a19654aa5bcc2e7f8c7f49a28a25531276`。
+
+| 轮次 | 方案核查 | 实施后核查 |
+| --- | --- | --- |
+| 一 | 普通 1，补内部嵌入 SQL、重复引用、未关联提示及反例，复核关闭 | 普通 1，原报告 `6e1651c5` 将首次执行计入重试。[报表](../../internal/contexts/analytics/infra/postgres/report.go#L85)总计最多四次，首次后最多三次重试，修订后复核关闭 |
+| 二 | 核共享目录、M13、权限试读、保存点，未新增 | 核录用、预载、税费、回执及授权实际入口，未新增 |
+| 三 | 核部门列表与全选、状态、显式选择、撤读及旧候选，未结 0 | 重核工具 `ea684c1cb9e5`、报告 `d574910ec95f`、清单及两次隔离日志，未结 0 |
+
+两阶段各连续三轮无重大，整改复核不另计。第二阶段整体仍在进行。
+
+## 8 工资第三批核证
+
+### 8.1 七个范围
+
+[第三批 #197](https://github.com/jacksonlee411/CHNHCM-P/issues/197)达到 2,500 条评论上限，D 在原正文顶部保留结案清单和证据入口。[原件对照](https://github.com/jacksonlee411/CHNHCM-P/issues/218#issuecomment-7976941066)核过 521～523 受评稿的三份摘要与后续改动。16 项取舍见 [324 第 2 节](../specs/m10/324-regular-net-pay-joint-scenarios.md)。原方案独评、原题 25 项与七个范围的实施后确认分开。此处仍为待结案记录。
+
+[同版正式日志](https://github.com/jacksonlee411/CHNHCM-P/issues/218#issuecomment-7977345105)核对 #217 末版至 `7a453e530` 的全部差异，产品、测试和分片脚本未变。12 个作业中的 16 个指定实库用例逐项通过。下表省略 Go 用例名前缀 `Test`，列已有证据及还需核实的内容。同一主线的不同用例各有隔离实例，不跨库拼接成同一次发放。
+
+| [325 第 4 节](../specs/m10/325-regular-net-pay-integration-contract.md)范围 | 已有用例或记录 | 结案前核实 |
+| --- | --- | --- |
+| 主体目录 | RegularSourceCommandsHTTP 等原件办理 | 主体用途、首授、无账户、历史及撤权 |
+| 授撤及现权 | RegularPayrollFirstGrantLocks、RegularPayrollStatutory、RegularPayrollGroupMatrix | 原 [#198](https://github.com/jacksonlee411/CHNHCM-P/issues/198) 未通过意见、逐项撤读及原号 |
+| 义务与调基 | RegularPayrollSingle7400、RegularPayrollUnchanged10000、RegularPayrollUnpaidPension | 两账户分列，重核并发与同号重送分开 |
+| 个税 | RegularPayrollTransfer326、RegularPayrollAgency326、RegularRepeatAssessment | 实际调入 347.70 元与受控同税 403.50 元分别判断，保留未通过项，另核期初、倒序及扣除不重享 |
+| 工资及累计 | PayrollDirectedOriginals326、RegularPayrollFreeze、RegularPayrollProofSwap | 双岗四历、旧候选、旧单发及原采用 |
+| 联合结果 | RegularPayrollJoint、PaymentLocalCreditEvidence、PayrollCostComparison321 | 核异号争用、实付、所得和成本在同一业务链的对应关系 |
+| 页面 | [实口单岗](../../tests/e2e/payroll045.spec.ts#L480)及[模拟双岗](../../tests/e2e/payroll-entry040.spec.ts#L2109) | 同版真实原号核双岗、两账户、实付差额、双档及返回 |
+
+### 8.2 影响结案的差异
+
+- **原单发的已付更正。** 按 [原裁定](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7757084569)及[复核](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7757338721)，已付欠证无合法更正路径、或者能新建无法办结的授予，均影响切换。[授予修订](../../internal/contexts/compensation/infra/postgres/bonus_revision.go#L72)对原付款在途和已付的处理不同。[原用例](../../internal/bootstrap/annual_bonus_revision_integration_test.go#L130)更正 18,000 元为 16,000 元后，调用含历史资料写入的 `seal`，另在[换岗](../../internal/bootstrap/annual_bonus_revision_integration_test.go#L165)后导入依据。须先保留已付原件，按真实获权流程核实新税费依据和更正资格，再核原行追收 2,000 元、同额换岗零差、撤回 −16,000 元、单一消费及历史。仅阻止新提交仍需交代已有记录的处理。此项不得随扩大范围的提案一起递延。
+- **并发和跨期。** 受评稿 522 另列同人不同候选、两请求争同一承诺，523 另列同一候选不同号、两岗同一义务、两请求同一证据。异号重送、撤权两序和重核不能互相代替。[同一承诺的原号重取](../../internal/contexts/tax/infra/postgres/recognition.go#L246)允许不同请求各有回执，须核唯一所得确认、账序和支付行占用。另查倒序追加、换主体同项换凭据、十二月工资移至次年一月无政策时的拒绝及零新增。
+- **后续影响。** 按 [325](../specs/m10/325-regular-net-pay-integration-contract.md#31-封存与所得确认的联合判据)核八月已确认后撤回七月仍阻止追加、追收与撤回合计不超到账，以及成本未办、未回执、已回执的三种前件。保留[调薪三期原分案](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7762250688)的真实办理和历史恢复两种结果。[原 141、142 限定核收](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7765574978)的隔离版本不在本版迁移序列内。
+- **换扣缴主体。** 按[现行规则](../specs/m10/324-regular-net-pay-joint-scenarios.md#42-选账与确认)核实际调入和等额扣除两组条件。实际调入当月收入 22,000 元、个人缴费 3,410 元，首发预扣 347.70 元，追加税 60 元、净增 1,940 元。不能代替旧题个人缴费 1,550 元、同税 403.50 元的受控对照。后者仍未通过。
+
+### 8.3 原址
+
+两个 4380 实例只核对状态。工资库 `m10-c-321-b2`（`46e28326`、00133）和旧 `default`（`a3c7c20e`、00132）均停机留卷。保留[第二批旧号](321-batch2-4380-handoff.md)。未升级、切换或用独立库代替原址。待各范围核清并完成独立整版确认，按[原址说明](../guides/017-local-bu-development.md#payroll-4380)核备份及恢复条件。第四批不在此处验收。

@@ -6497,18 +6497,20 @@
           "CHNHCM-005",
           "CHNHCM-137",
           "CHNHCM-321",
-          "CHNHCM-326"
+          "CHNHCM-326",
+          "CHNHCM-324",
+          "CHNHCM-325"
         ],
         "format": "numbered",
         "status": "draft",
         "date": "2026-12-23",
         "base_commit": "7ae1dea8017109a1cfc81c9e2542b152f6c165e1",
         "working_tree": "dirty",
-        "change_description": "由 D 统一实施，交接旧派工及治理、核实性能证据要求。",
-        "environment": "D 固定工作树、GitHub 公开仓库及本地文档检查。",
-        "scope": "六阶段计划和第一阶段交付，按 321 单列第三批结案。",
+        "change_description": "交接旧派工，核实主线检查、数据库访问清单、部门选择对照及工资第三批在办事项。",
+        "environment": "D 固定工作树、本地隔离 PostgreSQL、GitHub 正式作业及文档检查。",
+        "scope": "六阶段计划、第一阶段交付、第二阶段首轮静态排查及第三批结案查证。",
         "purpose": "governance",
-        "conclusion": "六阶段方案及首件实施后各三轮独评通过。旧派工取消，原两份 PR 未合并。84 人名册实库回归通过。",
+        "conclusion": "第一阶段已合入。26 项完成静态盘点。部门路径按状态全选在主线复现，对照改动未交付。第三批按七个范围另核。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6535,10 +6537,41 @@
             "check": "第一阶段实施后独立评审",
             "result": "passed",
             "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第一阶段 PR 和主线检查",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "26 项静态清单及逐字节复跑",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "主线部门路径按状态全选",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "部门四行差异隔离对照六项",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第三批同版 16 项实库及两项业务单元正式作业核对",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第三批最终整版确认及原址复验",
+            "result": "not_run",
+            "evidence": "docs/verification/327-unified-delivery.md"
           }
         ],
         "limitations": [
-          "不据此认定第三批结案、整组核算或两千人通过。"
+          "静态清单不能替代实库性能判定。部门隔离对照未合入。",
+          "同版正式作业各用例有独立实例。第三批未结，尚未完成新一轮原址复验、整组核算或两千人验证。"
         ],
         "query_checks": [
           {
