@@ -400,6 +400,9 @@ func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period str
 			return out, noEvidence()
 		}
 	}
+	if e = s.checkUnpairedHead(ctx, u, person, period, tax.Revision, obligation.Revision); e != nil {
+		return out, e
+	}
 	for _, t := range out.Trials {
 		// Every earning post must share the withholding responsibility. The
 		// contribution declaration applies to its designated bearing post.

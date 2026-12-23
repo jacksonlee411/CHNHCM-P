@@ -118,6 +118,12 @@ type ReplayActivity interface {
 	ConfirmReply(context.Context, Guard) error
 }
 
+// TimedUse returns the checked database instant and a conservative upper
+// bound through receipt. A caller cannot supply its own effective time.
+type TimedUse interface {
+	ValidateUseWindow() (at, through time.Time, err error)
+}
+
 type Guard interface {
 	// Bind carries this transaction's decision history to nested business ports.
 	Bind(context.Context) context.Context

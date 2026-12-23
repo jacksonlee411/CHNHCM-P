@@ -12,6 +12,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -123,7 +124,7 @@ func setupBonus327(t *testing.T) (*payrollCase, planBody) {
 func TestSeparateBonus327(t *testing.T) {
 	x, policy := setupBonus327(t)
 	side := x.secondPost("2027-03-01")
-	x.checkGrantRevisions(policy, side)
+	x.checkGrantRevisions(policy, side, nil)
 }
 
 func (d *bonusOffices327) withdrawLast(at time.Time) {
@@ -150,7 +151,8 @@ func (x *payrollCase) changePayerEnd327(until string) {
 	x.t.Fatal("未找到付款用途声明")
 }
 
-func TestSeparateBonusGap327(t *testing.T) { checkBonusRecovery327(t, 2) }
+func TestSeparateBonusSegments327(t *testing.T) { checkBonusRecovery327(t, 3) }
+func TestSeparateBonusGap327(t *testing.T)      { checkBonusRecovery327(t, 2) }
 func TestSeparateBonusRecovery327(t *testing.T) {
 	for _, count := range []int{1, 12} {
 		t.Run(fmt.Sprintf("grants-%d", count), func(t *testing.T) { checkBonusRecovery327(t, count) })
@@ -175,13 +177,23 @@ func checkBonusRecovery327(t *testing.T, count int) {
 	wages := x.term + "/settlement/"
 	query := planBody{"periodId": period}
 	in := planBody{"periodId": period, "bonusOnly": true}
-	prepare := func() planBody { t.Helper(); return x.b.call("POST", wages+"prepare", in, f.NewID(), 200) }
 	gross := int64(1800000 + (count-1)*10000)
+	if count == 2 {
+		d.crossFinal327(wages+"bonus-statement", query, 401)
+	}
+	d.trace.headCalls[0].Store(0)
 	check := d.statement(wages+"bonus-statement", query, gross)
+	if count == 1 || count == 3 {
+		d.measureHead327(count, 0)
+	}
 	if len(check.Facts.After) != count {
 		t.Fatalf("应有%d笔，实际 %d", count, len(check.Facts.After))
 	}
 	d.issue(check, 1, 20000, 3000, 2000)
+	if count == 2 {
+		d.crossFinal327(wages+"prepare", in, 409)
+		d.issue(check, 1, 20000, 3000, 2000)
+	}
 	if count == 1 {
 		d.rejectInvalidRegisters()
 	}
@@ -253,6 +265,18 @@ func checkBonusRecovery327(t *testing.T, count int) {
 		}
 		return
 	}
+	if count == 3 {
+		x.b.call("POST", wages+"cancel", planBody{"candidateId": candidate["id"], "periodId": period}, f.NewID(), 200)
+		retry := f.NewID()
+		func() {
+			defer d.maskPair327()()
+			d.rejectHead327(wages, query, in, retry, bonusCounts327("saved_pair327", "assessment", "obligation"))
+		}()
+		candidate = x.b.call("POST", wages+"prepare", in, retry, 200)
+		if h.scalar("SELECT count(*) FROM payroll.bonus_statement") != 1 {
+			t.Fatal("首发同证重备重复受理")
+		}
+	}
 	confirmKey := f.NewID()
 	confirmBody := planBody{"candidateId": candidate["id"], "periodId": period}
 	first := x.b.call("POST", wages+"confirm", confirmBody, confirmKey, 200)
@@ -272,7 +296,15 @@ func checkBonusRecovery327(t *testing.T, count int) {
 		x.b.call("POST", payrollAPI+"/mappings", planBody{"componentId": old.Component, "purpose": "ONE_TIME_BONUS", "from": "2026-11-01", "frequency": "ONCE", "factor": 1, "item": "BONUS", "expectedRevision": old.Mapping}, f.NewID(), 200)
 		x.changePayerEnd327("2030-01-01")
 	}
+	replay := f.NewID()
+	if count == 3 {
+		d.missingPair327(primary.path+"/statement", primary.path, change, gross-200000, replay)
+	}
+	d.trace.headCalls[1].Store(0)
 	next := d.statement(primary.path+"/statement", change, gross-200000)
+	if count == 1 || count == 3 {
+		d.measureHead327(count, 1)
+	}
 	if count == 12 {
 		old := check.Facts.After[0].PayerUses[0].PurposeVersion
 		if len(next.Facts.Before) != 12 || len(next.Facts.After) != 12 {
@@ -334,8 +366,18 @@ func checkBonusRecovery327(t *testing.T, count int) {
 		t.Fatalf("等锁跨越双证作废时刻却受理 %d", status)
 	}
 	d.issue(next, 2, 16000, 3000, 4000)
-	replay := f.NewID()
+	if count == 1 {
+		d.crossFinal327(primary.path, change, 409)
+		d.issue(next, 2, 16000, 3000, 4000)
+	}
+	if count == 3 {
+		d.missingUse327(primary.path, change, replay)
+	}
+	d.trace.resetUses327()
 	applied := x.b.call("POST", primary.path, change, replay, 200)
+	if count == 1 || count == 3 {
+		d.measureUses327(count)
+	}
 	d.trace.begin()
 	if again := x.b.call("POST", primary.path, change, replay, 200); again["revisionId"] != applied["revisionId"] || d.trace.scopeReads.Load() != 1 {
 		t.Fatal("重送授予原号应只取一次原范围且不重复修订")
@@ -384,7 +426,20 @@ func checkBonusRecovery327(t *testing.T, count int) {
 		t.Fatal("拟办和实际已落的清单不一致")
 	}
 	d.issue(actual, 2, 16000, 3000, 4000)
-	nextCandidate := prepare()
+	prepareAgain := f.NewID()
+	if count == 3 {
+		d.missingUse327(wages+"prepare", in, prepareAgain)
+	}
+	d.trace.resetUses327()
+	nextCandidate := x.b.call("POST", wages+"prepare", in, prepareAgain, 200)
+	pairs := 2
+	if count == 1 || count == 3 {
+		d.trace.assertUses327(x, [4]int64{1, 1, 2, 4})
+	}
+	if count == 3 {
+		nextCandidate = d.cancelledHead327(wages, in, query, nextCandidate, actual)
+		pairs = 3
+	}
 	amendKey := f.NewID()
 	amendBody := planBody{"candidateId": nextCandidate["id"], "periodId": period}
 	result := x.b.call("POST", wages+"confirm", amendBody, amendKey, 200)
@@ -409,7 +464,7 @@ func checkBonusRecovery327(t *testing.T, count int) {
 		t.Fatal("追收行与实付不符")
 	}
 	x.b.call("POST", desk, planBody{"action": "return", "requestId": sent["id"], "lineId": target, "amount": "1960", "reference": "追收已入账"}, f.NewID(), 200)
-	if h.scalar("SELECT count(*) FROM compensation.bonus_grant_revision") != 1 || h.scalar("SELECT count(*) FROM payroll.bonus_statement") != 2 {
+	if h.scalar("SELECT count(*) FROM compensation.bonus_grant_revision") != 1 || h.scalar("SELECT count(*) FROM payroll.bonus_statement") != pairs {
 		t.Fatal("重复更正或遗漏承接")
 	}
 	d.verifyHistory()
@@ -576,6 +631,9 @@ func (x *payrollCase) grants327(policy planBody, count int) (bonusWorkbook, plan
 	for i := range count {
 		p := maps.Clone(policy)
 		p["name"] = fmt.Sprintf("九月单发第%d笔", i+1)
+		if count == 3 && i == 2 {
+			p["effectiveDate"] = "2027-09-20"
+		}
 		w := x.bonusWorkbook(p)
 		l := w.sheet()["lines"].([]any)[0].(planBody)
 		w.freeze(l, x.id)
@@ -637,6 +695,20 @@ func separateGroups327(t *testing.T, count int) {
 	sealA := m.groupDuty(seal, nil, x.group)
 	prepareKey := f.NewID()
 	v := d.checkScope(count, "prepare", in, prepareKey)
+	bad := func(action, key string, body planBody) {
+		t.Helper()
+		change := func(size any) {
+			h.exec("ALTER TABLE payroll.settlement_receipt DISABLE TRIGGER immutable_settlement_receipt")
+			h.exec("UPDATE payroll.settlement_receipt SET bonus_scope_size=$1 WHERE request_id=$2", size, key)
+			h.exec("ALTER TABLE payroll.settlement_receipt ENABLE TRIGGER immutable_settlement_receipt")
+		}
+		if _, err := h.admin.Exec(h.ctx, "UPDATE payroll.settlement_receipt SET bonus_scope_size=NULL WHERE request_id=$1", key); err == nil {
+			t.Fatal("正常身份可损坏范围条数")
+		}
+		change(nil)
+		defer change(2)
+		d.rejectBroken327(path, action, key, body, 1)
+	}
 	check := func(action, key string, body, expected planBody, allowed bool) {
 		t.Helper()
 		if allowed {
@@ -685,13 +757,30 @@ func separateGroups327(t *testing.T, count int) {
 	m.groupDuty(read, nil, b)
 	m.revoke(runB)
 	old(false)
+	if d.trace.legacyCalls[0].Load() != 0 {
+		t.Fatal("完整原件额外查旧件")
+	}
+	bad("prepare", prepareKey, in)
 	state(false)
 	x.b.call("POST", path+"confirm", confirm, f.NewID(), 403)
 	runB = m.groupDuty(run, nil, b)
 	state(true)
 	old(true)
+	bad("prepare", prepareKey, in)
+	// Cancel once before changing the grouping. A second candidate consumes
+	// the same signed pair but does not own the first acceptance.
+	x.b.call("POST", path+"cancel", confirm, f.NewID(), 200)
+	retryKey := f.NewID()
+	again := x.b.call("POST", path+"prepare", in, retryKey, 200)
+	if h.scalar("SELECT count(*) FROM payroll.bonus_statement") != 1 || again["id"] == v["id"] {
+		t.Fatal("未原证重备")
+	}
+	confirm = planBody{"periodId": period, "candidateId": again["id"]}
 	move(c)
-	state(false)
+	row = settlementRow(x.b, x.term+"/settlement?periodId="+period, "candidates", again["id"].(string))
+	if row["canConfirm"] == true || row["canCancel"] != true {
+		t.Fatal("调组后重备原件权限")
+	}
 	x.b.call("POST", path+"cancel", confirm, f.NewID(), 200)
 	old(true)
 	next := d.statement(path+"bonus-statement", query, gross)
@@ -711,9 +800,12 @@ func separateGroups327(t *testing.T, count int) {
 	m.revoke(runC)
 	old(true)
 	current(false)
+	bad("confirm", confirmKey, now)
 	m.groupDuty(run, nil, c)
 	current(true)
-	if h.scalar("SELECT count(*) FROM payroll.settlement_receipt WHERE bonus_scope_size=2") != 3 || h.scalar("SELECT count(*) FROM payroll.settlement_receipt WHERE bonus_scope_size IS NULL AND response_state='CANCELLED'") != 1 || h.scalar("SELECT count(*) FROM payroll.bonus_review_scope") != 6 || h.scalar("SELECT count(*) FROM payroll.sealed_result") != 1 {
+	bad("confirm", confirmKey, now)
+	check("prepare", retryKey, in, again, true)
+	if h.scalar("SELECT count(*) FROM payroll.settlement_receipt WHERE bonus_scope_size=2") != 4 || h.scalar("SELECT count(*) FROM payroll.settlement_receipt WHERE bonus_scope_size IS NULL AND response_state='CANCELLED'") != 2 || h.scalar("SELECT count(*) FROM payroll.bonus_review_scope") != 8 || h.scalar("SELECT count(*) FROM payroll.sealed_result") != 1 {
 		t.Fatal("准备、取消、确认或重送留存错误")
 	}
 	t.Log("甲乙准备，甲丙确认，现行甲丁，单撤后段乙或丙只拒该段原件，甲组单独封存", prepareKey, confirmKey)
@@ -725,7 +817,89 @@ func separateGroups327(t *testing.T, count int) {
 	h.exec("ALTER TABLE payroll.bonus_review_scope DISABLE TRIGGER immutable_fact")
 	h.exec("DELETE FROM payroll.bonus_review_scope WHERE source_id=$1 AND position=2", result["id"])
 	h.exec("ALTER TABLE payroll.bonus_review_scope ENABLE TRIGGER immutable_fact")
-	x.b.call("GET", payrollAPI+"/command-receipts/"+confirmKey, nil, "", 404)
-	x.b.call("POST", path+"confirm", now, confirmKey, 404)
+	d.rejectBroken327(path, "confirm", confirmKey, now, 0)
 	old(true)
+	// A second employee has a different accepted pair in the same month.
+	y := x.otherBonus327(policy)
+	y.membership(x.group, "2026-11-01", "同月另一人员", "")
+	d = newOffices327(y, period, "2027-09", y.id)
+	d.trace.headCalls[0].Store(0)
+	theirs := d.statement(y.term+"/settlement/bonus-statement", query, 100000)
+	d.measureHead327(1, 0)
+	d.issue(theirs, 1, 1000, 200, 300)
+	y.b.call("POST", y.term+"/settlement/prepare", in, f.NewID(), 200)
+	d.trace.headCalls[1].Store(0)
+	if got := d.statement(y.term+"/settlement/bonus-statement", query, 100000); got.Digest != theirs.Digest {
+		t.Fatal("同月其他人员清单串件")
+	}
+	d.measureHead327(1, 1)
+	d.x = x
+	// Remove both the count and scopes of the retried candidate. The
+	// original acceptance still identifies this pair as a new source.
+	h.exec("ALTER TABLE payroll.bonus_review_scope DISABLE TRIGGER immutable_fact")
+	h.exec("DELETE FROM payroll.bonus_review_scope WHERE source_id=$1", again["id"])
+	h.exec("ALTER TABLE payroll.bonus_review_scope ENABLE TRIGGER immutable_fact")
+	bad("prepare", retryKey, in)
+	old(true)
+	d.measureLegacy327(count, again["id"].(string))
+}
+
+// Hold a successful final clock response inside the driver. A later separate
+// read for appointment expiry would leave a stale authorization (and vice versa).
+func (d *bonusOffices327) crossFinal327(path string, in planBody, want int) {
+	x := d.x
+	t, h := x.t, x.f
+	t.Helper()
+	var until time.Time
+	if want == 401 {
+		must(t, h.admin.QueryRow(h.ctx, `UPDATE access.session SET idle_expires_at=clock_timestamp()+interval '5s'
+ WHERE session_id=(SELECT session_id FROM access.session WHERE principal_id=$1 ORDER BY last_seen_at DESC LIMIT 1)
+ RETURNING idle_expires_at`, x.b.subject).Scan(&until))
+	} else {
+		until = time.Now().UTC().Add(19 * time.Second).Truncate(time.Second)
+		d.withdrawLast(until)
+		time.Sleep(time.Until(until.Add(-5 * time.Second)))
+	}
+	var sid string
+	var seen, idle time.Time
+	must(t, h.admin.QueryRow(h.ctx, `SELECT session_id::text,last_seen_at,idle_expires_at FROM access.session WHERE principal_id=$1 ORDER BY last_seen_at DESC LIMIT 1`, x.b.subject).Scan(&sid, &seen, &idle))
+	gate := &bonusFinal327{until: until, seen: make(chan time.Time, 1)}
+	d.trace.final.Store(gate)
+	key := f.NewID()
+	got, out, err := x.b.response("POST", path, in, key)
+	d.trace.final.Store(nil)
+	must(t, err)
+	var observed time.Time
+	must(t, h.admin.QueryRow(h.ctx, "SELECT clock_timestamp()").Scan(&observed))
+	var read time.Time
+	select {
+	case read = <-gate.seen:
+	default:
+		t.Fatal("未到最后一次共同核验", got, out["code"])
+	}
+	t.Logf("末次核验已读 %v，截止 %v，收答 %v，取时 %d，HTTP %d %v", read, until, observed, gate.samples.Load(), got, out["code"])
+	if !read.Before(until) || observed.Before(until) || gate.samples.Load() != 1 || got != want || out["digest"] != nil || out["facts"] != nil || want == 409 && out["code"] != "M10_CONFLICT" {
+		t.Fatal("共同复核失效或等待边界不符")
+	}
+	if h.scalar("SELECT count(*) FROM access.session WHERE session_id=$1 AND last_seen_at=$2 AND idle_expires_at=$3", sid, seen, idle) != 1 {
+		t.Fatal("失败后仍延长登录")
+	}
+	for _, table := range []string{"compensation.bonus_receipt", "payroll.settlement_receipt"} {
+		if h.scalar("SELECT count(*) FROM "+table+" WHERE request_id=$1", key) != 0 {
+			t.Fatal("超期仍产生成功回执", table)
+		}
+	}
+	if h.scalar("SELECT count(*) FROM compensation.bonus_grant_revision") != 0 || h.scalar("SELECT count(*) FROM payroll.bonus_review_scope WHERE source_kind='grant'") != 0 {
+		t.Fatal("超期仍产生授予更正")
+	}
+	if strings.HasSuffix(path, "/prepare") {
+		for _, table := range []string{"tax.assessment", "tax.bonus_source", "contribution.obligation", "contribution.bonus_source", "payroll.settlement_candidate", "payroll.bonus_statement", "payroll.bonus_review_scope", "payroll.settlement_receipt"} {
+			if h.scalar("SELECT count(*) FROM "+table) != 0 {
+				t.Fatalf("末验到期后仍写入 %s", table)
+			}
+		}
+	}
+	if want == 401 {
+		x.b = h.login("admin", h.password)
+	}
 }

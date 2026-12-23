@@ -13,6 +13,15 @@ import (
 
 var _ p.SeparateService = (*Store)(nil)
 
+func (s *Store) SeparateCurrent(ctx context.Context, person, month string) (*p.Obligation, bool, error) {
+	var priorOK bool
+	v, uses, err := s.currentWithUses(ctx, person, month, &priorOK)
+	if err != nil {
+		return nil, false, err
+	}
+	return v, v == nil || priorOK && uses > 0 && len(v.AuthorityRevisions) == 2*uses, nil
+}
+
 func (s *Store) CheckSeparate(ctx context.Context, person, month string) (bool, error) {
 	tx, err := dbtx.Require(ctx)
 	if err != nil {
@@ -92,7 +101,38 @@ func (s *Store) SeparateAdopted(ctx context.Context, result, previous string, or
 	var ok bool
 	err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM contribution.deduction WHERE instance_id=$1 AND result_id=$2
         AND entry_kind='adopted' AND previous_result IS NOT DISTINCT FROM nullif($3,'')::uuid
-        AND person_id=$4 AND month=$5 AND authority_id=$6 AND source_revision=$7 AND amount_cents=$8)`,
-		s.Instance, result, previous, original.Person, original.Month+"-01", original.Authority, original.Revision, original.AmountCents).Scan(&ok)
+        AND person_id=$4 AND month=$5 AND authority_id=$6 AND source_revision=$7 AND amount_cents=$8
+        AND $9=(SELECT 2*b.authority_use_count::bigint FROM contribution.obligation b
+                WHERE b.instance_id=$1 AND b.revision=$7 AND b.authority_use_count>0))`,
+		s.Instance, result, previous, original.Person, original.Month+"-01", original.Authority, original.Revision, original.AmountCents, int64(len(original.AuthorityRevisions))).Scan(&ok)
 	return ok, err
+}
+
+// LegacySeparate checks the immutable basis and both possible newer source
+// markers together. A missing marker by itself never proves a legacy basis.
+func (s *Store) LegacySeparate(ctx context.Context, person, month, revision string) (*p.Obligation, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !f.ValidID(revision) {
+		return nil, nil
+	}
+	var v p.Obligation
+	var uses int
+	err = scanOriginal(tx.QueryRow(ctx, `SELECT `+originalColumns+`, b.authority_use_count
+ FROM contribution.obligation b
+ WHERE b.instance_id=$1 AND b.person_id=$2 AND b.month=$3 AND b.revision=$4
+ AND NOT EXISTS (SELECT FROM contribution.regular_assessment WHERE instance_id=$1 AND revision=$4)
+ AND NOT EXISTS (SELECT FROM contribution.bonus_source WHERE instance_id=$1 AND revision=$4)`, s.Instance, person, month+"-01", revision), &v, &uses)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if uses <= 0 || len(v.AuthorityRevisions) != 2*uses {
+		return nil, nil
+	}
+	return &v, nil
 }

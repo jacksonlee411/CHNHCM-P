@@ -26,7 +26,9 @@ func (x *payrollCase) newPeriodClerk(additional ...string) *queryManager {
 	return x.periodClerkFor("", additional...)
 }
 func (x *payrollCase) periodClerkFor(name string, additional ...string) *queryManager {
-	m := newQueryManager(x.f, x.sample.bu)
+	return x.allowPeriodClerk(newQueryManager(x.f, x.sample.bu), name, additional...)
+}
+func (x *payrollCase) allowPeriodClerk(m *queryManager, name string, additional ...string) *queryManager {
 	m.grantMatching(m.role("employment", "enterprise", m.enterprise), x.id, "duty", nil, name)
 	m.grantMatching(m.role("basepay.history", "enterprise", m.enterprise), x.id, "duty", nil, name)
 	x.f.exec(`INSERT INTO access.subject_grant(instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields)

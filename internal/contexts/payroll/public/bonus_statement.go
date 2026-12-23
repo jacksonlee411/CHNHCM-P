@@ -93,8 +93,12 @@ type BonusDocument struct {
 	EmployerReference                       string
 	Employer                                int64
 }
+
+// BonusWindow is the closed interval checked by the access guard.
+type BonusWindow struct{ At, Through time.Time }
+
 type BonusAuthority interface {
 	VerifyOriginal(instance, role string, document BonusDocument) bool
-	Offices(person, period, month string, assignments []string, at time.Time) (BonusOffice, BonusOffice, error)
-	Decisions(statement string, at time.Time) (BonusDocument, BonusDocument, error)
+	Offices(person, period, month string, assignments []string, window BonusWindow) (BonusOffice, BonusOffice, error)
+	Decisions(statement string, window BonusWindow) (BonusDocument, BonusDocument, error)
 }

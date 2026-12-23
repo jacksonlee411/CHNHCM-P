@@ -191,6 +191,15 @@ func TestAnnualBonusToPayable(t *testing.T) {
 	if denial["code"] != "M10_CONFLICT" || denial["message"] != "原单发税费依据缺失或已变更，请核对责任原件" || counts() != before {
 		t.Fatal("单发凭证不得用于普通开放候选", denial, before, counts())
 	}
+	func() {
+		defer offices.maskPair327()()
+		activity := sessionTimes326(x.b)
+		denied := x.b.call("POST", x.term+"/settlement/prepare", planBody{"periodId": period, "bonusOnly": false}, f.NewID(), 409)
+		if denied["code"] != denial["code"] || denied["message"] != denial["message"] || counts() != before || activity != sessionTimes326(x.b) {
+			t.Fatal("两标识缺失时普通开放准备借用专用件或计活", denied["code"])
+		}
+		t.Log("同额35000元，缺两标识仍拒绝普通开放准备")
+	}()
 	second := prepare(true)
 	groups := map[any]bool{}
 	for _, seg := range single["trials"].([]any)[0].(planBody)["attributions"].([]any) {
@@ -242,7 +251,7 @@ func TestAnnualBonusToPayable(t *testing.T) {
 	if x.b.call("GET", "/api/v1/compensation/bonus-receipts/"+gkey, nil, "", 200)["grantId"] != first["grantId"] {
 		t.Fatal("重启丢失原号")
 	}
-	x.checkGrantRevisions(policy, side)
+	x.checkGrantRevisions(policy, side, m)
 	x.b.call("POST", "/api/v1/departments/"+nextDept.(string)+"/records", planBody{
 		"expectedSourceVersion": deptOriginal["sourceVersion"], "anchorRecordId": deptOriginal["targetRecordId"],
 		"effectiveDate": "2027-04-02", "operationType": "CHANGE", "operationReason": "NAME_ADJUSTMENT",

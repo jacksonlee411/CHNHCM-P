@@ -205,17 +205,39 @@ func (d *bonusDirectory) prefix(edition int64, appointments, originals, withdraw
 	sum := sha256.Sum256(raw)
 	return sum[:]
 }
-func activeBonusOffice(a bonusAppointment, now string) bool {
-	return a.From <= now && now < a.Until && (a.RevokedAt == "" || now < a.RevokedAt)
+
+// Directory instants are canonical UTC seconds. A partial intersection
+// includes a competing appointment that began and ended during the wait.
+type bonusInterval struct{ start, end string }
+
+func intervalOf(a bonusAppointment) bonusInterval {
+	return bonusInterval{a.From, earlierCutoff(a.Until, a.RevokedAt)}
 }
-func (d *bonusDirectory) Offices(person, period, month string, posts []string, at time.Time) (tax, fee pay.BonusOffice, err error) {
-	now := at.UTC().Format(time.RFC3339)
+func earlierCutoff(end, revoked string) string {
+	if revoked != "" {
+		return min(end, revoked)
+	}
+	return end
+}
+func (i bonusInterval) intersects(first, last string) bool {
+	return i.start < i.end && i.start <= last && first < i.end
+}
+func (i bonusInterval) covers(first, last string) bool {
+	return i.start <= first && last < i.end
+}
+
+func (d *bonusDirectory) Offices(person, period, month string, posts []string, window pay.BonusWindow) (tax, fee pay.BonusOffice, err error) {
+	if window.At.IsZero() || window.Through.Before(window.At) {
+		return tax, fee, missingBonusEvidence()
+	}
+	first, last := window.At.UTC().Format(time.RFC3339), window.Through.UTC().Format(time.RFC3339)
 	for role, out := range map[string]*pay.BonusOffice{"withholding": &tax, "contribution": &fee} {
 		for _, a := range d.offices[officeKey(person, period, month, role, posts)] {
-			if !activeBonusOffice(a, now) {
+			when := intervalOf(a)
+			if !when.intersects(first, last) {
 				continue
 			}
-			if out.Appointment != "" {
+			if !when.covers(first, last) || out.Appointment != "" {
 				return tax, fee, missingBonusEvidence()
 			}
 			*out = a.Office
@@ -226,19 +248,25 @@ func (d *bonusDirectory) Offices(person, period, month string, posts []string, a
 	}
 	return tax, fee, nil
 }
-func (d *bonusDirectory) Decisions(statement string, at time.Time) (tax, fee pay.BonusDocument, err error) {
-	now := at.UTC().Format(time.RFC3339)
+func (d *bonusDirectory) Decisions(statement string, window pay.BonusWindow) (tax, fee pay.BonusDocument, err error) {
+	if window.At.IsZero() || window.Through.Before(window.At) {
+		return tax, fee, missingBonusEvidence()
+	}
+	first, last := window.At.UTC().Format(time.RFC3339), window.Through.UTC().Format(time.RFC3339)
 	for _, s := range d.originals[statement] {
 		v := s.Decision
 		a := d.appointed[v.Appointment]
-		if !activeBonusOffice(a, now) || v.IssuedAt > now || now >= v.ExpiresAt || s.RevokedAt != "" && now >= s.RevokedAt {
+		when := intervalOf(a)
+		when.start = max(when.start, v.IssuedAt)
+		when.end = min(when.end, earlierCutoff(v.ExpiresAt, s.RevokedAt))
+		if !when.intersects(first, last) {
 			continue
 		}
 		out := &tax
 		if v.Role == "contribution" {
 			out = &fee
 		}
-		if out.Seal.Original != "" {
+		if !when.covers(first, last) || out.Seal.Original != "" {
 			return tax, fee, missingBonusEvidence()
 		}
 		*out = pay.BonusDocument{Seal: f.Attestation{Original: v.Original, Version: v.Version, Issuer: a.Issuer, Appointment: v.Appointment, ValidFrom: a.From, ValidUntil: a.Until, IssuedAt: v.IssuedAt, ExpiresAt: v.ExpiresAt, PublicKey: slices.Clone(a.PublicKey), Signature: slices.Clone(s.Signature)},

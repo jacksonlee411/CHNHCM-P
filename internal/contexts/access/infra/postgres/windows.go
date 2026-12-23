@@ -278,3 +278,22 @@ func (g *guard) projectionCopy() *guard {
 	}
 	return &v
 }
+
+// Preserve the actual sample for the next clock regression check. A slow
+// reply may cross a boundary, but its upper bound is not a new clock sample.
+func (g *guard) ValidateUseWindow() (time.Time, time.Time, error) {
+	if g.tx == nil {
+		return time.Time{}, time.Time{}, denied()
+	}
+	start := time.Now()
+	if err := g.ValidateUse(); err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	at := g.lastObserved
+	through := at.Add(time.Since(start) + time.Microsecond)
+	if err := g.projectionCopy().validateUseAt(through); err != nil {
+		g.useFailure = err
+		return time.Time{}, time.Time{}, err
+	}
+	return at, through, g.requestContext.Err()
+}

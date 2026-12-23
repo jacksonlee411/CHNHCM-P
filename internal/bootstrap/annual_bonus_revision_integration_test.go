@@ -29,7 +29,7 @@ func (w bonusWorkbook) freeze(line planBody, post string) {
 	in["preview"] = w.x.b.call("POST", w.path+"/preview", in, f.NewID(), 200)
 	w.call(in, 200)
 }
-func (x *payrollCase) checkGrantRevisions(input planBody, side *payrollCase) {
+func (x *payrollCase) checkGrantRevisions(input planBody, side *payrollCase, manager *queryManager) {
 	t := x.t
 	policy := maps.Clone(input)
 	policy["effectiveDate"], policy["name"] = "2027-09-01", "合成授予更正与追回"
@@ -254,7 +254,7 @@ func (x *payrollCase) checkGrantRevisions(input planBody, side *payrollCase) {
 	recover("800", "合成退回A", 200)
 	recover("800", "合成退回A", 200)
 	owed(120000)
-	recover("1200", "合成退回B", 200)
+	x.contendRecovery327(manager, period, current, attempt["id"].(string), bankLine["id"].(string))
 	owed(0)
 	check("PAID", 400000)
 	book := x.b.call("GET", payment(paid), nil, "", 200)["records"].([]any)[0].(planBody)["lines"].([]any)[0].(planBody)
@@ -529,4 +529,54 @@ func (x *payrollCase) raceBonus327(period, workbook, payment string, change plan
 		t.Fatal("原付款指令重复")
 	}
 	return attempt
+}
+
+func (x *payrollCase) contendRecovery327(manager *queryManager, period, path, attempt, line string) {
+	t, h := x.t, x.f
+	t.Helper()
+	var secondClerk *queryManager
+	if manager == nil {
+		secondClerk = newQueryManager(h, x.sample.bu)
+	} else {
+		// A long workflow has already initialized management. Give the
+		// recovery officer a distinct login without bootstrapping it twice.
+		m := manager.managementFixture
+		m.root = h.login("query-security", m.password)
+		const login = "recovery-327"
+		subject := m.create(login, manager.owner, m.password)
+		secondClerk = &queryManager{m, subject, manager.enterprise, manager.owner, h.login(login, m.password)}
+	}
+	clerk := x.allowPeriodClerk(secondClerk, "", "payment.reconcile", "payroll.read", "legalpurpose.read")
+	if clerk.account == x.b.subject {
+		t.Fatal("经办必须独立")
+	}
+	v := clerk.clerk.call("GET", path, nil, "", 200)
+	rows, _ := v["recoverable"].([]any)
+	if len(rows) != 1 || rows[0].(planBody)["cents"] != 120000.0 || rows[0].(planBody)["lineId"] != line {
+		t.Fatal("第二名经办未取得同一笔余额")
+	}
+	body := func(ref string) planBody {
+		return planBody{"action": "return", "requestId": attempt, "lineId": line, "amount": "1200", "reference": ref}
+	}
+	first, second := body("合成退回B"), body("合成退回C")
+	a, b := f.NewID(), f.NewID()
+	var one, two int
+	var rejected planBody
+	var ae, be error
+	x.contend327("payment.command_receipt", func() { one, _, ae = x.b.response("POST", path, first, a) }, func() { two, rejected, be = clerk.clerk.response("POST", path, second, b) }, "payroll/settle/"+h.instance+"/"+x.sample.person+"/"+period)
+	must(t, ae)
+	must(t, be)
+	check := func() {
+		paid := h.scalar("SELECT count(*) FROM payment.payroll_recovery WHERE attempt_id=$1 AND line_id=$2 AND cents=120000 AND reference=$3", attempt, line, first["reference"])
+		total := h.scalar("SELECT sum(cents) FROM payment.payroll_recovery WHERE attempt_id=$1 AND line_id=$2", attempt, line)
+		yes := h.scalar("SELECT count(*) FROM payment.command_receipt WHERE request_id=$1", a)
+		no := h.scalar("SELECT count(*) FROM payment.command_receipt WHERE request_id=$1", b)
+		t.Log("两人各报1200元，响应", one, two, rejected["code"], "退回行", paid, "累计分", total, "成功回执", yes, no)
+		if one != 200 || two != 409 || rejected["code"] != "M14_PAYMENT" || yes != 1 || no != 0 || paid != 1 || total != 200000 {
+			t.Fatal("原到账争用未按剩余应追收处理")
+		}
+	}
+	check()
+	x.b.call("POST", path, first, a, 200)
+	check()
 }

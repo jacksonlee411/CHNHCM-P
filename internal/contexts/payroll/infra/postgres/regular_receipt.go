@@ -171,6 +171,7 @@ func (s *Store) settlementReceipt(ctx context.Context, u *unit, out *p.RegularRe
 			return err
 		}
 	}
+	legacy := v.BonusOnly && scopeSize == nil && (out.Action == "prepare" || out.Action == "confirm") && !reversed
 	if reversed {
 		out.Action = "reverse"
 		if err = s.authorizeSettlement(ctx, u, v, false, false); err != nil {
@@ -179,8 +180,13 @@ func (s *Store) settlementReceipt(ctx context.Context, u *unit, out *p.RegularRe
 		if err = s.requireSettlementScope(ctx, u, "reverse", v); err != nil {
 			return err
 		}
-	} else if err = s.checkSettlementAction(ctx, u, v, out.Action, v.BonusOnly && scopeSize == nil && (out.Action == "prepare" || out.Action == "confirm")); err != nil {
+	} else if err = s.checkSettlementAction(ctx, u, v, out.Action, legacy); err != nil {
 		return err
+	}
+	if legacy {
+		if err = s.verifyLegacyBonusReceipt(ctx, u, v); err != nil {
+			return err
+		}
 	}
 	if scopeSize != nil {
 		if !v.BonusOnly {

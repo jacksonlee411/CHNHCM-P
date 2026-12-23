@@ -5,10 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
-	"time"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
@@ -18,6 +18,7 @@ import (
 	tax "chnhcm.local/chnhcm/internal/contexts/tax/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
+	"github.com/jackc/pgx/v5"
 )
 
 // A check computes the same earnings as settlement but never records a
@@ -361,6 +362,88 @@ func paired(b p.BonusDocument) f.PairedOriginal {
 	return f.PairedOriginal{Seal: b.Seal, Statement: b.Statement, Pair: b.Pair, Other: b.Other}
 }
 func separateMoney(cents int64) string { return fmt.Sprintf("%d.%02d", cents/100, cents%100) }
+
+// An accepted pair has one first candidate, even after cancellation and
+// reuse. Check the exact head and exclude a later acceptance pointing to
+// either half. A missing latest row must not make its predecessor current.
+const pairedHeadSQL = `SELECT coalesce(b.prior_tax_original::text,''),coalesce(b.prior_contribution_original::text,'')
+ FROM payroll.bonus_statement b
+ JOIN LATERAL (SELECT c.person_id,c.period_id FROM payroll.settlement_candidate c
+  WHERE c.instance_id=b.instance_id AND c.id=b.candidate_id LIMIT 1) candidate ON true
+ JOIN LATERAL (SELECT o.tax_revision,o.contribution_revision,o.previous FROM payroll.candidate_original o
+  WHERE o.instance_id=b.instance_id AND o.candidate_id=b.candidate_id LIMIT 1) basis ON true
+ WHERE b.instance_id=$1 AND b.pair_id=$2 AND b.tax_original=$3 AND b.contribution_original=$4 AND b.statement_hash=$5
+ AND candidate.person_id=$6 AND candidate.period_id=$7 AND basis.tax_revision=$8 AND basis.contribution_revision=$9
+ AND (SELECT count(*)=$10 AND count(*) FILTER (WHERE n.prior_tax_original=$3 OR n.prior_contribution_original=$4)=0
+  FROM payroll.settlement_candidate c
+  CROSS JOIN LATERAL (SELECT prior_tax_original,prior_contribution_original FROM payroll.bonus_statement n
+   WHERE n.instance_id=c.instance_id AND n.candidate_id=c.id LIMIT 1) n
+  WHERE c.instance_id=$1 AND c.person_id=$6 AND c.period_id=$7)
+ AND CASE WHEN $10=1 THEN
+  b.prior_tax_original IS NULL AND b.prior_contribution_original IS NULL
+  AND (basis.previous IS NULL OR (
+    SELECT true FROM payroll.sealed_result r
+    CROSS JOIN LATERAL (SELECT tax_revision,contribution_revision FROM payroll.candidate_original o
+     WHERE o.instance_id=r.instance_id AND o.candidate_id=r.candidate_id LIMIT 1) prev
+    WHERE r.instance_id=$1 AND r.id=basis.previous AND r.person_id=$6 AND r.period_id=$7
+      AND prev.tax_revision=$11 AND prev.contribution_revision=$12 LIMIT 1) IS TRUE)
+ ELSE (
+  SELECT true FROM payroll.bonus_statement a
+  CROSS JOIN LATERAL (SELECT person_id,period_id FROM payroll.settlement_candidate c
+   WHERE c.instance_id=a.instance_id AND c.id=a.candidate_id LIMIT 1) parent
+  CROSS JOIN LATERAL (SELECT tax_revision,contribution_revision FROM payroll.candidate_original o
+   WHERE o.instance_id=a.instance_id AND o.candidate_id=a.candidate_id LIMIT 1) prev
+  WHERE a.instance_id=$1 AND a.tax_original=b.prior_tax_original AND a.contribution_original=b.prior_contribution_original
+   AND parent.person_id=$6 AND parent.period_id=$7 AND prev.tax_revision=$11 AND prev.contribution_revision=$12 LIMIT 1) IS TRUE
+ END`
+
+// A cancellation does not release the pair. Its first acceptance and its
+// exact predecessor must agree before we can offer either reuse or reissue.
+func (s *Store) checkPairedHead(ctx context.Context, u *unit, replay *p.BonusStatement, first f.PairedOriginal, priorTax, priorFee string) error {
+	if (priorTax == "") != (priorFee == "") || priorTax == replay.TaxHead || priorFee == replay.ContributionHead {
+		return noEvidence()
+	}
+	var tax, fee any
+	if priorTax != "" {
+		tax, fee = priorTax, priorFee
+	}
+	err := u.tx.QueryRow(ctx, pairedHeadSQL, s.Instance, first.Pair, replay.TaxOriginal, replay.ContributionOriginal,
+		first.Statement, replay.Person, replay.Period, replay.TaxHead, replay.ContributionHead, first.Seal.Version, tax, fee).
+		Scan(&replay.TaxOriginal, &replay.ContributionOriginal)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return noEvidence()
+	}
+	return err
+}
+
+// Separate decisions can advance only from the latest accepted revision.
+// A batch-two open trial only has to exclude its own exact bases.
+const unpairedHeadSQL = `SELECT EXISTS (SELECT FROM payroll.settlement_candidate c
+ WHERE c.instance_id=$1 AND c.person_id=$2 AND c.period_id=$3
+ AND ($4::uuid IS NULL OR (SELECT o.tax_revision=$4 OR o.contribution_revision=$5
+     FROM payroll.candidate_original o WHERE o.instance_id=c.instance_id AND o.candidate_id=c.id LIMIT 1) IS TRUE)
+ AND ((SELECT true FROM payroll.bonus_statement b WHERE b.instance_id=c.instance_id AND b.candidate_id=c.id LIMIT 1) IS TRUE
+ OR (SELECT true FROM payroll.bonus_review_scope o WHERE o.instance_id=c.instance_id AND o.source_kind='prepare'
+    AND o.source_id=c.id LIMIT 1) IS TRUE))`
+
+func (s *Store) checkUnpairedHead(ctx context.Context, u *unit, person, period, taxID, feeID string) error {
+	var tax, fee any
+	if taxID != "" || feeID != "" {
+		if !f.ValidID(taxID) || !f.ValidID(feeID) {
+			return noEvidence()
+		}
+		tax, fee = taxID, feeID
+	}
+	var accepted bool
+	if err := u.tx.QueryRow(ctx, unpairedHeadSQL, s.Instance, person, period, tax, fee).Scan(&accepted); err != nil {
+		return err
+	}
+	if accepted {
+		return noEvidence()
+	}
+	return nil
+}
+
 func noEvidence() error {
 	return conflict("原单发税费依据缺失或已变更，请核对责任原件")
 }
@@ -401,8 +484,8 @@ func (s *Store) checkSeparate(ctx context.Context, u *unit, v *p.Settlement, pri
 		return conflict(noPendingBonus)
 	}
 	slices.Sort(posts)
-	var now time.Time
-	if err := u.tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
+	now, err := bonusWindow(u.guard)
+	if err != nil {
 		return err
 	}
 	w, c, err := s.BonusAuthority.Offices(v.Person, v.Period, v.Month, posts, now)
@@ -464,13 +547,13 @@ func (s *Store) checkSeparate(ctx context.Context, u *unit, v *p.Settlement, pri
 			return err
 		}
 	}
-	t, err := s.Tax.Current(ctx, v.Person, v.Month)
+	t, complete, err := s.BonusTax.SeparateCurrent(ctx, v.Person, v.Month)
 	if err != nil {
 		return err
 	}
 	if allowed, e := s.BonusTax.CheckSeparate(ctx, v.Person, v.Month); e != nil {
 		return e
-	} else if !allowed {
+	} else if !allowed || !complete {
 		return noEvidence()
 	}
 	if t != nil {
@@ -479,13 +562,13 @@ func (s *Store) checkSeparate(ctx context.Context, u *unit, v *p.Settlement, pri
 		}
 		facts.TaxHead = t.Revision
 	}
-	b, err := s.Contributions.Current(ctx, v.Person, v.Month)
+	b, complete, err := s.BonusContributions.SeparateCurrent(ctx, v.Person, v.Month)
 	if err != nil {
 		return err
 	}
 	if allowed, e := s.BonusContributions.CheckSeparate(ctx, v.Person, v.Month); e != nil {
 		return e
-	} else if !allowed {
+	} else if !allowed || !complete {
 		return noEvidence()
 	}
 	if b != nil {
@@ -520,13 +603,23 @@ func (s *Store) checkSeparate(ctx context.Context, u *unit, v *p.Settlement, pri
 	if first.Pair == "" && prior.ID != "" && (facts.AdoptedTax != facts.TaxHead || facts.AdoptedContribution != facts.ContributionHead) {
 		return noEvidence()
 	}
+	replay := facts
+	if first.Pair == "" {
+		if err := s.checkUnpairedHead(ctx, u, facts.Person, facts.Period, "", ""); err != nil {
+			return err
+		}
+	} else if first.Seal.Version < 1 || first.Seal.Version != second.Seal.Version {
+		return noEvidence()
+	} else if err := s.checkPairedHead(ctx, u, &replay, first, t.Previous, b.Previous); err != nil {
+		return err
+	}
 	current, err := bonusDigest(facts)
 	if err != nil {
 		return err
 	}
 	// Statutory locks can outlive the appointment or a saved pair. The
 	// predecessor for a fresh signing must reflect the post-wait state.
-	if err = u.tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
+	if now, err = bonusWindow(u.guard); err != nil {
 		return err
 	}
 	if tw, cf, e := s.BonusAuthority.Offices(facts.Person, facts.Period, facts.Month, posts, now); e != nil || tw != w || cf != c {
@@ -536,12 +629,7 @@ func (s *Store) checkSeparate(ctx context.Context, u *unit, v *p.Settlement, pri
 	// A prepared head already contains its new revision. Restore the two
 	// predecessors as they were at issue time when rechecking that same pair.
 	if first.Pair != "" && prior.Tax.Revision != t.Revision && prior.Contribution.Revision != b.Revision {
-		replay := facts
 		replay.TaxHead, replay.ContributionHead = t.Previous, b.Previous
-		if err = u.tx.QueryRow(ctx, `SELECT coalesce(prior_tax_original::text,''),coalesce(prior_contribution_original::text,'')
- FROM payroll.bonus_statement WHERE instance_id=$1 AND pair_id=$2 AND tax_original=$3 AND contribution_original=$4 AND statement_hash=$5`, s.Instance, first.Pair, first.Seal.Original, second.Seal.Original, first.Statement).Scan(&replay.TaxOriginal, &replay.ContributionOriginal); err != nil {
-			return err
-		}
 		original, e := bonusDigest(replay)
 		if e != nil {
 			return e
@@ -555,13 +643,10 @@ func (s *Store) checkSeparate(ctx context.Context, u *unit, v *p.Settlement, pri
 		}
 	}
 	if u.bonusCheck != nil && u.bonusCheck.export {
-		u.verifyBonus = func(checkCtx context.Context) error {
-			if e := u.guard.ValidateUse(); e != nil {
-				return e
-			}
-			var final time.Time
-			if e := u.tx.QueryRow(checkCtx, "SELECT clock_timestamp()").Scan(&final); e != nil {
-				return e
+		u.verifyBonus = func(context.Context) error {
+			final, err := bonusWindow(u.guard)
+			if err != nil {
+				return err
 			}
 			if tw, cf, e := s.BonusAuthority.Offices(facts.Person, facts.Period, facts.Month, posts, final); e != nil || tw != w || cf != c {
 				return noEvidence()
@@ -577,7 +662,7 @@ func (s *Store) checkSeparate(ctx context.Context, u *unit, v *p.Settlement, pri
 		u.bonusCheck.result = current
 		return nil
 	}
-	if err = u.tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
+	if now, err = bonusWindow(u.guard); err != nil {
 		return err
 	}
 	dt, dc, err := s.BonusAuthority.Decisions(current.Digest, now)
@@ -649,12 +734,9 @@ func (s *Store) checkSeparate(ctx context.Context, u *unit, v *p.Settlement, pri
 	if v.GrossCents != facts.GrossCents {
 		return noEvidence()
 	}
-	u.verifyBonus = func(cctx context.Context) error {
-		var final time.Time
-		if err := u.tx.QueryRow(cctx, "SELECT clock_timestamp()").Scan(&final); err != nil {
-			return err
-		}
-		if err := u.guard.ValidateUse(); err != nil {
+	u.verifyBonus = func(context.Context) error {
+		final, err := bonusWindow(u.guard)
+		if err != nil {
 			return err
 		}
 		t, f, e := s.BonusAuthority.Offices(facts.Person, facts.Period, facts.Month, posts, final)
@@ -724,4 +806,13 @@ func (s *Store) checkBonusExecution(ctx context.Context, u *unit, v p.Settlement
 		return noEvidence()
 	}
 	return s.checkBonusAdoption(ctx, v)
+}
+
+func bonusWindow(guard a.Guard) (p.BonusWindow, error) {
+	checker, ok := guard.(a.TimedUse)
+	if !ok {
+		return p.BonusWindow{}, noEvidence()
+	}
+	at, through, err := checker.ValidateUseWindow()
+	return p.BonusWindow{At: at, Through: through}, err
 }

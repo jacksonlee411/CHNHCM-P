@@ -32,19 +32,36 @@ func scanOriginal(row pgx.Row, v *p.Assessment, extra ...any) error {
 }
 
 func (s *Store) Current(ctx context.Context, person, month string) (*p.Assessment, error) {
+	v, _, err := s.currentWithUses(ctx, person, month, nil)
+	return v, err
+}
+
+func (s *Store) currentWithUses(ctx context.Context, person, month string, priorOK *bool) (*p.Assessment, int, error) {
 	tx, e := dbtx.Require(ctx)
 	if e != nil {
-		return nil, e
+		return nil, 0, e
 	}
 	if e = dbtx.Lock(ctx, "tax/"+s.Instance+"/"+person+"/"+month); e != nil {
-		return nil, e
+		return nil, 0, e
 	}
 	var out p.Assessment
-	e = scanOriginal(tx.QueryRow(ctx, "SELECT "+originalColumns+" FROM tax.assessment b WHERE instance_id=$1 AND person_id=$2 AND month=$3 AND NOT EXISTS (SELECT FROM tax.regular_assessment a JOIN tax.assessment x USING(instance_id,revision) WHERE x.instance_id=$1 AND x.person_id=$2 AND x.month=$3) ORDER BY ordinal DESC LIMIT 1", s.Instance, person, month+"-01"), &out)
-	if errors.Is(e, pgx.ErrNoRows) {
-		return nil, nil
+	var uses int
+	fields := []any{&uses}
+	columns := originalColumns + ", b.authority_use_count"
+	// A legacy decision might have been cancelled without sealing wages.
+	// Check the preceding month-local revision under the same lock.
+	if priorOK != nil {
+		columns += `, b.previous_revision IS NOT DISTINCT FROM
+         (SELECT prev.revision FROM tax.assessment prev
+          WHERE prev.instance_id=$1 AND prev.person_id=$2 AND prev.month=$3
+            AND prev.ordinal<b.ordinal ORDER BY prev.ordinal DESC LIMIT 1)`
+		fields = append(fields, priorOK)
 	}
-	return &out, e
+	e = scanOriginal(tx.QueryRow(ctx, "SELECT "+columns+" FROM tax.assessment b WHERE instance_id=$1 AND person_id=$2 AND month=$3 AND NOT EXISTS (SELECT FROM tax.regular_assessment a JOIN tax.assessment x USING(instance_id,revision) WHERE x.instance_id=$1 AND x.person_id=$2 AND x.month=$3) ORDER BY ordinal DESC LIMIT 1", s.Instance, person, month+"-01"), &out, fields...)
+	if errors.Is(e, pgx.ErrNoRows) {
+		return nil, 0, nil
+	}
+	return &out, uses, e
 }
 func (s *Store) Original(ctx context.Context, person, month, revision string) (*p.Assessment, error) {
 	tx, e := dbtx.Require(ctx)

@@ -236,3 +236,70 @@ func (s *Store) requireReviewScope(ctx context.Context, u *unit, scope reviewSco
 	}
 	return nil
 }
+
+// Only the original employee, period and revisions can distinguish an
+// upgraded receipt from an incomplete newer one. A cancelled candidate
+// may have been the first acceptance of the pair used on a later retry.
+// Keep that lookup correlated. A semi-join can read every acceptance in
+// the instance for each matching revision, including unrelated employees.
+const legacyBonusReceipt = `SELECT
+ EXISTS(SELECT FROM payroll.bonus_review_scope WHERE instance_id=$1 AND source_kind='prepare' AND source_id=$2)
+ OR EXISTS(SELECT FROM payroll.sealed_result r
+   JOIN payroll.bonus_review_scope o ON (o.instance_id,o.source_id)=(r.instance_id,r.id) AND o.source_kind='confirm'
+   WHERE r.instance_id=$1 AND r.candidate_id=$2)
+ OR EXISTS(SELECT FROM payroll.bonus_statement WHERE instance_id=$1 AND candidate_id=$2)
+ OR EXISTS(SELECT FROM payroll.settlement_candidate c
+   CROSS JOIN LATERAL (SELECT o.tax_revision,o.contribution_revision FROM payroll.candidate_original o
+     WHERE o.instance_id=c.instance_id AND o.candidate_id=c.id LIMIT 1) prior
+   WHERE c.instance_id=$1 AND c.period_id=$3 AND c.person_id=$4 AND c.id<>$2
+     AND (SELECT true FROM payroll.bonus_statement b
+       WHERE (prior.tax_revision=$5 OR prior.contribution_revision=$6)
+         AND b.instance_id=c.instance_id AND b.candidate_id=c.id LIMIT 1) IS TRUE)`
+
+func (s *Store) verifyLegacyBonusReceipt(ctx context.Context, u *unit, v p.Settlement) error {
+	candidate := v.ID
+	if v.State == "SEALED" {
+		candidate = v.Candidate
+	}
+	if !f.ValidID(candidate) || !f.ValidID(v.Tax.Revision) || !f.ValidID(v.Contribution.Revision) {
+		return missing()
+	}
+	var newer bool
+	if err := u.tx.QueryRow(ctx, legacyBonusReceipt, s.Instance, candidate, v.Period, v.Person, v.Tax.Revision, v.Contribution.Revision).Scan(&newer); err != nil {
+		return err
+	}
+	if newer {
+		return missing()
+	}
+	ok, err := s.legacyBases(ctx, v)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return missing()
+	}
+	return nil
+}
+
+// Both legacy payroll paths used the same pre-regular statutory records.
+// The owning domains exclude regular calculations and separate decisions.
+func (s *Store) legacyBases(ctx context.Context, v p.Settlement) (bool, error) {
+	if s.BonusTax == nil || s.BonusContributions == nil || !f.ValidID(v.Tax.Revision) || !f.ValidID(v.Contribution.Revision) {
+		return false, nil
+	}
+	t, err := s.BonusTax.LegacySeparate(ctx, v.Person, v.Month, v.Tax.Revision)
+	if err != nil {
+		return false, err
+	}
+	if t == nil || t.GrossCents != v.GrossCents || !matchesBasis(v.Tax, t.Revision, t.Authority, t.Assignment, t.Region, t.BasisKind, t.Evidence, t.AmountCents, 0) {
+		return false, nil
+	}
+	b, err := s.BonusContributions.LegacySeparate(ctx, v.Person, v.Month, v.Contribution.Revision)
+	if err != nil {
+		return false, err
+	}
+	if b == nil || !matchesBasis(v.Contribution, b.Revision, b.Authority, b.Assignment, b.Region, b.BasisKind, b.Evidence, b.AmountCents, b.EmployerCents) {
+		return false, nil
+	}
+	return true, nil
+}

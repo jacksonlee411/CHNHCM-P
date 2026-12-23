@@ -60,6 +60,21 @@ func TestRetainedReadContinuity(t *testing.T) {
 					}
 				}
 				outer := &guard{dependents: []*guard{g}}
+				if err := outer.validateUseAt(start); err != nil {
+					t.Fatal(err)
+				}
+				if err := outer.projectionCopy().validateUseAt(end); (err == nil) != tc.ok {
+					t.Fatal("授权收答期间连续性", err)
+				}
+				if !outer.lastObserved.Equal(start) || !g.lastObserved.Equal(start) || !g.boundary.Equal(cut) || g.useFailure != nil || !g.scheduledActions[read.Action] {
+					t.Fatal("预估收答上界改变实际钟或覆盖授权")
+				}
+				if err := outer.projectionCopy().validateUseAt(start.Add(time.Microsecond)); err != nil {
+					t.Fatal("上界掩盖后续实际钟", err)
+				}
+				if err := outer.projectionCopy().validateUseAt(start.Add(-time.Microsecond)); err == nil {
+					t.Fatal("未拒绝实际时钟倒退")
+				}
 				if err := outer.validateUseAt(end); (err == nil) != tc.ok {
 					t.Fatalf("continuous=%t, got %v", tc.ok, err)
 				}
