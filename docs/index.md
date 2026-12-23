@@ -13,7 +13,9 @@
 
 ## 当前交付与规格
 
-A 分支持续按对象、责任方和证据跟踪目录完整性及页面差异。首批四项已关闭，组成项退出保护、录用查询与历史条件恢复、薪酬计划翻页均已按实际菜单复验。[514 长期跟踪台账](governance/514-cross-object-standardization.md) · [515 四项验收及手工入口](verification/515-priority-cross-object-acceptance.md) · [归档方案](archive/plans/515-priority-cross-object-interactions.md)
+当前由 [D 统一实施](governance/005-branches-and-documents.md#d-delivery)，从[六阶段计划](plans/327-unified-delivery.md)、[第三批结案清单](plans/327-unified-delivery.md#42-第三批结案清单)和[治理验证](verification/327-unified-delivery.md)核对进展。
+
+A 分支原按对象、责任方和证据跟踪目录完整性及页面差异。首批四项已关闭，组成项退出保护、录用查询与历史条件恢复、薪酬计划翻页均已按实际菜单复验。[514 长期跟踪台账](governance/514-cross-object-standardization.md) · [515 四项验收及手工入口](verification/515-priority-cross-object-acceptance.md) · [归档方案](archive/plans/515-priority-cross-object-interactions.md)
 
 生效日期与办理目标的五批修复已完成。46 项逐项复验，十项发现关闭；4386 和 4497 均已沿用原库更新。[实施验收](verification/513-effective-date-selection-acceptance.md) · [46 项复验结果](verification/data/513-candidate/coverage.csv) · [513 归档方案](archive/plans/513-effective-date-selection-remediation.md#delivery-design) · [方案评审](verification/513-implementation-plan-review.md)
 

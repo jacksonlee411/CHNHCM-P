@@ -10,7 +10,7 @@
   "fixed_branches": [
     {
       "branch": "wt-dev-a",
-      "primary_workstream": "在 X1 Carbon 的公共固定树牵头业务对象目录与跨对象标准化，维护目录登记、共用页面交互和业务用语，与各对象维护者核对差异。",
+      "primary_workstream": "本阶段暂停，保留工作树和原有保管责任。原分工为在 X1 Carbon 的公共固定树牵头业务对象目录与跨对象标准化，维护目录登记、共用页面交互和业务用语，与各对象维护者核对差异。",
       "document_range": {
         "start": 1,
         "end": 99,
@@ -21,7 +21,7 @@
     },
     {
       "branch": "wt-dev-b",
-      "primary_workstream": "使用 Vivobook 负责性能与容量专项。D 排定独占窗口，B 开工前核实主机实际占用和专项条件。Vivobook 原址维护排在 B 窗口之外。",
+      "primary_workstream": "本阶段暂停，保留工作树和原有保管责任。原分工为使用 Vivobook 负责性能与容量专项。D 排定独占窗口，B 开工前核实主机实际占用和专项条件。Vivobook 原址维护排在 B 窗口之外。",
       "document_range": {
         "start": 100,
         "end": 199,
@@ -32,7 +32,7 @@
     },
     {
       "branch": "wt-dev-c",
-      "primary_workstream": "牵头薪酬配置、个人待遇、工资试算和结算。保管已接收的固定验收环境，维护跨模块稳定案例的入口、构建和复核方法，各业务分支负责本模块案例的事实、预期和回归。",
+      "primary_workstream": "本阶段暂停，保留工作树和原有保管责任。原分工为牵头薪酬配置、个人待遇、工资试算和结算。保管已接收的固定验收环境，维护跨模块稳定案例的入口、构建和复核方法，各业务分支负责本模块案例的事实、预期和回归。",
       "document_range": {
         "start": 200,
         "end": 299,
@@ -43,7 +43,7 @@
     },
     {
       "branch": "wt-dev-d",
-      "primary_workstream": "项目唯一派工、跟踪和集成入口。按用户目标与优先级指定唯一牵头分支，统筹跨域依赖及原址复验。按 005 以提升效率和质量为原则直接授权实施、正式发布、批量推送固定分支、迁卷和破坏性数据操作，核查证据及门禁后合入 main。",
+      "primary_workstream": "自 2026-12-23 按 005 和 327 统一实施、验证和集成。D 承担原分支业务及性能工作，只从 wt-dev-d 向 main 提 PR。原址操作、迁卷及破坏性操作按 005 单独核实。",
       "document_range": {
         "start": 300,
         "end": 399,
@@ -54,7 +54,7 @@
     },
     {
       "branch": "wt-dev-e",
-      "primary_workstream": "牵头人事事件、员工职务信息和个人资料，包括入职、调动、离职和任职历史。组织、部门、职务目录和岗位主数据改造由 D 在计划中指定牵头方。",
+      "primary_workstream": "本阶段暂停，保留工作树和原有保管责任。原分工为牵头人事事件、员工职务信息和个人资料，包括入职、调动、离职和任职历史。组织、部门、职务目录和岗位主数据改造由 D 在计划中指定牵头方。",
       "document_range": {
         "start": 400,
         "end": 499,
@@ -65,7 +65,7 @@
     },
     {
       "branch": "wt-dev-f",
-      "primary_workstream": "唯一牵头 X03 权限规则、授予与撤回、公共 Go 接口和跨模块接入约定。所属业务域在本域写事务中按办理原件调用 X03，与 F 联验。",
+      "primary_workstream": "本阶段暂停，保留工作树和原有保管责任。原分工为唯一牵头 X03 权限规则、授予与撤回、公共 Go 接口和跨模块接入约定。所属业务域在本域写事务中按办理原件调用 X03，与 F 联验。",
       "document_range": {
         "start": 500,
         "end": 599,
@@ -449,11 +449,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-12-15",
-        "reviewer": "独立项目评审者 acceptance_review，未参与编写、实施或整改",
-        "scope": "第 4.2 节在用库、默认入口和固定地址切换及恢复。方案和实施后独评各三轮。",
+        "date": "2026-12-23",
+        "reviewer": "独立项目评审代理 review327，未参与编写、实施或整改",
+        "scope": "架构、完整差异与高风险取数的独立评审。 上次审阅见 docs/verification/005-standing-delegation.md。 本次第一阶段交付实施后整版三轮独评通过。",
         "result": "accepted",
-        "evidence": "docs/verification/005-standing-delegation.md"
+        "evidence": "docs/verification/327-unified-delivery.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -493,15 +493,15 @@
       "status": "active",
       "type": "governance",
       "modules": [],
-      "scope": "固定分支的工作树、主线分工和文档号段，以及开放 PR 和跨分支公共变更的协作与交付，含目录与跨对象标准化、同版交接、公共授权与业务域接入的分工和验证。",
+      "scope": "D 统一实施及暂停安排。固定分支的工作树、主线分工和文档号段，以及开放 PR 和跨分支公共变更的协作与交付，含目录与跨对象标准化、同版交接、公共授权与业务域接入的分工和验证。",
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-12-20",
-        "reviewer": "独立项目评审代理 independent_review，未参与编写、实施或整改",
-        "scope": "第 2.1、6.1、6.2 节的专项分工、范围内连续交付、同版证据和权限接入。上次审阅见 docs/verification/321-payroll-delivery-plan-review.md。",
+        "date": "2026-12-23",
+        "reviewer": "独立项目评审代理 review327，未参与编写、实施或整改",
+        "scope": "统一实施期间的唯一写入方、交付、暂停和原址保管。 上次审阅见 docs/verification/321-branch-access-review.md。 本次第一阶段交付实施后整版三轮独评通过。",
         "result": "accepted",
-        "evidence": "docs/verification/321-branch-access-review.md"
+        "evidence": "docs/verification/327-unified-delivery.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3099,14 +3099,14 @@
       "status": "active",
       "type": "governance",
       "modules": [],
-      "scope": "Actions 门禁、影响范围、分片与复用、每次交付成本，以及一次性 runner 试点的责任、观察窗口和收益判定。",
+      "scope": "Actions 门禁、影响范围、分片与复用、每次交付成本，以及一次性 runner 试点的责任、观察窗口和收益判定。高风险数据库读取的性能证据和用例核对。",
       "format": "numbered",
       "review": {
-        "date": "2026-11-30",
-        "reviewer": "Codex（本次自审）",
-        "scope": "第 7、13 节完整 DB/API 层的分片与限定集合上限，核对 PR #54 实际超时、编译清单和历史用量识别。",
+        "date": "2026-12-23",
+        "reviewer": "独立项目评审代理 review327，未参与编写、实施或整改",
+        "scope": "第 15 节数据库性能证据和实测职责。 上次审阅见 docs/verification/137-pr54-full-integration-capacity.md。 本次第一阶段交付实施后整版三轮独评通过。",
         "result": "accepted",
-        "evidence": "docs/verification/137-pr54-full-integration-capacity.md"
+        "evidence": "docs/verification/327-unified-delivery.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -6135,14 +6135,14 @@
         "X05",
         "X06"
       ],
-      "scope": "薪酬模块后续实施的唯一路线图。按大陆薪酬十批安排依赖、原件对标、各分支规格、实施与验收。",
+      "scope": "薪酬模块后续实施的唯一路线图。按大陆薪酬十批安排依赖、原件对标、分域规格、实施与验收。当前由 D 统一实施，第三批单独结案。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-20",
-        "reviewer": "独立项目评审代理 independent_review，未参与编写、实施或整改",
-        "scope": "第 4 节的续办交接、第 4.3.1 节的选人、授权期间和首次净薪验证次序及派工模板。上次审阅见 docs/verification/321-payroll-delivery-plan-review.md。",
+        "date": "2026-12-23",
+        "reviewer": "独立项目评审代理 review327，未参与编写、实施或整改",
+        "scope": "第 1、4 节当前由 D 实施，第三批先结案。 上次审阅见 docs/verification/321-branch-access-review.md。 本次第一阶段交付实施后整版三轮独评通过。",
         "result": "accepted",
-        "evidence": "docs/verification/321-branch-access-review.md"
+        "evidence": "docs/verification/327-unified-delivery.md"
       },
       "execution_status": "in_progress",
       "superseded_by": [],
@@ -6411,6 +6411,66 @@
         "result": "accepted",
         "evidence": "docs/verification/326-access-platform.md"
       },
+      "execution_status": "completed",
+      "superseded_by": [],
+      "closure": {
+        "date": "2026-12-23",
+        "reason": "权限平台集中建设按 #212 结清，交付至 7ae1dea80。D 按 327 接续性能，第三批及旧样本差异归 #197。"
+      },
+      "archive": null,
+      "archive_deferral": {
+        "kind": "rules_pending",
+        "reason": "325 和 413 仍按第 10.4 节限定上海跨单位调入首月的条件及凭据，需逐条核实承接后再迁移原文。",
+        "owner_role": "D 负责工资第三批结案",
+        "recheck": "在 #197 定版 324、325 和 413 的实际调入口径时核对条款及引用并归档。"
+      }
+    },
+    {
+      "id": "CHNHCM-327",
+      "title": "D 统一实施与工资整组核算六阶段计划",
+      "path": "docs/plans/327-unified-delivery.md",
+      "owner_branch": "wt-dev-d",
+      "owner_role": "D 统一实施、验证与集成",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M01",
+        "M02",
+        "M03",
+        "M04",
+        "M05",
+        "M06",
+        "M07",
+        "M08",
+        "M09",
+        "M10",
+        "M11",
+        "M12",
+        "M13",
+        "M14",
+        "M15",
+        "M16",
+        "M17",
+        "M18",
+        "M19",
+        "M20",
+        "X01",
+        "X02",
+        "X03",
+        "X04",
+        "X05",
+        "X06"
+      ],
+      "scope": "在 321 路线内由 D 统一交付。覆盖开发治理、全平台数据库排查、工资第三批结案、权限与查询优化、第四批整组核算和分档容量验证。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-23",
+        "reviewer": "独立项目评审代理 review327，未参与编写、实施或整改",
+        "scope": "六阶段安排和第一阶段的交付设计。三轮方案独评通过。 本次第一阶段交付实施后整版三轮独评通过。",
+        "result": "accepted",
+        "evidence": "docs/verification/327-unified-delivery.md"
+      },
       "execution_status": "in_progress",
       "superseded_by": [],
       "closure": null,
@@ -6429,6 +6489,80 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/327-unified-delivery.md",
+        "related_documents": [
+          "CHNHCM-327",
+          "CHNHCM-003",
+          "CHNHCM-005",
+          "CHNHCM-137",
+          "CHNHCM-321",
+          "CHNHCM-326"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-23",
+        "base_commit": "7ae1dea8017109a1cfc81c9e2542b152f6c165e1",
+        "working_tree": "dirty",
+        "change_description": "由 D 统一实施，交接旧派工及治理、核实性能证据要求。",
+        "environment": "D 固定工作树、GitHub 公开仓库及本地文档检查。",
+        "scope": "六阶段计划和第一阶段交付，按 321 单列第三批结案。",
+        "purpose": "governance",
+        "conclusion": "六阶段方案及首件实施后各三轮独评通过。旧派工取消，原两份 PR 未合并。84 人名册实库回归通过。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "主线与既有分工核对",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "六阶段与首件方案独立评审",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "旧派工、未合入 PR 及未办事项接续",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "访问量正反例及 84 人隔离库回归",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第一阶段实施后独立评审",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          }
+        ],
+        "limitations": [
+          "不据此认定第三批结案、整组核算或两千人通过。"
+        ],
+        "query_checks": [
+          {
+            "entry": "工资累计选人 / M04 任职名册",
+            "source": "internal/contexts/staffing/infra/postgres/statutory.go",
+            "test_file": "internal/bootstrap/payroll_roster326_integration_test.go",
+            "test": "TestPayrollRosterPlan326",
+            "evidence": "docs/verification/326-access-platform.md",
+            "metric": "assignment_head 访问次数",
+            "samples": [
+              {
+                "size": 84,
+                "observed": 84,
+                "limit": 5376
+              },
+              {
+                "size": 1000,
+                "observed": 1000,
+                "limit": 64000
+              }
+            ]
+          }
+        ]
+      },
       {
         "path": "docs/verification/321-branch-access-review.md",
         "related_documents": [
