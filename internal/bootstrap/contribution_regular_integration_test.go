@@ -30,6 +30,7 @@ import (
 // rollbacks, concurrency and upgrade storage use a fresh real database.
 type contributionGuard struct {
 	access.Guard
+	readers            []access.Grant
 	user               access.Principal
 	hidden, noEmployer string
 	blockedRevision    string
@@ -37,6 +38,8 @@ type contributionGuard struct {
 	injected           error
 }
 
+func (g *contributionGuard) Grants() []access.Grant      { return g.readers }
+func (g *contributionGuard) UseError() error             { return nil }
 func (g *contributionGuard) Principal() access.Principal { return g.user }
 func (g *contributionGuard) ValidateUse() error          { return nil }
 func (g *contributionGuard) Decide(_ context.Context, in access.Intent) (access.Decision, error) {
@@ -286,6 +289,7 @@ func (c *contributionCase) setup(revised bool) {
 			}
 			c.accounts[scheme] = c.save("account", p.SourceValue{Period: period, Authority: c.entity, Account: &p.AccountInput{Employer: c.entity, Region: "SH", Scheme: scheme, Code: "SH-" + scheme, Name: "上海合成账户", Unit: &rate}}, p.Source{})
 		}
+		c.g.readers = sourceGuard135{c.g, c.accounts["social"].ID, c.entity, c.accounts["housing"].ID}.Grants()
 	}
 	for _, item := range []struct {
 		kind               string
@@ -1397,6 +1401,46 @@ func TestContributionHistory135(t *testing.T) {
 	t.Log("已采用养老登记删除及原号重送均拒，来源和业务回执零增")
 	c.checkRestored327(v)
 	c.run(func(ctx context.Context) error {
+		for kind, old := range map[string]p.Source{"proof": proof, "enrollment": v.regs[0]} {
+			for _, include := range []bool{false, true} {
+				q := p.Browse{Page: 1, History: include, Person: v.person, Account: v.regs[0].Enrollment.Account, Assignment: v.regs[0].Enrollment.Assignment, Search: old.ID}
+				tx, e := dbtx.Require(ctx)
+				if e != nil {
+					return e
+				}
+				measure := &listRead327{Tx: tx}
+				list, e := c.s.Sources(dbtx.With(ctx, measure), c.g, kind, q)
+				if e != nil {
+					return e
+				}
+				measure.history(t, ctx, kind, include, len(list.Items))
+				if !include {
+					if len(list.Items) != 0 {
+						t.Fatal("删除后仍在当前列表", kind)
+					}
+					continue
+				}
+				if len(list.Items) != 2 || list.Items[0].Action != "delete" || list.Items[0].Previous != old.Revision || list.Items[0].Revision == old.Revision || list.Items[1].Revision != old.Revision {
+					t.Fatal("删除历史和原版不符", kind)
+				}
+				q.Assignment = u.main
+				other, err := c.s.Sources(dbtx.With(ctx, measure), c.g, kind, q)
+				if err != nil {
+					return err
+				}
+				measure.history(t, ctx, kind, include, len(other.Items))
+				if len(other.Items) != 0 {
+					t.Fatal("异岗读到删除记录", kind)
+				}
+				version, err := c.s.Source(ctx, c.g, kind, old.ID, list.Items[0].Revision)
+				if err != nil {
+					return err
+				}
+				if version.Action != "delete" || version.Previous != old.Revision {
+					t.Fatal("删除记录定位错误", kind)
+				}
+			}
+		}
 		history, e := c.s.Sources(ctx, c.g, "proof", p.Browse{Page: 1, History: true})
 		if e != nil {
 			return e

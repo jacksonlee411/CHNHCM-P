@@ -164,3 +164,83 @@ func TestStatutoryNamesByOriginalDay(t *testing.T) {
 		}
 	}
 }
+
+func TestStatutoryHandover327(t *testing.T) {
+	id := foundation.NewID
+	start := time.Date(2025, 7, 1, 0, 0, 0, 0, time.UTC)
+	stop := start.Add(time.Hour)
+	target, person, other := id(), id(), id()
+	tax := access.Grant{ID: id(), ScopeID: id(), ScopeKind: "tax_withholding", StatutoryTargetID: target, StatutoryPersonID: person, Action: "tax.read", ReadFields: []string{"taxBasis"}}
+	all := tax
+	all.ScopeKind, all.StatutoryPersonID = "tax_withholding_all", ""
+	social := tax
+	social.Action, social.ScopeKind, social.ReadFields = "contribution.read", "contribution_account", []string{"contributionBasis", "contributionEmployerAmount"}
+	own := social
+	own.ReadFields = []string{"contributionBasis"}
+	setup := tax
+	setup.StatutoryPersonID, setup.ScopeKind, setup.Action, setup.ReadFields = "", "tax_principal", "tax.setup.read", []string{"taxSetup"}
+	correction := tax
+	correction.Action, correction.ReadFields, correction.WriteFields = "tax.correct", nil, []string{"taxOpening", "taxBasis"}
+	one, two := correction, correction
+	one.WriteFields, two.WriteFields = correction.WriteFields[:1], correction.WriteFields[1:]
+	fresh := func(v access.Grant) access.Grant { v.ID, v.ScopeID = id(), id(); return v }
+	run := func(name string, from access.Grant, want bool, gap time.Duration, after ...access.Grant) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			g := &guard{now: start}
+			g.windows = []timedGrant{{from, start, stop}}
+			for _, v := range after {
+				g.windows = append(g.windows, timedGrant{v, stop.Add(gap), time.Time{}})
+			}
+			g.selectAt(start)
+			old := g.Grants()
+			if len(old) != 1 || old[0].ScopeID != from.ScopeID {
+				t.Fatal("原清单不符")
+			}
+			e := g.validateUseAt(stop.Add(time.Minute))
+			if (e == nil) != want || !want && g.UseError() == nil {
+				t.Fatalf("接替结果 %v，预期 %v", e, want)
+			}
+			if old[0].StatutoryPersonID != from.StatutoryPersonID || old[0].ScopeID != from.ScopeID {
+				t.Fatal("改变原授予")
+			}
+		})
+	}
+	run("同人同一范围", tax, true, 0, fresh(tax))
+	run("新授全员", tax, true, 0, fresh(all))
+	run("全员对全员", all, true, 0, fresh(all))
+	run("参缴同一账户", social, true, 0, fresh(social))
+	run("含单位额", own, true, 0, fresh(social))
+	run("缺单位额", social, false, 0, fresh(own))
+	run("同一主体", setup, true, 0, fresh(setup))
+	run("完整写权", correction, true, 0, fresh(correction))
+	run("拆开写权", correction, false, 0, fresh(one), fresh(two))
+	wrong := tax
+	wrong.StatutoryPersonID = other
+	run("两人不能接全员", all, false, 0, fresh(tax), fresh(wrong))
+	run("同版错人", tax, false, 0, wrong)
+	wrong = tax
+	wrong.StatutoryTargetID = id()
+	run("同版错账户", tax, false, 0, wrong)
+	run("同号异类", tax, false, 0, social)
+	run("一秒缺权", tax, false, time.Second, fresh(tax))
+	for _, v := range []access.Grant{tax, all, setup} {
+		bad := v
+		if v.StatutoryPersonID == "" {
+			bad.StatutoryPersonID = person
+		} else {
+			bad.StatutoryPersonID = ""
+		}
+		run(v.ScopeKind+"人员不符", v, false, 0, bad)
+		run(v.ScopeKind+"首份不符", bad, false, 0, v)
+		bad = v
+		bad.ScopeID = ""
+		run(v.ScopeKind+"缺定义号", bad, false, 0, bad)
+	}
+	g := guard{now: start, windows: []timedGrant{{tax, start, stop}, {fresh(all), stop, stop.Add(time.Second)}, {fresh(tax), stop.Add(time.Second), time.Time{}}}}
+	g.selectAt(start)
+	g.Grants()
+	if e := g.validateUseAt(stop.Add(time.Minute)); e != nil {
+		t.Fatal("两次接替原甲", e)
+	}
+}

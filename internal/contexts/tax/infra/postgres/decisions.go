@@ -61,6 +61,14 @@ func unavailable(err error) bool {
 	return false
 }
 
+// Only errors coming directly from this transaction's guard qualify.
+func guardFailure(err error) error {
+	if v, ok := err.(*f.Fault); ok && v.Status == 403 && v.Code == "ACCESS_DENIED" {
+		return f.Fail(403, "ACCESS_DENIED", "查询授权已变化，请重新查询")
+	}
+	return VerificationFailure(err)
+}
+
 // Keep the cause for diagnostics, but never forward internal dependency
 // messages. Multiple causes cannot identify a single recoverable state.
 func VerificationFailure(err error) error {

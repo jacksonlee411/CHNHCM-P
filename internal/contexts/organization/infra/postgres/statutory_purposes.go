@@ -36,8 +36,9 @@ func statutoryIDs(ids []string) []string {
 }
 
 // StatutoryTargets is the single-day directory used by X03 after its root
-// management check. A nil filter lists the dimension. Publication and grant
-// use explicit IDs and protect the selected sources until the caller commits.
+// management check. Only that lookup may list the dimension with a nil filter.
+// Publication, grants and M11 labels for individually authorized principals
+// pass explicit IDs and protect the selected sources until the caller commits.
 func (s *Store) StatutoryTargets(ctx context.Context, kind string, ids []string, period f.Period) ([]access.Target, error) {
 	role, err := statutoryRole(kind, period)
 	if err != nil {
@@ -66,13 +67,16 @@ func (s *Store) StatutoryTargets(ctx context.Context, kind string, ids []string,
 	}
 	// Choose the current source before testing role and day. Otherwise a
 	// withdrawn declaration could still match through an older version.
+	// Keep each dated lookup on (instance, object). With the optional ID
+	// filter the planner can otherwise rescan all labels per selected ID.
 	rows, err := tx.Query(ctx, `SELECT h.legal_entity_id::text,h.code,d.name
  FROM organization.legal_entity h
- JOIN organization.legal_entity_read d ON (d.instance_id,d.object_id)=(h.instance_id,h.legal_entity_id)
+ JOIN LATERAL (SELECT name FROM organization.legal_entity_read
+    WHERE (instance_id,object_id)=(h.instance_id,h.legal_entity_id)
+    AND state='active' AND valid_period @> $3::date OFFSET 0) d ON true
  JOIN LATERAL (SELECT version FROM organization.legal_purpose_source
     WHERE instance_id=h.instance_id AND owner_id=h.legal_entity_id ORDER BY sequence DESC LIMIT 1) src ON true
  WHERE h.instance_id=$1 AND ($2::uuid[] IS NULL OR h.legal_entity_id=ANY($2))
- AND d.state='active' AND d.valid_period @> $3::date
  AND 1=(SELECT count(*) FROM organization.legal_purpose_member m
     WHERE (m.instance_id,m.owner_id,m.version)=(h.instance_id,h.legal_entity_id,src.version)
     AND m.member_kind='declaration' AND m.purpose_role=$4 AND m.period @> $3::date)

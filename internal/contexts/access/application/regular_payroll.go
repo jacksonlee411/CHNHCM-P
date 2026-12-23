@@ -101,6 +101,30 @@ func StatutoryIntent(in access.Intent) bool {
 	return in.Statutory != nil || IsStatutoryAction(in.Action) || in.Kind == "statutory" || in.Kind == "statutory-entry"
 }
 
+// ValidStatutoryGrant checks the effective projection after the store has
+// matched the original grant to its immutable scope and role.
+func ValidStatutoryGrant(g access.Grant) bool {
+	d := dutyFor(g.Action)
+	if !IsStatutoryAction(g.Action) || g.Attribution != nil || g.HRService != nil ||
+		!foundation.ValidID(g.ScopeID) || !foundation.ValidID(g.StatutoryTargetID) ||
+		!d.valid(g.ScopeKind, g.ReadFields, g.WriteFields) {
+		return false
+	}
+	if StatutoryPerson(g.ScopeKind) {
+		return foundation.ValidID(g.StatutoryPersonID)
+	}
+	return g.StatutoryPersonID == ""
+}
+
+// CoversStatutoryGrant keeps the original projection as the upper bound.
+// ScopeID identifies a definition revision, not a person or a real account.
+func CoversStatutoryGrant(live, used access.Grant) bool {
+	return live.Action == used.Action && live.StatutoryTargetID == used.StatutoryTargetID &&
+		(live.StatutoryPersonID == "" || live.StatutoryPersonID == used.StatutoryPersonID) &&
+		ValidStatutoryGrant(used) && ValidStatutoryGrant(live) &&
+		domain.ContainsAll(live.ReadFields, used.ReadFields) && domain.ContainsAll(live.WriteFields, used.WriteFields)
+}
+
 // Each personal action must be covered by one complete grant. Never join a
 // target from one scope to a person or a changed field from another.
 func DecideStatutory(grants []access.Grant, instance, enterprise string, in access.Intent) access.Decision {
@@ -125,14 +149,7 @@ func DecideStatutory(grants []access.Grant, instance, enterprise string, in acce
 	}
 	var result access.Decision
 	for _, g := range grants {
-		if g.Action != in.Action || !foundation.ValidID(g.ScopeID) || !foundation.ValidID(g.StatutoryTargetID) || !d.valid(g.ScopeKind, g.ReadFields, g.WriteFields) {
-			continue
-		}
-		if StatutoryPerson(g.ScopeKind) {
-			if !foundation.ValidID(g.StatutoryPersonID) {
-				continue
-			}
-		} else if g.StatutoryPersonID != "" {
+		if g.Action != in.Action || !ValidStatutoryGrant(g) {
 			continue
 		}
 		if entry {

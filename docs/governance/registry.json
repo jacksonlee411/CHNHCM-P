@@ -8571,6 +8571,206 @@
             ]
           },
           {
+            "entry": "按主体取名称 / StatutoryTargets",
+            "source": "internal/contexts/organization/infra/postgres/statutory_purposes.go",
+            "test_file": "internal/bootstrap/statutory_principal327_integration_test.go",
+            "test": "TestStatutoryPrincipal327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "四主体库一份或三份获权，实际一或两个主体。法律实体、当前资料、用途来源、声明各表含过滤累计访问行数。",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 4,
+                "limit": 4
+              },
+              {
+                "size": 3,
+                "observed": 8,
+                "limit": 8
+              }
+            ]
+          },
+          {
+            "entry": "扣缴配置候选 / Choices",
+            "source": "internal/contexts/tax/infra/postgres/choices.go",
+            "test_file": "internal/bootstrap/statutory_principal327_integration_test.go",
+            "test": "TestStatutoryPrincipal327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "已有守卫和经办端口，规模为授权份数，前两档同一主体，第三档两个主体。冷往返。",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 27,
+                "limit": 27
+              },
+              {
+                "size": 2,
+                "observed": 27,
+                "limit": 27
+              },
+              {
+                "size": 3,
+                "observed": 41,
+                "limit": 41
+              }
+            ]
+          },
+          {
+            "entry": "扣缴候选预热 / Choices",
+            "source": "internal/contexts/tax/infra/postgres/choices.go",
+            "test_file": "internal/bootstrap/statutory_principal327_integration_test.go",
+            "test": "TestStatutoryPrincipal327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "同连接一至三份许可，前两档同一主体。驱动、语句和预热往返分别计。",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 18,
+                "limit": 18
+              },
+              {
+                "size": 2,
+                "observed": 18,
+                "limit": 18
+              },
+              {
+                "size": 3,
+                "observed": 32,
+                "limit": 32
+              }
+            ]
+          },
+          {
+            "entry": "参缴配置候选 / Choices",
+            "source": "internal/contexts/contribution/infra/postgres/directory.go",
+            "test_file": "internal/bootstrap/statutory_principal327_integration_test.go",
+            "test": "TestStatutoryPrincipal327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "已有守卫和经办端口，规模为授权份数，前两档同一主体，第三档两个主体。冷往返。",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 28,
+                "limit": 28
+              },
+              {
+                "size": 2,
+                "observed": 28,
+                "limit": 28
+              },
+              {
+                "size": 3,
+                "observed": 42,
+                "limit": 42
+              }
+            ]
+          },
+          {
+            "entry": "参缴候选预热 / Choices",
+            "source": "internal/contexts/contribution/infra/postgres/directory.go",
+            "test_file": "internal/bootstrap/statutory_principal327_integration_test.go",
+            "test": "TestStatutoryPrincipal327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "同连接一至三份许可，前两档同一主体。驱动、语句和预热往返分别计。",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 18,
+                "limit": 18
+              },
+              {
+                "size": 2,
+                "observed": 18,
+                "limit": 18
+              },
+              {
+                "size": 3,
+                "observed": 32,
+                "limit": 32
+              }
+            ]
+          },
+          {
+            "entry": "授权管理按日全目录 / StatutoryTargets",
+            "source": "internal/contexts/organization/infra/postgres/statutory_purposes.go",
+            "test_file": "internal/bootstrap/statutory_principal327_integration_test.go",
+            "test": "TestStatutoryPrincipal327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "规模为法律实体数，均含一个双用途主体。用途明细同事务实读行数，另核现版来源逐主体一次、命中后按编号读名两行。",
+            "samples": [
+              {
+                "size": 4,
+                "observed": 5,
+                "limit": 5
+              },
+              {
+                "size": 12,
+                "observed": 13,
+                "limit": 13
+              }
+            ]
+          },
+          {
+            "entry": "授权管理按日全目录冷读 / StatutoryTargets",
+            "source": "internal/contexts/organization/infra/postgres/statutory_purposes.go",
+            "test_file": "internal/bootstrap/statutory_principal327_integration_test.go",
+            "test": "TestStatutoryPrincipal327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "规模为法律实体数。单次管理目录查询的驱动、执行语句各一次，冷往返次数，预热后为一。",
+            "samples": [
+              {
+                "size": 4,
+                "observed": 2,
+                "limit": 2
+              },
+              {
+                "size": 12,
+                "observed": 2,
+                "limit": 2
+              }
+            ]
+          },
+          {
+            "entry": "参缴登记原件预筛 / visible",
+            "source": "internal/contexts/contribution/infra/postgres/directory.go",
+            "test_file": "internal/bootstrap/payroll_transfer326_integration_test.go",
+            "test": "TestRegularPayrollTransfer326",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "首份授权内人数分别为一人和两人。登记明细至多读七行，预筛一次，统计原件及后继合计读取行数。",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 2
+              }
+            ]
+          },
+          {
+            "entry": "税收身份原件预筛 / Sources",
+            "source": "internal/contexts/tax/infra/postgres/browse.go",
+            "test_file": "internal/bootstrap/payroll_transfer326_integration_test.go",
+            "test": "TestRegularPayrollTransfer326",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "首份授权内人数分别为一人和两人。两笔身份原件，预筛一次，统计原件及后继合计读取行数。",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 4,
+                "limit": 4
+              },
+              {
+                "size": 2,
+                "observed": 4,
+                "limit": 4
+              }
+            ]
+          },
+          {
             "entry": "单发准备 / payroll",
             "source": "internal/contexts/payroll/infra/postgres/attribution.go",
             "test_file": "internal/bootstrap/bonus_authority_integration_test.go",

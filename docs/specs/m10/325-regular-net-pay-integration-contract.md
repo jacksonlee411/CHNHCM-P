@@ -15,7 +15,7 @@ D 按 [321 §4.3](../../plans/321-mainland-payroll-peoplesoft-roadmap.md#batch3-
 | M10-BR-054，[授权管理](../x03/032-cross-module-responsibility-scope-matrix.md)及各域读写 | C 的 X03 Guard → E、F，A 只取投影 | [兼容合同交接](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7738991494)。建档前用真实责任主体，登记后用稳定扣缴范围或账户与人员配对，工资用薪资归属。入口可见不产生动作权 |
 | M10-BR-051、052，试算、拟发与累计 | E 的适期任职、M09 核定、M10 真实输入 → F 的工资与 M11，A 展示 | 以 [228](228-payroll-element-eligibility.md)、[230](230-payroll-rules-and-once-input-contract.md)及 [323](323-payroll-input-batch2-integration-contract.md)逐行定位。拟增 `payroll/assignments/{assignmentId}/income-proposals`、`payroll/opening-balances`，查到来源、成员、顺序与差额 |
 | M10-BR-053，参缴和追加 | E 的 M01/M04 → M12 的 [Quote、OriginalQuote、ReserveAndApply](https://github.com/jacksonlee411/CHNHCM-P/issues/199#issuecomment-7739111923) → F 的 M10、M11 | 按有效参加段、账户、缴费月、险种、政策及承担任职给个人、单位、余额和独立凭据。缺、明确零、不适用分开。重核保留原期及未清差 |
-| M11-BR-051、052，登记、期初、个税计算结果 | F 的 M11 接人事、登记、扣除证明和工资清单 → M10 | 拟增 `tax/opening-balances`，按账月校验覆盖。Assess 和 Original 返回清单版、前账版、成员、税基、档率、速扣和本次税，区分拟发和实际所得 |
+| M11-BR-051、052，登记、期初、个税计算结果 | F 的 M11 接人事、登记、扣除证明和工资清单 → M10 | 按账月校验期初覆盖。Assess 和 Original 向 M10 返回评估修订、拟发清单及版本、成员、任职、前账序号、本次及当月税额。税基、档率和速算扣除数留在 M11 原评估，按 324 第 4.2 节独立核对。区分拟发和实际所得 |
 | M11-BR-053，承诺及所得确认 | M10 封存调 M11 Commit。M14 原行及扣缴证据 → M11 RecognizeIncome、LedgerAt | 沿 `payroll/assignments/{assignmentId}/settlement` 准备、确认、取消。拟增 `tax/commitments/{id}/recognitions`。原承诺、确认锚点和账序分别回读 |
 | M10-BR-051 至 054、M11-BR-053，联合结果 | F 组合根 → M14、M15，C/E 回查，A 返回原行 | [既有履行入口](../../../internal/bootstrap/fulfillment.go)的 `payment/results/{resultId}`、`cost/results/{resultId}` 和各域原事件须与 324 三笔同时核平 |
 
@@ -92,8 +92,8 @@ M11 常规评估保留本次实际采用的声明版本（含明确无扣除的�
 
 | 独验结果 | 提供与接测 | 首次及关键反例 |
 | --- | --- | --- |
-| 主体目录 | F 在 M02 独立文件提供只读最小用途目录 → 仅 X03 授权管理 | 只对获权管理范围返回适用段内 withholding、contribution 声明的 kind、实体 ID、代码、名称。无账户也可首授。非雇主有用途、仅雇主无用途、同号双用途、历史适用段、撤权与换版分别验。根管理按所选业务日 [d,d+1) 调 StatutoryTargets，发布、引用和首授重验。M11/M12 保存另走同事务专用校验，先核 X03 具体动作。纯主体配置只核真实主体和用途，不传人员。个人业务即使显式全范围也必须带实际人员，核真实任职归属。两者复用 resolvePurpose 规则与必要锁，逐实际段、业务单元和地点核声明、绑定及版本，仅返采用引用。避免嵌套全授权或新增通读 |
-| 授撤及现权 | C → A/E/F | 按 324 §3 和本篇 §1.2 分撤动作、字段和读。显式全范围与指定人员区别，空值不扩权 |
+| 主体目录 | F 在 M02 提供只读最小用途目录。全目录仅供 X03 授权管理，M11 可按具体读权取已核主体名称 | 只对获权管理范围返回适用段内 withholding、contribution 声明的 kind、实体 ID、代码、名称。无账户也可首授。非雇主有用途、仅雇主无用途、同号双用途、历史适用段、撤权与换版分别验。根管理按所选业务日 [d,d+1) 调 StatutoryTargets，发布、引用和首授重验。M11 配置候选在当前实例按授权主体编号排序去重，先逐一核用途确版和具体读取，再以已准非空编号一次取代码及名称，逐一核对，缺、重、越界均不交付。M12 按获准主体核真实参缴用途及需要的雇主用途。两域保存另走同事务专用校验，先核 X03 具体动作。纯主体配置只核真实主体和用途，不传人员。个人业务即使显式全范围也必须带实际人员，核真实任职归属。两者复用 resolvePurpose 规则与必要锁，逐实际段、业务单元和地点核声明、绑定及版本，仅返采用引用。避免嵌套全授权或新增通读 |
+| 授撤及现权 | C → A/E/F | 按 324 §3 和本篇 §1.2 分撤动作、字段和读。显式全范围与指定人员区别，空值不扩权。候选与按任职查人沿用请求内首份权限清单，M12 的 AssignmentPerson 在域内逐个核对获准账户。账户候选分别按首份清单限定编号和名称、代码的可见范围，匹配前核双方当前配置读权。守卫和终检错误优先，不能改查历史工资掩盖失权 |
 | 义务与调基 | E → F/A | 324 §4.3 两账户分查、养老未缴、双岗不重扣、甲零差、乙两期差 |
 | 个税 | F 接 E 及 M10 | 324 §4.2 的界点、倒序、T2、同凭据与补扣，期初重送 |
 | 工资及累计 | F 接全部真实来源 | 324 §4.1 和本篇 §2，另核 M13、尾差、原行撤改、旧候选、原单发 |

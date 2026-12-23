@@ -5,6 +5,7 @@ package bootstrap_test
 import (
 	accessdb "chnhcm.local/chnhcm/internal/contexts/access/infra/postgres"
 	"context"
+	"errors"
 	"net/url"
 	"slices"
 	"strings"
@@ -316,6 +317,9 @@ func TestRegularPayrollStatutory(t *testing.T) {
 			previewCoverage326(t, m, who, two, false, tc.label, "第二位合成人员")
 			firstRevoke(m, who, two)
 			canRead(second, false)
+			item := fact
+			item.ScopeKind = tc.kind
+			checkReaderWindows327(t, m, who, clerk, credentials, item, tc.action, tc.fields, second)
 		}
 	})
 	test(false, true, true)
@@ -492,5 +496,110 @@ func TestRegularPayrollGroupMatrix(t *testing.T) {
 		m.cmd(m.root, a.ManagementCommand{Operation: "grant.revoke", Subject: m.account, ID: grant, Revision: 1}, 200)
 		check(action, &group, false)
 		t.Logf("action=%s group=%s grant=%s", action, group.Group, grant)
+	}
+}
+
+// Two independently published scopes can refer to the same person and
+// account. Observe the database cutoff even when no API call lands in a gap.
+func checkReaderWindows327(t *testing.T, m *managementFixture, who string, clerk *browser, credentials a.Credentials, fact a.StatutoryFact, action, field, second string) {
+	t.Helper()
+	svc := m.runtime.Management.(*accessdb.Store)
+	publish := func(person, fields string) string {
+		d := a.Definition{TargetKind: fact.ScopeKind, TargetID: fact.ScopeID, StatutoryAt: a.OptionalText(fact.BusinessAt), StatutoryPersonID: a.OptionalText(person)}
+		return m.cmd(m.root, firstRole(d, action, fields, ""), 200)["target"].(string)
+	}
+	initial := field
+	if action == "contribution.read" {
+		initial += " contributionEmployerAmount"
+	}
+	one, two := publish(fact.PersonID, initial), publish(fact.PersonID, initial)
+	personRole := publish(second, initial)
+	cases := []struct {
+		label, role string
+		gap         time.Duration
+		ok          bool
+	}{
+		{"同时在岗", two, -time.Second, true}, {"同刻", two, 0, true}, {"中断一秒", two, time.Second, false}, {"错人", personRole, 0, false},
+	}
+	if initial != field {
+		cases = append(cases, struct {
+			label, role string
+			gap         time.Duration
+			ok          bool
+		}{"缺单位额", publish(fact.PersonID, field), 0, false})
+	}
+	for _, tc := range cases {
+		t.Run(action+tc.label, func(t *testing.T) {
+			var until time.Time
+			must(t, m.admin.QueryRow(m.ctx, "SELECT clock_timestamp()+interval '5 seconds'").Scan(&until))
+			from := until.Add(tc.gap)
+			issue := func(role string, start, end *time.Time) string {
+				return m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Role: role, ConfigID: role, Subject: who, Source: "duty", From: start, Until: end}, 200)["target"].(string)
+			}
+			first := issue(one, nil, &until)
+			var start *time.Time
+			if tc.gap >= 0 {
+				start = &from
+			}
+			next := issue(tc.role, start, nil)
+			defer firstRevoke(m, who, next)
+			before := sessionTimes326(clerk)
+			tx, err := m.runtime.Pool.Begin(m.ctx)
+			must(t, err)
+			defer tx.Rollback(m.ctx)
+			g, err := svc.StatutoryGuard(m.ctx, tx, credentials, []string{action})
+			must(t, err)
+			grants := g.Grants()
+			must(t, g.UseError())
+			prev, hasNext := "", ""
+			for _, r := range grants {
+				if r.ID == first {
+					prev = r.ScopeID
+				}
+				if r.ID == next {
+					hasNext = r.ScopeID
+				}
+			}
+			if prev == "" || (hasNext != "") != (start == nil) {
+				t.Fatal("实际开始窗口不符", len(grants))
+			}
+			res, err := a.StatutoryAccess(m.ctx, g, action, fact, nil)
+			must(t, err)
+			if !res.Allowed || !slices.Contains(res.ReadFields, field) || initial != field && !slices.Contains(res.ReadFields, "contributionEmployerAmount") {
+				t.Fatal("首份判定", res)
+			}
+			_, err = tx.Exec(m.ctx, "SELECT pg_sleep_until($1::timestamptz)", until.Add(max(tc.gap, 0)))
+			must(t, err)
+			err = g.ValidateUse()
+			if tc.ok {
+				must(t, err)
+				replacement := g.Grants()
+				must(t, g.UseError())
+				if len(replacement) != 1 || replacement[0].ID != next || replacement[0].ScopeID == prev {
+					t.Fatal("未取得不同定义的接替授权", replacement)
+				}
+			} else {
+				var fault *foundation.Fault
+				if !errors.As(err, &fault) || fault.Code != "ACCESS_DENIED" || g.UseError() == nil {
+					t.Fatal("中断后仍通过终检", err)
+				}
+			}
+			must(t, tx.Rollback(m.ctx))
+			if sessionTimes326(clerk) != before {
+				t.Fatal("检查授权延长了会话")
+			}
+			// A fresh request is authorized solely by the new role.
+			retry, e := m.runtime.Pool.Begin(m.ctx)
+			must(t, e)
+			defer retry.Rollback(m.ctx)
+			live, e := svc.StatutoryGuard(m.ctx, retry, credentials, []string{action})
+			must(t, e)
+			current, e := a.StatutoryAccess(m.ctx, live, action, fact, nil)
+			must(t, e)
+			if current.Allowed != (tc.role != personRole) || initial != field && slices.Contains(current.ReadFields, "contributionEmployerAmount") != (tc.role == two) {
+				t.Fatal("后续请求越权或未恢复", current)
+			}
+			must(t, live.ValidateUse())
+		})
 	}
 }

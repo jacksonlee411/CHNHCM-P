@@ -7,13 +7,19 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strings"
+	"testing"
+	"time"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	contribdb "chnhcm.local/chnhcm/internal/contexts/contribution/infra/postgres"
 	c "chnhcm.local/chnhcm/internal/contexts/contribution/public"
+	paydb "chnhcm.local/chnhcm/internal/contexts/payroll/infra/postgres"
 	taxdb "chnhcm.local/chnhcm/internal/contexts/tax/infra/postgres"
 	tax "chnhcm.local/chnhcm/internal/contexts/tax/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+	"github.com/jackc/pgx/v5"
 )
 
 type statutoryAction327 = func(context.Context, a.Guard, *taxdb.Operator) error
@@ -315,6 +321,7 @@ func (s *statutoryAll327) identify(v tax.SourceValue) tax.Source {
 	invalid := makeInput(s.home)
 	invalid.Person = ""
 	s.reject(s.operator, "个税缺人员", "M11_ACCESS", issue(invalid))
+	var peerRow tax.Source
 	for _, val := range []tax.SourceValue{b, v} {
 		create := issue(val)
 		after := s.facts()
@@ -326,6 +333,9 @@ func (s *statutoryAll327) identify(v tax.SourceValue) tax.Source {
 		if s.facts() != after || result.ID != first.ID || result.Revision != first.Revision || !f.ValidID(result.Revision) ||
 			result.Subject != s.account || result.Period != val.Period || result.Scope != v.Scope || result.Person != val.Person || result.Identity == nil || result.Identity.Assignment != val.Identity.Assignment || result.Identity.Registration != val.Identity.Registration {
 			t.Fatal("税收身份不符或重复")
+		}
+		if val.Person == peer.sample.person {
+			peerRow = result
 		}
 		jobs := []*payrollCase{peer}
 		if val.Person == s.home.sample.person {
@@ -342,6 +352,8 @@ func (s *statutoryAll327) identify(v tax.SourceValue) tax.Source {
 		}
 		t.Log("新单位全员经办税收身份首办，同料重送仍一笔", result.Person, result.Revision)
 	}
+	s.handover(v.Scope, true)
+	s.deletedIdentity(peerRow)
 	return result
 }
 
@@ -351,4 +363,342 @@ func reversalFacts327(h *fixture) [7]int {
     (SELECT count(*) FROM tax.promise_release),(SELECT count(*) FROM tax.commitment),(SELECT count(*) FROM tax.settlement_outbox),
     (SELECT count(*) FROM contribution.deduction),(SELECT count(*) FROM contribution.regular_adoption),(SELECT count(*) FROM contribution.settlement_outbox)`).Scan(&n[0], &n[1], &n[2], &n[3], &n[4], &n[5], &n[6]))
 	return n
+}
+
+// Delay only after the real guard has selected its original projection.
+// All decisions and rechecks use the database clock and issued grants.
+type passingGuard327 struct {
+	a.Guard
+	after func([]a.Grant)
+	count int
+}
+
+func (g *passingGuard327) Grants() []a.Grant {
+	g.count++
+	out := g.Guard.Grants()
+	if g.count == 1 {
+		g.after(out)
+	}
+	return out
+}
+
+func (s *statutoryAll327) handover(account string, isTax bool) {
+	t, m, db := s.home.t, s.manager, s.home.f
+	t.Helper()
+	action, kind, fields := "contribution.read", "contribution_account", "contributionBasis"
+	operations := []string{"choices", "sources", "assignment"}
+	if isTax {
+		action, kind, fields = "tax.read", "tax_withholding", "taxBasis"
+		operations = operations[:2]
+	}
+	owner, peer := s.home.sample.person, s.transfer.newPeer.sample.person
+	publish := func(target, person string) string {
+		d := a.Definition{TargetKind: target, TargetID: account, StatutoryAt: a.OptionalText(s.day), StatutoryPersonID: a.OptionalText(person)}
+		return m.cmd(m.root, firstRole(d, action, fields, ""), 200)["target"].(string)
+	}
+	from, to := publish(kind, owner), publish(kind+"_all", "")
+	before := s.facts()
+	for _, operation := range operations {
+		name, pass := "switch-"+kind+"-"+operation, f.NewID()
+		subject := m.create(name, db.instance, pass)
+		clerk := m.login(name, pass)
+		var cutoff time.Time
+		must(t, db.admin.QueryRow(db.ctx, "SELECT clock_timestamp()+interval '5 seconds'").Scan(&cutoff))
+		m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: subject, Role: from, ConfigID: from, Source: "duty", Until: &cutoff}, 200)
+		m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: subject, Role: to, ConfigID: to, Source: "duty", From: &cutoff}, 200)
+		for _, fresh := range []bool{false, true} {
+			must(t, s.with(clerk, func(ctx context.Context, guard a.Guard, _ *taxdb.Operator) error {
+				tx, e := dbtx.Require(ctx)
+				if e != nil {
+					return e
+				}
+				g := &passingGuard327{Guard: guard, after: func(rows []a.Grant) {
+					want := owner
+					if fresh {
+						want = ""
+					}
+					if !slices.ContainsFunc(rows, func(r a.Grant) bool {
+						return r.Action == action && r.StatutoryTargetID == account && r.StatutoryPersonID == want
+					}) {
+						t.Fatal("首份授权范围不符", operation, fresh)
+					}
+					if !fresh {
+						_, err := tx.Exec(ctx, "SELECT pg_sleep_until($1::timestamptz)", cutoff)
+						must(t, err)
+					}
+				}}
+				listRead := &listRead327{Tx: tx}
+				if operation == "sources" {
+					ctx = dbtx.With(ctx, listRead)
+				}
+				var got []string
+				want := []string{owner}
+				if fresh {
+					want = append(want, peer)
+				}
+				if isTax {
+					svc, e := db.runtime.Payroll.(*paydb.Store).RegularTax(ctx, g)
+					if e != nil {
+						return e
+					}
+					op := svc.(*taxdb.Operator)
+					q := tax.Browse{Purpose: "person", BusinessAt: s.day, Account: account, Page: 1}
+					if operation == "choices" {
+						list, e := op.Choices(ctx, q)
+						if e != nil {
+							return e
+						}
+						for _, r := range list.Items {
+							got = append(got, r.Person)
+						}
+					} else {
+						list, e := op.Sources(ctx, "identity", q)
+						if e != nil {
+							return e
+						}
+						for _, r := range list.Items {
+							got = append(got, r.Person)
+						}
+					}
+				} else {
+					store := s.social.WithGuard(g)
+					q := c.Browse{Purpose: "person", BusinessAt: s.day, Account: account, Page: 1}
+					switch operation {
+					case "assignment":
+						v, e := store.AssignmentPerson(ctx, g, s.transfer.newPeer.id, s.day)
+						if e != nil {
+							return e
+						}
+						want = want[1:]
+						if v != "" {
+							got = append(got, v)
+						}
+					case "choices":
+						list, e := store.Choices(ctx, g, q)
+						if e != nil {
+							return e
+						}
+						for _, r := range list.Items {
+							got = append(got, r.Person)
+						}
+					case "sources":
+						list, e := store.Sources(ctx, g, "enrollment", q)
+						if e != nil {
+							return e
+						}
+						for _, r := range list.Items {
+							got = append(got, r.Enrollment.Person)
+						}
+					}
+				}
+				slices.Sort(want)
+				slices.Sort(got)
+				if !slices.Equal(got, want) || g.count != 1 {
+					t.Fatal("指定接替全员时人数、首份清单次数", kind, operation, fresh, len(got), len(want), g.count)
+				}
+				if operation == "sources" {
+					listRead.check(t, ctx, kind, len(got))
+				}
+				t.Log("指定转全员，入口、下次请求、人数、取单", kind, operation, fresh, len(got), g.count)
+				return guard.ValidateUse()
+			}))
+		}
+	}
+	if before != s.facts() {
+		t.Fatal("只读接替新增税费原件")
+	}
+}
+
+// Measure only the query producing the restricted list of original
+// revisions. Keep the per-record access checks on their real transaction.
+type listRead327 struct {
+	pgx.Tx
+	requests []pgx.TraceQueryStartData
+}
+
+func (s *listRead327) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	if strings.Contains(sql, ".source_record r") && (strings.Contains(sql, "unnest(") || strings.Contains(sql, "contribution.agency_account a")) {
+		s.requests = append(s.requests, pgx.TraceQueryStartData{SQL: sql, Args: slices.Clone(args)})
+	}
+	return s.Tx.Query(ctx, sql, args...)
+}
+
+func (s *listRead327) plans(t *testing.T, ctx context.Context, kind string) []taxRead327 {
+	t.Helper()
+	if len(s.requests) != 1 {
+		t.Fatal("原件列表预筛语句次数", kind, len(s.requests))
+	}
+	query := s.requests[0]
+	s.requests = nil
+	rows, e := s.Tx.Query(ctx, "EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) "+query.SQL, query.Args...)
+	must(t, e)
+	return []taxRead327{taxPlan327(t, rows), taxPrepared327(t, ctx, s.Tx, query)}
+}
+
+func (s *listRead327) history(t *testing.T, ctx context.Context, kind string, history bool, size int) {
+	t.Helper()
+	for _, plan := range s.plans(t, ctx, kind) {
+		t.Log("原件关联、含历史、可见件数、读量", kind, history, size, plan.total, plan.scans)
+	}
+}
+
+func (s *listRead327) check(t *testing.T, ctx context.Context, kind string, size int) {
+	t.Helper()
+	for _, plan := range s.plans(t, ctx, kind) {
+		t.Log("原件列表预筛、人数、次数、读取", kind, size, len(s.requests), plan.total, plan.scans)
+		// The case has two identities, seven enrollment revisions, and
+		// no successor yet. Bound the head and successor lookups together.
+		limit := 4
+		if kind == "contribution_account" {
+			limit = size
+			if body := plan.total["enrollment"]; body < float64(size) || body > 7 {
+				t.Error("参缴登记重复扫描或漏读", body, size)
+			}
+		}
+		if reads := plan.total["source_record"]; reads < float64(size) || reads > float64(limit) {
+			t.Error("原件列表读量超出范围", kind, reads, size, limit)
+		}
+	}
+}
+
+func (s *statutoryAll327) deletedIdentity(old tax.Source) {
+	t := s.home.t
+	key := f.NewID()
+	var removed string
+	cmd := tax.SourceCommand{Action: "delete", ID: old.ID, Expected: old.Revision}
+	s.reject(s.operator, "缺少乙税收身份更正权限", "M11_ACCESS", func(ctx context.Context, _ a.Guard, op *taxdb.Operator) error {
+		_, err := op.Change(ctx, "identity", key, cmd)
+		return err
+	})
+	target := a.Definition{TargetKind: "tax_withholding", TargetID: old.Scope, StatutoryAt: a.OptionalText(s.day), StatutoryPersonID: a.OptionalText(old.Person)}
+	firstIssue(s.manager, s.account, firstRole(target, "tax.correct", "", "taxBasis"), nil)
+	before := s.facts()
+	for range 2 {
+		must(t, s.run(func(ctx context.Context, _ a.Guard, op *taxdb.Operator) error {
+			item, err := op.Change(ctx, "identity", key, cmd)
+			if err != nil {
+				return err
+			}
+			if !f.ValidID(item.Revision) || item.Previous != old.Revision || item.Action != "delete" || item.ID != old.ID || removed != "" && removed != item.Revision {
+				t.Fatal("身份删除记录或原号重送不符")
+			}
+			removed = item.Revision
+			return nil
+		}))
+	}
+	before[2]++
+	before[3]++
+	if before != s.facts() {
+		t.Fatal("重复删除身份")
+	}
+	must(t, s.run(func(ctx context.Context, _ a.Guard, op *taxdb.Operator) error {
+		q := tax.Browse{BusinessAt: s.day, Person: old.Person, Account: old.Scope, Assignment: old.Identity.Assignment, Page: 1}
+		for _, test := range []struct {
+			assignment string
+			history    bool
+			want       int
+		}{{q.Assignment, false, 0}, {s.home.id, true, 0}, {q.Assignment, true, 2}} {
+			q.Assignment, q.History = test.assignment, test.history
+			tx, err := dbtx.Require(ctx)
+			if err != nil {
+				return err
+			}
+			measure := &listRead327{Tx: tx}
+			answer, err := op.Sources(dbtx.With(ctx, measure), "identity", q)
+			if err != nil {
+				return err
+			}
+			measure.history(t, ctx, "identity", q.History, len(answer.Items))
+			if len(answer.Items) != test.want || test.want == 2 && (answer.Items[0].Revision != removed || answer.Items[1].Revision != old.Revision || answer.Items[0].Action != "delete") {
+				t.Fatal("删除后按岗查看身份历史不符", test.history, len(answer.Items), test.want)
+			}
+		}
+		t.Log("未采用身份删除、原号重送，当前及异岗零件，本岗含删除及原版两件")
+		return nil
+	}))
+}
+
+func (s *statutoryAll327) agencyList(row c.Source) {
+	t, m, db := s.home.t, s.manager, s.home.f
+	sponsor, employer := row.Authority, row.Account.Employer
+	if sponsor == employer || row.Account.Name == "" || row.Account.Code == "" {
+		t.Fatal("缺少独立参缴主体或账户名称、代码")
+	}
+	for _, operation := range []string{"sources", "id", "name", "code"} {
+		pass, login := f.NewID(), "agency-list-"+operation
+		subject := m.create(login, db.instance, pass)
+		user := m.login(login, pass)
+		if operation != "sources" {
+			personal := a.Definition{TargetKind: "contribution_account", TargetID: row.ID, StatutoryAt: a.OptionalText(s.day), StatutoryPersonID: a.OptionalText(s.home.sample.person)}
+			firstIssue(m, subject, firstRole(personal, "contribution.read", "contributionBasis", ""), nil)
+		}
+		issue := func(target string, from *time.Time) {
+			def := a.Definition{TargetKind: "contribution_principal", TargetID: target, StatutoryAt: a.OptionalText(s.day)}
+			role := m.cmd(m.root, firstRole(def, "contribution.setup.read", "contributionSetup", ""), 200)["target"].(string)
+			m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: subject, Role: role, ConfigID: role, Source: "duty", From: from}, 200)
+		}
+		issue(sponsor, nil)
+		var start time.Time
+		must(t, db.admin.QueryRow(db.ctx, "SELECT clock_timestamp()+interval '5 seconds'").Scan(&start))
+		issue(employer, &start)
+		for _, fresh := range []bool{false, true} {
+			must(t, s.with(user, func(ctx context.Context, guard a.Guard, _ *taxdb.Operator) error {
+				tx, e := dbtx.Require(ctx)
+				if e != nil {
+					return e
+				}
+				g := &passingGuard327{Guard: guard, after: func(rows []a.Grant) {
+					has := func(owner string) bool {
+						return slices.ContainsFunc(rows, func(g a.Grant) bool { return g.Action == "contribution.setup.read" && g.StatutoryTargetID == owner })
+					}
+					if !has(sponsor) || has(employer) != fresh {
+						t.Fatal("首份用人单位授权不符", fresh)
+					}
+					if !fresh {
+						_, e := tx.Exec(ctx, "SELECT pg_sleep_until($1::timestamptz)", start)
+						must(t, e)
+					}
+				}}
+				store := s.social.WithGuard(g)
+				if operation != "sources" {
+					q := c.Browse{Purpose: "account", BusinessAt: s.day, Page: 1, Account: row.ID, Search: row.ID}
+					if operation == "name" {
+						q.Search = row.Account.Name
+					}
+					if operation == "code" {
+						q.Search = row.Account.Code
+					}
+					page, e := store.Choices(ctx, g, q)
+					if e != nil {
+						return e
+					}
+					want := 0
+					if fresh || operation == "id" {
+						want = 1
+					}
+					if g.count != 1 || len(page.Items) != want {
+						t.Errorf("用人单位后授，按号及名称、代码匹配不符 %s %t 实得 %d 预期 %d 取单 %d", operation, fresh, len(page.Items), want, g.count)
+					}
+					for _, item := range page.Items {
+						if item.ID != row.ID || item.Revision != row.Revision || fresh && (item.Label != row.Account.Name || item.Code != row.Account.Code) || !fresh && (item.Label != "" || item.Code != "") {
+							t.Error("用人单位后授，账户名称或代码投影不符", operation, fresh)
+						}
+					}
+					t.Log("个人账户候选，用人单位后授，查询、下次、件数", operation, fresh, len(page.Items))
+					return guard.ValidateUse()
+				}
+				measure := &listRead327{Tx: tx}
+				page, e := store.Sources(dbtx.With(ctx, measure), g, "account", c.Browse{BusinessAt: s.day, Page: 1, Account: row.ID})
+				if e != nil {
+					return e
+				}
+				measure.history(t, ctx, "account", false, len(page.Items))
+				if g.count != 1 || !fresh && len(page.Items) != 0 || fresh && (len(page.Items) != 1 || page.Items[0].Revision != row.Revision) {
+					t.Fatal("参缴主体在先，用人单位后授时账户列表错误", fresh, len(page.Items), g.count)
+				}
+				t.Log("独立参缴主体，用人单位后授，下次查询、账户数", fresh, len(page.Items))
+				return guard.ValidateUse()
+			}))
+		}
+	}
 }

@@ -1860,7 +1860,9 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 	}
 	request := foundation.NewID()
 	form := newEntry(target)
-	original := m.clerk.call("POST", inputs, form, request, 200)
+	x.declare226(x.sample.entity, "withholding")
+	original := inputHandover327(m, x.sample.entity, sideGroup, form, request, submitGrant)
+	submitGrant = grantCalculationRole(m, m.account, a.PayrollInputSubmit, nil, []string{"inputOperation", "inputAmount"}, sideGroup)
 	id, revision := original["id"].(string), original["revision"].(string)
 	m.revoke(submitGrant)
 	checkChoices(false)
@@ -1979,7 +1981,6 @@ func TestPayrollLiveInputAccess129(t *testing.T) {
 	if trialRows321(x) != writes {
 		t.Fatal("混合历史权工作台读取不得写入")
 	}
-	x.declare226(x.sample.entity, "withholding")
 	x.declare226(x.sample.entity, "contribution")
 	checkBoth := func() {
 		t.Helper()

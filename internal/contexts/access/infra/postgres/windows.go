@@ -231,6 +231,18 @@ func (g *guard) Grants() []access.Grant {
 	return out
 }
 
+func coversRetainedGrant(live, old access.Grant) bool {
+	if live.Action != old.Action {
+		return false
+	}
+	if app.IsStatutoryAction(old.Action) {
+		return app.CoversStatutoryGrant(live, old)
+	}
+	return old.ScopeKind == live.ScopeKind && old.ScopeID == live.ScopeID &&
+		app.CoversHRService(live.HRService, old.HRService) && app.CoversPayrollScope(live.Attribution, old.Attribution) &&
+		domain.ContainsAll(live.ReadFields, old.ReadFields) && domain.ContainsAll(live.WriteFields, old.WriteFields)
+}
+
 // A caller that compiles predicates from an entire projection may have used any
 // field in it. An equivalent surviving grant continues to cover the projection.
 func (g *guard) retainProjection(used []access.Grant) {
@@ -241,7 +253,7 @@ func (g *guard) retainProjection(used []access.Grant) {
 		for _, old := range used {
 			covered := false
 			for _, live := range current.grants {
-				if app.CoversHRService(live.HRService, old.HRService) && app.CoversPayrollScope(live.Attribution, old.Attribution) && old.Action == live.Action && old.ScopeKind == live.ScopeKind && old.ScopeID == live.ScopeID && domain.ContainsAll(live.ReadFields, old.ReadFields) && domain.ContainsAll(live.WriteFields, old.WriteFields) {
+				if coversRetainedGrant(live, old) {
 					covered = true
 					break
 				}

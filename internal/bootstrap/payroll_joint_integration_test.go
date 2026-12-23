@@ -448,6 +448,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 		if all != nil && kind == "enrollment" {
 			expected := subject
 			if v.Enrollment.Kind == "pension" {
+				all.handover(row.Enrollment.Account, false)
 				expected = all.account
 			}
 			if row.Subject != expected || row.Period != v.Period || row.Enrollment == nil || row.Enrollment.Assignment != v.Enrollment.Assignment ||
@@ -500,6 +501,10 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			rate = 500
 		}
 		account := save("account", c.SourceValue{Account: &c.AccountInput{Employer: entity, EmployerPurposeVersion: employer, Region: "SH", Scheme: scheme, Code: "REG-" + scheme + suffix, Name: scheme, Unit: &rate}})
+		if sponsor != entity && scheme == "social" {
+			agency := statutoryAll327{home: x, manager: m, social: social, with: withAs, day: day}
+			agency.agencyList(account)
+		}
 		accountReads = append(accountReads, grant("contribution_account", account.ID, "contribution.read", "contributionBasis contributionEmployerAmount", ""))
 		grant("contribution_account", account.ID, "contribution.enroll", "", "contributionBasis")
 		grant("contribution_account", account.ID, "contribution.determine", "", "")

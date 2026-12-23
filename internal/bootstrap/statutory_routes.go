@@ -115,6 +115,9 @@ func (rt *Runtime) withStatutory(parent context.Context, cred f.Credentials, dom
 		}
 
 		if e = fn(ctx, u); e != nil {
+			if cause := g.UseError(); cause != nil {
+				return cause
+			}
 			// A business refusal after waiting on a source is also a use
 			// of the protected scope. Do not disclose it after expiry.
 			var fault *f.Fault

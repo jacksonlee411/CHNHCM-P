@@ -162,8 +162,18 @@ func taxPrepared327(t *testing.T, ctx context.Context, tx pgx.Tx, q pgx.TraceQue
 		params = append(params, fmt.Sprintf("$%d", i+1))
 		switch v := a.(type) {
 		case []string:
-			args = append(args, "{"+strings.Join(v, ",")+"}")
-		case string, int64, int32, int:
+			if v == nil {
+				// A nil UUID filter requests the full managed directory.
+				args = append(args, nil)
+			} else {
+				// Keep the all-person marker ("") distinct from an empty array.
+				quoted := make([]string, len(v))
+				for j, value := range v {
+					quoted[j] = fmt.Sprintf("%q", value)
+				}
+				args = append(args, "{"+strings.Join(quoted, ",")+"}")
+			}
+		case bool, string, int64, int32, int:
 			args = append(args, v)
 		default:
 			t.Fatalf("不适用的确版参数 %T", v)

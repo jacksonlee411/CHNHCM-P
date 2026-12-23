@@ -64,7 +64,11 @@ func wirePayrollInputAccess(store *paydb.Store) {
 				return a.Decision{Allowed: allowed}, err
 			}
 			action := payrollInputAction(operation)
-			return a.Decision{Allowed: slices.ContainsFunc(guard.Grants(), func(g a.Grant) bool { return g.Action == action })}, nil
+			grants := guard.Grants()
+			if err := guard.UseError(); err != nil {
+				return a.Decision{}, err
+			}
+			return a.Decision{Allowed: slices.ContainsFunc(grants, func(g a.Grant) bool { return g.Action == action })}, nil
 		},
 		Candidate: func(ctx context.Context, guard a.Guard, instance, enterprise string, fact paydb.InputPolicyFact) (a.Decision, error) {
 			return a.PayrollInputCandidateAccess(ctx, guard, instance, enterprise, payrollAccessTarget(fact))
