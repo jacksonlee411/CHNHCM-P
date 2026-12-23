@@ -170,6 +170,9 @@ const (
 	jointHandoff
 	jointLock327
 	jointTwoLock327
+	jointTaxCorrection327
+	jointIdentityCorrection327
+	jointWithdrawal327
 )
 
 func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
@@ -183,6 +186,11 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 // For the transfer control the second call keeps the same person, database and
 // July facts. Only the compensation plan and enterprise settings are shared.
 func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase, transfer *regularTransfer326) {
+	invalidation := sample
+	switch sample {
+	case jointTaxCorrection327, jointIdentityCorrection327, jointWithdrawal327:
+		sample = jointStandard
+	}
 	lockProbe := sample == jointLock327 || sample == jointTwoLock327
 	if sample == jointLock327 {
 		sample = jointSingle7400
@@ -190,6 +198,12 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 		sample = jointUnchanged10000
 	}
 	unpaidPension, single := sample == jointPensionUnpaid, sample == jointSingle7400
+	var executionTrace *executionTrace327
+	if !lockProbe && (sample == jointSingle7400 || sample == jointUnchanged10000) {
+		executionTrace = &executionTrace327{}
+		x.restartTracing(executionTrace)
+	}
+
 	reprice := single || sample == jointUnchanged10000
 	nextEmployer := transfer != nil && transfer.management != nil
 	month, from, suffix, taxNumber := "2025-07", "2025-01-01", "", "T1"
@@ -594,8 +608,8 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 	if nextEmployer {
 		identity.HousingAverage2024, identity.HousingProof2024 = new(int64(1000000)), "本人2024工资证明-1"
 	}
-	saveTax("identity", tax.SourceValue{Scope: scope, Person: person, Identity: identity})
-	saveTax("policy", tax.SourceValue{Scope: scope, Policy: &tax.Policy{Region: "SH", Published: "2025-01-01", Reference: "合成税率", MonthlyExpense: 500000, Brackets: []tax.Bracket{{Ceiling: 3600000, Rate: 300}, {Ceiling: 14400000, Rate: 1000, Quick: 252000}, {Ceiling: 30000000, Rate: 2000, Quick: 1692000}, {Ceiling: 42000000, Rate: 2500, Quick: 3192000}, {Ceiling: 66000000, Rate: 3000, Quick: 5292000}, {Ceiling: 96000000, Rate: 3500, Quick: 8592000}, {Rate: 4500, Quick: 18192000}}}})
+	taxIdentity327 := saveTax("identity", tax.SourceValue{Scope: scope, Person: person, Identity: identity})
+	taxPolicy327 := saveTax("policy", tax.SourceValue{Scope: scope, Policy: &tax.Policy{Region: "SH", Published: "2025-01-01", Reference: "合成税率", MonthlyExpense: 500000, Brackets: []tax.Bracket{{Ceiling: 3600000, Rate: 300}, {Ceiling: 14400000, Rate: 1000, Quick: 252000}, {Ceiling: 30000000, Rate: 2000, Quick: 1692000}, {Ceiling: 42000000, Rate: 2500, Quick: 3192000}, {Ceiling: 66000000, Rate: 3000, Quick: 5292000}, {Ceiling: 96000000, Rate: 3500, Quick: 8592000}, {Rate: 4500, Quick: 18192000}}}})
 	saveTax("deduction", tax.SourceValue{Scope: scope, Person: person, Deduction: &tax.Deduction{Category: "none", Item: "none", Beneficiary: person, Proof: "NONE" + suffix, Revision: "1", Share: 10000, Amount: new(int64)}})
 	opening := &tax.Opening{Origin: "TAX06", Through: "2025-06"}
 	for n := 1; n <= 6; n++ {
@@ -1058,8 +1072,9 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 	}
 	var contributionRevision string
 	firstTax := map[string]string{}
-	var julySecond string
+	var julySecond, julyPromise327 string
 	var adds, augustIDs []string
+	var addRevision327 string
 	schedule := []int{0, 0, 1, 2, 2}
 	if reprice {
 		schedule = []int{0, 0, 1}
@@ -1229,6 +1244,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			target := planBody{"assignmentId": x.id, "periodId": period, "calendarId": calendar["id"], "elementId": element, "businessAt": "2025-08-28"}
 			added := x.b.call("POST", payrollAPI+"/inputs", planBody{"entryKey": id(), "target": target, "directive": "ADD", "value": planBody{"amount": "2000"}}, id(), 200)
 			adds = []string{added["id"].(string)}
+			addRevision327 = added["revision"].(string)
 			t.Log("ADD08", adds[0], added["revision"])
 		}
 		var benefit *payCost321
@@ -1605,6 +1621,9 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 		checkRead(reverseClerk, "tax", month, ref.ID, 404, "")
 		if ref.Tax != tc.tax {
 			t.Fatal("wrong withholding")
+		}
+		if sample == jointSingle7400 {
+			x.rejectRegularAsBonus327(month, ref.ID, contributionRevision)
 		}
 		if sample == jointRepeatAssessment {
 			var otherProposal p.Proposal
@@ -2520,7 +2539,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			return store.SettlementAction(db.ctx, credentials(sealer), x.id, "confirm", key, p.SettlementCommand{Period: period, Candidate: candidate.ID})
 		}
 		blocked("confirm", func() error { _, e := seal(); return e })
-		if n == 0 && sample == jointStandard {
+		if n == 0 && invalidation == jointStandard {
 			x.failInserts326(func() error {
 				denied, err := seal()
 				if !reflect.DeepEqual(denied, p.Settlement{}) {
@@ -2750,6 +2769,77 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 		reverse := func(k string) (p.Settlement, error) {
 			return store.ReverseResult(db.ctx, credentials(reverseClerk), v.ID, k, p.ReverseCommand{Assignment: x.id, Period: period})
 		}
+		if (invalidation == jointWithdrawal327 && n == 3) || ((invalidation == jointTaxCorrection327 || invalidation == jointIdentityCorrection327) && n == 0) {
+			if i != 2 {
+				x.b.call("POST", "/api/v1/cost/results/"+v.ID, planBody{"action": "open", "postingMonth": month}, id(), 200)
+			}
+			var promise string
+			must(t, db.admin.QueryRow(db.ctx, "SELECT commitment_id::text FROM payroll.regular_seal WHERE result_id=$1", v.ID).Scan(&promise))
+			verify := func(changed bool) {
+				t.Helper()
+				must(t, with(func(ctx context.Context, _ a.Guard, op *taxdb.Operator) error {
+					c, e := op.OriginalCommitment(ctx, promise)
+					if e != nil {
+						return e
+					}
+					if c.Result != v.ID || c.Member != ref.Member || c.Revision != ref.ID || c.Status != "pending" || c.ReleaseResult != "" {
+						return fmt.Errorf("失效试验原承诺已换或释放 %v", c)
+					}
+					e = op.CheckAdoption(ctx, v.ID)
+					if changed && tax.IsAdoptionChanged(e) {
+						return nil
+					}
+					if changed || e != nil {
+						return fmt.Errorf("承诺原采用变化应为 %v，实际 %v", changed, e)
+					}
+					return nil
+				}))
+			}
+			verify(false)
+			switch invalidation {
+			case jointWithdrawal327:
+				grantCalculationRole(manager, x.b.subject, a.PayrollInputWithdraw, nil, nil, x.group)
+				row := x.b.call("POST", payrollAPI+"/inputs/"+adds[0]+"/withdrawals", planBody{"expectedRevision": addRevision327}, id(), 200)
+				if row["previousRevision"] != addRevision327 || row["revision"] == addRevision327 {
+					t.Fatal("撤回未接原版", row)
+				}
+				t.Log("已封追加撤回", adds[0], addRevision327, row["revision"])
+			case jointTaxCorrection327, jointIdentityCorrection327:
+				src := taxPolicy327
+				if invalidation == jointIdentityCorrection327 {
+					grant("tax_withholding", scope, "tax.correct", "", "taxBasis")
+					src = taxIdentity327
+					v := *src.Identity
+					v.Evidence = "合成身份更正"
+					src.Identity = &v
+				} else {
+					v := *src.Policy
+					v.Reference = "合成税率更正"
+					v.MonthlyExpense += 100
+					src.Policy = &v
+					src.PurposeVersion = withholdingPurpose
+				}
+				must(t, with(func(ctx context.Context, _ a.Guard, op *taxdb.Operator) error {
+					row, e := op.Change(ctx, src.Kind, id(), tax.SourceCommand{Action: "correct", ID: src.ID, Expected: src.Revision, SourceValue: src.SourceValue})
+					if e != nil {
+						return e
+					}
+					if row.ID != src.ID || row.Previous != src.Revision || row.Revision == src.Revision {
+						return fmt.Errorf("更正没有接续 %v", src.Kind)
+					}
+					t.Log("更正已用税务依据", src.Kind, src.Revision, row.Revision)
+					return nil
+				}))
+			}
+			verify(true)
+			x.changedExecution327(v.ID, month)
+			verify(true)
+			same, e := seal()
+			if e != nil || same.ID != v.ID {
+				t.Fatal("变更后原号失效", e)
+			}
+			return
+		}
 		if dualExecution {
 			if db.scalar("SELECT count(*) FROM payroll.income_proposal WHERE id=$1 AND authority_id=$2", proposal.ID, entity) != 1 || v.Tax.Authority != "" || v.Tax.Amount != 40350 || v.Contribution.Amount != 155000 || v.NetDelta != 1804650 {
 				t.Fatal("payer changed tax authority or amount", v.Tax, v.Contribution, v.NetDelta)
@@ -2758,6 +2848,10 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			must(t, e)
 			if original.NeedsReview || len(original.Results) == 0 || original.Results[0].ID != v.ID {
 				t.Fatal("unchanged payers", original)
+			}
+			if sample == jointDualAdoption {
+				x.b.call("POST", "/api/v1/cost/results/"+v.ID, planBody{"action": "open", "postingMonth": month}, id(), 200)
+				x.checkBlockedExecution327("有效", v.ID, v.Candidate, month, "")
 			}
 			before := counts()
 			path := "/api/v1/legal-entities/" + secondPayer + "/purposes"
@@ -2778,6 +2872,9 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			must(t, e)
 			if !desk.NeedsReview || desk.CanPublish || len(desk.Results) == 0 || desk.Results[0].ID != v.ID || desk.Results[0].CanPublish {
 				t.Fatal("P2 review", desk)
+			}
+			if sample == jointDualAdoption {
+				x.checkBlockedExecution327("待核", v.ID, v.Candidate, month, "")
 			}
 			x.b.call("POST", payrollAPI+"/results/"+v.ID+"/publish", planBody{}, id(), 409)
 			x.b.call("POST", "/api/v1/payment/results/"+v.ID, planBody{"action": "prepare"}, id(), 409)
@@ -2905,7 +3002,22 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 		}
 		path := "/api/v1/payment/results/" + v.ID
 		payKey, costKey := id(), id()
+		probeExecution := executionTrace != nil && i == 1
+		if executionTrace != nil && i == 0 {
+			julyPromise327 = promise
+		}
+		if probeExecution {
+			if julyPromise327 == "" {
+				t.Fatal("缺七月承诺")
+			}
+			x.b.call("POST", "/api/v1/cost/results/"+v.ID, planBody{"action": "open", "postingMonth": month}, id(), 200)
+			x.checkBlockedExecution327("八月", v.ID, v.Candidate, month, julyPromise327)
+			executionTrace.active.Store(true)
+		}
 		attempt := x.b.call("POST", path, planBody{"action": "prepare"}, payKey, 200)
+		if probeExecution {
+			executionTrace.check(x, len(posts), v.ID, promise)
+		}
 		if _, err := reverse(reverseKey); err == nil {
 			t.Fatal("overrode occupied payment")
 		}
@@ -3264,7 +3376,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			t.Log("recognition grants", observerTax, payGrant, recognizeGrant, recognizeKey)
 		}
 		costPath := "/api/v1/cost/results/" + v.ID
-		if i != 2 {
+		if i != 2 && !probeExecution {
 			x.b.call("POST", costPath, planBody{"action": "open", "postingMonth": month}, id(), 200)
 		}
 		// T1 posts August before the supplement. The two actual transfer

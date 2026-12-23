@@ -7620,6 +7620,206 @@
             ]
           },
           {
+            "entry": "旧单发原号判别 / payroll",
+            "source": "internal/contexts/payroll/infra/postgres/bonus_replay.go",
+            "test_file": "internal/bootstrap/bonus_authority_integration_test.go",
+            "test": "TestSeparateBonusGroups327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "一笔、十二笔同证重备，候选和原受理定向判别驱动调用",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 12,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
+            "entry": "旧单发责任原件 / tax",
+            "source": "internal/contexts/tax/infra/postgres/separate.go",
+            "test_file": "internal/bootstrap/bonus_authority_integration_test.go",
+            "test": "TestSeparateBonusGroups327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "一笔、十二笔旧件判别，本域确切修订与责任用途同查的暖连接往返",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 12,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
+            "entry": "旧单发责任原件 / contribution",
+            "source": "internal/contexts/contribution/infra/postgres/separate.go",
+            "test_file": "internal/bootstrap/bonus_authority_integration_test.go",
+            "test": "TestSeparateBonusGroups327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "一笔、十二笔旧件判别，本域确切修订与责任用途同查的暖连接往返",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 12,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
+            "entry": "单发更正核税务原采用 / SeparateAdopted",
+            "source": "internal/contexts/tax/infra/postgres/separate.go",
+            "test_file": "internal/bootstrap/bonus_authority_integration_test.go",
+            "test": "TestSeparateBonusSegments327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "每域按采用修订核用途总数的基础原件访问行数（按责任段数，单段见 TestSeparateBonusRecovery327/grants-1）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
+            "entry": "单发更正核税务现头 / currentWithUses",
+            "source": "internal/contexts/tax/infra/postgres/assessment.go",
+            "test_file": "internal/bootstrap/bonus_authority_integration_test.go",
+            "test": "TestSeparateBonusSegments327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "每域每次读取现头的原用途明细访问行数（按责任段数，单段见 TestSeparateBonusRecovery327/grants-1）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 2
+              }
+            ]
+          },
+          {
+            "entry": "单发更正核参缴原采用 / SeparateAdopted",
+            "source": "internal/contexts/contribution/infra/postgres/separate.go",
+            "test_file": "internal/bootstrap/bonus_authority_integration_test.go",
+            "test": "TestSeparateBonusSegments327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "每域按采用修订核用途总数的基础原件访问行数（按责任段数，单段见 TestSeparateBonusRecovery327/grants-1）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
+            "entry": "单发更正核参缴现头 / currentWithUses",
+            "source": "internal/contexts/contribution/infra/postgres/obligation.go",
+            "test_file": "internal/bootstrap/bonus_authority_integration_test.go",
+            "test": "TestSeparateBonusSegments327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "每域每次读取现头的原用途明细访问行数（按责任段数，单段见 TestSeparateBonusRecovery327/grants-1）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 2
+              }
+            ]
+          },
+          {
+            "entry": "执行前核封存关联 / readSettlementLinks",
+            "source": "internal/contexts/payroll/infra/postgres/regular_settlement.go",
+            "test_file": "internal/bootstrap/payroll_joint_integration_test.go",
+            "test": "TestRegularPayrollUnchanged10000",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "本次准备付款定位封存关联的 SQL 次数（按任职数，单岗见 TestRegularPayrollSingle7400）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
+            "entry": "执行前核原承诺 / OriginalCommitment",
+            "source": "internal/contexts/tax/infra/postgres/recognition.go",
+            "test_file": "internal/bootstrap/payroll_joint_integration_test.go",
+            "test": "TestRegularPayrollUnchanged10000",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "本次准备付款核原承诺的 SQL 次数，含现行来源核证（按任职数，单岗见 TestRegularPayrollSingle7400）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 2
+              },
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 2
+              }
+            ]
+          },
+          {
+            "entry": "执行前核原评估 / OriginalCommitment",
+            "source": "internal/contexts/tax/infra/postgres/recognition.go",
+            "test_file": "internal/bootstrap/payroll_joint_integration_test.go",
+            "test": "TestRegularPayrollUnchanged10000",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "每次承诺查询中按原修订读取评估的总行数，含过滤（按任职数，单岗见 TestRegularPayrollSingle7400）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
             "entry": "单发准备 / payroll",
             "source": "internal/contexts/payroll/infra/postgres/attribution.go",
             "test_file": "internal/bootstrap/bonus_authority_integration_test.go",

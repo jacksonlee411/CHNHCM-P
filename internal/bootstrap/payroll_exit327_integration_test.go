@@ -455,7 +455,7 @@ func (q *exitPlans327) TraceQueryStart(ctx context.Context, _ *pgx.Conn, v pgx.T
 		key = "冲销头件"
 	case strings.HasPrefix(v.SQL, "SELECT s.commitment_id::text,c.tax_member::text,"):
 		key = "原工资"
-	case strings.Contains(v.SQL, "FROM tax.promise c JOIN tax.regular_assessment a") && strings.Contains(v.SQL, "LEFT JOIN tax.promise_release"):
+	case strings.Contains(v.SQL, "JOIN LATERAL (SELECT member_id,planned_date FROM tax.regular_assessment") && strings.Contains(v.SQL, "LEFT JOIN tax.promise_release"):
 		key = "原税承诺"
 	default:
 		return ctx
