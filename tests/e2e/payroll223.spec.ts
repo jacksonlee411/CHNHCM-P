@@ -1,4 +1,4 @@
-import { restoreAssessment } from './payroll-history-support';
+import { bonusAuthorities, loseBonusReply } from './bonus-authority-support';
 import { openDesk, addSecondaryPost, deskRow, readySingleCalendar, returnDuringPayrollPeriodChange, installPayrollReadGates, holdPayrollReply } from './payroll225-support';
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
@@ -1169,11 +1169,7 @@ async function bonusCashFixture(page: Page, term: Awaited<ReturnType<typeof fixt
       row: { id: randomUUID(), role, kind: 'declaration', from: entry, basis: '合成奖金计发' },
     });
   }
-  const assess = async (assignment: string, gross: string) => {
-    for (const kind of ['tax', 'contribution'] as const) {
-      await restoreAssessment(page, { assignment, employerId: term.employerId }, month, kind, gross);
-    }
-  };
+  const assess = bonusAuthorities(term.who.instanceId, term.id, group.periodId, term.employerId, [term.assignment, side]);
   return { group, assess };
 }
 
@@ -1391,7 +1387,6 @@ test('222 年度奖金从菜单建册、冻结、硬预算与逐人授予', asyn
     await expectView(page.getByText('可用预算 1,000.00 元')).toBeVisible();
     const worksheet = page.url();
     const { group, assess } = await bonusCashFixture(page, term, side);
-    await assess(term.assignment, '18000');
     const clerk = await bonusGroupClerk(page, term, side, group);
     const inspectSource = async (amount: string, firstVersion?: string) => {
       const clerkWindow = await nativeZoomBrowser(true, 1440);
@@ -1439,10 +1434,42 @@ test('222 年度奖金从菜单建册、冻结、硬预算与逐人授予', asyn
     await expect(originalBonus).toBeFocused();
     await zoom.setZoom(2);
     await expect(button('打开导航')).toBeVisible();
-    const sealBonus = async () => {
+    const sealBonus = async (first = false) => {
       await deskRow(page, term.name, term.assignment, '2027-08');
       await page.getByRole('link', { name: '工资封存与更正', exact: true }).click();
-      await button('准备奖金单发').press('Enter');
+      if (first) {
+        await assess(page, term.assignment, 1800000);
+        await page.reload();
+        const pending = await loseBonusReply(page, 'prepare', '准备奖金单发');
+        const cancelled = await loseBonusReply(page, 'cancel', '取消候选');
+        expect(cancelled).toBe(pending);
+      }
+      await expectView(button('准备奖金单发')).toBeEnabled();
+      const [response] = await Promise.all([
+        page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/settlement/prepare')),
+        button('准备奖金单发').press('Enter'),
+      ]);
+      expect(response.status()).toBe(200);
+      const created = await response.json();
+      expect(created).toMatchObject({bonusOnly: true, state: 'PENDING'});
+      const candidate = created.id;
+      console.log('已核对准备响应，候选号', candidate);
+      await expectView(page).toHaveURL(url => url.searchParams.get('candidate') === candidate);
+      await expectView(button('确认封存')).toBeEnabled();
+      if (first) {
+        const result = await loseBonusReply(page, 'confirm', '确认封存', () => {
+          const sql = database();
+          const {instanceId, subjectId} = term.who;
+          sql("DELETE FROM access.fixture_base_pay_grant WHERE instance_id='" + instanceId +
+            "' AND principal_id='" + subjectId + "' AND assignment_id='" + term.assignment + "' AND action='history'");
+          return () => sql("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) VALUES ('" +
+            instanceId + "','" + subjectId + "','" + term.assignment + "','history')");
+        });
+        await expectView(button('返回本期工资')).toBeVisible();
+        await button('返回本期工资').press('Enter');
+        await expectView(page.getByLabel('选择确认记录')).toHaveValue(result);
+        return result;
+      }
       const [confirmation] = await Promise.all([
         page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/settlement/confirm')),
         button('确认封存').press('Enter'),
@@ -1453,7 +1480,7 @@ test('222 年度奖金从菜单建册、冻结、硬预算与逐人授予', asyn
       await expectView(page.getByLabel('选择确认记录')).toHaveValue(id);
       return id as string;
     };
-    const originalSeal = await sealBonus();
+    const originalSeal = await sealBonus(true);
     await page.getByLabel('选择确认记录').selectOption(originalSeal);
     await page.waitForURL(url => url.searchParams.get('result') === originalSeal);
     const originalBookmark = page.url();
@@ -1477,6 +1504,7 @@ test('222 年度奖金从菜单建册、冻结、硬预算与逐人授予', asyn
     await button('更正原授予').press('Enter');
     await page.getByLabel('更正后奖金（元）').fill('16000');
     await page.getByLabel('撤改依据').fill('合成授予差额');
+    await assess(page, term.assignment, 1600000);
     await button('保存授予更正').press('Enter');
     await expectView(page.getByText('可用预算 3,000.00 元')).toBeVisible();
     await older.bringToFront();
@@ -1494,7 +1522,6 @@ test('222 年度奖金从菜单建册、冻结、硬预算与逐人授予', asyn
     await page.getByText('授予修订记录', { exact: true }).click();
     await expectView(page.getByText(/第 1 版 · 18,000.00 元/)).toBeVisible();
     await expectView(page.getByText(/第 2 版 · 16,000.00 元/)).toBeVisible();
-    await assess(term.assignment, '16000');
     await inspectSource('16,000.00', firstVersion);
     const reducedSeal = await sealBonus();
     await openPayment();
@@ -1511,11 +1538,11 @@ test('222 年度奖金从菜单建册、冻结、硬预算与逐人授予', asyn
     await older.getByLabel('更正后奖金（元）').fill('16000');
     await choose(older, '承接发薪任职', '雇用记录 1');
     await older.getByLabel('撤改依据').fill('同额改由兼岗承接');
+    await assess(older, side, 1600000);
     await older.getByRole('button', { name: '保存授予更正' }).click();
     await expectView(older.getByText(/本版授予承接任职：雇用记录 1/)).toBeVisible();
     await older.close();
     await page.bringToFront();
-    await assess(side, '16000');
     const reassignedSeal = await sealBonus();
     const sheetURL = new URL(worksheet);
     const rosterHistory = '/api/v1' + sheetURL.pathname + '/lines/' + sheetURL.searchParams.get('line') + '/history';
@@ -1554,9 +1581,41 @@ test('222 年度奖金从菜单建册、冻结、硬预算与逐人授予', asyn
     await zoom.setZoom(1);
     await button('撤回原授予').press('Enter');
     await page.getByLabel('撤改依据').fill('合成撤回');
+    await assess(page, side, 0);
     await button('确认撤回授予').press('Enter');
     await expectView(page.getByText('可用预算 19,000.00 元')).toBeVisible();
     await expectView(page.getByRole('button', { name: new RegExp(term.name + '.*已撤回') })).toBeVisible();
+    const withdrawn = await sealBonus();
+    const origin = new URL(page.url());
+    expect(origin.searchParams.get('assignment')).toBe(term.assignment);
+    for (const [domain, label] of [['cost', '成本与过账'], ['payment', '付款与到账']]) {
+      const target = page.getByRole('link', {name: label, exact: true});
+      const href = new URL((await target.getAttribute('href'))!, origin);
+      expect(href.searchParams.get('assignment')).toBe(side);
+      expect(href.searchParams.get('result')).toBe(withdrawn);
+      const path = '/api/v1/' + domain + '/results/' + withdrawn;
+      const wrong = await request(page, 'GET', path + '?assignmentId=' + term.assignment);
+      expect(wrong.status).toBe(404);
+      expect(wrong.body.code).toBe('FULFILLMENT_ORIGINAL');
+      const [read] = await Promise.all([
+        page.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname === path),
+        target.press('Enter'),
+      ]);
+      expect(read.status()).toBe(200);
+      expect(new URL(read.url()).searchParams.get('assignmentId')).toBe(side);
+      if (domain === 'cost') {
+        await button('返回工资封存与更正').press('Enter');
+        await expectView(page).toHaveURL(origin.toString());
+        await expectView(page.getByLabel('选择确认记录')).toHaveValue(withdrawn);
+      }
+    }
+    await expectView(page.getByText(/16,000.00 元 · 任职.*原付款行/)).toBeVisible();
+    await button('登记实际归还').press('Enter');
+    await page.getByLabel('收款回执号').fill(title + '-撤回实退');
+    await page.getByLabel('实际归还（元）').fill('16000');
+    await paymentForm.getByRole('button', { name: '登记实际归还' }).press('Enter');
+    await expectView(page.getByText(new RegExp(title + '-撤回实退'))).toBeVisible();
+    await expectView(button('登记实际归还')).toHaveCount(0);
     await page.goto(originalBookmark);
     const originalLink = page.getByRole('link', { name: '查看奖金授予原件' }).and(page.locator('a[id^="wage-bonus-' + originalSeal + '-"]'));
     await originalLink.press('Enter');

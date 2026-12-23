@@ -6675,6 +6675,66 @@
             ]
           },
           {
+            "entry": "奖金单发核对清单 / compensation",
+            "source": "internal/contexts/compensation/infra/postgres/bonus_cycle.go",
+            "test_file": "internal/bootstrap/bonus_authority_integration_test.go",
+            "test": "TestSeparateBonusRecovery327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "人月授予查询次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 12,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
+            "entry": "奖金单发核对清单 / tax",
+            "source": "internal/contexts/tax/infra/postgres/separate.go",
+            "test_file": "internal/bootstrap/bonus_authority_integration_test.go",
+            "test": "TestSeparateBonusRecovery327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "原个税核定来源查询次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 2
+              },
+              {
+                "size": 12,
+                "observed": 1,
+                "limit": 2
+              }
+            ]
+          },
+          {
+            "entry": "奖金单发核对清单 / contribution",
+            "source": "internal/contexts/contribution/infra/postgres/separate.go",
+            "test_file": "internal/bootstrap/bonus_authority_integration_test.go",
+            "test": "TestSeparateBonusRecovery327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "原缴费核定来源查询次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 2
+              },
+              {
+                "size": 12,
+                "observed": 1,
+                "limit": 2
+              }
+            ]
+          },
+          {
             "entry": "区划初始化 / 续办",
             "source": "internal/contexts/organization/application/geoarea/catalog.go",
             "test_file": "internal/bootstrap/geoarea327_integration_test.go",

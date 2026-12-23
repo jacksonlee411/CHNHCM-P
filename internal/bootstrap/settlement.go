@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	comp "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	c "chnhcm.local/chnhcm/internal/contexts/contribution/public"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
@@ -30,6 +31,26 @@ func (api *API) authorityRefs(ctx context.Context, r *http.Request, u assignment
 	return ids, nil
 }
 func (api *API) settlementRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/v1/compensation/bonus-cycles/{id}/statement", func(w http.ResponseWriter, r *http.Request) {
+		var in comp.BonusCommand
+		if _, err := decode(r, &in); err != nil {
+			writeError(w, err)
+			return
+		}
+		v, err := api.Runtime.bonusRevision(r.Context(), credentials(r), r.PathValue("id"), in)
+		respond(w, 200, v, err)
+	})
+	mux.HandleFunc("POST /api/v1/payroll/assignments/{assignmentId}/settlement/bonus-statement", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Period string `json:"periodId"`
+		}
+		if _, err := decode(r, &in); err != nil {
+			writeError(w, err)
+			return
+		}
+		v, err := api.Runtime.bonusStatement.BonusStatement(r.Context(), credentials(r), r.PathValue("assignmentId"), in.Period)
+		respond(w, 200, v, err)
+	})
 	const path = "/api/v1/payroll/assignments/{assignmentId}/settlement"
 	mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
 		v, e := api.Runtime.Payroll.SettlementView(r.Context(), credentials(r), r.PathValue("assignmentId"), r.URL.Query().Get("periodId"))

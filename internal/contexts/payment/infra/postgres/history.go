@@ -191,3 +191,15 @@ func (s *Store) loadPayments(ctx context.Context, src p.Source, result, request 
 	}
 	return out, nil
 }
+
+// InstructionIssued is used while the owner of the wage result holds the
+// series lock. It is not a substitute for checking the original at M14.
+func (s *Store) InstructionIssued(ctx context.Context, person, period, result string) (bool, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return false, err
+	}
+	var found bool
+	err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM payment.attempt WHERE instance_id=$1 AND person_id=$2 AND period_id=$3 AND result_id=$4)", s.Instance, person, period, result).Scan(&found)
+	return found, err
+}

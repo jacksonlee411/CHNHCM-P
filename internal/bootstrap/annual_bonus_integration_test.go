@@ -126,13 +126,15 @@ func TestAnnualBonusToPayable(t *testing.T) {
 	if sheet()["cycle"].(planBody)["closedAt"] == nil || x.f.scalar("SELECT count(*) FROM compensation.bonus_cycle_closure WHERE cycle_id=$1", id) != 1 {
 		t.Fatal("周期关闭状态未持久或重复")
 	}
-	x.assess226("2027-08", "35000", "0")
 	oldMember := initial["trials"].([]any)[0].(planBody)["lines"].([]any)[0].(planBody)["member"].(planBody)
 	bonusGroup := x.payGroup("PG-AUG-BONUS", "CALENDAR", 10)
 	x.memberCalendar(bonusGroup, "2027-08", "", "", "")
 	transfer := x.membership(bonusGroup, "2027-08-01", "八月奖金归组", oldMember["membershipRevision"].(string))
 	x.membership(x.group, "2027-09-01", "九月恢复原组", transfer["revision"].(string))
-	m := x.newPeriodClerk("payroll.seal", "bonus.read")
+	offices := newOffices327(x, period, "2027-08", x.id)
+	check := offices.statement(x.term+"/settlement/bonus-statement", planBody{"periodId": period}, 3500000)
+	offices.issue(check, 1, 0, 0, 0)
+	m := x.newPeriodClerk("payroll.seal", "bonus.read", "bonus.performance", "tax.assess", "contribution.assess")
 	role := m.payrollRole("八月奖金核算员", "payroll.read", "payroll.run")
 	scope := &a.PayrollScope{
 		Payer: a.ScopeValue{ID: x.sample.entity}, Definition: a.ScopeValue{ID: x.group["definitionId"].(string)},

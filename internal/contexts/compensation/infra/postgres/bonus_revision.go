@@ -3,6 +3,7 @@ package postgres
 import (
 	d "chnhcm.local/chnhcm/internal/contexts/compensation/domain"
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
+	pay "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"context"
 	"github.com/jackc/pgx/v5"
@@ -11,7 +12,7 @@ import (
 )
 
 // The original decision, allocation, roster and payroll consumption retain their IDs.
-func (s *Store) reviseBonusGrant(ctx context.Context, u *unit, cycle c.BonusCycle, line c.BonusLine, in c.BonusCommand) (out c.BonusReceipt, err error) {
+func (s *Store) reviseBonusGrant(ctx context.Context, u *unit, cycle c.BonusCycle, line c.BonusLine, in c.BonusCommand, preview *pay.BonusStatementResult) (out c.BonusReceipt, err error) {
 	if line.CurrentGrant == nil || line.State != "GRANTED" || line.Version != in.ExpectedRoster || line.Allocation != in.ExpectedAllocation {
 		return out, d.Conflict()
 	}
@@ -72,16 +73,47 @@ func (s *Store) reviseBonusGrant(ctx context.Context, u *unit, cycle c.BonusCycl
 	if err = u.lock(ctx, bonusMonthLock(s.Instance, cycle.Effective)); err != nil {
 		return out, err
 	}
-	impact, err := s.BonusImpact(ctx, line.Grant, true)
+	impact, err := s.BonusImpact(ctx, line.Grant, false)
 	if err != nil {
 		return out, err
 	}
-	if impact.Status == "IN_FLIGHT" {
-		// Refusal also discloses a fact obtained after waiting for the payment lock.
+	if impact.Status == "UNCONSUMED" {
+		if preview != nil {
+			return out, f.Fail(409, "BONUS_UNCONSUMED", "未消费的授予请直接维护，单发时按实际授予核对")
+		}
+	} else {
+		// A known pending instruction may be checked under the payment lock,
+		// but never take an upstream lock after doing so.
+		pending := impact.Status == "IN_FLIGHT"
+		if !pending {
+			if s.CheckBonus == nil {
+				return out, d.Conflict()
+			}
+			result, e := s.CheckBonus(ctx, u.guard, u.credentials, u.enterprise.ID, u.today, previous, next, preview != nil, func(check func(context.Context) error) { u.verifyBonus = check })
+			if cause := u.guard.ValidateUse(); cause != nil {
+				return out, cause
+			}
+			if e != nil {
+				return out, e
+			}
+			if preview != nil {
+				*preview = result
+				return out, nil
+			}
+		}
+		locked, e := s.BonusImpact(ctx, line.Grant, true)
+		if e != nil {
+			return out, e
+		}
 		if e := u.guard.ValidateUse(); e != nil {
 			return out, e
 		}
-		return out, f.Fail(409, "BONUS_PAYMENT_PENDING", "原工资付款尚在途，请先按原请求查明到账结果")
+		if locked.Status == "IN_FLIGHT" {
+			return out, f.Fail(409, "BONUS_PAYMENT_PENDING", "原工资付款尚在途，请先按原请求查明到账结果")
+		}
+		if pending || locked.Status != impact.Status {
+			return out, d.Conflict()
+		}
 	}
 	version := line.Allocation + 1
 	_, err = u.tx.Exec(ctx, `INSERT INTO compensation.bonus_allocation(instance_id,line_id,version,roster_version,state,cents,reason,operator_id,department_pool)
@@ -172,6 +204,41 @@ func (s *Store) bonusPayAssignments(ctx context.Context, u *unit, cycle c.BonusC
 		if decision.Status == "ELIGIBLE" {
 			out = append(out, c.BonusPayAssignment{Assignment: post.Assignment, Number: post.RecordNumber})
 		}
+	}
+	return
+}
+
+// BonusStatement verifies the same eligibility and budget as a real correction
+// but stops before recording an allocation, revision, event or command receipt.
+func (s *Store) BonusStatement(ctx context.Context, cred f.Credentials, id string, in c.BonusCommand) (out pay.BonusStatementResult, err error) {
+	if in.Action != "CORRECT" && in.Action != "WITHDRAW" {
+		return out, d.Conflict()
+	}
+	err = s.withActivity(ctx, cred, true, false, func(ctx context.Context, u *unit) error {
+		for _, action := range []string{"read", "grant", "performance"} {
+			if e := u.requireBonus(ctx, action); e != nil {
+				return e
+			}
+		}
+		if e := u.lock(ctx, "bonus/cycle/"+s.Instance+"/"+id); e != nil {
+			return e
+		}
+		cycle, e := s.bonusCycle(ctx, u, id)
+		if e != nil {
+			return e
+		}
+		line, e := s.bonusLine(ctx, u, id, in.Line)
+		if e != nil {
+			return e
+		}
+		if e = s.readBonusBasis(ctx, u, cycle, line.Basis, true); e != nil {
+			return e
+		}
+		_, e = s.reviseBonusGrant(ctx, u, cycle, line, in, &out)
+		return e
+	})
+	if err != nil {
+		return pay.BonusStatementResult{}, err
 	}
 	return
 }

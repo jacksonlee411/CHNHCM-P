@@ -96,6 +96,7 @@ type SettlementView struct {
 	CanContribute   bool         `json:"canContribute"`
 	NeedsReview     bool         `json:"needsReview"`
 	CanSeal         bool         `json:"canSeal"`
+	CanCheckBonus   bool         `json:"canCheckBonus,omitempty"`
 	CanPrepareBonus bool         `json:"canPrepareBonus"`
 	CanPublish      bool         `json:"canPublish"`
 	CanPay          bool         `json:"canPay"`

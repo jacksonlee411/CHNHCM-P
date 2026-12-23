@@ -1144,3 +1144,15 @@ func snapshotTargets(in access.Intent) access.Intent {
 	}
 	return in
 }
+
+// ExternalIssuers admits only organization identifiers disjoint from the
+// instance's login identities, including disabled accounts.
+func (s *Store) ExternalIssuers(ctx context.Context, ids []string) (bool, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return false, err
+	}
+	var ok bool
+	err = tx.QueryRow(ctx, "SELECT NOT EXISTS(SELECT FROM access.principal WHERE instance_id=$1 AND principal_id=ANY($2::uuid[]))", s.Instance, ids).Scan(&ok)
+	return ok, err
+}

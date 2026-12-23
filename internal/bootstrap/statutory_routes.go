@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"slices"
@@ -114,6 +115,14 @@ func (rt *Runtime) withStatutory(parent context.Context, cred f.Credentials, dom
 		}
 
 		if e = fn(ctx, u); e != nil {
+			// A business refusal after waiting on a source is also a use
+			// of the protected scope. Do not disclose it after expiry.
+			var fault *f.Fault
+			if errors.As(e, &fault) && fault.Status >= 400 && fault.Status < 500 {
+				if cause := g.ValidateUse(); cause != nil {
+					return cause
+				}
+			}
 			return e
 		}
 		// Only the command receipt endpoints bind requestId. A passive lookup

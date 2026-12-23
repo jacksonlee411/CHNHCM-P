@@ -86,6 +86,13 @@ func TestRegularPayrollFirstGrantLocks(t *testing.T) {
 
 // Only the temporary T07 and department fixtures reconstruct older ledgers.
 func removeEmptyRegularPayrollFixture(f *fixture) {
+	if f.scalar("SELECT (SELECT count(*) FROM payroll.bonus_review_scope)+(SELECT count(*) FROM payroll.settlement_receipt WHERE bonus_scope_size IS NOT NULL)+(SELECT count(*) FROM payroll.bonus_register)+(SELECT count(*) FROM payroll.bonus_statement_segment)+(SELECT count(*) FROM payroll.bonus_statement)+(SELECT count(*) FROM tax.bonus_source)+(SELECT count(*) FROM contribution.bonus_source)") != 0 {
+		f.t.Fatal("00160 fixture contains evidence")
+	}
+	f.exec(`ALTER TABLE payroll.settlement_receipt DROP COLUMN bonus_scope_size;
+ DROP TABLE payroll.bonus_review_scope,payroll.bonus_statement_segment,payroll.bonus_statement,payroll.bonus_register,tax.bonus_source,contribution.bonus_source;
+ DROP INDEX compensation.bonus_grant_person_period;
+ DELETE FROM public.goose_db_version WHERE version_id=160`)
 	if f.scalar("SELECT count(*) FROM tax.tax_identity WHERE housing_average_2024_cents IS NOT NULL OR housing_average_2024_proof IS NOT NULL") != 0 {
 		f.t.Fatal("00159 fixture contains evidence")
 	}

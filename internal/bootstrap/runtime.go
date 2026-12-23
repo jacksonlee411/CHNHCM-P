@@ -46,11 +46,14 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 )
 
 type Runtime struct {
+	bonusRevision      func(context.Context, foundation.Credentials, string, comp.BonusCommand) (pay.BonusStatementResult, error)
+	bonusStatement     pay.BonusStatementReader
 	regular            regularServices
 	benefits           benefitServices
 	HRReports          report.Reports
@@ -117,6 +120,11 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 		return nil, errors.New("database unavailable")
 	}
 	if e = checkStorage(ctx, p); e != nil {
+		p.Close()
+		return nil, e
+	}
+	directory, e := loadBonusDirectory(instance, os.Getenv("CHNHCM_BONUS_AUTHORITY_FILE"))
+	if e != nil {
 		p.Close()
 		return nil, e
 	}
@@ -194,6 +202,22 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 	}
 	times := &workdb.Store{Instance: instance}
 	payroll := &paydb.Store{PayrollPosts: st, PayrollPurpose: o.CheckPayrollPurpose, Tax: taxes, Contributions: contributions, Times: times, Benefits: personalCosts, BenefitAssignments: personalCosts, Purposes: o, Payers: o.PayrollPayers, Pool: p, Instance: instance, Guard: a.Guard, Enterprise: o, PayAccess: a, Assignments: st, PayPeople: st, PayPeriods: st, Feed: compensation, People: people.RecognizedPeople, CandidateDirectory: people.CandidateDirectory}
+	payroll.BonusAuthority = directory
+	payroll.ExternalIssuers = a.ExternalIssuers
+	book := directory.book
+	payroll.BonusEdition = book.Edition
+	if e = payroll.InstallBonusRegister(ctx, book.Edition, len(book.Appointments), len(book.Originals), len(book.Withdrawals), directory.issuers, directory.prefix); e != nil {
+		p.Close()
+		return nil, errBonusRegister
+	}
+	directory.book = bonusRegister{}
+	payroll.BonusTax = taxes
+	payroll.BonusContributions = contributions
+	payroll.PersonBonuses = compensation.PersonBonuses
+	payroll.BonusPurpose = o.CheckStatutoryPurpose
+	compensation.CheckBonus = payroll.CheckBonusChange
+	compensation.RecheckBonus = payroll.RecheckBonusChange
+	compensation.CanCheckBonus = payroll.CanCheckBonus
 	wirePayrollInputAccess(payroll)
 	a.PayrollDirectory = payroll.AttributionDirectory
 	a.PaySourceTargets = func(ctx context.Context, enterprise string, ids []string, day string) ([]access.Target, error) {
@@ -218,6 +242,7 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 	}
 
 	payments := &paymentdb.Store{Instance: instance}
+	payroll.PaymentIssued = payments.InstructionIssued
 	regular := regularServices{guard: a.StatutoryGuard, payroll: payroll, contributions: contributions, taxes: taxes, payments: payments, directory: taxdb.Directory{WagePeriods: payroll.WagePeriods, Originals: st,
 		Principals: o.StatutoryTargets, Proposals: payroll.IncomeChoices,
 		EnterpriseID: o.ManagementEnterpriseID, People: persondb.StatutoryIdentities{Instance: instance}, Posts: st, Purpose: o.CheckStatutoryPurpose, Principal: o.CheckStatutoryPrincipal,
@@ -241,7 +266,7 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 		return out, err
 	}
 	reports := &reportdb.Store{Directory: o.HRServiceGrantDirectory, Pool: p, Guard: a.Guard, Session: a.Session, Enterprise: o.ManagementEnterpriseID, Staffing: st, People: people, Units: o}
-	runtime := &Runtime{regular: regular, benefits: benefitServices{store: personalCosts, directory: a.BenefitEnrollmentPeople, persons: a.BenefitEnrollmentNames}, HRReports: reports, HRCatalog: o, settlement: settlementServices{payments: payments, costs: costs, tax: taxes, contribution: contributions, personalCosts: personalCosts, guard: a.Guard, enterprise: o, posts: st, times: times, payAccess: a}, Payroll: payroll, Compensation: compensation, Offers: recruitment, OfferTargets: st.OfferTargets, OfferArrangement: st.OfferArrangement, Hires: st, FirstHireRules: st, Personnel: people, LegalPurposes: o, AssignmentPolicies: st, Replenishments: st, Staffing: staffingapp.Service{Store: st, QuotaStore: st}, Pool: p, Instance: instance, Access: accessapp.Service{Port: a}, Management: a, Organization: orgapp.Service{Store: o}, Department: departmentapp.Service{Store: o}, Location: locationapp.Service{Store: o}, LegalEntity: legalentityapp.Service{Store: o}, Country: countryapp.Service{Store: o}, Enterprise: enterpriseapp.Service{Store: o}, GeoArea: geoareaapp.Service{Store: o}}
+	runtime := &Runtime{bonusRevision: compensation.BonusStatement, bonusStatement: payroll, regular: regular, benefits: benefitServices{store: personalCosts, directory: a.BenefitEnrollmentPeople, persons: a.BenefitEnrollmentNames}, HRReports: reports, HRCatalog: o, settlement: settlementServices{payments: payments, costs: costs, tax: taxes, contribution: contributions, personalCosts: personalCosts, guard: a.Guard, enterprise: o, posts: st, times: times, payAccess: a}, Payroll: payroll, Compensation: compensation, Offers: recruitment, OfferTargets: st.OfferTargets, OfferArrangement: st.OfferArrangement, Hires: st, FirstHireRules: st, Personnel: people, LegalPurposes: o, AssignmentPolicies: st, Replenishments: st, Staffing: staffingapp.Service{Store: st, QuotaStore: st}, Pool: p, Instance: instance, Access: accessapp.Service{Port: a}, Management: a, Organization: orgapp.Service{Store: o}, Department: departmentapp.Service{Store: o}, Location: locationapp.Service{Store: o}, LegalEntity: legalentityapp.Service{Store: o}, Country: countryapp.Service{Store: o}, Enterprise: enterpriseapp.Service{Store: o}, GeoArea: geoareaapp.Service{Store: o}}
 	if e = runtime.Ready(ctx); e != nil {
 		p.Close()
 		return nil, e
@@ -624,7 +649,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint]
+          OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint])
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint))
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,139)::bigint))
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,138)::bigint))
@@ -1225,6 +1251,12 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             (138,'payroll.income_proposal','instance_id:uuid id:uuid revision:uuid person_id:uuid period_id:uuid assignment_id:uuid authority_id:uuid previous_result:uuid? planned_date:date planned_order:bigint contribution_revision:uuid contribution_assignment:uuid gross:bigint personal:bigint subject_id:uuid recorded_at:timestamptz'),
             (138,'payroll.income_trial','instance_id:uuid proposal_id:uuid position:integer assignment_id:uuid trial_id:uuid'),
             (138,'payroll.income_member','instance_id:uuid id:uuid proposal_id:uuid trial_id:uuid line_number:integer kind:text source_id:uuid source_revision:uuid assignment_id:uuid payer_id:uuid period:daterange item:text cents:bigint'),
+            (160,'payroll.bonus_review_scope','instance_id:uuid source_kind:text source_id:uuid position:integer original_result:uuid? original_candidate:uuid? assignment_id:uuid proposed:boolean payer_id:uuid? definition_id:uuid? group_id:uuid?'),
+            (160,'payroll.bonus_register','instance_id:uuid edition:bigint appointments:integer originals:integer withdrawals:integer digest:bytea recorded_at:timestamptz'),
+            (160,'payroll.bonus_statement','instance_id:uuid pair_id:uuid candidate_id:uuid statement_hash:text tax_original:uuid contribution_original:uuid prior_tax_original:uuid? prior_contribution_original:uuid?'),
+            (160,'payroll.bonus_statement_segment','instance_id:uuid pair_id:uuid previous_side:boolean position:integer assignment_id:uuid assignment_source:text record_number:integer active:daterange bu:text location:text tax_uses:uuid[] contribution_uses:uuid[]'),
+            (160,'tax.bonus_source','instance_id:uuid revision:uuid original_id:uuid source_version:integer pair_id:uuid counterpart_id:uuid statement_hash:text appointment_id:uuid issuer_id:uuid trusted_from:timestamptz trusted_until:timestamptz issued_at:timestamptz expires_at:timestamptz public_key:bytea signature:bytea'),
+            (160,'contribution.bonus_source','instance_id:uuid revision:uuid original_id:uuid source_version:integer pair_id:uuid counterpart_id:uuid statement_hash:text appointment_id:uuid issuer_id:uuid trusted_from:timestamptz trusted_until:timestamptz issued_at:timestamptz expires_at:timestamptz public_key:bytea signature:bytea employer_reference:text'),
             (138,'payroll.regular_candidate','instance_id:uuid candidate_id:uuid proposal_id:uuid proposal_revision:uuid tax_revision:uuid tax_member:uuid contribution_revision:uuid deduction_line:uuid'),
             (138,'payroll.regular_seal','instance_id:uuid result_id:uuid proposal_id:uuid commitment_id:uuid recorded_at:timestamptz'),
             (138,'payroll.regular_allocation','instance_id:uuid result_id:uuid obligation_id:uuid obligation_revision:uuid allocation_id:uuid carried:boolean cents:bigint'),
@@ -1240,7 +1272,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           ) spec(version,rel,cols)
           CROSS JOIN LATERAL (SELECT to_regclass(spec.rel) AS oid) r
           WHERE (spec.version=ANY(versions))<>(r.oid IS NOT NULL)
-            OR (spec.rel IN ('payroll.balance_member','payroll.balance_attribution','payroll.trial_payer_adoption','tax.tax_identity') AND r.oid IS NOT NULL AND
+            OR ((spec.version=160 OR spec.rel IN ('payroll.balance_member','payroll.balance_attribution','payroll.trial_payer_adoption','tax.tax_identity')) AND r.oid IS NOT NULL AND
               (NOT has_table_privilege('chnhcm_app',r.oid,'SELECT') OR NOT has_table_privilege('chnhcm_app',r.oid,'INSERT')
                 OR has_any_column_privilege('chnhcm_app',r.oid,'UPDATE') OR has_table_privilege('chnhcm_app',r.oid,'DELETE,TRUNCATE')))
             OR (spec.rel='tax.deduction_evidence' AND r.oid IS NOT NULL AND
@@ -1321,6 +1353,19 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             (138,'payroll.income_trial','u','instance_id,proposal_id,trial_id'),
             (138,'payroll.income_member','p','instance_id,id'),
             (138,'payroll.income_member','u','instance_id,proposal_id,trial_id,line_number'),
+            (160,'payroll.bonus_review_scope','p','instance_id,source_kind,source_id,position'),
+            (160,'payroll.bonus_register','p','instance_id,edition'),
+            (160,'payroll.bonus_statement_segment','p','instance_id,pair_id,previous_side,position'),
+            (160,'payroll.bonus_statement','p','instance_id,pair_id'),
+            (160,'payroll.bonus_statement','u','instance_id,candidate_id'),
+            (160,'payroll.bonus_statement','u','instance_id,tax_original'),
+            (160,'payroll.bonus_statement','u','instance_id,contribution_original'),
+            (160,'tax.bonus_source','p','instance_id,revision'),
+            (160,'tax.bonus_source','u','instance_id,original_id'),
+            (160,'tax.bonus_source','u','instance_id,pair_id'),
+            (160,'contribution.bonus_source','p','instance_id,revision'),
+            (160,'contribution.bonus_source','u','instance_id,original_id'),
+            (160,'contribution.bonus_source','u','instance_id,pair_id'),
             (138,'payroll.regular_candidate','p','instance_id,candidate_id'),
             (138,'payroll.regular_candidate','u','instance_id,deduction_line'),
             (138,'payroll.regular_seal','p','instance_id,result_id'),
@@ -1401,6 +1446,11 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             (138,'payroll.income_trial','instance_id,proposal_id','payroll.income_proposal','instance_id,id'),
             (138,'payroll.income_trial','instance_id,trial_id','payroll.trial','instance_id,id'),
             (138,'payroll.income_member','instance_id,proposal_id,trial_id','payroll.income_trial','instance_id,proposal_id,trial_id'),
+            (160,'payroll.bonus_review_scope','instance_id,original_candidate','payroll.settlement_candidate','instance_id,id'),
+            (160,'payroll.bonus_review_scope','instance_id,original_result','payroll.sealed_result','instance_id,id'),
+            (160,'payroll.bonus_statement_segment','instance_id,pair_id','payroll.bonus_statement','instance_id,pair_id'),
+            (160,'tax.bonus_source','instance_id,revision','tax.assessment','instance_id,revision'),
+            (160,'contribution.bonus_source','instance_id,revision','contribution.obligation','instance_id,revision'),
             (138,'payroll.regular_candidate','instance_id,candidate_id','payroll.settlement_candidate','instance_id,id'),
             (138,'payroll.regular_candidate','instance_id,proposal_id,proposal_revision','payroll.income_proposal','instance_id,id,revision'),
             (138,'payroll.regular_seal','instance_id,result_id','payroll.sealed_result','instance_id,id'),
@@ -1448,6 +1498,18 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             WHERE (159=ANY(versions))<>EXISTS(SELECT FROM pg_attribute a WHERE a.attrelid=to_regclass('tax.tax_identity')
               AND a.attname=v.name AND a.atttypid=to_regtype(v.kind) AND NOT a.attisdropped AND NOT a.attnotnull AND NOT a.atthasdef
               AND a.attgenerated='' AND a.attidentity=''))
+          AND (160=ANY(versions))=EXISTS(SELECT FROM pg_attribute a WHERE a.attrelid=to_regclass('payroll.settlement_receipt')
+              AND a.attname='bonus_scope_size' AND a.atttypid='integer'::regtype AND NOT a.attisdropped AND NOT a.attnotnull
+              AND NOT a.atthasdef AND a.attgenerated='' AND a.attidentity='')
+          AND (160=ANY(versions) OR NOT EXISTS(SELECT FROM pg_attribute a WHERE a.attrelid=to_regclass('payroll.settlement_receipt')
+              AND a.attname='bonus_scope_size' AND NOT a.attisdropped))
+          AND (160=ANY(versions))=EXISTS(SELECT FROM pg_index i WHERE i.indexrelid=to_regclass('compensation.bonus_grant_person_period')
+            AND i.indrelid=to_regclass('compensation.bonus_grant') AND i.indisvalid AND i.indisready AND i.indpred IS NULL
+            AND (SELECT string_agg(a.attname,',' ORDER BY x.n) FROM unnest(i.indkey) WITH ORDINALITY x(att,n)
+                 JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=x.att AND NOT a.attisdropped)='instance_id,person_id,effective_date,id')
+          AND (160=ANY(versions))=EXISTS(SELECT FROM pg_constraint c WHERE c.conrelid=to_regclass('payroll.bonus_statement')
+            AND c.confrelid=to_regclass('payroll.settlement_candidate') AND c.contype='f' AND c.convalidated AND c.condeferrable AND c.condeferred
+            AND pg_get_constraintdef(c.oid) LIKE 'FOREIGN KEY (instance_id, candidate_id) REFERENCES payroll.settlement_candidate(instance_id, id)%')
           AND (159=ANY(versions))=EXISTS(SELECT FROM pg_constraint c
             WHERE c.conrelid=to_regclass('tax.tax_identity') AND c.conname='housing_average_2024_evidence' AND c.contype='c' AND c.convalidated
             AND pg_get_expr(c.conbin,c.conrelid,true)='housing_average_2024_cents IS NULL AND housing_average_2024_proof IS NULL OR housing_average_2024_cents IS NOT NULL AND housing_average_2024_cents > 0 AND housing_average_2024_proof IS NOT NULL AND length(btrim(housing_average_2024_proof)) >= 1 AND length(btrim(housing_average_2024_proof)) <= 500')

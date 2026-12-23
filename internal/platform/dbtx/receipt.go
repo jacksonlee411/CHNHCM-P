@@ -22,6 +22,14 @@ func CommandReceipt[T any](ctx context.Context, table pgx.Identifier, instance, 
 // selects and stores its original response using its own typed relations.
 func RecordedCommand[T any](ctx context.Context, table pgx.Identifier, instance, subject, key, resource string,
 	input any, read, save string, write func() (T, error)) (out T, err error) {
+	return RecordedAuthorizedCommand(ctx, table, instance, subject, key, resource, input, read, save, nil, write)
+}
+
+// RecordedAuthorizedCommand checks the actual stored action before revealing
+// whether a submitted body matches. The comparison and the reauthorization
+// use one request lock, one read of the original and the caller's transaction.
+func RecordedAuthorizedCommand[T any](ctx context.Context, table pgx.Identifier, instance, subject, key, resource string,
+	input any, read, save string, authorize func(T) error, write func() (T, error)) (out T, err error) {
 	if !f.ValidID(key) {
 		return out, f.Fail(422, "COMMAND_ID", "请使用有效的办理申请号")
 	}
@@ -40,6 +48,12 @@ func RecordedCommand[T any](ctx context.Context, table pgx.Identifier, instance,
 	var prior []byte
 	e = tx.QueryRow(ctx, read, instance, subject, key).Scan(&prior, &out)
 	if e == nil {
+		if authorize != nil {
+			if err = authorize(out); err != nil {
+				var zero T
+				return zero, err
+			}
+		}
 		if !bytes.Equal(digest[:], prior) {
 			return out, f.Fail(409, "COMMAND_REUSE", "此申请号已用于其他办理内容")
 		}

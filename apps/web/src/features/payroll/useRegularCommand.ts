@@ -13,6 +13,9 @@ type CommandProps<C> = {
   session: Models['Principal'];
   domain: PayDomain;
   target: ReceiptTarget;
+  // A fixed operation whose complete wire parameters are bound to its
+  // storage scope can be reselected after an unsuccessful receipt lookup.
+  retryMissing?: (error: unknown) => C | undefined;
   lookupReceipt?: (id: string) => Promise<Receipt>;
   readDenied?: boolean;
   matchesAttempt?: (receipt: Receipt) => boolean;
@@ -33,7 +36,7 @@ const definitive = (e: unknown) => e instanceof ApiError && [400, 401, 403, 404,
 const denied = (e: unknown) => e instanceof ApiError && [401, 403, 404].includes(e.status);
 
 // Mount within one editor, with its original's identity and version in target.
-// A fresh visit can look up a saved reference, but never reconstruct a POST.
+// A fresh visit must not reconstruct editable input from a saved reference.
 export function useRegularCommand<C>(props: CommandProps<C>) {
   const { session, domain, target, permitted } = props;
   const blocked = useSessionRecovery();
@@ -52,6 +55,9 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
   useLayoutEffect(() => { latest.current = props; });
   useLayoutEffect(() => {
     let alive = true;
+    // Separately issued bonuses allow a retry only after this request's
+    // own receipt was absent. An inconclusive read never permits a POST.
+    let absent: string | undefined;
     const current = () => {
       const same = sessionGuard();
       return () => alive && same();
@@ -62,7 +68,7 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
       try {
         const refs = channel.read().filter(ref => ownedReference(ref, session));
         setPending(refs);
-        setRetry(!!flow.attempt && flow.unknown && refs.some(ref => ref.submissionId === flow.attempt?.id));
+        setRetry(!!flow.attempt && flow.unknown && (!target.separateScope || absent === flow.attempt.id) && refs.some(ref => ref.submissionId === flow.attempt?.id));
       } catch {
         setError(storageError);
         setRetry(false);
@@ -72,9 +78,15 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
       domain, owner: session, target, current, changed, definitive,
       matchesAttempt: receipt => latest.current.matchesAttempt?.(receipt) !== false,
       recovered: receipt => { if (alive) latest.current.saved(receipt); },
-      send: (body, id) => latest.current.send(body, id),
+      send: (body, id) => {
+        absent = undefined;
+        setRetry(false);
+        return latest.current.send(body, id);
+      },
       lookup: async (id, selected) => {
         const same = current();
+        absent = undefined;
+        if (target.separateScope) setRetry(false);
         try {
           const lookup = latest.current.lookupReceipt;
           return await (lookup ? lookup(id) : readRegularReceipt(domain, id));
@@ -82,6 +94,7 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
           // A hidden receipt and an uncommitted request may both yield 404.
           // Revalidate the editor without assuming the write failed.
           if (same() && (!selected || selected()) && denied(e)) {
+            if (target.separateScope && latest.current.retryMissing?.(e) !== undefined) absent = id;
             if (e instanceof ApiError && e.status !== 404) request.flow.clearPayload();
             latest.current.invalidate();
           }
@@ -162,7 +175,7 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
 
   function resend() {
     const flow = active.current?.flow;
-    if (!flow?.unknown || !flow.attempt) return;
+    if (!retry || !flow?.unknown || !flow.attempt) return;
     return submit(flow.attempt.command, true);
   }
 
@@ -202,8 +215,18 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
         if (own) latest.current.saved(result);
         else if (latest.current.restored) latest.current.restored(result);
         else setRecovered(result);
-      } catch {
-        if (state === active.current && (!inspection || inspection.current())) setError(pendingText);
+      } catch (e) {
+        if (state !== active.current || (inspection && !inspection.current())) return;
+        setError(pendingText);
+        if (own || !target.separateScope || !latest.current.permitted || state.flow.attempt ||
+            !state.channel.has(ref) || !ownedReference(ref, session)) return;
+        const body = latest.current.retryMissing?.(e);
+        if (body !== undefined) {
+          state.flow.attempt = { id: ref.submissionId, command: structuredClone(body) };
+          state.flow.submittedId = ref.submissionId;
+          state.flow.unknown = true;
+          setRetry(true);
+        }
       }
     }).finally(() => inspection?.done());
   }

@@ -21,8 +21,12 @@ const insertSlip = `WITH head AS (
 const readSettlementReceipt = `SELECT digest,payroll.settlement_response(instance_id,subject_id,request_id)
     FROM payroll.settlement_receipt WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3`
 
-const saveSettlementReceipt = `INSERT INTO payroll.settlement_receipt(instance_id,subject_id,request_id,digest,candidate_response,sealed_response,slip_response,response_state)
+const saveSettlementReceipt = `INSERT INTO payroll.settlement_receipt(instance_id,subject_id,request_id,digest,candidate_response,sealed_response,slip_response,response_state,bonus_scope_size)
     SELECT $1,$2,$3,$4,CASE WHEN v->>'state' IN ('PENDING','CANCELLED') THEN (v->>'id')::uuid END,
         CASE WHEN v->>'state'='SEALED' THEN (v->>'id')::uuid END,
-        CASE WHEN v ? 'resultId' THEN (v->>'id')::uuid END,v->>'state'
+        CASE WHEN v ? 'resultId' THEN (v->>'id')::uuid END,v->>'state',
+        CASE WHEN v->>'bonusOnly'='true' AND v->>'state' IN ('PENDING','SEALED') THEN
+          (SELECT count(*)::integer FROM payroll.bonus_review_scope WHERE instance_id=$1
+           AND source_kind=CASE v->>'state' WHEN 'PENDING' THEN 'prepare' ELSE 'confirm' END AND source_id=(v->>'id')::uuid)
+        END
     FROM (VALUES($5::jsonb)) content(v)`

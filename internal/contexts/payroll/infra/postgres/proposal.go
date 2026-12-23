@@ -246,10 +246,18 @@ func (s *Store) proposeBasis(ctx context.Context, u *unit, v *proposalState, hea
 	if s.RegularContributions == nil || v.Previous != head.ID {
 		return b, q, notRegular()
 	}
-	members, err := s.settlementMembers(ctx, u, v.Person, p.PayPeriod{ID: v.Period, Month: v.Month}, true)
+	members, err := s.settlementMembers(ctx, u, v.Person, p.PayPeriod{ID: v.Period, Month: v.Month}, true, head.Trials...)
 	if err != nil {
 		return b, q, err
 	}
+	return s.proposeWithMembers(ctx, u, v, head, confirming, members)
+}
+
+// members is the complete, locked selection from this transaction only.
+func (s *Store) proposeWithMembers(ctx context.Context, u *unit, v *proposalState, head p.Settlement, confirming bool, members []string) (issueBasis, contrib.QuoteResult, error) {
+	var b issueBasis
+	var q contrib.QuoteResult
+	var err error
 	if s.BalancePosts == nil {
 		return b, q, notRegular()
 	}

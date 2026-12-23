@@ -18,7 +18,7 @@ export async function readySingleCalendar(
   month: string,
   annual: boolean,
   memberFrom = entry,
-): Promise<{ id: string; definitionId: string; employerName: string; definitionName: string; code: string }> {
+): Promise<{ id: string; definitionId: string; employerName: string; definitionName: string; code: string; periodId: string }> {
   await declarePayer(page, sample.employerId);
   const group = await postAwardFixture(page, 'payroll/groups', {
     code: 'T' + randomUUID().slice(0, 8),
@@ -33,8 +33,8 @@ export async function readySingleCalendar(
     basis: '聘任通知',
     shares: [{ groupId: group.id, percent: '100' }],
   });
-  await postAwardFixture(page, 'payroll/member-calendars', { groupId: group.id, month, payDate: '' });
-  return group;
+  const calendar = await postAwardFixture(page, 'payroll/member-calendars', { groupId: group.id, month, payDate: '' });
+  return { ...group, periodId: calendar.periodId };
 }
 
 export async function addSecondaryPost(

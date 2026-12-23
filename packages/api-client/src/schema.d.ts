@@ -6727,6 +6727,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/compensation/bonus-cycles/{id}/statement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["checkBonusRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/compensation/bonus-cycles/{id}/preview": {
         parameters: {
             query?: never;
@@ -8447,6 +8463,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/assignments/{assignmentId}/settlement/bonus-statement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["checkBonusSettlement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/assignments/{assignmentId}/settlement/prepare": {
         parameters: {
             query?: never;
@@ -10068,6 +10100,8 @@ export interface components {
             month: string;
             /** @description 准备本次常规候选的当前权限 */
             canSeal: boolean;
+            /** @description 核对单发工资依据的当前权限 */
+            canCheckBonus?: boolean;
             /** @description 准备本次奖金单发候选的当前权限 */
             canPrepareBonus: boolean;
             /** @description 当前正式封存头可首次发布工资单 */
@@ -12507,6 +12541,86 @@ export interface components {
             day: string;
             recordNumber: number;
             fact: components["schemas"]["HRServiceFact"];
+        };
+        BonusEarning: {
+            assignment: string;
+            membershipSource: string;
+            from: string;
+            until: string;
+            group: string;
+            calendar: string;
+            membership: string;
+            payer: string;
+            payerUses: {
+                from: string;
+                until?: string;
+                entityVersion: string;
+                entityRevision: string;
+                purposeVersion: string;
+                declaration: string;
+                bindings: string[];
+            }[];
+            mapping: string;
+            share: string;
+            item: string;
+            component: string;
+            award: string;
+            revision: string;
+            exact: string;
+            grant: string;
+            line: string;
+            cycle: string;
+            carriedFrom: string;
+            rosterVersion: number;
+            version: number;
+            cents: number;
+            withdrawn: boolean;
+        };
+        BonusSegment: {
+            recordNumber: number;
+            assignment: string;
+            source: string;
+            from: string;
+            until: string;
+            bu: string;
+            location: string;
+            taxUses?: string[];
+            contributionUses?: string[];
+        };
+        BonusResponsibility: {
+            appointment: string;
+            authority: string;
+            assignment: string;
+            region: string;
+            uses?: string[];
+        };
+        BonusStatement: {
+            instance: string;
+            person: string;
+            period: string;
+            month: string;
+            previous: string;
+            adoptedTax: string;
+            adoptedContribution: string;
+            taxHead: string;
+            contributionHead: string;
+            taxOriginal: string;
+            contributionOriginal: string;
+            withholding: components["schemas"]["BonusResponsibility"];
+            contribution: components["schemas"]["BonusResponsibility"];
+            before?: components["schemas"]["BonusEarning"][];
+            after?: components["schemas"]["BonusEarning"][];
+            previousSegments?: components["schemas"]["BonusSegment"][];
+            segments?: components["schemas"]["BonusSegment"][];
+            grossCents: number;
+        };
+        BonusPeriod: {
+            /** Format: uuid */
+            periodId: string;
+        };
+        BonusStatementResult: {
+            facts: components["schemas"]["BonusStatement"];
+            digest: string;
         };
         BonusBasis: {
             hrServiceSources?: components["schemas"]["BonusServiceOriginal"][];
@@ -36423,6 +36537,43 @@ export interface operations {
             };
         };
     };
+    checkBonusRevision: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BonusCommand"];
+            };
+        };
+        responses: {
+            /** @description 拟更正或撤回后的单发核对清单 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BonusStatementResult"];
+                };
+            };
+            /** @description 办理失败 */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     previewBonusBasis: {
         parameters: {
             query?: never;
@@ -40944,6 +41095,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SettlementView"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    checkBonusSettlement: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                assignmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BonusPeriod"];
+            };
+        };
+        responses: {
+            /** @description 单发核对清单 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BonusStatementResult"];
                 };
             };
             /** @description Unavailable */

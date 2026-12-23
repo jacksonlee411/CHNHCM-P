@@ -1522,3 +1522,104 @@ func TestContributionHistory135(t *testing.T) {
 		return e
 	})
 }
+
+// The non-designated post queues first, so its rejection cannot be
+// explained by the other request having collected the obligation already.
+func TestContributionTwoPosts327(t *testing.T) {
+	c := newContributionCase(t)
+	c.setup(false)
+	v, month := c.people[0], "2025-07"
+	if len(v.jobs) != 2 {
+		t.Fatal("缺少兼岗")
+	}
+	c.determine(v, month, "")
+	initial := c.quote(v, month)
+	for _, l := range initial.Lines {
+		if l.Kind != "injury" {
+			c.evidence(v, month, l.Kind, 0, p.Source{})
+		}
+	}
+	q := c.quote(v, month)
+	if q.Obligation.Assignment != v.jobs[0] || q.Obligation.AmountCents != 155000 {
+		t.Fatal("指定承担岗或个人应缴不符")
+	}
+	first, second := apply135(q), apply135(q)
+	first.Assignment = v.jobs[1]
+	if first.Proposal == second.Proposal || first.Result == second.Result || first.PayLine == second.PayLine || first.ProposalVersion == second.ProposalVersion {
+		t.Fatal("两笔请求必须各自独立")
+	}
+	db := c.h.f
+	barrier, e := db.admin.Begin(db.ctx)
+	must(t, e)
+	type reply struct {
+		result p.AllocationResult
+		err    error
+	}
+	work := func(in p.ApplyRequest) (uint32, <-chan reply) {
+		tx, e := db.runtime.Pool.Begin(db.ctx)
+		must(t, e)
+		pid := tx.Conn().PgConn().PID()
+		done := make(chan reply, 1)
+		go func() {
+			defer close(done)
+			defer tx.Rollback(db.ctx)
+			result, err := c.s.ReserveAndApply(dbtx.With(db.ctx, tx), in)
+			if err == nil {
+				err = tx.Commit(db.ctx)
+			}
+			done <- reply{result, err}
+		}()
+		return pid, done
+	}
+	var a, b <-chan reply
+	defer func() {
+		_ = barrier.Rollback(db.ctx)
+		if a != nil {
+			<-a
+		}
+		if b != nil {
+			<-b
+		}
+	}()
+	key := "contribution/" + db.instance + "/" + v.person + "/" + month
+	must(t, dbtx.Lock(dbtx.With(db.ctx, barrier), key))
+	waits := func(pid, holder uint32) {
+		t.Helper()
+		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
+			if db.scalar("SELECT count(*) FROM pg_stat_activity WHERE pid=$1::int AND $2::int=ANY(pg_blocking_pids(pid))", pid, holder) == 1 {
+				return
+			}
+			time.Sleep(time.Millisecond * 10)
+		}
+		t.Fatalf("未观察到实际等待 %d 等 %d", pid, holder)
+	}
+	var one, two uint32
+	one, a = work(first)
+	waits(one, barrier.Conn().PgConn().PID())
+	two, b = work(second)
+	waits(two, one)
+	must(t, barrier.Rollback(db.ctx))
+	loser, winner := <-a, <-b
+	var fault *f.Fault
+	if !errors.As(loser.err, &fault) || fault.Status != 409 || !reflect.ValueOf(loser.result).IsZero() {
+		t.Fatal("非承担岗争扣未被拒绝", loser.err)
+	}
+	must(t, winner.err)
+	if winner.result.Result != second.Result || winner.result.DeltaCents != 155000 || len(winner.result.Lines) != 4 {
+		t.Fatal("原承担岗未按原义务扣收")
+	}
+	for _, name := range []string{"deduction", "settlement_outbox", "regular_adoption"} {
+		if db.scalar("SELECT count(*) FROM contribution."+name+" WHERE instance_id=$1 AND result_id=$2", db.instance, first.Result) != 0 ||
+			db.scalar("SELECT count(*) FROM contribution."+name+" WHERE instance_id=$1 AND result_id=$2", db.instance, second.Result) != 1 {
+			t.Fatal("重复或遗漏", name)
+		}
+	}
+	if db.scalar("SELECT count(*) FROM contribution.regular_adoption WHERE instance_id=$1 AND assignment_id=$2 AND revision=$3 AND proposal_id=$4 AND pay_line=$5 AND result_id=$6", db.instance, second.Assignment, q.Obligation.Revision, second.Proposal, second.PayLine, second.Result) != 1 ||
+		db.scalar("SELECT count(*) FROM contribution.collection WHERE instance_id=$1 AND movement_id=$2", db.instance, first.Result) != 0 ||
+		db.scalar("SELECT count(*) FROM contribution.collection WHERE instance_id=$1 AND movement_id=$2 AND source_line=$3", db.instance, second.Result, second.PayLine) != 4 ||
+		db.scalar("SELECT count(*) FROM contribution.adoption_line WHERE instance_id=$1 AND result_id=$2 AND allocation_id IS NOT NULL", db.instance, second.Result) != 4 ||
+		db.scalar("SELECT count(*) FROM contribution.adoption_line WHERE instance_id=$1 AND result_id=$2 AND allocation_id IS NULL", db.instance, second.Result) != 1 {
+		t.Fatal("参缴采用或收款行不唯一")
+	}
+	t.Logf("同一义务 %s，兼岗事务 %d 先排队被拒，原岗事务 %d 扣 1550 元，4 项明细，唯一采用与事件", q.Obligation.Revision, one, two)
+}

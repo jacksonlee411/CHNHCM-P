@@ -69,6 +69,9 @@ func (s *Store) settlementSourcesChanged(ctx context.Context, u *unit, v p.Settl
 	if err != nil {
 		return false, err
 	}
+	if v.BonusOnly && v.ID != v.Candidate {
+		return false, s.checkBonusExecution(ctx, u, v)
+	}
 	if link.proposal != "" && v.ID != v.Candidate {
 		return membershipChanged, s.checkExecution(ctx, u, v)
 	}
@@ -269,7 +272,15 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 		if e != nil {
 			return e
 		}
-		out.CanPrepareBonus, e = s.canPrepareSettlement(ctx, u, term.Person, p.PayPeriod{ID: period, Month: out.Month}, head, true)
+		if s.BonusEdition != 0 {
+			out.CanCheckBonus, e = s.canPrepareSettlement(ctx, u, term.Person, p.PayPeriod{ID: period, Month: out.Month}, head, true)
+			if e == nil && out.CanCheckBonus {
+				probe := *u
+				probe.bonusCheck = &bonusCheck{}
+				_, issue := s.snapshot(ctx, &probe, term.Person, out.Month, period, head, false, true)
+				out.CanPrepareBonus, e = settlementActionAvailable(issue)
+			}
+		}
 		if e != nil {
 			return e
 		}
@@ -338,7 +349,13 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 					}
 				}
 				if v.CanCancel && sourcesVisible && !v.NeedsRecalculation && head.ID == v.Previous && (link.proposal != "" || v.BonusOnly) {
-					v.CanConfirm, e = settlementActionAvailable(s.authorizeSettlementTrials(ctx, u, head.Trials, link.proposal == ""))
+					if v.BonusOnly {
+						if out.CanCheckBonus {
+							v.CanConfirm, e = settlementActionAvailable(s.authorizeSettlementCommand(ctx, u, v, "confirm"))
+						}
+					} else {
+						v.CanConfirm, e = settlementActionAvailable(s.authorizeSettlementTrials(ctx, u, head.Trials, link.proposal == ""))
+					}
 					if e != nil {
 						return e
 					}
@@ -515,6 +532,40 @@ func (s *Store) PublishPayslip(ctx context.Context, cred f.Credentials, id, key 
 }
 
 // WithResult projects an authorized, sealed source into a downstream command.
+// Collection and cost posting can refer to any earlier paid or posted
+// assignment in this person-period. Lock the series first, then check the
+// full original scope once for each distinct trial, including later heads.
+func (s *Store) authorizeFulfillmentHistory(ctx context.Context, u *unit, v p.Settlement) error {
+	rows, err := u.tx.Query(ctx, "SELECT payroll.sealed_original_result(instance_id,id) FROM payroll.sealed_result WHERE instance_id=$1 AND person_id=$2 AND period_id=$3 AND id<>$4 ORDER BY ordinal", s.Instance, v.Person, v.Period, v.ID)
+	if err != nil {
+		return err
+	}
+	originals, err := pgx.CollectRows(rows, pgx.RowTo[p.Settlement])
+	if err != nil {
+		return err
+	}
+	seen := map[string]bool{}
+	for _, t := range v.Trials {
+		seen[t.ID] = true
+	}
+	var trials []p.Trial
+	for _, r := range originals {
+		if len(r.Trials) == 0 || r.Person != v.Person || r.Period != v.Period {
+			return conflict("工资历史原件不完整")
+		}
+		for _, t := range r.Trials {
+			if t.ID == "" {
+				return conflict("工资历史试算原件不完整")
+			}
+			if !seen[t.ID] {
+				seen[t.ID] = true
+				trials = append(trials, t)
+			}
+		}
+	}
+	return s.authorizeSettlementTrials(ctx, u, trials, false)
+}
+
 // Submission of new payment and cost instructions requires the current head.
 // Reconciliation of an already sent instruction always uses its original ID.
 func (s *Store) WithResult(ctx context.Context, cred f.Credentials, id, action string, use p.ResultUse, fn func(context.Context, string, p.Settlement, bool, func() error) error) error {
@@ -534,6 +585,9 @@ func (s *Store) WithResult(ctx context.Context, cred f.Credentials, id, action s
 		if e != nil {
 			return e
 		}
+		if e = s.authorizeFulfillmentHistory(ctx, u, v); e != nil {
+			return e
+		}
 		current := true
 		if use == p.CurrentResult {
 			head, e := s.settlementHead(ctx, u, v.Person, v.Period)
@@ -544,7 +598,7 @@ func (s *Store) WithResult(ctx context.Context, cred f.Credentials, id, action s
 		}
 		// Pass the guard through the authenticated receipt lookup. Only a new
 		// instruction checks current evidence, under the same transaction.
-		return fn(ctx, u.subject, v, current, func() error { return s.checkExecution(ctx, u, v) })
+		return fn(ctx, u.subject, v, current, func() error { return s.checkNewInstruction(ctx, u, v, action) })
 	})
 }
 

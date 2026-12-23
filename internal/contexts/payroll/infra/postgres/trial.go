@@ -435,7 +435,11 @@ func (s *Store) calculateTrial(ctx context.Context, u *unit, id, periodID, key s
 		if e != nil {
 			return e
 		}
-		bonus, e := s.bonusLines(ctx, u, grants, members)
+		current, e := s.consumableBonuses(ctx, u, grants)
+		if e != nil {
+			return e
+		}
+		bonus, e := s.bonusLines(ctx, u, current, members)
 		if e != nil {
 			return e
 		}

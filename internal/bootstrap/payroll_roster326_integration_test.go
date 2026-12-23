@@ -200,6 +200,11 @@ func (x *payrollCase) explainRoster326(t *testing.T, m *queryManager, tr *trace3
 }
 
 func visits326(t *testing.T, rows pgx.Rows, table string) float64 {
+	v, _, _ := planAccess326(t, rows, table)
+	return v
+}
+
+func planAccess326(t *testing.T, rows pgx.Rows, table string) (visits, tuples float64, loops int) {
 	t.Helper()
 	type node struct {
 		Kind     string  `json:"Node Type"`
@@ -222,19 +227,20 @@ func visits326(t *testing.T, rows pgx.Rows, table string) float64 {
 		t.Fatal("计划数", table, len(explain))
 	}
 	t.Logf("plan elapsed_ms=%.3f", explain[0].MS)
-	visits := 0.0
 	var walk func(node)
 	walk = func(v node) {
 		t.Logf("plan %s table=%s rows=%.2f loops=%d hit=%d read=%d", v.Kind, v.Table, v.Rows, v.Loops, v.Hits, v.Reads)
 		if v.Table == table || table == "query_target" && v.Index == "query_target_pkey" {
 			visits += float64(v.Loops) * max(1.0, v.Rows+v.Filtered)
+			tuples += float64(v.Loops) * (v.Rows + v.Filtered)
+			loops += v.Loops
 		}
 		for _, c := range v.Children {
 			walk(c)
 		}
 	}
 	walk(explain[0].Root)
-	return visits
+	return
 }
 
 type commit326 struct{}

@@ -138,6 +138,9 @@ func TestRegularPayrollSingle7400(t *testing.T) { runRegularPayrollJoint(t, join
 
 func TestRegularPayrollUnchanged10000(t *testing.T) { runRegularPayrollJoint(t, jointUnchanged10000) }
 
+func TestRegularLockOrder327(t *testing.T)        { runRegularPayrollJoint(t, jointLock327) }
+func TestRegularTwoPostLockOrder327(t *testing.T) { runRegularPayrollJoint(t, jointTwoLock327) }
+
 type regularJointSample int
 
 const (
@@ -159,11 +162,13 @@ const (
 	jointNewPayer
 	jointBenefit
 	jointHandoff
+	jointLock327
+	jointTwoLock327
 )
 
 func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 	name := "甲常规净薪"
-	if sample == jointSingle7400 {
+	if sample == jointSingle7400 || sample == jointLock327 {
 		name = "乙常规净薪"
 	}
 	runRegularEmployer(t, sample, jointPayrollNamed(t, name), nil)
@@ -172,6 +177,12 @@ func runRegularPayrollJoint(t *testing.T, sample regularJointSample) {
 // For the transfer control the second call keeps the same person, database and
 // July facts. Only the compensation plan and enterprise settings are shared.
 func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase, transfer *regularTransfer326) {
+	lockProbe := sample == jointLock327 || sample == jointTwoLock327
+	if sample == jointLock327 {
+		sample = jointSingle7400
+	} else if sample == jointTwoLock327 {
+		sample = jointUnchanged10000
+	}
 	unpaidPension, single := sample == jointPensionUnpaid, sample == jointSingle7400
 	reprice := single || sample == jointUnchanged10000
 	nextEmployer := transfer != nil && transfer.management != nil
@@ -214,7 +225,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 		x.b.call("POST", path, planBody{"expectedVersion": version, "row": planBody{"id": id(), "role": "payroll", "kind": "declaration", "basis": "合成第二付款方", "from": "2024-01-01"}}, id(), 200)
 		secondGroup = x.b.call("POST", payrollAPI+"/groups", planBody{"from": "2024-01-01", "code": "SECOND", "name": "第二付款方组", "employerId": secondPayer, "basis": "CALENDAR", "payDay": 25}, id(), 200)
 		side.membership(secondGroup, sideFrom, "兼岗第二付款方", "")
-	} else if sample == jointStandard || sample == jointTransfer {
+	} else if sample == jointStandard || sample == jointTransfer || sample == jointUnchanged10000 {
 		secondPayer = x.sample.entity
 		secondGroup = x.b.call("POST", payrollAPI+"/groups", planBody{"from": "2024-01-01", "code": "SECOND" + suffix, "name": "兼岗薪资组" + suffix, "employerId": secondPayer, "basis": "CALENDAR", "payDay": 25}, id(), 200)
 		side.membership(secondGroup, sideFrom, "兼岗独立薪资组", "")
@@ -1074,7 +1085,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 					t.Fatal("日历应分别归组且属于同一工资期间")
 				}
 				t.Log("两组日历", month, calendar["id"], other["id"])
-				if sample == jointStandard && db.scalar("SELECT count(*) FROM payroll.member_calendar WHERE instance_id=$1 AND group_id IN ($2,$3)", db.instance, x.group["id"], secondGroup["id"]) != 2*(i+1) {
+				if (sample == jointStandard || sample == jointUnchanged10000) && db.scalar("SELECT count(*) FROM payroll.member_calendar WHERE instance_id=$1 AND group_id IN ($2,$3)", db.instance, x.group["id"], secondGroup["id"]) != 2*(i+1) {
 					t.Fatal("每个薪资组每月必须各有一本日历")
 				}
 			}
@@ -1684,6 +1695,11 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 		prepareKey := id()
 		prepare := func() (p.Settlement, error) {
 			return store.SettlementAction(db.ctx, cred, x.id, "prepare", prepareKey, p.SettlementCommand{Period: period, Proposal: proposal.ID, Revision: proposal.Revision, Assessment: ref.ID, Member: ref.Member})
+		}
+		if lockProbe {
+			in := p.SettlementCommand{Period: period, Proposal: proposal.ID, Revision: proposal.Revision, Assessment: ref.ID, Member: ref.Member}
+			x.order327(clerk, "/api/v1/"+taxPath, payloadTax, in, posts, manager, secondGroup)
+			return
 		}
 		if sample == jointProofSwap {
 			row := pensionProof.SourceValue
@@ -2493,7 +2509,40 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			}
 		}
 		var v p.Settlement
-		if sample == jointStandard && n == 1 {
+
+		if sample == jointStandard && n == 0 {
+			rival, e2 := store.SettlementAction(db.ctx, cred, x.id, "prepare", id(), p.SettlementCommand{Period: period, Proposal: proposal.ID, Revision: proposal.Revision, Assessment: ref.ID, Member: ref.Member})
+			must(t, e2)
+			if !f.ValidID(rival.ID) || rival.ID == candidate.ID {
+				t.Fatal("争封必须有两份独立候选")
+			}
+			other := id()
+			if other == key {
+				t.Fatal("same key")
+			}
+			var loser p.Settlement
+			var secondErr error
+			cred := credentials(sealer)
+			x.contend327("payroll.settlement_receipt",
+				func() { v, e = seal() },
+				func() {
+					loser, secondErr = store.SettlementAction(db.ctx, cred, x.id, "confirm", other, p.SettlementCommand{Period: period, Candidate: rival.ID})
+				}, "payroll/settle/"+db.instance+"/"+person+"/"+period)
+			must(t, e)
+			var fault *f.Fault
+			if !f.ValidID(v.ID) || !errors.As(secondErr, &fault) || fault.Status != 409 || fault.Code != "M10_CONFLICT" || !reflect.DeepEqual(loser, p.Settlement{}) {
+				t.Fatal("D327 invalid loser", secondErr)
+			}
+			if db.scalar("SELECT count(*) FROM payroll.sealed_result WHERE instance_id=$1 AND candidate_id=$2", db.instance, candidate.ID) != 1 ||
+				db.scalar("SELECT count(*) FROM payroll.sealed_result WHERE instance_id=$1 AND candidate_id=$2", db.instance, rival.ID) != 0 ||
+				db.scalar("SELECT count(*) FROM tax.promise WHERE instance_id=$1", db.instance) != 1 ||
+				db.scalar("SELECT count(*) FROM contribution.deduction WHERE instance_id=$1", db.instance) != 1 ||
+				db.scalar("SELECT count(*) FROM payroll.settlement_receipt WHERE instance_id=$1 AND request_id=$2", db.instance, other) != 0 ||
+				db.scalar("SELECT count(*) FROM payroll.settlement_receipt WHERE instance_id=$1 AND request_id=$2", db.instance, key) != 1 {
+				t.Fatal("D327 seal receipt mismatch")
+			}
+			t.Log("D327 seal", key, v.ID, candidate.ID, rival.ID, other, "409 M10_CONFLICT", "1 result")
+		} else if sample == jointStandard && n == 1 {
 			baseline := x.ledger("")
 			denied, err := x.order326(manager, sealGrant, seal, true)
 			var fault *f.Fault
@@ -3488,7 +3537,45 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			request := c.DetermineRequest{RequestID: id(), Assignment: x.id, Month: m, Expected: saved.Quote.Obligation.Revision, Enrollments: enrollments}
 			var updated c.ContributionView
 			path := "contribution/assignments/" + x.id + "/assessment?month=" + m
-			httpRegular(clerk, path, request.RequestID, request, &updated, 200)
+
+			other := request
+			other.RequestID = id()
+			if other.RequestID == request.RequestID {
+				t.Fatal("same key")
+			}
+			post := func(input c.DetermineRequest) *http.Request {
+				raw, err := json.Marshal(input)
+				must(t, err)
+				r := httptest.NewRequest("POST", "/api/v1/"+path, bytes.NewReader(raw))
+				for _, cookie := range clerk.client.Jar.Cookies(origin) {
+					r.AddCookie(cookie)
+				}
+				r.Header.Set("X-CHNHCM-Request-ID", id())
+				r.Header.Set("X-CSRF-Token", clerk.csrf)
+				r.Header.Set("Content-Type", "application/json")
+				r.Header.Set("Idempotency-Key", input.RequestID)
+				return r
+			}
+			first, second := post(request), post(other)
+			a1, a2 := httptest.NewRecorder(), httptest.NewRecorder()
+			x.contend327("contribution.command_receipt", func() { mux.ServeHTTP(a1, first) }, func() { mux.ServeHTTP(a2, second) }, "contribution/"+db.instance+"/"+person+"/"+m)
+			if a1.Code != 200 || a2.Code != 409 {
+				t.Fatal("D327 assessment codes", m, a1.Code, a2.Code)
+			}
+			must(t, json.Unmarshal(a1.Body.Bytes(), &updated))
+			var rejection f.Fault
+			must(t, json.Unmarshal(a2.Body.Bytes(), &rejection))
+			var denied c.ContributionView
+			must(t, json.Unmarshal(a2.Body.Bytes(), &denied))
+			if rejection.Code != "CONTRIBUTION_CHANGED" || !reflect.DeepEqual(denied, c.ContributionView{}) {
+				t.Fatal("D327 assessment rejection", rejection.Code)
+			}
+			if db.scalar("SELECT count(*) FROM contribution.obligation WHERE instance_id=$1 AND previous_revision=$2", db.instance, request.Expected) != 1 ||
+				db.scalar("SELECT count(*) FROM contribution.command_receipt WHERE instance_id=$1 AND request_id=$2", db.instance, other.RequestID) != 0 ||
+				db.scalar("SELECT count(*) FROM contribution.command_receipt WHERE instance_id=$1 AND request_id=$2 AND revision=$3", db.instance, request.RequestID, updated.Revision) != 1 {
+				t.Fatal("D327 assessment receipt mismatch", m)
+			}
+			t.Log("D327 reassess", m, request.RequestID, updated.Revision, other.RequestID, "409 CONTRIBUTION_CHANGED", "1 successor")
 			var again c.ContributionView
 			httpRegular(clerk, path, request.RequestID, request, &again, 200)
 			if updated.Revision == request.Expected || !f.ValidID(updated.Revision) || updated.Revision != again.Revision || len(updated.Items) != 5 {

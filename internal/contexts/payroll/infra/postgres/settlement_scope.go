@@ -36,6 +36,14 @@ func (s *Store) requireSettlementScope(ctx context.Context, u *unit, action stri
 
 // Reading and processing a wage by group both require a complete original.
 func (s *Store) originalGroupPermit(ctx context.Context, u *unit, action string, v p.Settlement, t p.Trial) (bool, error) {
+	known, e := s.originalGroupComplete(ctx, u, v, t)
+	if e != nil || !known {
+		return false, e
+	}
+	return u.permitsOriginalFacts(ctx, action, t, t.Attributions)
+}
+
+func (s *Store) originalGroupComplete(ctx context.Context, u *unit, v p.Settlement, t p.Trial) (bool, error) {
 	regular := slices.DeleteFunc(slices.Clone(t.Attributions), func(p p.AttributionSegment) bool { return p.BonusGrant != "" })
 	evidence := slices.Clone(regular)
 	bonuses := map[string][]p.AttributionSegment{}
@@ -87,7 +95,7 @@ func (s *Store) originalGroupPermit(ctx context.Context, u *unit, action string,
 			}
 		}
 	}
-	return u.permitsOriginalFacts(ctx, action, t, t.Attributions)
+	return true, nil
 }
 
 // Separate bonus payments can carry forward regular wages while recording a
@@ -126,6 +134,30 @@ func (s *Store) regularTrialOrigin(ctx context.Context, u *unit, v p.Settlement,
 }
 
 func (s *Store) authorizeSettlementCommand(ctx context.Context, u *unit, v p.Settlement, action string) error {
+	var previous p.Settlement
+	if v.BonusOnly {
+		if v.Previous != "" {
+			var e error
+			previous, e = s.previousSettlement(ctx, u, v)
+			if e != nil {
+				return e
+			}
+		}
+		if u.action == "settlement" {
+			ids := make([]string, 0, len(v.Trials)+len(previous.Trials))
+			for _, w := range []p.Settlement{v, previous} {
+				for _, t := range w.Trials {
+					ids = append(ids, t.Assignment)
+				}
+			}
+			slices.Sort(ids)
+			for _, id := range slices.Compact(ids) {
+				if e := tryBonusLock(ctx, u, "base-pay/term/"+s.Instance+"/"+id, false); e != nil {
+					return e
+				}
+			}
+		}
+	}
 	link, err := s.regularLink(ctx, u, v.Candidate)
 	if err != nil {
 		return err
@@ -133,6 +165,18 @@ func (s *Store) authorizeSettlementCommand(ctx context.Context, u *unit, v p.Set
 	run := action == "prepare" || link.proposal == ""
 	if err := s.authorizeSettlement(ctx, u, v, run, run && action != "cancel"); err != nil {
 		return err
+	}
+	if v.BonusOnly {
+		if action != "cancel" {
+			if err := u.requireSeparateAccess(ctx); err != nil {
+				return err
+			}
+		}
+		if v.Previous != "" {
+			if err = s.requireSettlementScope(ctx, u, "seal", previous); err != nil {
+				return err
+			}
+		}
 	}
 	return s.requireSettlementScope(ctx, u, "seal", v)
 }
@@ -144,8 +188,21 @@ func (s *Store) requirePreparation(ctx context.Context, u *unit, month string, p
 	if err != nil {
 		return err
 	}
-	if err := s.authorizeSettlementTrials(ctx, u, prior.Trials, true); err != nil {
+	// Preflight the original read and run duties before loading new
+	// sources. A regular preparation then locks old and candidate terms
+	// together and rechecks the original before making any adoption.
+	if err := s.authorizeTrialScope(ctx, u, prior.Trials, true, bonusOnly); err != nil {
 		return err
+	}
+	if bonusOnly {
+		if err := u.requireSeparateAccess(ctx); err != nil {
+			return err
+		}
+		if prior.ID != "" && !enterprise {
+			if err := s.requireSettlementScope(ctx, u, "seal", prior); err != nil {
+				return err
+			}
+		}
 	}
 	covered, bonusChanged := false, false
 	for _, id := range ids {
@@ -178,7 +235,7 @@ func (s *Store) requirePreparation(ctx context.Context, u *unit, month string, p
 	if !enterprise && !covered {
 		return forbidden()
 	}
-	if bonusOnly && !bonusChanged {
+	if bonusOnly && !bonusChanged && !prior.BonusOnly {
 		return conflict(noPendingBonus)
 	}
 	return nil
@@ -223,18 +280,13 @@ func (s *Store) checkBonusPreparation(ctx context.Context, u *unit, id string, p
 		}
 	}
 	kept := bonusRevisions(retained.Lines)
+	permitted := map[string]bool{}
 	for _, grant := range grants {
 		if _, ok := kept[grant.ID]; ok || grant.Assignment != id {
 			continue
 		}
-		include, err := s.payableBonus(ctx, u, grant)
-		if err != nil {
-			return false, false, err
-		}
-		if !include {
-			continue
-		}
-		if !enterprise {
+		if !enterprise && !permitted[grant.Effective] {
+			permitted[grant.Effective] = true
 			day, err := time.Parse(time.DateOnly, grant.Effective)
 			if err != nil {
 				return false, false, err

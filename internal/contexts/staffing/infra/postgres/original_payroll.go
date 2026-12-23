@@ -98,3 +98,31 @@ func (s *Store) OriginalPayrollPeriods(ctx context.Context, person, assignment, 
 	}
 	return segments, nil
 }
+
+// A subsequent exit changes the end of the term. Only omit that publication
+// for a day still covered by the identical placement in its direct predecessor.
+// Corrections of the assignment itself always change the award reference.
+func (s *Store) BonusDaySource(ctx context.Context, post st.PayAssignment, day string) (string, error) {
+	if !post.Active || post.Cancelled || post.Source == "" {
+		return "", st.PayAssignmentDenied
+	}
+	if post.Until == "" || day >= post.Until {
+		return post.Source, nil
+	}
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return "", err
+	}
+	var source string
+	err = tx.QueryRow(ctx, `SELECT CASE WHEN a.kind IN ('Leave','EndAssignment') AND EXISTS(
+ SELECT FROM staffing.assignment_placement_details d
+ JOIN staffing.assignment_placement_details p USING(instance_id,assignment_id)
+ WHERE d.instance_id=h.instance_id AND d.assignment_id=h.assignment_id
+ AND d.version=h.version AND p.version=h.previous AND d.period @> $4::date AND p.period @> $4::date
+ AND (d.department_id,d.job_id,d.location_id,d.published_grade) IS NOT DISTINCT FROM
+     (p.department_id,p.job_id,p.location_id,p.published_grade))
+ THEN h.previous ELSE h.version END::text
+ FROM staffing.assignment_source h JOIN staffing.employment_action a ON (a.instance_id,a.id)=(h.instance_id,h.action_id)
+ WHERE h.instance_id=$1 AND h.assignment_id=$2 AND h.version=$3`, s.Instance, post.Assignment, post.Source, day).Scan(&source)
+	return source, err
+}

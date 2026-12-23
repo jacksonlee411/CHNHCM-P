@@ -38,7 +38,7 @@ export function operationKind(action: Operation['action']) {
   return action === 'prepare' || action === 'cancel' ? 'candidate' : 'result';
 }
 
-export async function settle(scope: PeriodScope, csrf: string, op: Operation, requestId: string) {
+export async function settle(scope: PeriodScope, csrf: string, op: Operation, requestId: string, bonus = false) {
   const header = { 'X-CSRF-Token': csrf, 'Idempotency-Key': requestId };
   const { assignmentId, periodId, personId } = scope;
   const result = op.action === 'reverse'
@@ -46,6 +46,16 @@ export async function settle(scope: PeriodScope, csrf: string, op: Operation, re
       params: { path: { resultId: op.resultId }, header }, body: op.body,
     }))
     : unwrap(await api.POST(routes[op.action], { params: { path: { assignmentId }, header }, body: op.body }));
+  if (bonus) {
+    if (op.action === 'reverse' || !result.bonusOnly || result.regular || !result.id ||
+        !result.personId || (personId && result.personId !== personId) || result.periodId !== periodId ||
+        (op.action === 'prepare' && (op.body.bonusOnly !== true || result.state !== 'PENDING')) ||
+        (op.action === 'cancel' && (result.id !== op.body.candidateId || result.state !== 'CANCELLED')) ||
+        (op.action === 'confirm' && (result.candidateId !== op.body.candidateId || result.state !== 'SEALED')))
+      throw Error('无法核对原单发工资，请查原请求。');
+    return { requestId, action: op.action, personId: result.personId, periodId, month: result.month, assignmentId,
+      original: { kind: operationKind(op.action), id: result.id, revision: result.id } };
+  }
   if (!result.id || !result.regular || result.periodId !== periodId || (personId && result.personId !== personId) ||
       (op.action === 'reverse' && result.regular.reverses !== op.resultId) ||
       (op.action === 'cancel' && result.id !== op.body.candidateId) ||

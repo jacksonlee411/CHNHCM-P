@@ -102,8 +102,8 @@ func TestGroupSettlementLegacyBonus223(t *testing.T) {
 	x.memberCalendar(b, "2027-08", "", "", "")
 	previous := first["trials"].([]any)[0].(planBody)["attributions"].([]any)[0].(planBody)["membershipRevision"].(string)
 	x.membership(b, "2027-08-01", "单发奖金归乙", previous)
-	x.assess226("2027-08", "35000", "0")
-	m := x.newPeriodClerk("payroll.read", "payroll.run", "bonus.read")
+	x.issueBonus223(period, x.id, 3500000)
+	m := x.newPeriodClerk("payroll.read", "payroll.run", "bonus.read", "bonus.performance", "tax.assess", "contribution.assess")
 	seal := m.payrollRole("单发封存", "payroll.seal")
 	publish := m.payrollRole("单发工资单", "payroll.publish")
 	aGrant := m.groupDuty(seal, nil, x.group)
@@ -167,7 +167,7 @@ func TestGroupSettlementLegacyFirstBonus223(t *testing.T) {
 	x.declare226(x.sample.entity, "withholding")
 	x.declare226(x.sample.entity, "contribution")
 	grant := x.settlementBonus223()
-	x.assess226("2027-08", "20000", "0")
+	x.issueBonus223(period, x.id, 2000000)
 	prefix := x.term + "/settlement/"
 	current := x.b.call("POST", prefix+"prepare", planBody{"periodId": period, "bonusOnly": true}, f.NewID(), 200)
 	// An unsealed separate bonus has its own retained trial. Its
@@ -210,7 +210,7 @@ func TestGroupSettlementLegacyFirstBonus223(t *testing.T) {
 	if len(lines) != 1 || lines[0].Bonus == nil || lines[0].Bonus.ID != grant["grantId"] || lines[0].Member == nil || lines[0].Member.Percent != "100" {
 		t.Fatal("按授予日的一份完整奖金原行核对旧件", old.ID)
 	}
-	m := x.newPeriodClerk("bonus.read")
+	m := x.newPeriodClerk("bonus.read", "bonus.performance", "tax.assess", "contribution.assess")
 	view := x.term + "/settlement?periodId=" + period
 	m.groupDuty(m.payrollRole("本组奖金原件", "payroll.read"), nil, x.group)
 	read := settlementRow(m.clerk, view, "candidates", old.ID)
@@ -249,7 +249,7 @@ func TestPayrollSeparateBonusRetainsOtherPost129(t *testing.T) {
 	regular := x.b.call("POST", prefix+"prepare", planBody{"periodId": period}, f.NewID(), 200)
 	x.importPriorPublication(regular["id"].(string))
 	x.settlementBonus223()
-	x.assess226("2027-08", "50000", "0")
+	x.issueBonus223(period, x.id, 5000000)
 	ordinary := side.run(period, f.NewID())
 	single := x.b.call("POST", prefix+"prepare", planBody{"periodId": period, "bonusOnly": true}, f.NewID(), 200)
 	if single["grossCents"] != 5000000.0 || len(single["trials"].([]any)) != 2 {
@@ -287,7 +287,7 @@ func TestPayrollBonusGrantDay321(t *testing.T) {
 			regular := x.b.call("POST", prefix+"prepare", planBody{"periodId": period}, f.NewID(), 200)
 			x.importPriorPublication(regular["id"].(string))
 			grant := side.settlementBonus223()
-			x.assess226("2027-08", "50000", "0")
+			x.issueBonus223(period, side.id, 5000000)
 			single := x.b.call("POST", prefix+"prepare", planBody{"periodId": period, "bonusOnly": true}, f.NewID(), 200)
 			var row planBody
 			for _, raw := range single["trials"].([]any) {
@@ -325,4 +325,10 @@ func TestPayrollBonusGrantDay321(t *testing.T) {
 			}
 		})
 	}
+}
+
+func (x *payrollCase) issueBonus223(period, assignment string, cents int64) {
+	d := newOffices327(x, period, "2027-08", assignment)
+	check := d.statement(x.term+"/settlement/bonus-statement", planBody{"periodId": period}, cents)
+	d.issue(check, 1, 0, 0, 0)
 }

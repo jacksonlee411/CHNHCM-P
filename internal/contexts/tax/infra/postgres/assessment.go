@@ -100,19 +100,16 @@ func (s *Store) Confirm(ctx context.Context, person, assignment, month, subject,
 	if !errors.Is(e, pgx.ErrNoRows) {
 		return out, e
 	}
-	if e = dbtx.Lock(ctx, "tax/deductions/"+s.Instance+"/"+person); e != nil {
+	if allowed, err := s.CheckSeparate(ctx, person, month); err != nil {
+		return out, err
+	} else if !allowed {
+		return out, pending()
+	}
+	var used bool
+	if e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM tax.command_receipt WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3)", s.Instance, subject, key).Scan(&used); e != nil {
 		return out, e
 	}
-	var regular bool
-	e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM tax.regular_assessment a JOIN tax.assessment x USING(instance_id,revision)
- WHERE x.instance_id=$1 AND x.person_id=$2 AND x.month=$3) OR EXISTS(SELECT FROM tax.ledger l JOIN tax.opening o ON (o.instance_id,o.ledger_id)=(l.instance_id,l.id)
- WHERE l.instance_id=$1 AND l.person_id=$2 AND l.income_year=extract(year FROM $3::date)
- AND NOT EXISTS(SELECT FROM tax.source_record r WHERE r.instance_id=o.instance_id AND r.previous=o.revision))
- OR EXISTS(SELECT FROM tax.command_receipt WHERE instance_id=$1 AND subject_id=$4 AND request_id=$5)`, s.Instance, person, month+"-01", subject, key).Scan(&regular)
-	if e != nil {
-		return out, e
-	}
-	if regular {
+	if used {
 		return out, pending()
 	}
 	previous := ""

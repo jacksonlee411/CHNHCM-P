@@ -255,6 +255,8 @@ type Line struct {
 
 // HideSource removes the quantities and other operands from a response copy.
 // The complete line used by persistence and replay never calls this method.
+func (line Line) SourceRestricted() bool { return line.sourceRestricted }
+
 func (line *Line) HideSource() {
 	line.sourceRestricted = true
 	line.Time = nil

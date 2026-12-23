@@ -1,0 +1,198 @@
+//go:build integration
+
+package bootstrap_test
+
+import (
+	f "chnhcm.local/chnhcm/internal/foundation"
+	"context"
+	"github.com/jackc/pgx/v5"
+	"maps"
+	"strings"
+	"sync/atomic"
+	"time"
+)
+
+type bonusTrace327 struct {
+	trace326
+	feed                                                                                               atomic.Pointer[pgx.TraceQueryStartData]
+	reads, sets, rows, tax, fee                                                                        atomic.Int64
+	scopeWrites, scopeRows, scopeReads, scopeReceipts, monthly, periods, benefits, attendance, batches atomic.Int64
+	posts, rosterRows                                                                                  atomic.Int64
+}
+type bonusFeed327 struct{}
+type rosterFeed327 struct{}
+type bonusStart327 struct {
+	at         time.Time
+	calls, sql int64
+}
+
+func (tr *bonusTrace327) begin() bonusStart327 {
+	tr.feed.Store(nil)
+	tr.reads.Store(0)
+	tr.rows.Store(0)
+	tr.tax.Store(0)
+	tr.fee.Store(0)
+	tr.sets.Store(0)
+	for _, counter := range []*atomic.Int64{&tr.scopeWrites, &tr.scopeRows, &tr.scopeReads, &tr.scopeReceipts, &tr.monthly, &tr.periods, &tr.benefits, &tr.attendance, &tr.batches, &tr.posts, &tr.rosterRows} {
+		counter.Store(0)
+	}
+	return bonusStart327{time.Now(), tr.calls.Load(), tr.sql.Load()}
+}
+
+func (tr *bonusTrace327) TraceQueryStart(ctx context.Context, c *pgx.Conn, q pgx.TraceQueryStartData) context.Context {
+	if tr.observeSQL(q.SQL, q.Args) {
+		ctx = context.WithValue(ctx, rosterFeed327{}, true)
+	}
+	switch {
+	case strings.Contains(q.SQL, "coalesce(r.fact,compensation.bonus_original_grant(g))"):
+		tr.reads.Add(1)
+		q.Args = append([]any(nil), q.Args...)
+		tr.feed.Store(&q)
+		ctx = context.WithValue(ctx, bonusFeed327{}, true)
+	case strings.Contains(q.SQL, "FROM tax.bonus_source "):
+		tr.tax.Add(1)
+	case strings.Contains(q.SQL, "FROM contribution.bonus_source "):
+		tr.fee.Add(1)
+	case strings.HasPrefix(q.SQL, "SET LOCAL "):
+		tr.sets.Add(int64(strings.Count(strings.TrimRight(q.SQL, "; "), ";")))
+	}
+	return tr.trace326.TraceQueryStart(ctx, c, q)
+}
+func (tr *bonusTrace327) TraceQueryEnd(ctx context.Context, c *pgx.Conn, r pgx.TraceQueryEndData) {
+	if ctx.Value(rosterFeed327{}) != nil {
+		tr.rosterRows.Add(r.CommandTag.RowsAffected())
+	}
+	if ctx.Value(bonusFeed327{}) != nil {
+		tr.rows.Add(r.CommandTag.RowsAffected())
+	}
+	tr.trace326.TraceQueryEnd(ctx, c, r)
+}
+
+func (tr *bonusTrace327) check(x *payrollCase, start bonusStart327, n int, prior bool) {
+	t, h := x.t, x.f
+	t.Helper()
+	q := tr.feed.Load()
+	t.Logf("核对清单 行数=%d 有原工资=%v 驱动=%d SQL=%d 取授予=%d 返回=%d 查签发件=%d/%d 含探针耗时=%v", n, prior, tr.calls.Load()-start.calls, tr.sql.Load()-start.sql+tr.sets.Load(), tr.reads.Load(), tr.rows.Load(), tr.tax.Load(), tr.fee.Load(), time.Since(start.at))
+	if q == nil {
+		t.Fatal("缺少人月授予查询")
+	}
+	n = h.scalar("SELECT count(*) FROM compensation.bonus_grant WHERE instance_id=$1 AND person_id=$2 AND effective_date>=$3 AND effective_date<$4", q.Args...)
+	if tr.reads.Load() != 1 || tr.rows.Load() != int64(n) || tr.tax.Load() > 2 || tr.fee.Load() > 2 {
+		t.Fatal("超出人月授予或原件查询上限")
+	}
+	for _, name := range []string{"bonus_grant", "bonus_grant_revision"} {
+		limit := h.scalar("SELECT count(*) FROM compensation." + name)
+		rows, e := h.runtime.Pool.Query(h.ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+q.SQL, q.Args...)
+		must(t, e)
+		_, visits, loops := planAccess326(t, rows, name)
+		t.Log("授予访问", name, visits, "节点循环", loops, "表行", limit)
+		if loops > max(1, n) {
+			t.Fatal("授予探测超过人月授予笔数", name, loops, n)
+		}
+		if visits > float64(2*limit) {
+			t.Fatal("授予访问超过本表两倍", name, visits, limit)
+		}
+	}
+}
+
+// Add a real second person's grant in the same month. Only the isolated
+// account's base-pay scope is provisioned through the access test helper.
+func (x *payrollCase) otherBonus327(policy planBody) {
+	y := x.hireAt326(327, "2026-11-01", "")
+	y.pay = "/api/v1/compensation/assignments/" + y.id + "/base-pay"
+	y.f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT $1,$2,$3,unnest(ARRAY['read','history','first','adjust','correct','withdraw','use'])", y.f.instance, y.b.subject, y.id)
+	root := "/api/v1/assignments/" + y.id
+	term := y.b.call("GET", root+"?businessAt=2026-11-01", nil, "", 200)
+	if term["state"].(planBody)["grade"] == nil {
+		y.b.call("POST", root+"/grade-records", planBody{"businessDate": "2026-11-01", "expectedSourceVersion": term["sourceVersion"], "grade": y.grade, "notice": "第二位员工任用"}, f.NewID(), 200)
+	}
+	y.award("FIRST", "2026-11-01", "", nil)
+	p := maps.Clone(policy)
+	p["name"] = "同月其他人员专项"
+	w := y.bonusWorkbook(p)
+	for _, raw := range w.sheet()["lines"].([]any) {
+		line := raw.(planBody)
+		if line["personId"] != y.sample.person {
+			continue
+		}
+		w.freeze(line, y.id)
+		w.call(planBody{"action": "FUND", "amountCents": 100000, "reference": "同月无关人员"}, 200)
+		in := planBody{"action": "RESERVE", "lineId": line["id"], "expectedRoster": 2, "amountCents": 100000, "reason": "其他人员"}
+		w.call(in, 200)
+		in["action"], in["expectedAllocation"] = "GRANT", 1
+		w.call(in, 200)
+		return
+	}
+	x.t.Fatal("缺失同月无关授予")
+}
+
+type copyReview327 struct{}
+
+func (tr *bonusTrace327) TraceCopyFromStart(ctx context.Context, c *pgx.Conn, q pgx.TraceCopyFromStartData) context.Context {
+	tr.calls.Add(1)
+	tr.sql.Add(1)
+	if len(q.TableName) == 2 && q.TableName[0] == "payroll" && q.TableName[1] == "bonus_review_scope" {
+		tr.scopeWrites.Add(1)
+		return context.WithValue(ctx, copyReview327{}, true)
+	}
+	return ctx
+}
+func (tr *bonusTrace327) TraceCopyFromEnd(ctx context.Context, c *pgx.Conn, q pgx.TraceCopyFromEndData) {
+	if ctx.Value(copyReview327{}) != nil {
+		tr.scopeRows.Add(q.CommandTag.RowsAffected())
+	}
+}
+func (tr *bonusTrace327) TraceBatchStart(ctx context.Context, c *pgx.Conn, q pgx.TraceBatchStartData) context.Context {
+	tr.batches.Add(1)
+	return tr.trace326.TraceBatchStart(ctx, c, q)
+}
+func (tr *bonusTrace327) TraceBatchQuery(ctx context.Context, c *pgx.Conn, q pgx.TraceBatchQueryData) {
+	if tr.observeSQL(q.SQL, q.Args) {
+		tr.rosterRows.Add(q.CommandTag.RowsAffected())
+	}
+	tr.trace326.TraceBatchQuery(ctx, c, q)
+}
+func (tr *bonusTrace327) observeSQL(sql string, args []any) bool {
+	if strings.Contains(sql, "FROM payroll.bonus_review_scope o") {
+		tr.scopeReads.Add(1)
+	}
+	if strings.Contains(sql, "INSERT INTO payroll.settlement_receipt") && strings.Contains(sql, "FROM payroll.bonus_review_scope") {
+		tr.scopeReceipts.Add(1)
+	}
+	if strings.Contains(sql, "FROM payroll.membership_period") && strings.Contains(sql, "lower(period * daterange") {
+		tr.monthly.Add(1)
+	}
+	if strings.Contains(sql, "FROM compensation.award_period p JOIN compensation.award_delivery") {
+		if len(args) == 4 && args[3] == "" {
+			tr.periods.Add(1)
+			return true
+		}
+		tr.posts.Add(1)
+	}
+	if strings.Contains(sql, "benefits.") {
+		tr.benefits.Add(1)
+	}
+	if strings.Contains(sql, "worktime.") {
+		tr.attendance.Add(1)
+	}
+	return false
+}
+func (d *bonusOffices327) checkScope(count int, action string, body planBody, key string) planBody {
+	t := d.x.t
+	t.Helper()
+	tr := &d.trace
+	start := tr.begin()
+	result := d.x.b.call("POST", d.x.term+"/settlement/"+action, body, key, 200)
+	n := tr.scopeRows.Load()
+	t.Logf("%d 笔仅组权 %s 驱动 %d SQL %d 读取分配 %d 原范围批写 %d 行 %d 回执计数 %d", count, action, tr.calls.Load()-start.calls, tr.sql.Load()-start.sql+tr.sets.Load(), tr.monthly.Load(), tr.scopeWrites.Load(), n, tr.scopeReceipts.Load())
+	if tr.scopeWrites.Load() != 1 || n != 2 || tr.scopeReceipts.Load() != 1 || tr.scopeReads.Load() != 0 {
+		t.Fatal("原范围写入次数或行数不符")
+	}
+	start = tr.begin()
+	d.x.b.call("GET", payrollAPI+"/command-receipts/"+key, nil, "", 200)
+	t.Logf("%d 笔 %s 查回 驱动 %d SQL %d 原范围查询 %d", count, action, tr.calls.Load()-start.calls, tr.sql.Load()-start.sql+tr.sets.Load(), tr.scopeReads.Load())
+	if tr.scopeReads.Load() != 1 || tr.scopeWrites.Load() != 0 {
+		t.Fatal("查回重复取原范围或重写")
+	}
+	return result
+}

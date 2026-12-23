@@ -23,8 +23,18 @@ import (
 )
 
 type Store struct {
+	BonusEdition       int64
+	ExternalIssuers    func(context.Context, []string) (bool, error)
+	PaymentIssued      func(context.Context, string, string, string) (bool, error)
+	BonusAuthority     p.BonusAuthority
+	BonusTax           tax.SeparateService
+	BonusContributions contrib.SeparateService
+	PersonBonuses      func(context.Context, string, f.Period) ([]c.BonusGrant, error)
+	BonusPurpose       func(context.Context, a.Guard, string, org.PurposeCheck) ([]org.LegalAdoption, error)
+
 	PayrollPosts interface {
 		st.OriginalPayrollSources
+		st.BonusDaySources
 		st.StatutorySources
 	}
 	PayrollPurpose func(context.Context, a.Guard, string, org.PurposeCheck) ([]org.LegalAdoption, error)
@@ -60,6 +70,12 @@ type Store struct {
 	People               func(context.Context, f.Credentials, []string, string) ([]person.Summary, string, error)
 }
 type unit struct {
+	reviewHistory    map[string]p.Settlement
+	bonusCheck       *bonusCheck
+	bonusPeriodIDs   []string
+	bonusAssignments map[choiceGroupKey][]a.PayrollAttribution
+	verifyBonus      func(context.Context) error
+
 	choiceGroups               map[choiceGroupKey][]groupWindow
 	allowanceCatalogs          map[f.Period]*allowanceCatalog
 	restrictedAllowances       map[allowanceDecisionKey]bool
@@ -222,16 +238,28 @@ func (s *Store) withSession(ctx context.Context, cred f.Credentials, action stri
 			return e
 		}
 		if e = fn(ctx, u); e != nil {
+			var fault *f.Fault
+			if errors.As(e, &fault) && fault.Status >= 400 && fault.Status < 500 {
+				if cause := g.ValidateUse(); cause != nil {
+					return cause
+				}
+			}
 			if cause := g.UseError(); cause != nil {
 				return cause
 			}
 			return e
 		}
-		// A passive permission check must not extend an idle session.
+		// The session row may itself be locked. Check the authority register
+		// after this wait and before committing any dependent business facts.
 		if passive {
-			return g.ValidateUse()
+			e = g.ValidateUse()
+		} else {
+			e = g.RecordSessionActivity(ctx)
 		}
-		return g.RecordSessionActivity(ctx)
+		if e == nil && u.verifyBonus != nil {
+			e = u.verifyBonus(ctx)
+		}
+		return e
 	})
 }
 func (u *unit) permits(ctx context.Context, action, assignment, group string) (bool, error) {

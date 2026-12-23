@@ -11,6 +11,7 @@ import (
 	"chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	cfg "chnhcm.local/chnhcm/internal/contexts/configuration/public"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
+	pay "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	person "chnhcm.local/chnhcm/internal/contexts/personnel/public"
 	recruiting "chnhcm.local/chnhcm/internal/contexts/recruiting/public"
 	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
@@ -21,6 +22,9 @@ import (
 )
 
 type Store struct {
+	RecheckBonus         func(context.Context, access.Guard, foundation.Credentials, string, string, string) error
+	CanCheckBonus        func(context.Context, access.Guard, string) (bool, error)
+	CheckBonus           func(context.Context, access.Guard, foundation.Credentials, string, string, public.BonusGrant, public.BonusGrant, bool, func(func(context.Context) error)) (pay.BonusStatementResult, error)
 	DepartmentDirectory  access.ScopeDirectory
 	BonusImpact          func(context.Context, string, bool) (public.BonusImpact, error)
 	RosterPeople         func(context.Context) ([]string, error)
@@ -46,6 +50,7 @@ type Store struct {
 }
 
 type unit struct {
+	verifyBonus func(context.Context) error
 	store       *Store
 	tx          pgx.Tx
 	credentials foundation.Credentials
@@ -96,16 +101,28 @@ func (s *Store) withActivity(ctx context.Context, credentials foundation.Credent
 		} else if err := tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
 			return err
 		}
-		if err = fn(bound, &unit{store: s, tx: tx, credentials: credentials, guard: g, enterprise: ent, today: now.In(foundation.Shanghai).Format(time.DateOnly)}); err != nil {
+		u := &unit{store: s, tx: tx, credentials: credentials, guard: g, enterprise: ent, today: now.In(foundation.Shanghai).Format(time.DateOnly)}
+		if err = fn(bound, u); err != nil {
+			var fault *foundation.Fault
+			if errors.As(err, &fault) && fault.Status >= 400 && fault.Status < 500 {
+				if cause := g.ValidateUse(); cause != nil {
+					return cause
+				}
+			}
 			if cause := g.UseError(); cause != nil {
 				return cause
 			}
 			return err
 		}
-		if write {
-			return g.RecordSessionActivity(ctx)
+		if write && active {
+			err = g.RecordSessionActivity(ctx)
+		} else {
+			err = g.ValidateUse()
 		}
-		return g.ValidateUse()
+		if err == nil && u.verifyBonus != nil {
+			err = u.verifyBonus(ctx)
+		}
+		return err
 	})
 }
 

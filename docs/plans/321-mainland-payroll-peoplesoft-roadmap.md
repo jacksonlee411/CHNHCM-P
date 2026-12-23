@@ -188,6 +188,8 @@ D 仍是唯一派工、统筹及集成入口。B 仍独用 Vivobook 做受派的
 
 **采用关系。** 本节与第 3 节第 3 行共同构成调整后的实施计划。按 [#169 的 521、522、523 全文](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7654973455)及 [D 核收补充](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7655192747) 执行。521 §1 的 C、F 互换限第 3 批，批 2 优先事项已结，后续分工另据第 4 节。521 §2、§4 的交件顺序细化如下，§3 保留。522 §2–5 与 523 §1–7 的规则、原件、异常和验收不删减。F 原稿以 `543d7c82` 为基础，评审版 `945ea04f`，登记版 `21cf1376` 在 [P53 单独保管](https://github.com/jacksonlee411/CHNHCM-P/issues/195#issuecomment-7735162806)。联合定版前 D 与 F 对读原文件、登记、[分支同步结果](https://github.com/jacksonlee411/CHNHCM-P/issues/195)及届时 main 的全部差异。不得把工单全文当作已合入的文件。
 
+**第三批结案核验。** 2026-12-23 已分项实测单发授予已付后更正、部分归还、同额换岗、撤回、月中变组及旧件升级。使用合成原件和隔离环境。七范围的最新证据、尚缺的同版核验与原址交接见 [327 验证](../verification/327-unified-delivery.md#8-工资第三批核证)。第三批仍在办理，第四批未开始。
+
 **开工与追溯。** 2026-12-15，用户已通知开工，[D 已转达](https://github.com/jacksonlee411/CHNHCM-P/issues/103#issuecomment-7738338547)。[总单 #197](https://github.com/jacksonlee411/CHNHCM-P/issues/197) 跟踪实际交接与联验。[324 联合业务规则](../specs/m10/324-regular-net-pay-joint-scenarios.md)和 [325 联验技术规格](../specs/m10/325-regular-net-pay-integration-contract.md) 已完成[方案独评](../verification/321-batch3-joint-review.md)。D 协调 X1 补查 9.1 中国年累计实例、已有参缴行和结果关键字及完整明细，分记看到、保存和执行，按第 2 节重查当时最新手册。G09 为 CORE-025 至 027，G11 为 CN-015、016、023 及 CN92-004 至 007，G12 为 CN-012 至 014 及 CN92-001 至 003。共 16 项，逐项保留当期采用或后批去向。D 写两份联合规格，各支按第 2.1 节完成本支两份规格和独评。沿用已采纳结论，实质变化先复评。D 核定相关范围、独立预期、版本及授权后才据此实施。
 
 | 交接次序 | 交出什么，谁接 | 放行条件与失败时的去向 |

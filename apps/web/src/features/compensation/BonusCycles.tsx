@@ -1,3 +1,4 @@
+import { BonusStatementButton } from '../payroll/BonusStatementButton';
 import { RaiseLinks, raisePath } from './RaiseCycles';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, MenuItem, Stack, Typography } from '@mui/material';
@@ -931,6 +932,22 @@ export function BonusSheet({ session }: { session: Session }) {
                       value={reason}
                       onChange={(e) => change(setReason, e.target.value)}
                     />
+                    {acts.includes('statement') && line.impact && line.impact.status !== 'UNCONSUMED' && (
+                      <BonusStatementButton
+                        disabled={cmd.busy}
+                        read={async () => {
+                          const input: Command = { action: mode, ...(editor?.line ?? lineVersion(line)), reason };
+                          if (mode === 'CORRECT') {
+                            input.assignmentId = payer;
+                            input.amountCents = cents(amount);
+                          }
+                          return unwrap(await api.POST('/api/v1/compensation/bonus-cycles/{id}/statement', {
+                            params: { path: { id }, header: { 'X-CSRF-Token': session.csrf } },
+                            body: input,
+                          }));
+                        }}
+                      />
+                    )}
                     <Button disabled={cmd.busy} onClick={() => submit(mode)}>
                       {mode === 'CORRECT' ? '保存授予更正' : '确认撤回授予'}
                     </Button>

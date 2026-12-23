@@ -91,7 +91,7 @@ func (s *Store) includeTrialOwners(ctx context.Context, u *unit, period, person 
 
 // The workbench and wage commands use this set before projecting any results.
 // An unreadable contributing post still prevents showing a partial person total.
-func (s *Store) periodCandidates(ctx context.Context, u *unit, calendar p.PayPeriod, person string, lockTerms bool) (map[string]periodCandidate, error) {
+func (s *Store) periodCandidates(ctx context.Context, u *unit, calendar p.PayPeriod, person string, lockTerms bool, originals ...p.Trial) (map[string]periodCandidate, error) {
 	if sel := u.selection; sel != nil {
 		if sel.period != calendar.ID || sel.person != person || sel.month != calendar.Month {
 			return nil, conflict("本期办理范围已变化，请重新读取")
@@ -145,7 +145,17 @@ func (s *Store) periodCandidates(ctx context.Context, u *unit, calendar p.PayPer
 	}
 	assignments := slices.Sorted(maps.Keys(posts))
 	if lockTerms {
-		if err := s.lockPayAssignments(ctx, assignments...); err != nil {
+		// A correction can drop a previously paid assignment. It still
+		// participates in the authorization of the delta, but not in
+		// the new wage. Acquire both sets in one order across periods.
+		toLock := assignments
+		if len(originals) != 0 {
+			toLock = slices.Clone(assignments)
+			for _, old := range originals {
+				toLock = append(toLock, old.Assignment)
+			}
+		}
+		if err := s.lockPayAssignments(ctx, toLock...); err != nil {
 			return nil, err
 		}
 	}

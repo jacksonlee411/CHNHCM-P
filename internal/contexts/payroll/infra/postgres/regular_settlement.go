@@ -76,11 +76,18 @@ func (s *Store) regularBasis(ctx context.Context, u *unit, assignment, person, p
 	if a.Proposal != plan.ID || a.ProposalRevision != plan.Revision || a.Assignment != assignment || a.Member != c.member {
 		return r, notRegular()
 	}
+	// A concurrent tax evaluation protects the same terms in shared mode
+	// before taking the person's tax lock. Do not upgrade a shared term
+	// while holding that downstream lock. Reuse this transaction's roster.
+	members, err := s.settlementMembers(ctx, u, plan.Person, p.PayPeriod{ID: plan.Period, Month: plan.Month}, true, head.Trials...)
+	if err != nil {
+		return r, err
+	}
 	original, err := r.tax.PayrollAssessment(ctx, a.ID, true)
 	if err != nil {
 		return r, err
 	}
-	b, q, err := s.proposeBasis(ctx, u, &plan, head, verifyOnly)
+	b, q, err := s.proposeWithMembers(ctx, u, &plan, head, verifyOnly, members)
 	if err != nil {
 		return r, err
 	}
@@ -274,6 +281,9 @@ func (s *Store) checkExecution(ctx context.Context, u *unit, v p.Settlement) err
 		return notRegular()
 	}
 	if !regular {
+		if v.BonusOnly {
+			return s.checkBonusExecution(ctx, u, v)
+		}
 		return nil
 	}
 	if s.RegularTax == nil {

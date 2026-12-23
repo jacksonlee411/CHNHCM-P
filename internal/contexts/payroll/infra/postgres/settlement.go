@@ -32,8 +32,8 @@ func (u *unit) requireSettlement(ctx context.Context, action string) error {
 	}
 	return nil
 }
-func (s *Store) settlementMembers(ctx context.Context, u *unit, person string, calendar p.PayPeriod, lock bool) ([]string, error) {
-	required, e := s.currentSettlementMembers(ctx, u, person, calendar, lock)
+func (s *Store) settlementMembers(ctx context.Context, u *unit, person string, calendar p.PayPeriod, lock bool, prior ...p.Trial) ([]string, error) {
+	required, e := s.currentSettlementMembers(ctx, u, person, calendar, lock, prior...)
 	if e == nil && len(required) == 0 {
 		return nil, conflict("工资期没有有效任职和已确认待遇")
 	}
@@ -42,8 +42,8 @@ func (s *Store) settlementMembers(ctx context.Context, u *unit, person string, c
 
 // An empty roster blocks new wages. Reading an existing result still has to
 // verify its adopted tax, contribution and payment originals.
-func (s *Store) currentSettlementMembers(ctx context.Context, u *unit, person string, calendar p.PayPeriod, lock bool) ([]string, error) {
-	posts, e := s.periodCandidates(ctx, u, calendar, person, lock)
+func (s *Store) currentSettlementMembers(ctx context.Context, u *unit, person string, calendar p.PayPeriod, lock bool, prior ...p.Trial) ([]string, error) {
+	posts, e := s.periodCandidates(ctx, u, calendar, person, lock, prior...)
 	if e != nil {
 		return nil, e
 	}
@@ -92,6 +92,11 @@ func (s *Store) checkSealedOriginal(ctx context.Context, u *unit, v p.Settlement
 }
 
 func (s *Store) previousSettlement(ctx context.Context, u *unit, v p.Settlement) (previous p.Settlement, err error) {
+	// The M09 review follows the same immutable chain for several posts.
+	// Reuse only verified originals inside this transaction, never decisions.
+	if prior, ok := u.reviewHistory[v.Previous]; ok && prior.Period == v.Period && prior.Person == v.Person {
+		return prior, nil
+	}
 	err = u.tx.QueryRow(ctx, "SELECT payroll.sealed_original_result(instance_id,id) FROM payroll.sealed_result WHERE instance_id=$1 AND id=$2 AND person_id=$3 AND period_id=$4", s.Instance, v.Previous, v.Person, v.Period).Scan(&previous)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = conflict("工资差额前件不完整")
@@ -101,6 +106,9 @@ func (s *Store) previousSettlement(ctx context.Context, u *unit, v p.Settlement)
 			return previous, conflict("工资差额前件不一致")
 		}
 		err = s.checkSealedOriginal(ctx, u, previous)
+		if err == nil && u.reviewHistory != nil {
+			u.reviewHistory[v.Previous] = previous
+		}
 	}
 	return previous, err
 }
@@ -163,8 +171,12 @@ func (s *Store) authorizeSettlement(ctx context.Context, u *unit, v p.Settlement
 }
 
 func (s *Store) authorizeSettlementTrials(ctx context.Context, u *unit, trials []p.Trial, write bool) error {
+	return s.authorizeTrialScope(ctx, u, trials, write, write)
+}
+
+func (s *Store) authorizeTrialScope(ctx context.Context, u *unit, trials []p.Trial, write, lock bool) error {
 	for _, t := range trials {
-		_, rights, e := s.assignmentRights(ctx, u, t.Assignment, write && u.action == "settlement")
+		_, rights, e := s.assignmentRights(ctx, u, t.Assignment, lock && u.action == "settlement")
 		// This assignment is already identified by a saved trial. A vanished
 		// assignment is inconsistent evidence, not a discretionary history row.
 		if e == st.PayAssignmentAbsent {
@@ -187,21 +199,51 @@ func (s *Store) settlementInputs(ctx context.Context, u *unit, person string, ca
 	var grants []c.BonusGrant
 	var e error
 	if bonusOnly {
-		all, err := s.Feed.BonusGrants(ctx, "", monthPeriod(calendar.Month))
+		all, err := s.PersonBonuses(ctx, person, monthPeriod(calendar.Month))
 		if err != nil {
 			return nil, nil, err
 		}
+		seen := map[string]bool{}
 		for _, g := range all {
-			if g.Person == person {
-				grants = append(grants, g)
-				ids = append(ids, g.Assignment)
+			if seen[g.ID] || g.Person != person {
+				return nil, nil, conflict("奖金授予原件不完整")
 			}
+			seen[g.ID] = true
+			if u.bonusCheck != nil && u.bonusCheck.next.ID == g.ID {
+				if g != u.bonusCheck.before {
+					return nil, nil, conflict("原授予已经变化")
+				}
+				g = u.bonusCheck.next
+			}
+			grants = append(grants, g)
+		}
+		grants, err = s.consumableBonuses(ctx, u, grants)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, g := range grants {
+			ids = append(ids, g.Assignment)
+		}
+		if u.bonusCheck != nil && u.bonusCheck.next.ID != "" && !seen[u.bonusCheck.next.ID] {
+			return nil, nil, conflict("缺少原授予")
 		}
 		for _, t := range prior.Trials {
 			ids = append(ids, t.Assignment)
+			for _, l := range t.Lines {
+				if l.Bonus != nil && !seen[l.Bonus.ID] {
+					return nil, nil, conflict("原采用的授予缺少有效来源")
+				}
+			}
 		}
 		slices.Sort(ids)
 		ids = slices.Compact(ids)
+		if u.action == "settlement" {
+			for _, id := range ids {
+				if err := tryBonusLock(ctx, u, "base-pay/term/"+s.Instance+"/"+id, false); err != nil {
+					return nil, nil, err
+				}
+			}
+		}
 	} else {
 		ids, e = s.settlementMembers(ctx, u, person, calendar, u.action == "settlement")
 		if e != nil {
@@ -216,7 +258,15 @@ func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period str
 	if e != nil {
 		return out, e
 	}
-	if persist {
+	if bonusOnly && u.action == "settlement" {
+		// The person, configuration and all participating assignments are
+		// locked now. Share only the attribution facts within this snapshot.
+		u.bonusAssignments = make(map[choiceGroupKey][]a.PayrollAttribution, len(ids))
+		if u.bonusCheck == nil {
+			u.bonusPeriodIDs = ids
+		}
+	}
+	if persist || u.bonusCheck != nil {
 		if e := s.requirePreparation(ctx, u, month, prior, ids, grants, bonusOnly); e != nil {
 			return out, e
 		}
@@ -251,16 +301,25 @@ func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period str
 		}
 		out.Trials = append(out.Trials, trial)
 	}
-	if bonusOnly && !hasNewBonus {
+	if bonusOnly && !hasNewBonus && !prior.BonusOnly {
 		return out, conflict(noPendingBonus)
 	}
 	if e = s.authorizeSettlement(ctx, u, out, u.action != "read", false); e != nil {
 		return out, e
 	}
-	if persist {
+	if persist || u.bonusCheck != nil {
 		if e = s.requireSettlementScope(ctx, u, "seal", out); e != nil {
 			return out, e
 		}
+	}
+	if bonusOnly {
+		if e = s.checkSeparate(ctx, u, &out, prior, persist, hasNewBonus); e != nil {
+			return out, e
+		}
+		if u.bonusCheck != nil || e != nil {
+			return out, e
+		}
+		return out, s.recheckCostAssignments(ctx, u)
 	}
 	tax, e := s.Tax.Current(ctx, person, month)
 	if e != nil {
@@ -437,6 +496,9 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 					}
 				}
 				_, e = u.tx.Exec(ctx, insertCandidate, s.Instance, v.ID, v.Period, v.Person, v)
+				if e == nil && v.BonusOnly {
+					e = s.saveWageReview(ctx, u, action, v)
+				}
 				return v, e
 			}
 			var completed bool
@@ -450,7 +512,7 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 				return v, e
 			}
 			if action == "confirm" && !v.BonusOnly {
-				if _, e = s.periodCandidates(ctx, u, p.PayPeriod{ID: in.Period, Month: month}, term.Person, true); e != nil {
+				if _, e = s.periodCandidates(ctx, u, p.PayPeriod{ID: in.Period, Month: month}, term.Person, true, slices.Concat(v.Trials, head.Trials)...); e != nil {
 					return v, e
 				}
 			}
@@ -524,7 +586,11 @@ func (s *Store) SettlementAction(ctx context.Context, cred f.Credentials, id, ac
 			v.State = "SEALED"
 			v.Operator = u.operator
 			v.Time = time.Now().UTC().Format(time.RFC3339Nano)
-			return v, s.seal(ctx, u, v)
+			e = s.seal(ctx, u, v)
+			if e == nil && v.BonusOnly {
+				e = s.saveWageReview(ctx, u, action, v)
+			}
+			return v, e
 		})
 		if e != nil {
 			return e

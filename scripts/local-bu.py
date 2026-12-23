@@ -178,7 +178,7 @@ def destroy_temporary():
             raise RuntimeError("Temporary resources remain; profile metadata retained for retry")
     if BIN.exists():
         shutil.rmtree(BIN)
-    for path in (CONFIG, runtime.PORTS, runtime.PROFILE_INFO):
+    for path in (CONFIG, runtime.PORTS, runtime.PROFILE_INFO, runtime.STATE / "synthetic-bonus-register.json"):
         path.unlink(missing_ok=True)
     print("Removed this temporary profile's containers, network, volume and private configuration; sanitized logs retained.")
 
@@ -379,9 +379,12 @@ def execute(args):
         return
     if args.command == "restart-api":
         runtime.verify_api(conn)
+        if args.keep_build and (not runtime.temporary_profile() or not (BIN / "server").is_file()):
+            raise RuntimeError("Reusing the running build requires this checkout's temporary API profile")
         runtime.stop_processes(["api"])
         owned = processes()
-        run(["go", "build", "-o", str(BIN / "server"), "./cmd/server"], env)
+        if not args.keep_build:
+            run(["go", "build", "-o", str(BIN / "server"), "./cmd/server"], env)
         api_env = {k: v for k, v in env.items() if k not in ["CHNHCM_ADMIN_DATABASE_URL", "CHNHCM_POSTGRES_PASSWORD"]}
         start("api", [str(BIN / "server")], api_env, owned)
         wait_ready(conn["apiOrigin"] + "/readyz")
@@ -499,7 +502,9 @@ def main():
     up.add_argument("--temporary", action="store_true", help="mark a new named profile as disposable")
     up.add_argument("--purpose", help="short local environment purpose")
     for command in ("down", "status", "credentials-path", "migrate", "connection", "restart-api", "login-passwords", "access-admin", *BUSINESS_COMMANDS):
-        commands.add_parser(command)
+        subparser = commands.add_parser(command)
+        if command == "restart-api":
+            subparser.add_argument("--keep-build", action="store_true", help="reload deployment configuration on a temporary profile with the same API binary")
     configure = commands.add_parser("configure")
     configure.add_argument("--temporary", action="store_true")
     configure.add_argument("--purpose")
