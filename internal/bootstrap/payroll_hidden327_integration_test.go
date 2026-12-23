@@ -249,3 +249,141 @@ func TestPayrollHidden327(t *testing.T) {
 	m.expectMay326(payer, 1, "", people...)
 	m.comparePopulation326(x, payer, people...)
 }
+
+// Block just the business read on the real configuration lock. Inspect the
+// exact blocked pair from a separate connection before letting it finish.
+func payrollWait327(t *testing.T, h *fixture, read func() hiddenResult327) hiddenResult327 {
+	t.Helper()
+	held, err := h.admin.Begin(h.ctx)
+	must(t, err)
+	done := make(chan hiddenResult327, 1)
+	started := false
+	defer func() {
+		_ = held.Rollback(context.Background())
+		if started {
+			<-done
+		}
+	}()
+	key := "payroll/config/" + h.instance
+	_, err = held.Exec(h.ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", key)
+	must(t, err)
+	pid := held.Conn().PgConn().PID()
+	started = true
+	go func() { done <- read() }()
+	waitForBlockedTransaction(t, h, pid)
+	var waiter uint32
+	must(t, h.admin.QueryRow(h.ctx, `SELECT w.pid FROM pg_locks b JOIN pg_locks w
+   USING(locktype,database,classid,objid,objsubid)
+  WHERE b.pid=$1 AND b.pid=ANY(pg_blocking_pids(w.pid)) AND b.granted AND NOT w.granted
+   AND b.mode='ExclusiveLock' AND w.mode='ShareLock' AND b.locktype='advisory' AND b.objsubid=1
+   AND b.classid::bigint= (hashtextextended($2,0)>>32 & 4294967295)
+   AND b.objid::bigint= (hashtextextended($2,0) & 4294967295)`, pid, key).Scan(&waiter))
+	t.Log("同实例工资配置，独占在先、共享等候", pid, waiter)
+	must(t, held.Rollback(h.ctx))
+	r := <-done
+	started = false
+	return r
+}
+
+type orderedRoster327 struct {
+	hiddenRoster327
+	people chan []string
+}
+
+func (o orderedRoster327) PayPopulation(ctx context.Context, ids []string, span f.Period, today string) (context.Context, []st.StatutoryEntry, error) {
+	o.people <- append([]string(nil), ids...)
+	return o.hiddenRoster327.PayPopulation(ctx, ids, span, today)
+}
+
+// Observe a separate request without adding any waits to the timed reads.
+func (x *payrollCase) verifyOrder327(b *browser, read func() hiddenResult327, ids []string, expected []bool) {
+	t, h := x.t, x.f
+	t.Helper()
+	store := h.runtime.Payroll.(*paydb.Store)
+	guard, roster := store.Guard, store.BalancePosts
+	defer func() { store.Guard = guard; store.BalancePosts = roster }()
+	people := make(chan []string, 3)
+	store.BalancePosts = orderedRoster327{hiddenRoster327{roster, roster, roster.(st.StatutoryRoster), roster.(st.InactiveAssignments)}, people}
+	completed := make(chan []bool, 3)
+	release := make(chan struct{})
+	close(release)
+	store.Guard = func(ctx context.Context, tx pgx.Tx, c f.Credentials) (a.Guard, error) {
+		g, e := guard(ctx, tx, c)
+		if e != nil || g.Principal().ID != b.subject {
+			return g, e
+		}
+		return &afterRoster327{Guard: g, CandidateReader: g.(a.CandidateReader), entered: completed, release: release}, nil
+	}
+	r := read()
+	must(t, r.err)
+	if r.status != 200 || len(people) != 1 || len(completed) != 1 {
+		t.Fatal("未核实完整名册与候选", r.status, len(people), len(completed))
+	}
+	got, kept := <-people, <-completed
+	t.Log("五月实际人员顺序与保留", got, kept)
+	if !reflect.DeepEqual(got, ids) || !reflect.DeepEqual(kept, expected) {
+		t.Fatal("五月名册、保留与回退不符")
+	}
+}
+
+func TestPayrollHiddenWait327(t *testing.T)    { hiddenWait327(t, false) }
+func TestPayrollHiddenReverse327(t *testing.T) { hiddenWait327(t, true) }
+
+func hiddenWait327(t *testing.T, reverse bool) {
+
+	for _, employment := range []bool{false, true} {
+		t.Run(fmt.Sprintf("乙可读任职%t", employment), func(t *testing.T) {
+			root := jointPayrollNamed(t, "五月合成职员")
+			people := []*payrollCase{root, root.hire326(1)}
+			sort326(people)
+			x, y := people[0], people[1]
+			if reverse {
+				x, y = y, x
+			}
+			east, west := x.group326("MAIN327"), x.group326("SIDE327")
+			x.membership(east, may326, "甲五月主岗", "")
+			m := x.newPeriodClerk()
+			read := m.payrollRole("两组读取", "payroll.read")
+			m.issue326(read, east)
+			m.issue326(read, west)
+			m.issue326(m.payrollRole("按组累计", "payroll.accumulator.read"), east)
+			m.grant(m.role("directory", "person", y.sample.person), y.sample.person, "duty", nil)
+			access := 403
+			if employment {
+				m.grant(m.role("employment", "enterprise", m.enterprise), y.id, "duty", nil)
+				access = 200
+			}
+			m.clerk.call("GET", "/api/v1/assignments/"+y.id+"?businessAt="+may326, nil, "", access)
+			payer := x.sample.entity
+			url := payrollAPI + "/choices?purpose=person&businessAt=" + may326 + "&payerId=" + payer + "&page=1"
+			visible := m.expectMay326(payer, 1, "", x)
+			readPage := func() hiddenResult327 { return m.clerk.hiddenCall327("GET", url, nil, "") }
+			verify := func(month string) {
+				t.Helper()
+				for _, step := range []string{"直接读取", "遇锁", "再次访问"} {
+					before := sessionTimes326(m.clerk)
+					var r hiddenResult327
+					if step == "遇锁" {
+						r = payrollWait327(t, x.f, readPage)
+					} else {
+						r = readPage()
+					}
+					must(t, r.err)
+					active := sessionTimes326(m.clerk) != before
+					t.Log(month, step, r.status, r.elapsed, "活动更新", active)
+					if r.status != 200 || !active || r.elapsed >= 10*time.Second || len(r.body) != 3 ||
+						r.body["page"] != 1.0 || r.body["hasMore"] != false || !reflect.DeepEqual(r.body["items"], visible) {
+						t.Fatal("五月人员选择、页界、时限或会话活动错误", r.body)
+					}
+				}
+			}
+			const june = "2025-06-01"
+			old := y.membership(west, june, "起初只在六月", "")
+			x.verifyOrder327(m.clerk, readPage, []string{x.sample.person}, []bool{true})
+			verify("乙六月")
+			y.membership(west, may326, "乙提前到五月", old["revision"].(string))
+			x.verifyOrder327(m.clerk, readPage, []string{people[0].sample.person, people[1].sample.person}, []bool{!reverse, reverse})
+			verify("乙五月")
+		})
+	}
+}
