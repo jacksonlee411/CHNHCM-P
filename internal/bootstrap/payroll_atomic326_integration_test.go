@@ -218,7 +218,14 @@ func (x *payrollCase) order327(clerk *browser, taxPath string, evaluation any, c
 	initial := x.b.call("POST", path, command, f.NewID(), 200)
 	calls, statements := tr.calls.Load()-begin.calls, tr.sql.Load()-begin.sql+tr.sets.Load()
 	t.Logf("%d 岗常规准备 驱动 %d SQL %d 批次 %d 成员待遇 %d 共 %d 行 各岗待遇 %d 考勤 %d 福利 %d 耗时 %v", len(posts), calls, statements, tr.batches.Load(), tr.periods.Load(), tr.rosterRows.Load(), tr.posts.Load(), tr.attendance.Load(), tr.benefits.Load(), time.Since(begin.at))
-	if tr.periods.Load() != 1 || len(initial["trials"].([]any)) != len(posts) {
+	maxCalls, maxSQL := int64(655), int64(676)
+	if len(posts) == 2 {
+		maxCalls, maxSQL = 860, 881
+	}
+	if calls <= 0 || calls > maxCalls || statements <= 0 || statements > maxSQL || tr.batches.Load() > 7 || tr.attendance.Load() > int64(len(posts)*2) || tr.benefits.Load() > int64(3+len(posts)*2) || tr.posts.Load() > int64(len(posts)) {
+		t.Fatal("准备超过本档原有调用、批次或来源读取上限")
+	}
+	if tr.periods.Load() != 1 || tr.rosterRows.Load() > int64(len(posts)+1) || len(initial["trials"].([]any)) != len(posts) {
 		t.Fatal("准备重复读取成员集或涉及无关任职")
 	}
 	type outcome struct {

@@ -6675,6 +6675,86 @@
             ]
           },
           {
+            "entry": "单发准备 / payroll",
+            "source": "internal/contexts/payroll/infra/postgres/attribution.go",
+            "test_file": "internal/bootstrap/bonus_authority_integration_test.go",
+            "test": "TestSeparateBonusGroups327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "整月及授予日分配查询次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 3,
+                "limit": 3
+              },
+              {
+                "size": 12,
+                "observed": 3,
+                "limit": 3
+              }
+            ]
+          },
+          {
+            "entry": "单发确认 / payroll",
+            "source": "internal/contexts/payroll/infra/postgres/attribution.go",
+            "test_file": "internal/bootstrap/bonus_authority_integration_test.go",
+            "test": "TestSeparateBonusGroups327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "整月及授予日分配查询次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 2
+              },
+              {
+                "size": 12,
+                "observed": 2,
+                "limit": 2
+              }
+            ]
+          },
+          {
+            "entry": "单发原号查回 / payroll",
+            "source": "internal/contexts/payroll/infra/postgres/bonus_replay.go",
+            "test_file": "internal/bootstrap/bonus_authority_integration_test.go",
+            "test": "TestSeparateBonusGroups327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "原办理范围查询次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 12,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
+            "entry": "单发准备和确认 / payroll",
+            "source": "internal/contexts/payroll/infra/postgres/bonus_replay.go",
+            "test_file": "internal/bootstrap/bonus_authority_integration_test.go",
+            "test": "TestSeparateBonusGroups327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "每份回执原办理范围批写次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 12,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
             "entry": "奖金单发核对清单 / compensation",
             "source": "internal/contexts/compensation/infra/postgres/bonus_cycle.go",
             "test_file": "internal/bootstrap/bonus_authority_integration_test.go",

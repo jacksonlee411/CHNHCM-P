@@ -185,6 +185,13 @@ func (d *bonusOffices327) checkScope(count int, action string, body planBody, ke
 	result := d.x.b.call("POST", d.x.term+"/settlement/"+action, body, key, 200)
 	n := tr.scopeRows.Load()
 	t.Logf("%d 笔仅组权 %s 驱动 %d SQL %d 读取分配 %d 原范围批写 %d 行 %d 回执计数 %d", count, action, tr.calls.Load()-start.calls, tr.sql.Load()-start.sql+tr.sets.Load(), tr.monthly.Load(), tr.scopeWrites.Load(), n, tr.scopeReceipts.Load())
+	limit := int64(3)
+	if action == "confirm" {
+		limit = 2
+	}
+	if tr.monthly.Load() < 1 || tr.monthly.Load() > limit {
+		t.Fatalf("月中分组分配读取次数 %d 超出范围 1~%d", tr.monthly.Load(), limit)
+	}
 	if tr.scopeWrites.Load() != 1 || n != 2 || tr.scopeReceipts.Load() != 1 || tr.scopeReads.Load() != 0 {
 		t.Fatal("原范围写入次数或行数不符")
 	}
