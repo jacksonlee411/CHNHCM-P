@@ -2,6 +2,8 @@
 
 ## 1 交付目标和起点
 
+**2026-12-23 起的实施顺序。** 按 [005 统一实施](../governance/005-branches-and-documents.md#d-delivery) 和 [327 六阶段计划](327-unified-delivery.md)，由 D 独立承担第 2、4、5 节原各支的实施与交付，原列保留作业务范围清单。工作树、独占主机和原址不随分工自动转交。第三批由 D 在 [#197](https://github.com/jacksonlee411/CHNHCM-P/issues/197) 单独结案。第四批可先做对标、样本和方案，正式实施等第三批结案。此顺序优先于第 3 节允许提前实施子项的一般约定，产品依赖、成对规格、按范围独评及整版验收继续适用。
+
 工资经办人应能说明一个人为何入本期名单、每笔工资从哪里来、税费依据哪个地区和期间计算、更正后应补多少，以及钱付给了谁。HR 应能说明员工待遇为什么变化、谁授予、何时进入工资。十批从已具备的基本工资试算出发，覆盖 320 的 G01–G20。每批交一项能从正常菜单办理并按原号复查的结果。国内委外、特定行业报送及依企业制度启用的能力有各自触发条件。[320 对标与命名决定](../adr/320-mainland-payroll-peoplesoft-benchmark.md#before-design) · [20 组差距](../verification/320-mainland-payroll-gap-assessment.md) · [217 项来源索引](../reference/320-mainland-payroll-coverage.csv)
 
 基线为 `main@5c81caa4df234f3f01323e384578cc222467c49c`。223 持有原三阶段交付和分项实测，225 已验双日历，319 的 C 工单继续负责服务范围用于定薪及工资采用。自 2026-12-11 起，本路线图是薪酬模块后续实施的唯一依据，统一确定范围、优先次序、依赖、派工和验收出口。各批规则及实现细节由第 2.1 节规定的两份规格持有，页面遵循 012 和相应对象合同。已有切片在相关批次作为回归，复用时记原证据及剩余差异。320 的三个交互样例随对应批次查证。第 1 批已于 2026-12-11 在主线完成联验，见[首批结单与原址复查](https://github.com/jacksonlee411/CHNHCM-P/issues/149#issuecomment-7620553501)。方案采纳、各批开工和产品实测分别登记。[223 实际进度](223-compensation-payroll-roadmap.md#milestone-evidence) · [225 双日历](../verification/225-payroll-product-acceptance.md) · [319 定薪原单 #126](https://github.com/jacksonlee411/CHNHCM-P/issues/126)
@@ -116,6 +118,8 @@ D 开单时从 217 项按 G 编号选取本批原能力 ID。经办任务还涉�
 <a id="branch-work"></a>
 
 ## 4 六分支并行与交接次序
+
+下列各分支、时间估算和换手安排保留原义，执行按第 1 节。原来的提供方和接收方改按业务域核对，D 逐项核实唯一写入者、来源修订、实际采用与联合结果。各列均不得作为复工依据。
 
 D 在原工单按[派工与接验模板](../templates/payroll-delivery.md)登记交件、换手、首办及独评结果。已有证据直接引用，按本批范围补差。
 

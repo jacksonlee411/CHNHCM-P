@@ -20,3 +20,5 @@ description: 评审 CHNHCM-P 的方案、页面原型、实现、PR 或整改结
 已实现的页面与同一构建的参考页比较，按[共享交互规范](../../../docs/specs/m02/012-m02-functional-and-interaction-design.md)检查可操作字段、日期、取消和返回上下文。
 
 报告问题对应的角色、触发场景、业务影响和文件位置。复审逐项对照原问题、当前改动和结果。若未发现问题，写明检查的版本、路径及尚未验证的范围。
+
+按 [003 架构及性能独评](../../../docs/adr/003-implementation-stages.md#query-review)，对照基线至候选的完整差异，追查业务事实的唯一来源、公开端口、重复实现及遗漏的批量、跨域、复杂关联、列表和历史入口。逐项核 [137 证据](../../../docs/governance/137-actions-and-validation.md#query-evidence)和实库断言，静态未命中不能免验。

@@ -1,6 +1,7 @@
 """Behavior checks for document admission, preservation and evidence boundaries."""
 
 from copy import deepcopy
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -97,6 +98,40 @@ class DocumentGovernanceTests(unittest.TestCase):
     def test_minimal_draft_and_reserved_specification_are_valid(self):
         self.add_document(15, 'business_spec', 'planned', 'specs/m02')
         self.assertEqual([], self.errors())
+
+    def test_payroll_roster_regression_is_registered(self):
+        root = Path(__file__).resolve().parents[1]
+        records = json.loads((root / 'docs/governance/registry.json').read_text())['governance']['verification_records']
+        checks = [check for row in records for check in row.get('query_checks', [])
+                  if check.get('test') == 'TestPayrollRosterPlan326']
+        self.assertTrue(any(sample['size'] == 84 and sample['limit'] == 84 * 64
+                            for check in checks for sample in check['samples']))
+
+    def test_query_evidence(self):
+        report = self.add_report()
+        self.write('internal/roster.go', 'package roster\n')
+        self.write('internal/roster_test.go', 'package roster\nfunc TestRoster(t *testing.T) {\n}\n')
+        check = dict(entry='工资选人', metric='任职当前版本访问次数', source='internal/roster.go',
+                     test_file='internal/roster_test.go', test='TestRoster', evidence=report['path'],
+                     samples=[dict(size=84, observed=84, limit=5376),
+                              dict(size=1000, observed=1000, limit=64000)])
+        report['query_checks'] = [check]
+        self.assertEqual([], self.errors())
+        for field, value, error in (
+                ('entry', ' ', 'missing entry'), ('metric', None, 'missing metric'),
+                ('source', '../roster.go', 'missing query source'),
+                ('test', 'TestRoste', 'missing Go regression'), ('test_file', None, 'missing Go regression'),
+                ('evidence', None, 'registered evidence'), ('evidence', 'docs/index.md', 'registered evidence'),
+                ('samples', check['samples'][:1], 'at least two sizes'),
+                ('samples', check['samples'][:1] * 2, 'repeated sample size')):
+            with self.subTest(field=field, value=value):
+                report['query_checks'] = [dict(check, **{field: value})]
+                self.assert_rejected(error)
+        for observed in (0, -1, True, '84', 614040):
+            with self.subTest(observed=observed):
+                report['query_checks'] = [deepcopy(check)]
+                report['query_checks'][0]['samples'][0]['observed'] = observed
+                self.assert_rejected('614040 > 5376' if observed == 614040 else 'positive integer')
 
     def test_reserved_document_must_not_be_presented_as_a_written_specification(self):
         document = self.add_document(15, 'business_spec', 'planned', 'specs/m02')

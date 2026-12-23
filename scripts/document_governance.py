@@ -378,6 +378,54 @@ def is_date(value):
         return False
 
 
+def query_check_errors(root, report, reports):
+    """Check evidence references and recorded counts. Actual plans run in integration."""
+    if 'query_checks' not in report:
+        return []
+    checks = report['query_checks']
+    label = f"{report['path']}: query_checks"
+    if not isinstance(checks, list) or not checks:
+        return [f'{label} requires at least one check']
+    errors = []
+    for i, check in enumerate(checks):
+        prefix = f'{label}[{i}]'
+        if not isinstance(check, dict):
+            errors.append(f'{prefix}: expected an object')
+            continue
+        for key in ('entry', 'metric'):
+            if not isinstance(check.get(key), str) or not check[key].strip():
+                errors.append(f'{prefix}: missing {key}')
+        source = safe_path(root, check.get('source'))
+        if not source or not source.is_file() or source.suffix not in ('.go', '.sql') or source.name.endswith('_test.go'):
+            errors.append(f'{prefix}: missing query source')
+        evidence = check.get('evidence')
+        if not isinstance(evidence, str) or evidence not in reports:
+            errors.append(f'{prefix}: registered evidence required')
+        file = safe_path(root, check.get('test_file'))
+        test = check.get('test')
+        if not (file and file.is_file() and file.name.endswith('_test.go')
+                and isinstance(test, str) and re.fullmatch(r'Test[A-Z0-9_]\w*', test)
+                and re.search(rf'(?m)^func {test}\(\w+ \*testing\.T\) \{{', file.read_text(encoding='utf-8'))):
+            errors.append(f'{prefix}: missing Go regression test')
+        samples = check.get('samples')
+        if not isinstance(samples, list) or len(samples) < 2:
+            errors.append(f'{prefix}: at least two sizes required')
+            continue
+        sizes = set()
+        for sample in samples:
+            if not isinstance(sample, dict) or not all(
+                    type(sample.get(k)) is int and sample[k] > 0 for k in ('size', 'observed', 'limit')):
+                errors.append(f'{prefix}: expected positive integer size, observed and limit')
+                continue
+            if sample['size'] in sizes:
+                errors.append(f'{prefix}: repeated sample size')
+            sizes.add(sample['size'])
+            if sample['observed'] > sample['limit']:
+                errors.append(f"{prefix}: size {sample['size']} exceeds budget "
+                              f"({sample['observed']} > {sample['limit']})")
+    return errors
+
+
 def validate_governance(root, registry):
     """Validate the v2 snapshot; no claim of Git-history transition auditing."""
     root = Path(root)
@@ -626,6 +674,7 @@ def validate_governance(root, registry):
                         require(strings(related) and identifier in related, f'{label}: title ID must be in related_documents: {identifier}')
 
     for value, report in report_paths.items():
+        errors.extend(query_check_errors(root, report, report_paths))
         if 'follow_up' in report:
             target = report['follow_up']
             require(isinstance(target, str) and target in report_paths and target != value,
