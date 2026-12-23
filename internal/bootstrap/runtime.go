@@ -649,7 +649,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint]
+          OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint])
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint])
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint))
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,139)::bigint))
@@ -1498,6 +1499,16 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             WHERE (159=ANY(versions))<>EXISTS(SELECT FROM pg_attribute a WHERE a.attrelid=to_regclass('tax.tax_identity')
               AND a.attname=v.name AND a.atttypid=to_regtype(v.kind) AND NOT a.attisdropped AND NOT a.attnotnull AND NOT a.atthasdef
               AND a.attgenerated='' AND a.attidentity=''))
+          AND NOT EXISTS(SELECT FROM (VALUES ('replay_activity','uuid'),('replay_authenticated','timestamptz'),
+                     ('replay_observed','timestamptz'),('replay_until','timestamptz')) v(name,kind)
+            LEFT JOIN pg_attribute a ON a.attrelid=to_regclass('access.session') AND a.attname=v.name AND NOT a.attisdropped
+            WHERE (161=ANY(versions))<>(a.attnum IS NOT NULL)
+               OR a.atttypid<>to_regtype(v.kind) OR a.attnotnull OR a.atthasdef OR a.attgenerated<>'' OR a.attidentity<>''
+               OR (v.kind='timestamptz' AND a.atttypmod<>6)
+               OR a.attnum IS NOT NULL AND NOT has_column_privilege('chnhcm_app',a.attrelid,a.attnum,'UPDATE'))
+          AND (161=ANY(versions))=EXISTS(SELECT FROM pg_constraint c WHERE c.conrelid=to_regclass('access.session')
+               AND c.conname='session_replay_window' AND c.contype='c' AND c.convalidated
+               AND pg_get_expr(c.conbin,c.conrelid,true)='num_nonnulls(replay_activity, replay_authenticated, replay_observed, replay_until) = 0 OR num_nonnulls(replay_activity, replay_authenticated, replay_observed, replay_until) = 4 AND created_at <= replay_authenticated AND replay_authenticated <= replay_observed AND replay_observed < replay_until AND replay_until <= idle_expires_at')
           AND (160=ANY(versions))=EXISTS(SELECT FROM pg_attribute a WHERE a.attrelid=to_regclass('compensation.bonus_revision_outbox')
               AND a.attname='bonus_scope_size' AND a.atttypid='integer'::regtype AND NOT a.attisdropped AND NOT a.attnotnull
               AND NOT a.atthasdef AND a.attgenerated='' AND a.attidentity='')

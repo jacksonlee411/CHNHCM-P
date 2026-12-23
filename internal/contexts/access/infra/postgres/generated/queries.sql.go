@@ -173,7 +173,7 @@ func (q *Queries) ReadGrants(ctx context.Context, arg ReadGrantsParams) ([]ReadG
 }
 
 const readSession = `-- name: ReadSession :one
-SELECT s.session_id,s.principal_id,p.login,p.state,s.csrf_value,s.idle_expires_at,s.absolute_expires_at,s.revoked_at
+SELECT s.session_id,s.principal_id,p.login,p.state,s.csrf_value,s.idle_expires_at,s.absolute_expires_at,s.revoked_at,clock_timestamp()::timestamptz AS observed_at
 FROM access.session s JOIN access.principal p USING(instance_id,principal_id)
 WHERE s.instance_id=$1 AND s.token_digest=$2
 `
@@ -192,6 +192,7 @@ type ReadSessionRow struct {
 	IdleExpiresAt     pgtype.Timestamptz
 	AbsoluteExpiresAt pgtype.Timestamptz
 	RevokedAt         pgtype.Timestamptz
+	ObservedAt        pgtype.Timestamptz
 }
 
 func (q *Queries) ReadSession(ctx context.Context, arg ReadSessionParams) (ReadSessionRow, error) {
@@ -206,6 +207,7 @@ func (q *Queries) ReadSession(ctx context.Context, arg ReadSessionParams) (ReadS
 		&i.IdleExpiresAt,
 		&i.AbsoluteExpiresAt,
 		&i.RevokedAt,
+		&i.ObservedAt,
 	)
 	return i, err
 }

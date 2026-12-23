@@ -28,7 +28,7 @@ ORDER BY g.grant_id,g.action;
 SELECT principal_id FROM access.session WHERE instance_id=$1 AND token_digest=$2;
 
 -- name: ReadSession :one
-SELECT s.session_id,s.principal_id,p.login,p.state,s.csrf_value,s.idle_expires_at,s.absolute_expires_at,s.revoked_at
+SELECT s.session_id,s.principal_id,p.login,p.state,s.csrf_value,s.idle_expires_at,s.absolute_expires_at,s.revoked_at,clock_timestamp()::timestamptz AS observed_at
 FROM access.session s JOIN access.principal p USING(instance_id,principal_id)
 WHERE s.instance_id=$1 AND s.token_digest=$2;
 

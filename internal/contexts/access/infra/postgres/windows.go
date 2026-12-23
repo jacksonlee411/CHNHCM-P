@@ -130,6 +130,8 @@ func (g *guard) ValidateUse() error {
  FROM access.session WHERE instance_id=$1 AND session_id=$2 AND revoked_at IS NULL`, g.p.InstanceID, g.p.SessionID).Scan(&at, &g.sessionLife.until)
 		if errors.Is(err, pgx.ErrNoRows) {
 			err = denied()
+		} else if err == nil && !at.Before(g.sessionLife.until) {
+			at, g.sessionLife.until, err = syncExpiredSession(g.requestContext, g.tx, g.p.InstanceID, g.p.SessionID, at)
 		}
 		if err != nil {
 			g.useFailure = err
@@ -257,4 +259,22 @@ func sameReadSet(a, b access.ReadSet) bool {
 		return a.All && b.All
 	}
 	return slices.Equal(a.BUs, b.BUs) && slices.Equal(a.Departments, b.Departments)
+}
+
+// The input is the last fully checked state. Re-evaluate retained uses on
+// independent copies, including intermediate handovers. A lapse remains a
+// failure even if a later grant restores access, so the predicate on the
+// whole interval is monotone.
+func (g *guard) projectionCopy() *guard {
+	v := *g
+	v.scheduledActions = nil
+	v.dependents = nil
+	if g.sessionLife != nil {
+		life := *g.sessionLife
+		v.sessionLife = &life
+	}
+	for _, child := range g.dependents {
+		v.dependents = append(v.dependents, child.projectionCopy())
+	}
+	return &v
 }

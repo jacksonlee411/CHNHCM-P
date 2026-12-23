@@ -80,7 +80,11 @@ func (s *Store) manageWithProjection(ctx context.Context, tx pgx.Tx, c access.Cr
 		if e != nil {
 			return nil, nil, e
 		}
-		if _, e = validateSession(session, c, time.Now()); e != nil {
+		at, e := refreshExpiredSession(ctx, tx, s.Instance, &session, session.ObservedAt.Time)
+		if e != nil {
+			return nil, nil, e
+		}
+		if _, e = validateSession(session, c, at); e != nil {
 			return nil, nil, e
 		}
 		actor = session.PrincipalID

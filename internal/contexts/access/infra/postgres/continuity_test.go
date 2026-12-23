@@ -246,3 +246,46 @@ func TestDepartmentExportRetainsSelectedMember(t *testing.T) {
 		}
 	}
 }
+
+func TestReplayManagementDay327(t *testing.T) {
+	end := time.Date(2027, 1, 1, 0, 0, 0, 0, foundation.Shanghai)
+	start := end.Add(-time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	for _, locked := range []bool{false, true} {
+		g := &guard{now: start, lastObserved: start, sessionLife: &sessionLife{until: end.Add(time.Minute), locked: locked}}
+		if g.BindReplayDay("2027-01-01") == nil || g.BindReplayDay("2026-12-31") != nil {
+			t.Fatal("管理日未绑定", locked)
+		}
+		limit, err := g.replayLimit(ctx)
+		if err != nil || !limit.Equal(end) {
+			t.Fatal("未锁定原零点", limit, err)
+		}
+		if g.validateUseAt(end.Add(-time.Microsecond)) != nil || g.validateUseAt(end) == nil {
+			t.Fatal("跨午夜仍可用", locked)
+		}
+		g.lastObserved = end
+		if _, err = g.replayLimit(ctx); err == nil {
+			t.Fatal("等待跨日重算了截止", locked)
+		}
+	}
+}
+
+func TestExpiredSessionSynchronization327(t *testing.T) {
+	first := time.Now().UTC()
+	for _, tc := range []struct {
+		name             string
+		delta, extension time.Duration
+		valid, active    bool
+	}{
+		{"at deadline", 0, 0, true, false},
+		{"clock reversed", -time.Microsecond, 0, false, false},
+		{"reversed during merge", -time.Microsecond, time.Minute, false, false},
+		{"timely extension", time.Microsecond, time.Minute, true, true},
+	} {
+		at, until, err := synchronizedDeadline(first, first.Add(tc.delta), first.Add(tc.extension))
+		if (err == nil) != tc.valid || (err == nil && at.Before(until)) != tc.active {
+			t.Fatal(tc.name, at, until, err)
+		}
+	}
+}

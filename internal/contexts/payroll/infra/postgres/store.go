@@ -78,6 +78,7 @@ type separateOriginals struct {
 }
 
 type unit struct {
+	replay           *membershipReplay
 	exitLegacy       *tax.Assessment
 	deskOriginals    map[[2]string]separateOriginals
 	reviewHistory    map[string]p.Settlement
@@ -178,12 +179,14 @@ func (s *Store) withinReceipt(ctx context.Context, cred f.Credentials, action st
 func (s *Store) withSession(ctx context.Context, cred f.Credentials, action string, passive bool, fn func(context.Context, *unit) error) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+	parent := ctx
+	var replay *membershipReplay
+	run := func(tx pgx.Tx) error {
 		g, e := s.Guard(ctx, tx, cred)
 		if e != nil {
 			return e
 		}
-		ctx = dbtx.With(g.Bind(ctx), tx)
+		ctx := dbtx.With(g.Bind(ctx), tx)
 		ent, e := s.Enterprise.StaffingEnterprise(ctx, false)
 		if e != nil {
 			return e
@@ -204,6 +207,8 @@ func (s *Store) withSession(ctx context.Context, cred f.Credentials, action stri
 			}
 		}
 		switch action {
+		case "membership":
+			actions = []string{"assign"}
 		case "choices", "receipt":
 			actions = []string{"read"}
 		case "workspace":
@@ -259,6 +264,13 @@ func (s *Store) withSession(ctx context.Context, cred f.Credentials, action stri
 			}
 			return e
 		}
+		if u.replay != nil {
+			if action != "membership" || passive {
+				return forbidden()
+			}
+			replay = u.replay
+			return replay.protect(parent, s, u)
+		}
 		// The session row may itself be locked. Check the authority register
 		// after this wait and before committing any dependent business facts.
 		if passive {
@@ -270,7 +282,26 @@ func (s *Store) withSession(ctx context.Context, cred f.Credentials, action stri
 			e = u.verifyBonus(ctx)
 		}
 		return e
-	})
+	}
+	if action != "membership" || passive {
+		return pgx.BeginFunc(ctx, s.Pool, run)
+	}
+	// Retain the same physical connection for the independent post-commit
+	// observation. The overlapping read holds at most one other connection.
+	conn, err := s.Pool.Acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Release()
+	defer func() {
+		if replay != nil {
+			replay.close()
+		}
+	}()
+	if err = pgx.BeginFunc(ctx, conn, run); err != nil || replay == nil {
+		return err
+	}
+	return replay.observeAndDeliver(ctx, conn)
 }
 func (u *unit) permits(ctx context.Context, action, assignment, group string) (bool, error) {
 	d, err := u.guard.Decide(ctx, a.Intent{Action: "payroll." + action, Kind: "payroll-target", EnterpriseID: u.enterprise, PayrollAssignment: assignment, PayrollGroup: group})

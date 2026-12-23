@@ -604,6 +604,12 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
  EXECUTE format('ALTER TABLE payroll.candidate_trial ALTER CONSTRAINT %I NOT DEFERRABLE',fk);
  END $$`},
 		{"disabled_bonus_exclusion", "ALTER TABLE payroll.candidate_trial DISABLE TRIGGER exclude_bonus_adoption", "ALTER TABLE payroll.candidate_trial ENABLE TRIGGER exclude_bonus_adoption"},
+		{"missing_replay_ledger", "DELETE FROM public.goose_db_version WHERE version_id=161", "INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(161,true)"},
+		{"wrong_replay_slot", "ALTER TABLE access.session RENAME COLUMN replay_until TO fake_until", "ALTER TABLE access.session RENAME COLUMN fake_until TO replay_until"},
+		{"replay_precision", "ALTER TABLE access.session ALTER COLUMN replay_until TYPE timestamptz(0)", "ALTER TABLE access.session ALTER COLUMN replay_until TYPE timestamptz(6)"},
+		{"unwritable_replay", "REVOKE UPDATE(replay_until) ON access.session FROM chnhcm_app", "GRANT UPDATE(replay_until) ON access.session TO chnhcm_app"},
+		{"weak_replay_check", "ALTER TABLE access.session RENAME CONSTRAINT session_replay_window TO saved_window; ALTER TABLE access.session ADD CONSTRAINT session_replay_window CHECK(true)", "ALTER TABLE access.session DROP CONSTRAINT session_replay_window; ALTER TABLE access.session RENAME CONSTRAINT saved_window TO session_replay_window"},
+		{"wrong_replay_check", "ALTER TABLE access.session RENAME CONSTRAINT session_replay_window TO fake_check", "ALTER TABLE access.session RENAME CONSTRAINT fake_check TO session_replay_window"},
 		{"missing_bonus_edition", "DELETE FROM public.goose_db_version WHERE version_id=160", "INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(160,true)"},
 		{"missing_bonus_register_key", "ALTER TABLE payroll.bonus_register DROP CONSTRAINT bonus_register_pkey", "ALTER TABLE payroll.bonus_register ADD PRIMARY KEY(instance_id,edition)"},
 		{"missing_bonus_segment_key", "ALTER TABLE payroll.bonus_statement_segment DROP CONSTRAINT bonus_statement_segment_pkey", "ALTER TABLE payroll.bonus_statement_segment ADD PRIMARY KEY(instance_id,pair_id,previous_side,position)"},

@@ -7520,6 +7520,106 @@
             ]
           },
           {
+            "entry": "计薪归属原号重送按份额数核证 / membershipReply",
+            "source": "internal/contexts/payroll/infra/postgres/membership_replay.go",
+            "test_file": "internal/bootstrap/membership_replay327_integration_test.go",
+            "test": "TestMembershipReplay327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "原回执、归属、薪资组及付款用途的查询次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 4,
+                "limit": 4
+              },
+              {
+                "size": 2,
+                "observed": 4,
+                "limit": 4
+              }
+            ]
+          },
+          {
+            "entry": "计薪归属原号重送按份额数核对回执 / membershipReply",
+            "source": "internal/contexts/payroll/infra/postgres/membership_replay.go",
+            "test_file": "internal/bootstrap/membership_replay327_integration_test.go",
+            "test": "TestMembershipReplay327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "setup_receipt 访问行数（含筛除）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 3,
+                "limit": 4
+              },
+              {
+                "size": 2,
+                "observed": 4,
+                "limit": 4
+              }
+            ]
+          },
+          {
+            "entry": "计薪归属原号重送按并发数计活 / RecordReplay",
+            "source": "internal/contexts/access/infra/postgres/replay.go",
+            "test_file": "internal/bootstrap/membership_replay327_integration_test.go",
+            "test": "TestMembershipReplay327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "两连接驱动调用合计（含每次交答一次 Ping）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 60,
+                "limit": 84
+              },
+              {
+                "size": 2,
+                "observed": 120,
+                "limit": 168
+              }
+            ]
+          },
+          {
+            "entry": "计薪归属原号重送按并发数计活 / RecordReplay",
+            "source": "internal/contexts/access/infra/postgres/replay.go",
+            "test_file": "internal/bootstrap/membership_replay327_integration_test.go",
+            "test": "TestMembershipReplay327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "两连接语句合计（含每次交答一次 Ping）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 60,
+                "limit": 96
+              },
+              {
+                "size": 2,
+                "observed": 120,
+                "limit": 192
+              }
+            ]
+          },
+          {
+            "entry": "计薪归属原号重送按并发数计活 / RecordReplay",
+            "source": "internal/contexts/access/infra/postgres/replay.go",
+            "test_file": "internal/bootstrap/membership_replay327_integration_test.go",
+            "test": "TestMembershipReplay327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "两连接实际往返合计（单请求取冷暖较大值）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 105,
+                "limit": 155
+              },
+              {
+                "size": 2,
+                "observed": 149,
+                "limit": 310
+              }
+            ]
+          },
+          {
             "entry": "单发准备 / payroll",
             "source": "internal/contexts/payroll/infra/postgres/attribution.go",
             "test_file": "internal/bootstrap/bonus_authority_integration_test.go",
