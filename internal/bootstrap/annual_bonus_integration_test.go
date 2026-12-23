@@ -28,6 +28,7 @@ func TestAnnualBonusToPayable(t *testing.T) {
 	}
 	// The original regular pay predates the net-pay workflow. Reject a
 	// fresh publication first, then restore and replay that original.
+	legacy := prepare(false)
 	initial := x.importPriorPublication(prepare(false)["id"].(string))
 	if initial["grossCents"] != 1500000.0 {
 		t.Fatal("原工资", initial)
@@ -81,7 +82,10 @@ func TestAnnualBonusToPayable(t *testing.T) {
 	transferDay := "2027-04-01"
 	dept := departmentCreateBody("BONUS-RD", x.sample.bu)
 	dept["effectiveDate"] = "2026-11-01"
-	nextDept := x.b.call("POST", "/api/v1/departments", dept, f.NewID(), 201)["departmentId"]
+	dept["name"] = "资格日研发部"
+	dept["parentDepartmentId"] = x.sample.dep
+	deptOriginal := x.b.call("POST", "/api/v1/departments", dept, f.NewID(), 201)
+	nextDept := deptOriginal["departmentId"]
 	policies := x.b.call("GET", "/api/v1/assignment-policies", nil, "", 200)
 	x.b.call("POST", "/api/v1/assignment-policies", planBody{"expectedVersion": policies["version"], "row": planBody{"id": f.NewID(), "category": "Employee", "purpose": "transfer", "mode": "JobOnly", "from": transferDay}}, f.NewID(), 200)
 	current := x.b.call("GET", root+"?businessAt="+transferDay, nil, "", 200)
@@ -176,7 +180,18 @@ func TestAnnualBonusToPayable(t *testing.T) {
 		}
 	}
 	t.Logf("新增零缺勤后，单发 %v 仍可用，普通工资 %v 待重算", singleTrial["id"], trial["id"])
-	regular := prepare(false)
+	// An open batch-two candidate must never consume a signed separate
+	// assessment, even when both gross amounts would be identical.
+	counts := func() [4]int {
+		return [4]int{x.f.scalar("SELECT count(*) FROM payroll.trial"), x.f.scalar("SELECT count(*) FROM payroll.settlement_candidate"),
+			x.f.scalar("SELECT count(*) FROM payroll.settlement_receipt"), x.f.scalar("SELECT count(*) FROM payroll.bonus_consumption")}
+	}
+	before := counts()
+	denial := x.b.call("POST", x.term+"/settlement/prepare", planBody{"periodId": period, "bonusOnly": false}, f.NewID(), 409)
+	if denial["code"] != "M10_CONFLICT" || denial["message"] != "原单发税费依据缺失或已变更，请核对责任原件" || counts() != before {
+		t.Fatal("单发凭证不得用于普通开放候选", denial, before, counts())
+	}
+	second := prepare(true)
 	groups := map[any]bool{}
 	for _, seg := range single["trials"].([]any)[0].(planBody)["attributions"].([]any) {
 		groups[seg.(planBody)["groupId"]] = true
@@ -184,8 +199,8 @@ func TestAnnualBonusToPayable(t *testing.T) {
 	if !groups[x.group["id"]] || !groups[bonusGroup["id"]] {
 		t.Fatal("单发原件必须同时覆盖原工资及新增奖金归属")
 	}
-	if single["grossCents"] != 3500000.0 || regular["grossCents"] != 3500000.0 {
-		t.Fatal("单发及常规候选", single, regular)
+	if single["grossCents"] != 3500000.0 || second["grossCents"] != 3500000.0 || single["id"] == second["id"] {
+		t.Fatal("两笔独立单发候选", single, second)
 	}
 	type sealResponse struct {
 		status int
@@ -193,9 +208,9 @@ func TestAnnualBonusToPayable(t *testing.T) {
 		err    error
 	}
 	start := make(chan struct{})
-	done := make(chan sealResponse, 2)
-	for i, session := range []*browser{x.b, x.f.login("admin", x.f.password)} {
-		candidate := []planBody{single, regular}[i]
+	done := make(chan sealResponse, 3)
+	for i, session := range []*browser{x.b, x.f.login("admin", x.f.password), x.f.login("admin", x.f.password)} {
+		candidate := []planBody{single, second, legacy}[i]
 		go func() {
 			<-start
 			status, body, err := session.response("POST", x.term+"/settlement/confirm", planBody{"candidateId": candidate["id"], "periodId": period}, f.NewID())
@@ -204,13 +219,13 @@ func TestAnnualBonusToPayable(t *testing.T) {
 	}
 	close(start)
 	success, conflict := 0, 0
-	for range 2 {
+	for range 3 {
 		response := <-done
 		must(t, response.err)
 		switch response.status {
 		case 200:
 			success++
-			if response.body["candidateId"] != single["id"] || response.body["netDeltaCents"] != 2000000.0 {
+			if (response.body["candidateId"] != single["id"] && response.body["candidateId"] != second["id"]) || response.body["netDeltaCents"] != 2000000.0 {
 				t.Fatal("应付奖金差额", response.body)
 			}
 		case 409:
@@ -219,15 +234,20 @@ func TestAnnualBonusToPayable(t *testing.T) {
 			t.Fatal("跨批次封存返回", response.status, response.body)
 		}
 	}
-	if success != 1 || conflict != 1 || x.f.scalar("SELECT count(*) FROM payroll.bonus_consumption") != 1 || x.f.scalar("SELECT count(*) FROM compensation.bonus_grant") != 1 || x.f.scalar("SELECT count(*) FROM payroll.payable WHERE delta_cents=2000000") != 1 {
+	if success != 1 || conflict != 2 || x.f.scalar("SELECT count(*) FROM payroll.bonus_consumption") != 1 || x.f.scalar("SELECT count(*) FROM compensation.bonus_grant") != 1 || x.f.scalar("SELECT count(*) FROM payroll.payable WHERE delta_cents=2000000") != 1 {
 		t.Fatal("跨批次封存须仅一张奖金应付")
 	}
+	t.Log("单发凭证拒作普通依据，四表零新增。两笔单发与原普通候选并发，单发一胜、冲突两笔")
 	x.restart()
 	if x.b.call("GET", "/api/v1/compensation/bonus-receipts/"+gkey, nil, "", 200)["grantId"] != first["grantId"] {
 		t.Fatal("重启丢失原号")
 	}
 	x.checkGrantRevisions(policy, side)
-	x.checkDepartmentBonus(policy, side)
+	x.b.call("POST", "/api/v1/departments/"+nextDept.(string)+"/records", planBody{
+		"expectedSourceVersion": deptOriginal["sourceVersion"], "anchorRecordId": deptOriginal["targetRecordId"],
+		"effectiveDate": "2027-04-02", "operationType": "CHANGE", "operationReason": "NAME_ADJUSTMENT",
+		"changes": planBody{"name": "名单取数日新名"}}, f.NewID(), 201)
+	x.checkDepartmentBonus(policy, side, nextDept.(string))
 	x.checkConcurrentBonus(policy)
 	// A new October award withdrawn before formal consumption must remain in
 	// source history without making the regular 15,000 wage depend on its mapping.

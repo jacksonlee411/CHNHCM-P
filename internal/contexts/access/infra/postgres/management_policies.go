@@ -371,7 +371,7 @@ func (m *manager) changeGrant(in access.ManagementCommand) (string, error) {
 			if in.QueryTarget != "" || in.TargetVersion != "" {
 				return "", invalidManagement("该职责按部门和实际职级匹配任职")
 			}
-			g.PayScope = in.PayScope
+			g.PayScope = copyPayScope(in.PayScope)
 			if !m.allowedTerm("assign", m.terms(g, a.Owner)) {
 				return "", managementDenied()
 			}
@@ -434,6 +434,7 @@ func (m *manager) changeMandate(in access.ManagementCommand, a access.ManagedAcc
 			return "", invalidManagement("请填写管理职责")
 		}
 		l := *in.Limit
+		l.PayScope = copyPayScope(l.PayScope)
 		role, err := m.issueRole("delegate", a.Owner, l.Role, l.Scope, l.Fields, l.ConfigID)
 		if err != nil {
 			return "", err

@@ -394,7 +394,7 @@ func (x *payrollCase) checkGrantRevisions(input planBody, side *payrollCase) {
 	t.Log("原授予、工资及到账行", first["grantId"], paid["id"], bankLine["id"])
 }
 
-func (x *payrollCase) checkDepartmentBonus(input planBody, side *payrollCase) {
+func (x *payrollCase) checkDepartmentBonus(input planBody, side *payrollCase, qualificationDept string) {
 	t := x.t
 	side.award("FIRST", "2027-03-01", "180000", nil)
 	policy := maps.Clone(input)
@@ -420,6 +420,20 @@ func (x *payrollCase) checkDepartmentBonus(input planBody, side *payrollCase) {
 	if len(lines) != 2 {
 		t.Fatal("两份冻结任职应分属两个部门")
 	}
+	seen := 0
+	for _, pool := range w.sheet()["pools"].([]any) {
+		entry := pool.(planBody)
+		if entry["departmentId"] == qualificationDept {
+			if entry["name"] != "资格日研发部" {
+				t.Fatal("资金池误用名单日部门名称", entry["name"])
+			}
+			seen++
+		}
+	}
+	if seen != 1 {
+		t.Fatal("资格日部门池缺失", seen)
+	}
+	t.Log("年度奖金部门池按资格日取名，次日更名不改变原部门", qualificationDept)
 	w.call(planBody{"action": "FUND", "amountCents": 1000000, "reference": "双岗总池"}, 200)
 	type transfer struct {
 		dept string

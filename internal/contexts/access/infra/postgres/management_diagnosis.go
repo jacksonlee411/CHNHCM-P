@@ -221,6 +221,7 @@ func (m *manager) previewMandates(out map[string]previewRow, subjects []string, 
 		if err = rows.Scan(&id, &p.ID, &p.Login, &p.Owner, &p.State, &l.Owner, &l.Rights, &l.Role, &l.Scope, &l.Fields, &l.MaxProxyDays, &l.Until, &l.PayScope, &l.Attribution, &l.HRService); err != nil {
 			return err
 		}
+		m.protectOriginalPath(l.PayScope)
 		if !m.ownerScope("delegate", p.Owner) || !m.canDelegate(l, p.Owner) {
 			continue
 		}

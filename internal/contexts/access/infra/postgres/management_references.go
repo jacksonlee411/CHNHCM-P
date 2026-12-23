@@ -172,6 +172,7 @@ func (m *manager) versionImpact(d access.Definition, q access.ManagementQuery) (
 		var x ref
 		l := &x.limit
 		err := row.Scan(&x.id, &x.subject, &l.Owner, &l.Rights, &l.Role, &l.Scope, &l.Fields, &l.MaxProxyDays, &l.Until, &l.PayScope, &l.Attribution, &l.HRService, &x.inactive)
+		m.protectOriginalPath(l.PayScope)
 		return x, err
 	})
 	if err != nil {
@@ -281,6 +282,7 @@ func (m *manager) futurePolicyReferences(d access.Definition, owners map[string]
 		if err := rows.Scan(&kind, &g.ID, &g.Subject, &g.Role, &g.Scope, &g.Fields, &g.Source, &g.Purpose, &g.From, &g.Until, &l.Rights, &owner, &l.MaxProxyDays, &period, &g.PayScope, &g.Attribution, &g.HRService); err != nil {
 			return nil, nil, false, err
 		}
+		m.protectOriginalPath(g.PayScope)
 		a, known := owners[g.Subject]
 		visible := known && m.ownerScope("assign", a.Owner) && m.allowedTerm("assign", m.terms(g, a.Owner))
 		summary := m.grantLabel(g)

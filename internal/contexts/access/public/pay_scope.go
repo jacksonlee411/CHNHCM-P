@@ -8,17 +8,18 @@ import (
 // ScopeValue identifies a master's stable object. Display fields are resolved by
 // the owning domain on issue and retained for the original grant's detail.
 type ScopeValue struct {
-	Revision           string   `json:"revision,omitempty"`
-	ID                 string   `json:"id"`
-	Code               string   `json:"code,omitempty"`
-	Name               string   `json:"name,omitempty"`
-	Measure            string   `json:"measure,omitempty"`
-	Path               string   `json:"path,omitempty"`
-	Unit               string   `json:"unit,omitempty"`
-	UnitName           string   `json:"unitName,omitempty"`
-	Children           bool     `json:"children,omitempty"`
-	MayIncludeChildren bool     `json:"mayIncludeChildren,omitempty"`
-	Ancestors          []string `json:"-"`
+	Revision           string            `json:"revision,omitempty"`
+	ID                 string            `json:"id"`
+	Code               string            `json:"code,omitempty"`
+	Name               string            `json:"name,omitempty"`
+	Measure            string            `json:"measure,omitempty"`
+	Path               string            `json:"path,omitempty"`
+	Unit               string            `json:"unit,omitempty"`
+	UnitName           string            `json:"unitName,omitempty"`
+	Children           bool              `json:"children,omitempty"`
+	MayIncludeChildren bool              `json:"mayIncludeChildren,omitempty"`
+	Reference          *DepartmentTarget `json:"-"`
+	Ancestors          []string          `json:"-"`
 }
 
 // Department-based employment and salary reads use plan mode none.

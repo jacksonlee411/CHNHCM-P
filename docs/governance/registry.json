@@ -7100,6 +7100,286 @@
             ]
           },
           {
+            "entry": "工资部门上级路径 / PayDepartmentLineage",
+            "source": "internal/contexts/organization/infra/postgres/pay_scope.go",
+            "test_file": "internal/bootstrap/pay_department327_integration_test.go",
+            "test": "TestPayDepartment327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "按层锁头与读取当日段的驱动调用",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 2
+              },
+              {
+                "size": 3,
+                "observed": 6,
+                "limit": 6
+              }
+            ]
+          },
+          {
+            "entry": "工资部门管理候选 / PayDepartments",
+            "source": "internal/contexts/organization/infra/postgres/pay_scope.go",
+            "test_file": "internal/bootstrap/pay_department327_integration_test.go",
+            "test": "TestPayDepartment327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "按目录部门数读取全部当日段的 SQL",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 16,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
+            "entry": "受托工资部门候选 / ScopeCandidates",
+            "source": "internal/contexts/access/infra/postgres/pay_scope_management.go",
+            "test_file": "internal/bootstrap/base_pay_scope_integration_test.go",
+            "test": "TestBasePayScopeAssignmentAndDelegation",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "受托工资部门候选全入口驱动调用",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 25,
+                "limit": 25
+              },
+              {
+                "size": 4,
+                "observed": 25,
+                "limit": 25
+              }
+            ]
+          },
+          {
+            "entry": "受托工资部门候选 / ScopeCandidates",
+            "source": "internal/contexts/access/infra/postgres/pay_scope_management.go",
+            "test_file": "internal/bootstrap/base_pay_scope_integration_test.go",
+            "test": "TestBasePayScopeAssignmentAndDelegation",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "受托工资部门候选全入口SQL 语句",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 25,
+                "limit": 25
+              },
+              {
+                "size": 4,
+                "observed": 25,
+                "limit": 25
+              }
+            ]
+          },
+          {
+            "entry": "受托工资部门候选 / ScopeCandidates",
+            "source": "internal/contexts/access/infra/postgres/pay_scope_management.go",
+            "test_file": "internal/bootstrap/base_pay_scope_integration_test.go",
+            "test": "TestBasePayScopeAssignmentAndDelegation",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "受托工资部门候选全入口往返",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 44,
+                "limit": 44
+              },
+              {
+                "size": 4,
+                "observed": 44,
+                "limit": 44
+              }
+            ]
+          },
+          {
+            "entry": "受托工资部门预览 / PreviewManagement",
+            "source": "internal/contexts/access/infra/postgres/management_commands.go",
+            "test_file": "internal/bootstrap/base_pay_scope_integration_test.go",
+            "test": "TestBasePayScopeAssignmentAndDelegation",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "受托工资部门预览全入口驱动调用",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 61,
+                "limit": 61
+              },
+              {
+                "size": 4,
+                "observed": 61,
+                "limit": 61
+              }
+            ]
+          },
+          {
+            "entry": "受托工资部门预览 / PreviewManagement",
+            "source": "internal/contexts/access/infra/postgres/management_commands.go",
+            "test_file": "internal/bootstrap/base_pay_scope_integration_test.go",
+            "test": "TestBasePayScopeAssignmentAndDelegation",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "受托工资部门预览全入口SQL 语句",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 65,
+                "limit": 65
+              },
+              {
+                "size": 4,
+                "observed": 65,
+                "limit": 65
+              }
+            ]
+          },
+          {
+            "entry": "受托工资部门预览 / PreviewManagement",
+            "source": "internal/contexts/access/infra/postgres/management_commands.go",
+            "test_file": "internal/bootstrap/base_pay_scope_integration_test.go",
+            "test": "TestBasePayScopeAssignmentAndDelegation",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "受托工资部门预览全入口往返",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 86,
+                "limit": 86
+              },
+              {
+                "size": 4,
+                "observed": 86,
+                "limit": 86
+              }
+            ]
+          },
+          {
+            "entry": "受托工资部门授予 / Manage",
+            "source": "internal/contexts/access/infra/postgres/management_commands.go",
+            "test_file": "internal/bootstrap/base_pay_scope_integration_test.go",
+            "test": "TestBasePayScopeAssignmentAndDelegation",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "受托工资部门授予全入口驱动调用",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 52,
+                "limit": 52
+              },
+              {
+                "size": 4,
+                "observed": 52,
+                "limit": 52
+              }
+            ]
+          },
+          {
+            "entry": "受托工资部门授予 / Manage",
+            "source": "internal/contexts/access/infra/postgres/management_commands.go",
+            "test_file": "internal/bootstrap/base_pay_scope_integration_test.go",
+            "test": "TestBasePayScopeAssignmentAndDelegation",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "受托工资部门授予全入口SQL 语句",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 56,
+                "limit": 56
+              },
+              {
+                "size": 4,
+                "observed": 56,
+                "limit": 56
+              }
+            ]
+          },
+          {
+            "entry": "受托工资部门授予 / Manage",
+            "source": "internal/contexts/access/infra/postgres/management_commands.go",
+            "test_file": "internal/bootstrap/base_pay_scope_integration_test.go",
+            "test": "TestBasePayScopeAssignmentAndDelegation",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "受托工资部门授予全入口往返",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 52,
+                "limit": 52
+              },
+              {
+                "size": 4,
+                "observed": 52,
+                "limit": 52
+              }
+            ]
+          },
+          {
+            "entry": "受托工资部门重送 / Manage",
+            "source": "internal/contexts/access/infra/postgres/management_commands.go",
+            "test_file": "internal/bootstrap/base_pay_scope_integration_test.go",
+            "test": "TestBasePayScopeAssignmentAndDelegation",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "受托工资部门重送全入口驱动调用",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 41,
+                "limit": 41
+              },
+              {
+                "size": 4,
+                "observed": 41,
+                "limit": 41
+              }
+            ]
+          },
+          {
+            "entry": "受托工资部门重送 / Manage",
+            "source": "internal/contexts/access/infra/postgres/management_commands.go",
+            "test_file": "internal/bootstrap/base_pay_scope_integration_test.go",
+            "test": "TestBasePayScopeAssignmentAndDelegation",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "受托工资部门重送全入口SQL 语句",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 43,
+                "limit": 43
+              },
+              {
+                "size": 4,
+                "observed": 43,
+                "limit": 43
+              }
+            ]
+          },
+          {
+            "entry": "受托工资部门重送 / Manage",
+            "source": "internal/contexts/access/infra/postgres/management_commands.go",
+            "test_file": "internal/bootstrap/base_pay_scope_integration_test.go",
+            "test": "TestBasePayScopeAssignmentAndDelegation",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "受托工资部门重送全入口往返",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 44,
+                "limit": 44
+              },
+              {
+                "size": 4,
+                "observed": 44,
+                "limit": 44
+              }
+            ]
+          },
+          {
             "entry": "单发准备 / payroll",
             "source": "internal/contexts/payroll/infra/postgres/attribution.go",
             "test_file": "internal/bootstrap/bonus_authority_integration_test.go",

@@ -48,6 +48,7 @@ type manager struct {
 	schedules                           map[string][]access.Definition
 	roleHeads                           map[string]int64
 	payDepartments                      map[string]access.ScopeValue
+	protectedPayDepartments             bool
 	selectionDay                        string
 	selectionUntil                      *time.Time
 }
@@ -62,6 +63,9 @@ func lockManager(ctx context.Context, tx pgx.Tx, instance string, write bool) er
 	return err
 }
 func (s *Store) manager(ctx context.Context, tx pgx.Tx, c access.Credentials, cmd *access.ManagementCommand) (*manager, access.Guard, error) {
+	return s.manageWithProjection(ctx, tx, c, cmd, noObjectGrants)
+}
+func (s *Store) manageWithProjection(ctx context.Context, tx pgx.Tx, c access.Credentials, cmd *access.ManagementCommand, projection grantProjection) (*manager, access.Guard, error) {
 	// These short management transactions inspect several publication views.
 	// Compiling their expanded joins can dominate the whole preview.
 	if _, err := tx.Exec(ctx, "SET LOCAL jit=off"); err != nil {
@@ -156,7 +160,7 @@ func (s *Store) manager(ctx context.Context, tx pgx.Tx, c access.Credentials, cm
 			return nil, nil, e
 		}
 	}
-	g, e := s.authenticatedGuard(ctx, tx, c, noObjectGrants)
+	g, e := s.authenticatedGuard(ctx, tx, c, projection)
 	if e != nil {
 		return nil, nil, e
 	}
@@ -383,6 +387,7 @@ func (m *manager) directory(ownersOnly bool) error {
 			return err
 		}
 		m.payDepartments = scopeIndex(rows)
+		m.protectedPayDepartments = m.checking
 	}
 	if ownersOnly {
 		m.targets = append(targets, instance)
