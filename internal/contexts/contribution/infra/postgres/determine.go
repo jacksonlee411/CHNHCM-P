@@ -282,12 +282,11 @@ func (s *Store) sameSources(ctx context.Context, a assessment, q p.QuoteResult) 
 	return s.compareSources(ctx, a, q, matches)
 }
 
-func (s *Store) compareSources(ctx context.Context, a assessment, q p.QuoteResult, matches []use) (bool, error) {
+func (s *Store) samePerson(ctx context.Context, b p.Obligation, head string) (bool, error) {
 	tx, e := dbtx.Require(ctx)
 	if e != nil {
 		return false, e
 	}
-	b := q.Obligation
 	var version string
 	e = tx.QueryRow(ctx, "SELECT person_version::text FROM contribution.regular_assessment WHERE instance_id=$1 AND revision=$2", s.Instance, b.Revision).Scan(&version)
 	if e != nil {
@@ -302,8 +301,23 @@ func (s *Store) compareSources(ctx context.Context, a assessment, q p.QuoteResul
 	if !exact {
 		return false, verificationFailure{}
 	}
-	if version != a.personVersion {
-		return false, nil
+	if !ids(version, head) || s.People == nil {
+		return false, verificationFailure{}
+	}
+	if version == head {
+		return true, nil
+	}
+	same, e := s.People.SameStatutoryIdentity(ctx, b.Person, version, head)
+	if e != nil {
+		return false, personFailure(e)
+	}
+	return same, nil
+}
+
+func (s *Store) compareSources(ctx context.Context, a assessment, q p.QuoteResult, matches []use) (bool, error) {
+	same, e := s.samePerson(ctx, q.Obligation, a.personVersion)
+	if e != nil || !same {
+		return false, e
 	}
 	if len(matches) != len(a.uses) {
 		return false, nil

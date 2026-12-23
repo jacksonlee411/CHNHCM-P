@@ -41,3 +41,58 @@ func (s StatutoryIdentities) StatutoryPerson(ctx context.Context, person string)
 	}
 	return out, nil
 }
+
+// SameStatutoryIdentity runs only after StatutoryPerson has locked this
+// person. Keep the proof local: neither document numbers nor unrelated
+// profile details are part of the answer. A document revision identifies
+// the immutable row, including its effective attributes and primary flag.
+func (s StatutoryIdentities) SameStatutoryIdentity(ctx context.Context, person, adopted, head string) (bool, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return false, err
+	}
+	if !f.ValidID(s.Instance) || !f.ValidID(person) || !f.ValidID(adopted) || !f.ValidID(head) {
+		return false, f.Fail(400, "STATUTORY_PERSON", "人员版本无效")
+	}
+	// UNION stops a malformed cycle without a depth limit. Stop at the
+	// adopted revision even if the employee has a long earlier history.
+	var complete, same bool
+	err = tx.QueryRow(ctx, `WITH RECURSIVE retained_person AS (
+ SELECT head,number,ordinary_until FROM personnel.person
+ WHERE instance_id=$1 AND person_id=$2 AND head=$4 FOR SHARE
+), identity_path AS (
+ SELECT v.version,v.previous,v.number,v.action FROM retained_person p
+ JOIN personnel.source v ON v.instance_id=$1 AND v.person_id=$2 AND v.version=$4 AND v.number=p.number
+ UNION
+ SELECT v.version,v.previous,v.number,v.action FROM identity_path b
+ CROSS JOIN LATERAL (
+  SELECT version,previous,number,action FROM personnel.source
+  WHERE instance_id=$1 AND person_id=$2 AND version=b.previous LIMIT 1
+ ) v WHERE b.version<>$3
+), identities AS (
+ SELECT b.version,b.action,b.number,i.*,
+   ARRAY(SELECT ARRAY[d.item_id,d.revision] FROM personnel.document_payload d
+     WHERE d.instance_id=$1 AND d.person_id=$2 AND d.version=b.version ORDER BY d.item_id) AS documents
+ FROM identity_path b LEFT JOIN LATERAL (
+  SELECT name,former_name,birth_date,gender,marital_status,nationality,ethnicity,native_place,
+         birth_place,household_category,household_nature,political_status,nationality_id,
+         nationality_source_version,nationality_record_id,nationality_revision,nationality_adoption_date
+  FROM personnel.identity_payload WHERE instance_id=$1 AND person_id=$2 AND version=b.version LIMIT 1
+ ) i ON true
+)
+SELECT EXISTS(SELECT FROM retained_person WHERE ordinary_until>clock_timestamp())
+ AND EXISTS(SELECT FROM identity_path b WHERE b.version=$3 AND NOT EXISTS(SELECT FROM identity_path n WHERE n.version=b.previous))
+ AND count(*)=count(name),
+ count(DISTINCT (number,name,former_name,birth_date,gender,marital_status,nationality,ethnicity,
+  native_place,birth_place,household_category,household_nature,political_status,nationality_id,
+  nationality_source_version,nationality_record_id,nationality_revision,nationality_adoption_date,documents))=1
+ AND coalesce(bool_and(version=$3 OR action='correct'),false)
+FROM identities`, s.Instance, person, adopted, head).Scan(&complete, &same)
+	if err != nil {
+		return false, err
+	}
+	if !complete {
+		return false, f.Fail(409, "STATUTORY_IDENTITY_PENDING", "人员身份原件待核")
+	}
+	return same, nil
+}

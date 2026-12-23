@@ -121,8 +121,9 @@ func (s *Store) purposeFailure(err error) error {
 // again, including its retention deadline.
 type checkedIdentities struct {
 	person.StatutoryIdentities
-	versions map[string]string
-	expired  map[string]bool
+	versions   map[string]string
+	expired    map[string]bool
+	continuity map[[3]string]bool
 }
 
 func (s Store) checkIdentities() *Store {
@@ -130,7 +131,7 @@ func (s Store) checkIdentities() *Store {
 		s.purposeVersions = make(map[string][2]string)
 	}
 	if _, ok := s.People.(*checkedIdentities); !ok && s.People != nil {
-		s.People = &checkedIdentities{s.People, make(map[string]string), make(map[string]bool)}
+		s.People = &checkedIdentities{StatutoryIdentities: s.People, versions: make(map[string]string), expired: make(map[string]bool)}
 	}
 	return &s
 }
@@ -147,6 +148,28 @@ func (c *checkedIdentities) StatutoryPerson(ctx context.Context, id string) (per
 	}
 	c.versions[id] = v.SourceVersion
 	return v, nil
+}
+
+// Share only a completed proof within this operation. The actual current
+// identity and the ordinary retention deadline are still checked on every
+// call to StatutoryPerson, including at the end of the operation.
+func (c *checkedIdentities) SameStatutoryIdentity(ctx context.Context, id, original, head string) (bool, error) {
+	if c.versions[id] != head || c.expired[id] {
+		return false, verificationFailure{}
+	}
+	key := [3]string{id, original, head}
+	if same, ok := c.continuity[key]; ok {
+		return same, nil
+	}
+	same, err := c.StatutoryIdentities.SameStatutoryIdentity(ctx, id, original, head)
+	if err != nil {
+		return false, err
+	}
+	if c.continuity == nil {
+		c.continuity = make(map[[3]string]bool)
+	}
+	c.continuity[key] = same
+	return same, nil
 }
 
 // Only completed business checks produce a changed-adoption conclusion.

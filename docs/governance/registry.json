@@ -7955,6 +7955,96 @@
             ]
           },
           {
+            "entry": "人员参缴身份连续性 / SameStatutoryIdentity",
+            "source": "internal/contexts/personnel/infra/postgres/statutory.go",
+            "test_file": "internal/bootstrap/contribution_identity327_integration_test.go",
+            "test": "TestContributionIdentity327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "档案两版、三版及三版另十二人，人员来源、身份、证件各表访问行数",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 2
+              },
+              {
+                "size": 3,
+                "observed": 3,
+                "limit": 3
+              },
+              {
+                "size": 15,
+                "observed": 3,
+                "limit": 3
+              }
+            ]
+          },
+          {
+            "entry": "核定五项原版 / samePerson",
+            "source": "internal/contexts/contribution/infra/postgres/determine.go",
+            "test_file": "internal/bootstrap/contribution_identity327_integration_test.go",
+            "test": "TestContributionIdentity327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "跨人员版时五项同版对单次核验的驱动调用、语句、暖往返各自上限",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 3,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 15,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
+            "entry": "原核定与后继核对采用 / samePerson",
+            "source": "internal/contexts/contribution/infra/postgres/determine.go",
+            "test_file": "internal/bootstrap/contribution_identity327_integration_test.go",
+            "test": "TestContributionIdentity327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "两份核定分别读取人员确版，原核定额外语句、驱动调用和暖往返各两次，每次主键一行",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 2
+              },
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 2
+              }
+            ]
+          },
+          {
+            "entry": "原核定与后继人员身份 / SameStatutoryIdentity",
+            "source": "internal/contexts/personnel/infra/postgres/statutory.go",
+            "test_file": "internal/bootstrap/contribution_identity327_integration_test.go",
+            "test": "TestContributionIdentity327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "两份核定的人员版对完全相同或不同时，身份连续性查询次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 2
+              }
+            ]
+          },
+          {
             "entry": "单发准备 / payroll",
             "source": "internal/contexts/payroll/infra/postgres/attribution.go",
             "test_file": "internal/bootstrap/bonus_authority_integration_test.go",

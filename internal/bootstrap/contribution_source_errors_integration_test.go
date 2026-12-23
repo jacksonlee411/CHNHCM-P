@@ -508,6 +508,14 @@ func (c *contributionCase) verifySourceRevision135(saved p.AllocationResult) {
 			}
 			s.People = identity
 			err := c.tx(func(ctx context.Context) error { return s.CheckAdoption(ctx, saved.Result) })
+			if kind == "person" {
+				// A randomly substituted version is not a verified new head.
+				var fault *f.Fault
+				if !errors.As(err, &fault) || fault.Code != "CONTRIBUTION_VERIFICATION" || p.IsAdoptionChanged(err) {
+					t.Fatal("错误人员头未待核", err)
+				}
+				continue
+			}
 			if identity.seen != 3 || p.IsAdoptionChanged(err) != (late == nil) || late != nil && !errors.Is(err, late) {
 				t.Fatal("source version", kind, identity.seen, err)
 			}
@@ -1193,6 +1201,7 @@ func (s orderedRoster135) OriginalStatutoryPeriod(_ context.Context, v st.Statut
 }
 
 type orderedPeople135 struct {
+	person.StatutoryIdentities
 	rows map[string]person.Summary
 	id   string
 	seen int
