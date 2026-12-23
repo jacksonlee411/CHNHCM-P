@@ -109,6 +109,25 @@ func TestPaymentLocalCreditEvidence(t *testing.T) {
 		return admin(func(ctx context.Context) error { return s.ImportLocalReversal(ctx, reversal) })
 	}
 	requirePaymentConflict(t, reverse())
+	// A later payroll entitlement is 100 yuan less on this credited
+	// assignment. The recovery and the bank reversal share the same cap.
+	originalResult := src.Result
+	src.Result = f.NewID()
+	reducedResult := src.Result
+	src.Payees[0].Cents -= 10000
+	recoveryKey := f.NewID()
+	recovery := payment.Command{Action: "return", Request: a.ID, Line: one.Line, Amount: "100.00", Reference: "PARTIAL-RECOVERY"}
+	returned := apply(recoveryKey, recovery, true)
+	if returned.Lines[0].Returned != 10000 || !reflect.DeepEqual(returned, apply(recoveryKey, recovery, true)) {
+		t.Fatal("实退原件重送")
+	}
+	reversal.Cents = 994651
+	requirePaymentConflict(t, reverse())
+	if h.scalar("SELECT count(*) FROM payment.local_reversal WHERE line_id=$1", one.Line) != 0 {
+		t.Fatal("实退后越过余额一分")
+	}
+	src.Result = originalResult
+	src.Payees[0].Cents += 10000
 	reversal.Cents = 100
 	reversal.Period = "{" + src.Period + "}"
 	requirePaymentConflict(t, reverse())
@@ -143,6 +162,31 @@ func TestPaymentLocalCreditEvidence(t *testing.T) {
 			t.Fatal("reversal count or history", got)
 		}
 	}
+	// Exactly exhaust the remaining balance. A fresh correction with
+	// further excess cannot claim a line with a channel reversal.
+	reversal.Reversal = "CR08-FINAL"
+	reversal.Cents = 994550
+	must(t, reverse())
+	must(t, reverse())
+	reversal.Reversal = "CR08-EXCESS"
+	reversal.Cents = 1
+	requirePaymentConflict(t, reverse())
+	src.Result = reducedResult
+	src.Payees[0].Cents -= 10000
+	if !reflect.DeepEqual(returned, apply(recoveryKey, recovery, true)) {
+		t.Fatal("撤回改变原归还回执")
+	}
+	src.Result = f.NewID()
+	src.Payees[0].Cents -= 100
+	recovery.Reference, recovery.Amount = "AFTER-REVERSAL", "1.00"
+	apply(f.NewID(), recovery, false)
+	if h.scalar("SELECT coalesce(sum(cents),0) FROM payment.local_reversal WHERE line_id=$1", one.Line) != 994650 ||
+		h.scalar("SELECT coalesce(sum(cents),0) FROM payment.payroll_recovery WHERE line_id=$1", one.Line) != 10000 {
+		t.Fatal("原行实退与撤回合计有误")
+	}
+	t.Log("原到账10046.50元，实退100元，撤回1元及9945.50元，超一分与撤后新追收拒绝，原号重送唯一")
+	src.Result = originalResult
+	src.Payees[0].Cents += 10100
 	// Competing withdrawals cannot together exceed the credited line.
 	ch := make(chan error, 2)
 	for _, name := range []string{"X1", "X2"} {

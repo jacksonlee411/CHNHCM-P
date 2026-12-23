@@ -52,9 +52,15 @@ func TestLocalIncomeAuthority327(t *testing.T) {
 }
 
 func runIncomeSeries(t *testing.T, transfer, legacy bool, crossYear string, measure bool) {
-	runIncomeSample(t, fresh(t), transfer, legacy, crossYear, measure, nil)
+	runIncomeSample(t, fresh(t), transfer, legacy, crossYear, measure, nil, "")
 }
-func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear string, measure bool, sample *appliedTarget327) {
+func TestIncomeReversal327(t *testing.T) {
+	for _, first := range []string{"recognize", "reverse"} {
+		t.Run(first, func(t *testing.T) { runIncomeSample(t, fresh(t), false, false, "", false, nil, first) })
+	}
+}
+
+func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear string, measure bool, sample *appliedTarget327, race string) {
 	next := f.NewID
 	person, authority, subject, j1, j2 := next(), next(), next(), next(), next()
 	period := f.Period{From: "2025-01-01", Until: "2026-01-01"}
@@ -135,13 +141,19 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 		t.Log(kind, got.ID, got.Revision)
 		return got
 	}
+	var enablePolicy func()
 	configure := func(number string) (tax.Source, tax.Source) {
 		registration := source("registration", tax.SourceValue{Registration: &tax.Registration{Region: "SH", Number: number}})
 		source("identity", tax.SourceValue{Person: person, Scope: registration.Scope, Identity: &tax.Identity{Assignment: j1, Registration: registration.Revision, Residence: "resident", Method: "monthly", Evidence: "SYNTHETIC-" + number}})
-		source("policy", tax.SourceValue{Scope: registration.Scope, Policy: &tax.Policy{Region: "SH", Published: "2018-12-21", Reference: "SH-2025", MonthlyExpense: 500000, Brackets: []tax.Bracket{
-			{Ceiling: 3600000, Rate: 300}, {Ceiling: 14400000, Rate: 1000, Quick: 252000}, {Ceiling: 30000000, Rate: 2000, Quick: 1692000},
-			{Ceiling: 42000000, Rate: 2500, Quick: 3192000}, {Ceiling: 66000000, Rate: 3000, Quick: 5292000}, {Ceiling: 96000000, Rate: 3500, Quick: 8592000}, {Rate: 4500, Quick: 18192000},
-		}}})
+		enablePolicy = func() {
+			source("policy", tax.SourceValue{Scope: registration.Scope, Policy: &tax.Policy{Region: "SH", Published: "2018-12-21", Reference: "SH-2025", MonthlyExpense: 500000, Brackets: []tax.Bracket{
+				{Ceiling: 3600000, Rate: 300}, {Ceiling: 14400000, Rate: 1000, Quick: 252000}, {Ceiling: 30000000, Rate: 2000, Quick: 1692000},
+				{Ceiling: 42000000, Rate: 2500, Quick: 3192000}, {Ceiling: 66000000, Rate: 3000, Quick: 5292000}, {Ceiling: 96000000, Rate: 3500, Quick: 8592000}, {Rate: 4500, Quick: 18192000},
+			}}})
+		}
+		if crossYear == "" {
+			enablePolicy()
+		}
 		none := source("deduction", tax.SourceValue{Person: person, Scope: registration.Scope, Deduction: &tax.Deduction{Category: "none", Item: "none", Beneficiary: person, Proof: "NONE-2025-" + number, Revision: "1", Share: 10000, Amount: taxValue(int64(0))}})
 		return registration, none
 	}
@@ -152,7 +164,7 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 	registration, none := configure(number)
 	if crossYear != "" {
 		origin := source("opening", tax.SourceValue{Person: person, Scope: registration.Scope, Opening: &tax.Opening{Origin: "JAN-ZERO", NoPrior: true, Months: []tax.OpeningMonth{}}})
-		checkDecemberPayroll(t, h, &s, payStore, origin, person, authority, subject, j1, refs, app, admin, crossYear)
+		checkDecemberPayroll(t, h, &s, payStore, origin, person, authority, subject, j1, refs, app, admin, crossYear, enablePolicy)
 		return
 	}
 	opening := &tax.Opening{Origin: "TAX06", Through: "2025-06"}
@@ -363,6 +375,9 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 						return fmt.Errorf("opening benefit already %d, added %d, tax %d", already, added, ref.Tax)
 					}
 					t.Log("opening benefit", ref.ID, already, added, ref.Tax)
+					if transfer && already == 300000 {
+						checkOtherWithholding327(t, ctx, &s, person, period, m)
+					}
 					if already > 0 {
 						d.Proof = "JUNE2"
 						_, e = s.Maintain(ctx, permit, subject, next(), "deduction", tax.SourceCommand{Action: "correct", ID: dec.ID, Expected: dec.Revision, SourceValue: v})
@@ -386,6 +401,47 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 				}
 				ledger(1, 26100, "confirmed")
 			}
+		}
+		if i == 2 && !transfer && !legacy && sample == nil {
+			// R08 is confirmed. A withdrawal from the July credit must
+			// block the supplement before and after a channel enquiry.
+			stop := errors.New("independent July withdrawal")
+			var before [5]int
+			totals := func() [5]int {
+				return [5]int{h.scalar("SELECT count(*) FROM tax.regular_assessment"), h.scalar("SELECT count(*) FROM tax.command_receipt"), h.scalar("SELECT count(*) FROM tax.promise"), h.scalar("SELECT count(*) FROM tax.ledger_entry"), h.scalar("SELECT count(*) FROM tax.payment_use")}
+			}
+			before = totals()
+			err := admin(func(ctx context.Context) error {
+				if e := payStore.ImportLocalReversal(ctx, out07); e != nil {
+					return e
+				}
+				for n := 0; n < 2; n++ {
+					if n == 1 {
+						original, err := payStore.Apply(ctx, subject, next(), pay.Source{Person: person, Period: out07.Period, Result: out07.Result}, pay.Command{Action: "query", Request: out07.Request}, func() error { return nil })
+						if err != nil || original.Status != "REVIEW" {
+							return fmt.Errorf("七月撤回查证 %s %v", original.Status, err)
+						}
+					}
+					refused, e := s.Assess(ctx, subject, "test", next(), input)
+					expectConflict(e)
+					if refused != (tax.AssessmentRef{}) {
+						return errors.New("撤回后仍交付追加评估")
+					}
+					tx, _ := dbtx.Require(ctx)
+					var after [5]int
+					if err := tx.QueryRow(ctx, "SELECT (SELECT count(*) FROM tax.regular_assessment),(SELECT count(*) FROM tax.command_receipt),(SELECT count(*) FROM tax.promise),(SELECT count(*) FROM tax.ledger_entry),(SELECT count(*) FROM tax.payment_use)").Scan(&after[0], &after[1], &after[2], &after[3], &after[4]); err != nil {
+						return err
+					}
+					if after != before {
+						return errors.New("七月撤回后仍新增八月评估或所得")
+					}
+				}
+				return stop
+			})
+			if !errors.Is(err, stop) || totals() != before {
+				t.Fatal("七月撤回分支", err)
+			}
+			t.Log("八月所得确认后撤七月，渠道查证前后均拒追加，五表无新增")
 		}
 		if i == 2 && !transfer {
 			// Starting at the same confirmed R08, roll back each branch,
@@ -826,6 +882,54 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 			expectConflict(app(recognize))
 			execute(pay.Command{Action: "credit", Request: original.ID, Line: line.Line, Reference: line.Reference, Amount: fmt.Sprintf("%d.%02d", line.Cents/100, line.Cents%100)})
 		}
+		if race != "" {
+			// The credit is complete and the independent proof exists.
+			// A channel reversal can race recognition at the payment lock.
+			x := &payrollCase{t: t, f: h}
+			before := h.scalar("SELECT count(*) FROM tax.command_receipt")
+			l := event.Lines[0]
+			reversal := paydb.LocalReversal{Result: result, Revision: event.Revision, PaidOn: event.PaidOn, Person: person, Period: plan.Period, Request: original.ID, Event: event.Event, Line: l.Line, Reference: l.Reference, Reversal: "REV-INCOME", ReversedOn: tc.day, Cents: 1}
+			var firstErr, secondErr error
+			accept := func() { firstErr = app(recognize) }
+			reverse := func() {
+				secondErr = admin(func(ctx context.Context) error { return payStore.ImportLocalReversal(ctx, reversal) })
+			}
+			lock := "payment/" + h.instance + "/" + person + "/" + plan.Period
+			want := 0
+			if race == "recognize" {
+				x.contend327("tax.command_receipt", accept, reverse, lock)
+				must(t, firstErr)
+				expected := confirmation
+				if !f.ValidID(expected.Recognition) {
+					t.Fatal("先确认丢失所得号")
+				}
+				must(t, app(recognize))
+				if confirmation != expected {
+					t.Fatal("已确认原号重送发生变化")
+				}
+				want = 1
+			} else {
+				x.contend327("payment.local_reversal", reverse, accept, lock)
+				expectConflict(firstErr)
+				expectConflict(app(recognize))
+				if confirmation != (tax.Commitment{}) {
+					t.Fatal("撤回后仍交付所得")
+				}
+			}
+			must(t, secondErr)
+			if h.scalar("SELECT count(*) FROM tax.command_receipt") != before+want ||
+				h.scalar("SELECT count(*) FROM tax.ledger_entry WHERE commitment_id=$1", committed.ID) != want ||
+				h.scalar("SELECT count(*) FROM tax.payment_use") != len(event.Lines)*want ||
+				h.scalar("SELECT count(*) FROM payment.local_reversal WHERE attempt_id=$1", original.ID) != 1 {
+				t.Fatal("撤回与确认交错遗留重复记录", race)
+			}
+			err := app(func(ctx context.Context) error { return s.CheckAdoption(ctx, result) })
+			if !tax.IsAdoptionChanged(err) {
+				t.Fatal("撤回后原采用仍正常", race, err)
+			}
+			t.Log("所得确认与实付撤回等同一人期锁，先行、所得记录数、付款占用行", race, want, want*len(event.Lines))
+			return
+		}
 		if late {
 			// Before acceptance, a real reversal takes precedence. Roll this
 			// isolated branch back so the very same proof can then win.
@@ -1186,4 +1290,68 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 	must(t, admin(func(ctx context.Context) error { return payStore.ImportLocalReversal(ctx, out07) }))
 	ledger(4, 124000, "invalid")
 	expectConflict(app(func(ctx context.Context) error { return s.CheckAdoption(ctx, previous) }))
+}
+
+// Reuse the verified June deduction which has already been fully used
+// by T1. Only the second unit's registration and opening are new. The
+// enclosing test rolls this branch back before the real transfer series.
+func checkOtherWithholding327(t *testing.T, ctx context.Context, s *taxdb.RegularStore, person string, period f.Period, opening tax.Opening) {
+	t.Helper()
+	tx, e := dbtx.Require(ctx)
+	must(t, e)
+	authority, subject := f.NewID(), f.NewID()
+	use := tax.PrincipalUse{Period: period, EntityVersion: f.NewID(), EntityRevision: f.NewID(), PurposeVersion: f.NewID(), Declaration: f.NewID()}
+	ref := tax.SourceAuthority{Authority: authority, AssignmentSource: f.NewID(), Purposes: []tax.PrincipalUse{use}}
+	assignment := f.NewID()
+	permit := func(_ context.Context, _ string, v tax.SourceCommand, _ *tax.Source) (tax.SourceAuthority, error) {
+		a := ref
+		a.Person = v.Person
+		if a.Person != "" {
+			a.Assignments = []tax.SourceSlice{{Assignment: assignment, Source: ref.AssignmentSource, Employer: authority, Period: period, EntityVersion: use.EntityVersion, EntityRevision: use.EntityRevision, PurposeVersion: use.PurposeVersion, Declaration: use.Declaration}}
+		}
+		return a, nil
+	}
+	reg, e := s.Maintain(ctx, permit, subject, f.NewID(), "registration", tax.SourceCommand{Action: "create", SourceValue: tax.SourceValue{Period: period, Authority: authority, PurposeVersion: use.PurposeVersion, Registration: &tax.Registration{Region: "SH", Number: "SECOND-OPENING"}}})
+	must(t, e)
+	counts := func() [4]int {
+		var out [4]int
+		must(t, tx.QueryRow(ctx, "SELECT (SELECT count(*) FROM tax.ledger),(SELECT count(*) FROM tax.deduction_use),(SELECT count(*) FROM tax.command_receipt),(SELECT count(*) FROM tax.source_record)").Scan(&out[0], &out[1], &out[2], &out[3]))
+		return out
+	}
+	before := counts()
+	for _, proof := range []string{"JUNE", "JUNE2"} {
+		branch, e := tx.Begin(ctx)
+		must(t, e)
+		sub := dbtx.With(ctx, branch)
+		item := &tax.Deduction{Category: "additional", Item: "elderCare", Beneficiary: "PARENT", Proof: proof, Revision: "1", Share: 10000, Amount: taxValue(int64(300000))}
+		value := tax.SourceValue{Scope: reg.Scope, Person: person, Authority: authority, Period: f.Period{From: "2025-06-01", Until: "2025-07-01"}, Deduction: item}
+		d, e := s.Maintain(sub, permit, subject, f.NewID(), "deduction", tax.SourceCommand{Action: "create", SourceValue: value})
+		must(t, e)
+		next := opening
+		next.Origin = "T2-JUNE-" + proof
+		next.Months = append([]tax.OpeningMonth(nil), opening.Months...)
+		next.Months[5].Uses = []tax.DeductionUse{{Revision: d.Revision, Share: 10000, Amount: 300000}}
+		prior := counts()
+		save, e := branch.Begin(sub)
+		must(t, e)
+		cmd := tax.SourceCommand{Action: "create", SourceValue: tax.SourceValue{Scope: reg.Scope, Person: person, Authority: authority, Period: period, Opening: &next}}
+		got, err := s.Maintain(dbtx.With(sub, save), permit, subject, f.NewID(), "opening", cmd)
+		var fault *f.Fault
+		if !errors.As(err, &fault) || fault.Status != 409 || got.Revision != "" || got.Ledger != "" {
+			t.Fatal("另一主体重复使用六月扣除", proof, err)
+		}
+		// A rejected opening must not be acknowledged even before rollback.
+		if counts()[2] != prior[2] {
+			t.Fatal("重复享受已经取得回执", proof)
+		}
+		must(t, save.Rollback(ctx))
+		if counts() != prior {
+			t.Fatal("重复申报留下开账事实", proof)
+		}
+		must(t, branch.Rollback(ctx))
+		if counts() != before {
+			t.Fatal("原账被修改", proof)
+		}
+		t.Log("第一主体六月已享3000元，第二主体同月同项期初拒绝，回执与两账无新增", proof, fault.Code)
+	}
 }

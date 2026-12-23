@@ -26,7 +26,7 @@ func TestRegularIncomeCrossYearOpening(t *testing.T) {
 // M04 intersections, M10 proposals and M12 proofs are supplied independently.
 // Use actual assessment, promise, local payment evidence and ledger confirmation.
 func checkDecemberPayroll(t *testing.T, h *fixture, s *taxdb.RegularStore, bank *paydb.Store, opening tax.Source,
-	person, authority, subject, job string, refs tax.SourceAuthority, app, admin func(func(context.Context) error) error, mode string) {
+	person, authority, subject, job string, refs tax.SourceAuthority, app, admin func(func(context.Context) error) error, mode string, enablePolicy func()) {
 	id := f.NewID
 	ref := refs.Purposes[0]
 	span := tax.SourceSlice{Assignment: job, Employer: authority, Source: refs.AssignmentSource,
@@ -102,6 +102,29 @@ func checkDecemberPayroll(t *testing.T, h *fixture, s *taxdb.RegularStore, bank 
 		}
 		in := tax.EvaluateRequest{Ledger: opening.Ledger, ExpectedVersion: int64(1 + i), OpeningRevision: opening.Revision, Proposal: plan.ID, Revision: plan.Revision}
 		key := id()
+		if i == 0 {
+			// Supply the 2025 policy only after proving that a December
+			// wage paid in January cannot proceed without that year's rule.
+			counts := func() [6]int {
+				return [6]int{h.scalar("SELECT count(*) FROM tax.assessment"), h.scalar("SELECT count(*) FROM tax.regular_assessment"), h.scalar("SELECT count(*) FROM tax.promise"), h.scalar("SELECT count(*) FROM tax.ledger_entry"), h.scalar("SELECT count(*) FROM tax.command_receipt"), h.scalar("SELECT count(*) FROM tax.ledger")}
+			}
+			before := counts()
+			if h.scalar("SELECT count(*) FROM tax.tax_policy") != 0 {
+				t.Fatal("应尚未提供年度政策")
+			}
+			var rejected tax.AssessmentRef
+			e := app(func(ctx context.Context) error {
+				var err error
+				rejected, err = s.Assess(ctx, subject, "cross-year", key, in)
+				return err
+			})
+			var fault *f.Fault
+			if !errors.As(e, &fault) || fault.Status != 409 || rejected != (tax.AssessmentRef{}) || counts() != before {
+				t.Fatal("跨年缺政策未拒绝或有新增", e)
+			}
+			t.Log("十二月工资一月发放，缺当年政策拒绝、六表零新增，同号待重试", fault.Code)
+			enablePolicy()
+		}
 		var a tax.AssessmentRef
 		for range 2 {
 			must(t, app(func(ctx context.Context) error {
