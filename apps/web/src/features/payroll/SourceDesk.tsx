@@ -1,6 +1,6 @@
 import { PayrollRecordPage } from './PayrollRecordPage';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import { Alert, Button, Stack, Typography } from '@mui/material';
 import {
   ObjectDetailField, ObjectDetailSection, ObjectForm, ObjectTextField, recordedTime,
@@ -11,7 +11,7 @@ import { useRead } from '../../shared/useRead';
 import { belongsToEnrollment, enrollmentParty, enrollmentVisit, rememberEnrollment, clearEnrollments } from './enrollmentVisit';
 import { ledgerReturnIndex } from './EvidenceReturn';
 import { regularMenu } from './regularMenu';
-import { useRegularWorkspace } from './regularReads';
+import { usePayrollRead, useRegularWorkspace } from './regularReads';
 import { sourceDraft } from './sourceFields';
 import { sourceLocation, waitForFocus } from './sourceLocation';
 import { type Source, type SourcePage, type SourceRef, listSources, readSource, sources } from './sourceRequests';
@@ -75,8 +75,10 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
   const access = ledgerAccess ?? local;
   const caps = access.data?.capabilities;
   const readable = !target.invalid && caps?.[entry.capability]?.allowed === true;
-  const party = useRead(readable && enrollment ? JSON.stringify([key, enrollment]) : undefined,
-    () => enrollmentParty(enrollment!), 'fresh');
+  const automatic = useNavigationType() === 'PUSH' && state?.savedSource === true;
+  const parentVisit = JSON.stringify([key, enrollment]);
+  const party = usePayrollRead(readable && enrollment ? parentVisit : undefined,
+    passive => enrollmentParty(enrollment!, passive), parentVisit, automatic);
   const missingOrigin = !!origin && (origin.enrollment?.id !== enrollment?.id || origin.enrollment?.revision !== enrollment?.revision);
   const allowed = readable && !missingOrigin && (!enrollment || !!party.data);
   const browse = { ...party.data, businessAt: day, page: target.page, history: target.history, q: term || undefined };
@@ -85,19 +87,28 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
       const result = await listSources(page, browse);
       return enrollment ? { ...result, items: result.items.filter(row => belongsToEnrollment(row, enrollment)) } : result;
     }, 'fresh');
-  const detail = useRead(allowed && target.ref ? JSON.stringify([key, page, target.ref]) : undefined,
-    async () => {
-      const row = await readSource(page, target.ref!);
+  const visit = JSON.stringify([key, page, target.ref]);
+  const detail = usePayrollRead(allowed && target.ref ? visit : undefined,
+    async passive => {
+      const row = await readSource(page, target.ref!, passive || undefined);
       if (enrollment && !belongsToEnrollment(row, enrollment)) throw Error('当前证明与原登记不符。');
       return row;
-    }, 'fresh');
+    }, visit, automatic);
   const record = detail.data;
   const denied = [401, 403, 404].includes(access.status ?? 0) || (!!access.data && !readable);
   const refused = denied || [party, rows, detail].some(v => v.status === 401 || v.status === 403 || v.status === 404);
   const error = target.invalid ? '链接中的记录号、修订或查询条件不完整，请返回列表。'
     : missingOrigin ? '请从参保与缴存登记重新进入。'
     : denied ? '当前不可查看此记录。' : access.error || party.error || rows.error || detail.error;
-  const retry = () => { access.invalidate(); party.invalidate(); detail.invalidate(); rows.invalidate(); };
+  function refresh(active: boolean) {
+    access.invalidate();
+    if (active && enrollment) party.reread();
+    else party.invalidate();
+    if (active && target.ref) detail.reread();
+    else detail.invalidate();
+    rows.invalidate();
+  }
+  const retry = () => refresh(false);
   const ready = !!(error || rows.data || record);
   const head = useRef<HTMLHeadingElement>(null);
   const problem = useRef<HTMLDivElement>(null);
@@ -164,7 +175,8 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
       next.delete('enrollment');
       next.delete('enrollmentVersion');
     }
-    navigate(next, { state: replacedParent ? { previousEnrollmentKey: parentKey, sourceQuery: searchKey } : listState });
+    const route = replacedParent ? { previousEnrollmentKey: parentKey, sourceQuery: searchKey } : listState;
+    navigate(next, { state: { ...route, savedSource: true } });
   }
   function changePage(num: number, history = target.history, at = day, q = term) {
     const next = new URLSearchParams({ businessAt: at, page: String(num) });
@@ -212,7 +224,7 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
         }}>参缴证明</Button>}
     </>}
     notices={error && <Alert severity="error" ref={problem} tabIndex={-1}
-      action={!target.invalid && <Button onClick={retry}>重新读取</Button>}>{error}</Alert>}>
+      action={!target.invalid && <Button onClick={() => refresh(true)}>重新读取</Button>}>{error}</Alert>}>
     {!refused && !target.invalid && <SourceRecovery listState={enrollment ? undefined : listState} paused={!allowed} page={page} session={session}
       original={enrollment ? sourceLocation(new URLSearchParams()).original : target.original} invalidate={retry} />}
     {allowed && !target.ref && <Stack spacing={2}>

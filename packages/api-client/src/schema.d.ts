@@ -39484,6 +39484,8 @@ export interface operations {
         parameters: {
             query: {
                 revision: string;
+                /** @description 被动核对原件，不延长会话。 */
+                passive?: boolean;
             };
             header?: never;
             path: {
@@ -39590,6 +39592,8 @@ export interface operations {
         parameters: {
             query: {
                 revision: string;
+                /** @description 被动核对原件，不延长会话。 */
+                passive?: boolean;
             };
             header?: never;
             path: {
@@ -39696,6 +39700,8 @@ export interface operations {
         parameters: {
             query: {
                 revision: string;
+                /** @description 被动核对原件，不延长会话。 */
+                passive?: boolean;
             };
             header?: never;
             path: {
@@ -39802,6 +39808,8 @@ export interface operations {
         parameters: {
             query: {
                 revision: string;
+                /** @description 被动核对原件，不延长会话。 */
+                passive?: boolean;
             };
             header?: never;
             path: {
@@ -39979,6 +39987,8 @@ export interface operations {
         parameters: {
             query: {
                 revision: string;
+                /** @description 被动核对原件，不延长会话。 */
+                passive?: boolean;
             };
             header?: never;
             path: {
@@ -40085,6 +40095,8 @@ export interface operations {
         parameters: {
             query: {
                 revision: string;
+                /** @description 被动核对原件，不延长会话。 */
+                passive?: boolean;
             };
             header?: never;
             path: {
@@ -40191,6 +40203,8 @@ export interface operations {
         parameters: {
             query: {
                 revision: string;
+                /** @description 被动核对原件，不延长会话。 */
+                passive?: boolean;
             };
             header?: never;
             path: {
@@ -40297,6 +40311,8 @@ export interface operations {
         parameters: {
             query: {
                 revision: string;
+                /** @description 被动核对原件，不延长会话。 */
+                passive?: boolean;
             };
             header?: never;
             path: {
@@ -40403,6 +40419,8 @@ export interface operations {
         parameters: {
             query: {
                 revision: string;
+                /** @description 被动核对原件，不延长会话。 */
+                passive?: boolean;
             };
             header?: never;
             path: {
@@ -40536,7 +40554,10 @@ export interface operations {
     };
     readTaxRecognition: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 被动核对原件，不延长会话。 */
+                passive?: boolean;
+            };
             header?: never;
             path: {
                 id: string;
@@ -40751,6 +40772,8 @@ export interface operations {
         parameters: {
             query: {
                 revision: string;
+                /** @description 被动核对原件，不延长会话。 */
+                passive?: boolean;
             };
             header?: never;
             path: {
@@ -40853,7 +40876,10 @@ export interface operations {
     };
     readOpeningBalance: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 被动核对原件，不延长会话。 */
+                passive?: boolean;
+            };
             header?: never;
             path: {
                 id: string;
@@ -40927,6 +40953,8 @@ export interface operations {
             query: {
                 month: string;
                 revision?: string;
+                /** @description 仅指定修订时可用，被动核对原件，不延长会话。 */
+                passive?: boolean;
             };
             header?: never;
             path: {
@@ -41010,6 +41038,8 @@ export interface operations {
             query: {
                 month: string;
                 revision?: string;
+                /** @description 仅指定修订时可用，被动核对原件，不延长会话。 */
+                passive?: boolean;
             };
             header?: never;
             path: {

@@ -171,7 +171,7 @@ export async function loseBonusReply(page: Page, action: 'prepare' | 'confirm' |
       console.log('未抵达申请失焦后保留原号，可按原输入显式重送');
       expect(key).toBeTruthy();
       await restore();
-      await expect(check).toHaveAttribute('data-prior-request', key);
+      await expect(check).toHaveAttribute('data-prior-request', '');
       const [notSent] = await Promise.all([
         page.waitForResponse(r => r.request().method() === 'GET' && r.url().endsWith('/command-receipts/' + key)),
         check.press('Enter'),
@@ -218,11 +218,52 @@ export async function loseBonusReply(page: Page, action: 'prepare' | 'confirm' |
       }
     }
     await restore();
-    await expect(check).toHaveAttribute('data-prior-request', key);
+    await expect(check).toHaveAttribute('data-prior-request', '');
     await expect(check).toBeEnabled();
     console.log('刷新查回', action, key);
     const prior = activity();
     page.on('request', observe);
+    if (action === 'cancel') {
+      // Close while the successful receipt is still in flight. The
+      // close refresh is independent of the withdrawn inspection.
+      let held = false;
+      let late: Promise<import('@playwright/test').Response>;
+      const release = Promise.withResolvers<void>();
+      await page.route('**/payroll/command-receipts/' + key, async route => {
+        try {
+          const response = await route.fetch();
+          expect(response.status()).toBe(200);
+          held = true;
+          await release.promise;
+          await route.fulfill({ response });
+        } catch (error) {
+          await route.abort('failed').catch(() => {});
+          throw error;
+        }
+      }, { times: 1 });
+      try {
+        await check.press('Enter');
+        await expect.poll(() => held, {timeout: 45_000}).toBe(true);
+        const [close] = await Promise.all([
+          page.waitForResponse(isDesk),
+          page.getByRole('button', {name: '关闭上次查回结果'}).press('Enter'),
+        ]);
+        expect(close.status()).toBe(200);
+        await close.finished();
+        expect(urls).toHaveLength(1);
+        expect(urls[0]!.searchParams.get('passive')).toBe('true');
+        late = page.waitForResponse(r => r.request().method() === 'GET' && r.url().endsWith('/command-receipts/' + key));
+      } finally { release.resolve(); }
+      await (await late).finished();
+      // The editor's inquiry lock has to be released first.
+      await expect(check).toBeEnabled();
+      await expect(page.getByRole('button', {name: '关闭上次查回结果'})).toHaveCount(0);
+      expect(await pending()).toBe(true);
+      expect(urls).toHaveLength(1);
+      expect(activity()).toBe(prior);
+      console.log('单发取消查回提前关闭，关闭刷新一次，迟到成功未查工作台，保留原号');
+      urls.length = 0;
+    }
     const [result] = await Promise.all([
       page.waitForResponse(r => r.request().method() === 'GET' && r.url().endsWith('/command-receipts/' + key)),
       check.press('Enter'),
@@ -233,7 +274,7 @@ export async function loseBonusReply(page: Page, action: 'prepare' | 'confirm' |
     expect(submissions).toBe(action === 'prepare' ? 2 : 1);
     expect(checks).toBe((action === 'prepare' ? 5 : 2) + (suspendHistory ? 1 : 0));
     expect(activity()).toBe(prior);
-    expect(urls.length).toBeGreaterThan(0);
+    expect(urls).toHaveLength(1);
     console.log('原号查回', action, key, submissions, checks);
     const readBeforeClose = urls.length;
     const [afterClose] = await Promise.all([
@@ -244,7 +285,7 @@ export async function loseBonusReply(page: Page, action: 'prepare' | 'confirm' |
     expect(afterClose.status()).toBe(200);
     await afterClose.finished();
     await expect(check).toHaveCount(0);
-    expect(urls.length).toBeGreaterThan(readBeforeClose);
+    expect(urls).toHaveLength(readBeforeClose + 1);
     expect(urls.every(url => url.searchParams.get('passive') === 'true')).toBe(true);
     expect(activity()).toBe(prior);
     console.log('单发原号和自动重读未续期', action, urls.length);

@@ -52,13 +52,16 @@ export function BalanceDesk({ returning, visit, opening, id, session, day, party
   const focus = useRef<ReturnType<typeof waitForFocus> | undefined>(undefined);
   const query = { ...party, history, page };
   const pending = !capabilities;
-  const rows = useRead(!pending && !id ? JSON.stringify(query) : undefined, async () => {
+  // A verified result replaces both the list and the editor's original.
+  // Reopen the list on return, never in the background of a receipt.
+  const showingResult = outcome?.key === key;
+  const rows = useRead(!showingResult && !pending && !id ? JSON.stringify(query) : undefined, async () => {
     const v = unwrap(await api.GET('/api/v1/payroll/opening-balances', { params: { query } }));
     if (v.page !== page || v.items.some(row => !row.id || !Number.isSafeInteger(row.throughSequence) || !sameParty(row, party)))
       throw Error('当前页的期初归属无法核对。');
     return v;
   }, 'fresh');
-  const record = useRead(!pending && id ? id : undefined, () => original(id, party), 'fresh');
+  const record = useRead(!showingResult && !pending && id ? id : undefined, () => original(id, party), 'fresh');
   const canOpen = opening && capabilities?.['payroll.accumulator.opening']?.allowed === true;
   const canCorrect = record.data?.capabilities?.correct?.allowed === true;
   const allowed = editor?.prior ? canCorrect && editor.prior.id === record.data?.id : canOpen;
@@ -94,10 +97,8 @@ export function BalanceDesk({ returning, visit, opening, id, session, day, party
   function verified(receipt: Models['CommandReceipt'], body?: Models['OpeningBalanceCommand']) {
     finish();
     remember({ key, receipt, body });
-    rows.invalidate();
-    record.invalidate();
   }
-  if (outcome?.key === key) return <>
+  if (showingResult) return <>
     {selectionError && <Alert severity="warning" action={<Button onClick={retry}>重新核对</Button>}>暂时无法核对办理对象。</Alert>}
     {!pending && <Button onClick={() => { remember(undefined); if (id) switchPage(page); }}>返回期初批次</Button>}
     {!pending && <VerifiedBatch receipt={outcome.receipt} expected={outcome.body} />}

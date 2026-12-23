@@ -158,10 +158,10 @@ export function SourceEditor({ session, page, title, edit, enrollment, permitted
       {error && <Alert severity="error" ref={alert} tabIndex={-1}>{error}</Alert>}
       {permitted && command.pending.map(ref => <Alert severity="warning" key={ref.submissionId}
         action={<Button disabled={command.busy} onClick={() => void command.check(ref)}>查看保存结果</Button>}>
-        保存结果尚未确认。原请求 {ref.submissionId}
+        保存结果尚未确认。
       </Alert>)}
       {actionable && command.retry && <Button disabled={command.busy} onClick={() => void command.resend()}>按原请求重送</Button>}
-      {permitted && command.recovered && <RecoveredSource page={page} result={command.recovered.original} />}
+      {permitted && command.recovered && <RecoveredSource page={page} result={command.recovered} />}
       {permitted && checked.error && <Alert severity="warning" action={<>
         <Button onClick={checked.invalidate}>重新核对</Button>
         {!locked && <Button onClick={() => switchObject({})}>重新选择</Button>}

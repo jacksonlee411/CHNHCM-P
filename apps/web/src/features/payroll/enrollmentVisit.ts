@@ -22,8 +22,8 @@ export function clearEnrollments(session: Principal) {
   trips.delete(session);
 }
 
-export async function enrollmentParty(ref: SourceRef) {
-  const record = await readSource('enrollments', ref);
+export async function enrollmentParty(ref: SourceRef, passive: boolean) {
+  const record = await readSource('enrollments', ref, passive || undefined);
   const data = 'enrollment' in record && record.enrollment;
   if (!data || !data.accountId || !data.personId) throw Error('无法核对原参缴登记。');
   return { accountId: data.accountId, personId: data.personId };

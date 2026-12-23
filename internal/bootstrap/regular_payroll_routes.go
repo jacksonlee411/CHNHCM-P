@@ -95,8 +95,8 @@ func (api *API) regularPayrollRoutes(mux *http.ServeMux) {
 	get("balance-definitions", "businessAt", "q history page", func(r *http.Request, q url.Values) (any, error) {
 		return s.BalanceDefinitions(r.Context(), credentials(r), q.Get("businessAt"), q.Get("q"), q.Get("history") == "true", queryPage(q))
 	})
-	get("balance-definitions/{id}", "revision", "", func(r *http.Request, q url.Values) (any, error) {
-		return s.BalanceDefinition(r.Context(), credentials(r), r.PathValue("id"), q.Get("revision"))
+	get("balance-definitions/{id}", "revision", "passive", func(r *http.Request, q url.Values) (any, error) {
+		return s.BalanceDefinition(r.Context(), credentials(r), r.PathValue("id"), q.Get("revision"), q.Get("passive") == "true")
 	})
 	mux.HandleFunc("POST "+prefix+"opening-balances", payrollCommand(func(r *http.Request, key string, in p.OpeningBalanceCommand) (p.OpeningBalance, error) {
 		return s.OpenBalance(r.Context(), credentials(r), key, in)
@@ -104,8 +104,8 @@ func (api *API) regularPayrollRoutes(mux *http.ServeMux) {
 	get("opening-balances", "payerId personId month", "history page", func(r *http.Request, q url.Values) (any, error) {
 		return s.OpeningBalances(r.Context(), credentials(r), q.Get("personId"), q.Get("payerId"), q.Get("month"), q.Get("history") == "true", queryPage(q))
 	})
-	get("opening-balances/{id}", "", "", func(r *http.Request, _ url.Values) (any, error) {
-		return s.OpeningBalance(r.Context(), credentials(r), r.PathValue("id"))
+	get("opening-balances/{id}", "", "passive", func(r *http.Request, q url.Values) (any, error) {
+		return s.OpeningBalance(r.Context(), credentials(r), r.PathValue("id"), q.Get("passive") == "true")
 	})
 	get("balances", "personId payerId fromMonth toMonth", "assignmentId code throughSequence proposalId proposalRevision candidateId", func(r *http.Request, q url.Values) (any, error) {
 		if q.Has("proposalId") || q.Has("proposalRevision") || q.Has("candidateId") {

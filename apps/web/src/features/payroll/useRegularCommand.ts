@@ -16,7 +16,7 @@ type CommandProps<C> = {
   // A fixed operation whose complete wire parameters are bound to its
   // storage scope can be reselected after an unsuccessful receipt lookup.
   retryMissing?: (error: unknown) => C | undefined;
-  lookupReceipt?: (id: string) => Promise<Receipt>;
+  lookupReceipt?: (id: string, current: () => boolean) => Promise<Receipt>;
   readDenied?: boolean;
   matchesAttempt?: (receipt: Receipt) => boolean;
   inspect?: (id: string) => { current: () => boolean; done: () => void };
@@ -41,7 +41,9 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
   const { session, domain, target, permitted } = props;
   const blocked = useSessionRecovery();
   const route = useLocation();
-  const workspace = useContext(RegularWorkspaces)?.[domain].key;
+  const workspace = useContext(RegularWorkspaces)?.[domain].stamp;
+  const parent = useRef(workspace);
+  useLayoutEffect(() => { parent.current = workspace; }, [workspace]);
   const generation = useRef(0);
   const payroll = domain === 'payroll' && ['candidate', 'result', 'proposal'].includes(target.kind);
   const [epoch, restart] = useState(0);
@@ -54,18 +56,26 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
   const [retry, setRetry] = useState(false);
   const [recovered, setRecovered] = useState<Receipt>();
   const running = useRef(false);
+  const needsLookup = useRef<string | undefined>(undefined);
 
   useLayoutEffect(() => { latest.current = props; });
 
   // An outstanding response belongs only to the visit which requested
   // it. Keep its request number, never publish an obsolete result.
+  // Other editors pause their draft (false to undefined) while an
+  // unrelated request is inspected. That is the same authorized visit.
   useLayoutEffect(() => {
-    if (!payroll) return;
     const invalidate = () => {
       generation.current++;
       const flow = active.current?.flow;
-      if (flow?.busy) flow.clearPayload();
-      setRecovered(undefined);
+      if (flow?.busy) {
+        if (payroll) flow.clearPayload();
+        else {
+          needsLookup.current = flow.submittedId;
+          flow.interrupt();
+        }
+      }
+      if (payroll) setRecovered(undefined);
     };
     const hide = () => { if (document.visibilityState !== 'visible') invalidate(); };
     window.addEventListener('blur', invalidate);
@@ -77,7 +87,7 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
       window.removeEventListener('pagehide', invalidate);
       document.removeEventListener('visibilitychange', hide);
     };
-  }, [payroll, workspace, blocked, permitted === false]);
+  }, [payroll, workspace, blocked, payroll && permitted === false]);
   useLayoutEffect(() => {
     let alive = true;
     // Separately issued bonuses allow a retry only after this request's
@@ -91,8 +101,10 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
     const issued = async (operation: () => Promise<Receipt>) => {
       const same = sessionGuard();
       const visit = generation.current;
+      const stamp = parent.current;
       const receipt = await operation();
-      if (payroll) rememberReceiptVisit(receipt, () => visit === generation.current && same());
+      if (stamp && visit === generation.current && document.hasFocus() && document.visibilityState === 'visible')
+        rememberReceiptVisit(receipt, stamp, same);
       return receipt;
     };
     function changed() {
@@ -101,7 +113,7 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
       try {
         const refs = channel.read().filter(ref => ownedReference(ref, session));
         setPending(refs);
-        setRetry(!!flow.attempt && flow.unknown && (!target.separateScope || absent === flow.attempt.id) && refs.some(ref => ref.submissionId === flow.attempt?.id));
+        setRetry(!!flow.attempt && flow.unknown && needsLookup.current !== flow.attempt.id && (!target.separateScope || absent === flow.attempt.id) && refs.some(ref => ref.submissionId === flow.attempt?.id));
       } catch {
         setError(storageError);
         setRetry(false);
@@ -122,13 +134,20 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
         if (target.separateScope) setRetry(false);
         try {
           const lookup = latest.current.lookupReceipt;
-          return await issued(() => lookup ? lookup(id) : readRegularReceipt(domain, id));
+          return await issued(() => lookup ? lookup(id, () => same() && (!selected || selected())) : readRegularReceipt(domain, id));
         } catch (e) {
           // A hidden receipt and an uncommitted request may both yield 404.
           // Revalidate the editor without assuming the write failed.
           if (same() && (!selected || selected()) && denied(e)) {
             if (target.separateScope && latest.current.retryMissing?.(e) !== undefined) absent = id;
             if (e instanceof ApiError && e.status !== 404) request.flow.clearPayload();
+            else if (selected && needsLookup.current === id && request.flow.attempt?.id === id) {
+              // A hidden receipt proves nothing about the write. An
+              // explicitly queried, still authorized editor can retry
+              // only its original number and frozen content.
+              needsLookup.current = undefined;
+              changed();
+            }
             latest.current.invalidate();
           }
           throw e;
@@ -209,7 +228,7 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
 
   function resend() {
     const flow = active.current?.flow;
-    if (!retry || !flow?.unknown || !flow.attempt) return;
+    if (!retry || !flow?.unknown || !flow.attempt || needsLookup.current === flow.attempt.id) return;
     return submit(flow.attempt.command, true);
   }
 

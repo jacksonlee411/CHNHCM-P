@@ -3,7 +3,7 @@ import { Alert, Button } from '@mui/material';
 import { ApiError, type Models } from '@chnhcm/api-client';
 import { useLocation } from 'react-router-dom';
 import { PendingActions } from './PendingActions';
-import { readSavedBonus } from './SavedWage';
+import { verifyBonusOriginal } from './SavedWage';
 import { readRegularReceipt } from './regularReads';
 import { regularChannel } from './regularSubmission';
 import { operationKind, settle, type Operation, type PeriodScope } from './proposalRequests';
@@ -60,14 +60,14 @@ function useBonusScope({session, scope, selected, action}: Props) {
 
 // Preserve the original ApiError so a hidden receipt always invalidates the desk.
 const missingReceipts = new WeakSet<ApiError>();
-async function receiptFor(id: string, action: Action, period: string, previous?: string) {
+async function receiptFor(id: string, current: () => boolean, action: Action, period: string, previous?: string) {
   const receipt = await readRegularReceipt('payroll', id).catch(error => {
     if (error instanceof ApiError && error.status === 404) missingReceipts.add(error);
     throw error;
   });
-  if (receipt.requestId !== id || receipt.action !== action || receipt.periodId !== period)
+  if (!current() || receipt.requestId !== id || receipt.action !== action || receipt.periodId !== period)
     throw Error('无法核对原申请号。');
-  await readSavedBonus(receipt, previous);
+  await verifyBonusOriginal(receipt, previous);
   return receipt;
 }
 
@@ -77,7 +77,7 @@ function EarlierBonus({props, separateScope}: {props: Props; separateScope: stri
   const command = useRegularCommand<never>({
     ...recovery, session, domain: 'payroll', readDenied: denied, permitted: false, invalidate: refresh,
     target: {kind: operationKind(action), action, periodId: scope.periodId, separateScope},
-    lookupReceipt: id => receiptFor(id, action, scope.periodId),
+    lookupReceipt: (id, current) => receiptFor(id, current, action, scope.periodId),
     send: async () => { throw Error('请先选择原候选。'); }, saved: refresh,
   });
   return <PendingActions command={command} label={message} />;
@@ -99,7 +99,7 @@ export function useBonusAction(props: Props) {
     target: {kind: operationKind(action), action, periodId: scope.periodId, separateScope: separateScope ?? 'loading'},
     permitted: denied ? false : canRecover ? permitted : undefined,
     invalidate: refresh,
-    lookupReceipt: id => receiptFor(id, action, scope.periodId, selected),
+    lookupReceipt: (id, current) => receiptFor(id, current, action, scope.periodId, selected),
     matchesAttempt: receipt => !!receipt.personId && (!row || row.personId === receipt.personId && row.month === receipt.month)
       && receipt.periodId === scope.periodId && !receipt.proposalId && !receipt.proposalRevision
       && (action !== 'cancel' || receipt.original.id === selected),

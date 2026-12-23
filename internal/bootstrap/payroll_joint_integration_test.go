@@ -936,6 +936,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 		t.Log("definition", stage, d.ID, d.Revision)
 	}
 
+	passiveChecks := map[string]bool{}
 	checkRead := func(b *browser, domain, month, rev string, status int, want string) {
 		t.Helper()
 		path := "/api/v1/" + domain + "/assignments/" + x.id + "/assessment?month=" + month
@@ -956,6 +957,13 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 		must(t, json.Unmarshal(rec.Body.Bytes(), &got))
 		if rec.Code != status || got.Record != nil || want == "" && got.Regular != nil || want != "" && (got.Regular == nil || got.Regular.Revision != want) {
 			t.Fatalf("%s %s ref=%s got %d expected %d want %s: %.200s", domain, month, rev, rec.Code, status, want, rec.Body.String())
+		}
+		if sample == jointStandard && rev != "" && !passiveChecks[domain] && status == 200 {
+			checkPassiveOriginal327(b, path)
+			b.call("GET", strings.Split(path, "&revision=")[0]+"&passive=true", nil, "", 400)
+			b.call("GET", strings.Split(path, "&revision=")[0]+"&revision="+id()+"&passive=true", nil, "", 404)
+			b.call("POST", path+"&passive=true", planBody{}, id(), 400)
+			passiveChecks[domain] = true
 		}
 		t.Log("read", domain, month, rev, rec.Code, want)
 	}
@@ -1351,6 +1359,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 						t.Fatal("unexpected M12 receipt", receipt)
 					}
 					if check.revision == "" {
+						checkPassiveOriginal327(clerk, "/api/v1/contribution/policies/"+receipt.Original.ID+"?revision="+receipt.Original.Revision)
 						if bytes.Contains(raw, []byte(`"month"`)) || receipt.Original.Kind != "policy" {
 							t.Fatal("policy receipt claimed a month", receipt)
 						}
@@ -3677,6 +3686,9 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 		if sample == jointStandard && n == 1 {
 			before := counts()
 			incomePath := "tax/recognitions/" + anchor
+			checkPassiveOriginal327(clerk, "/api/v1/"+incomePath)
+			checkPassiveOriginal327(clerk, "/api/v1/tax/registrations/"+registration.ID+"?revision="+registration.Revision)
+			clerk.call("GET", "/api/v1/"+commitmentPath+"?passive=true", nil, "", 400)
 			firstRevoke(m, manager.account, payGrant)
 			checkIncome(reverseClerk, commitmentPath, "confirmed", false, false)
 			checkIncome(reverseClerk, incomePath, "confirmed", false, false)

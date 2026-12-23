@@ -38,9 +38,9 @@ export async function listSources(page: SourcePage, query: SourceQuery) {
   return result;
 }
 
-export async function readSource(page: SourcePage, ref: SourceRef) {
+export async function readSource(page: SourcePage, ref: SourceRef, passive?: boolean) {
   const source = unwrap(await api.GET(`${sources[page].path}/{id}`, {
-    params: { path: { id: ref.id }, query: { revision: ref.revision } },
+    params: { path: { id: ref.id }, query: { revision: ref.revision, passive } },
   }));
   if (source.id !== ref.id || source.revision !== ref.revision ||
       ('kind' in source && source.kind !== sources[page].kind)) throw Error('未能核对原记录，请重新选择');

@@ -3,7 +3,7 @@ import { EvidenceContext, useEvidenceFallback } from './EvidenceReturn';
 import { Alert, Button } from '@mui/material';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import { ObjectDetailField, ObjectDetailSection, recordedTime } from '@chnhcm/ui';
-import { useOriginalRead } from './regularReads';
+import { receiptUnavailable, useReceiptOriginal } from './regularReads';
 import { PendingActions } from './PendingActions';
 import { useRegularCommand } from './useRegularCommand';
 import { ContributionItems } from './ContributionItems';
@@ -14,9 +14,9 @@ import { yuan } from './settlementAmount';
 export const taxPath = '/api/v1/tax/assignments/{assignmentId}/assessment';
 export const contributionPath = '/api/v1/contribution/assignments/{assignmentId}/assessment';
 
-export async function readAssessment(taxes: boolean, scope: AssessmentScope) {
+export async function readAssessment(taxes: boolean, scope: AssessmentScope, passive?: boolean) {
   const { assignmentId, month, revision } = scope;
-  const params = { path: { assignmentId }, query: { month, revision } };
+  const params = { path: { assignmentId }, query: { month, revision, passive } };
   const v = taxes ? unwrap(await api.GET(taxPath, { params })) : unwrap(await api.GET(contributionPath, { params }));
   const record = v.record;
   if ((record !== null && !matchesLegacyAssessment(taxes, record, scope)) ||
@@ -68,7 +68,7 @@ export function AssessmentReceipt({ receipt, target, body, personId }: {
   receipt: Models['CommandReceipt']; target?: AssessmentScope; personId?: string;
   body?: Models['TaxEvaluateRequest'] | Models['DetermineRequest'];
 }) {
-  const view = useOriginalRead(receipt.action === 'evaluate' ? 'tax' : 'contribution', JSON.stringify([receipt, target, body, personId]), async () => {
+  const view = useReceiptOriginal(receipt.action === 'evaluate' ? 'tax' : 'contribution', receipt, [target, body, personId], async () => {
     const tax = receipt.action === 'evaluate';
     const { id, revision } = receipt.original;
     const assignmentId = receipt.assignmentId ?? target?.assignmentId ?? (tax ? '' : id);
@@ -76,7 +76,7 @@ export function AssessmentReceipt({ receipt, target, body, personId }: {
     if (!assignmentId || !month || (tax ? id !== revision : id !== assignmentId))
       throw Error('未能核对原请求。');
     const scope = { assignmentId, month, revision };
-    const data = await readAssessment(tax, scope);
+    const data = await readAssessment(tax, scope, true);
     if (tax && data.evaluated) {
       if ((receipt.proposalId && receipt.proposalId !== data.evaluated.proposalId) ||
           (receipt.proposalRevision && receipt.proposalRevision !== data.evaluated.proposalRevision))
@@ -91,7 +91,7 @@ export function AssessmentReceipt({ receipt, target, body, personId }: {
   const visit = useContext(EvidenceContext);
   useEvidenceFallback(!!view.error || !!view.data, !!view.error);
   if (view.error) return <Alert severity="warning" action={<Button onClick={view.invalidate}>重读原件</Button>}>
-    已收到回执，当前无法读取对应原件。
+    {view.error === receiptUnavailable ? receiptUnavailable : '当前无法读取对应原件。'}
   </Alert>;
   return view.data && <><Alert severity="success">原请求已保存。</Alert>
     <EvidenceContext.Provider value={visit && { ...visit,

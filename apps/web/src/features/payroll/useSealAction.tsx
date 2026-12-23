@@ -25,10 +25,10 @@ export function useSealAction({ recovery, session, scope, action, row, message, 
     ...recovery, session, domain: 'payroll', readDenied: denied, completedRequest: saved?.receipt.requestId, target: { kind: operationKind(action), action, periodId: scope.periodId },
     // The desk is per person and period. A receipt names the assignment of
     // the original proposal, which can differ from the desk entry assignment.
-    lookupReceipt: async id => {
+    lookupReceipt: async (id, current) => {
       const receipt = await readRegularReceipt('payroll', id);
       const { assignmentId, personId, periodId, proposalId, proposalRevision } = receipt;
-      if (!assignmentId || !periodId || !personId || !proposalId || !proposalRevision ||
+      if (!current() || !assignmentId || !periodId || !personId || !proposalId || !proposalRevision ||
           receipt.requestId !== id || receipt.action !== action) throw Error('无法核对本次拟发任职。');
       await readProposal({ assignmentId, personId, periodId }, { id: proposalId, revision: proposalRevision }, true);
       return receipt;

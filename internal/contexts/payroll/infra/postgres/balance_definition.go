@@ -156,11 +156,11 @@ func (s *Store) visibleDefinition(ctx context.Context, u *unit, id, rev string) 
 	v.Capabilities = map[string]p.Capability{"create": {Allowed: edit}, "correct": {Allowed: current && edit}, "delete": {Allowed: current && edit && !used}}
 	return v, e
 }
-func (s *Store) BalanceDefinition(ctx context.Context, cred f.Credentials, id, rev string) (v p.BalanceDefinition, err error) {
+func (s *Store) BalanceDefinition(ctx context.Context, cred f.Credentials, id, rev string, passive bool) (v p.BalanceDefinition, err error) {
 	if !f.ValidID(id) || !f.ValidID(rev) {
 		return v, missing()
 	}
-	err = s.within(ctx, cred, "read", func(ctx context.Context, u *unit) error {
+	err = s.withSession(ctx, cred, "read", passive, func(ctx context.Context, u *unit) error {
 		var e error
 		v, e = s.visibleDefinition(ctx, u, id, rev)
 		return e

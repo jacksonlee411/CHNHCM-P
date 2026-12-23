@@ -9,6 +9,7 @@ import (
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"context"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"net/http"
 )
 
@@ -20,6 +21,16 @@ func RegularTestMux(runtime *Runtime) http.Handler {
 	api.statutoryLedgerRoutes(mux)
 	api.regularPayrollRoutes(mux)
 	return mux
+}
+
+// Put the regular payroll and statutory read transactions on the same
+// measured pool without modifying the live handlers.
+func RegularMeasuredMux(rt *Runtime, pool *pgxpool.Pool) http.Handler {
+	reg := rt.regular
+	payroll := *reg.payroll
+	payroll.Pool = pool
+	reg.payroll = &payroll
+	return RegularTestMux(&Runtime{regular: reg, Pool: pool, Instance: rt.Instance})
 }
 
 // Exercise the catalogue navigation checks without replacing the catalogue's

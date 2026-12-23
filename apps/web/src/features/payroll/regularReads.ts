@@ -1,18 +1,19 @@
-import { createContext, useContext, useRef } from 'react';
-import { api, ApiError, unwrap, type Models } from '@chnhcm/api-client';
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { api, ApiError, sessionGuard, unwrap, type Models } from '@chnhcm/api-client';
 import { useRead } from '../../shared/useRead';
-import type { PayDomain } from './regularReceipt';
+import { receiptMatches, type PayDomain } from './regularReceipt';
 
 // First presentation can rely on the very same authorized response only
 // while the issuing visit is still current. The guard retains no payload.
-const firstRead = new WeakMap<Models['CommandReceipt'], () => boolean>();
-export function rememberReceiptVisit(receipt: Models['CommandReceipt'], current: () => boolean) {
-  firstRead.set(receipt, current);
+type Receipt = Models['CommandReceipt'];
+const firstRead = new WeakMap<Receipt, { stamp: object; current: () => boolean }>();
+export function rememberReceiptVisit(receipt: Receipt, stamp: object, current: () => boolean) {
+  firstRead.set(receipt, { stamp, current });
 }
-export function consumeReceiptVisit(receipt: Models['CommandReceipt']) {
-  const current = firstRead.get(receipt);
+function consumeReceiptVisit(receipt: Receipt, stamp?: object) {
+  const first = firstRead.get(receipt);
   firstRead.delete(receipt);
-  return current?.() === true;
+  return !!first && first.stamp === stamp && first.current();
 }
 
 export const readRegularReceipt = (domain: PayDomain, requestId: string) =>
@@ -22,7 +23,11 @@ export const readRegularReceipt = (domain: PayDomain, requestId: string) =>
 
 export function useNavigationWorkspace(session: Models['Principal'] | null, domain: PayDomain, visit?: string) {
   const identity = session ? JSON.stringify([domain, session.instanceId, session.subjectId, visit]) : undefined;
-  return useRead(identity, () => api.GET(`/api/v1/${domain}/workspace`).then(unwrap), 'fresh');
+  const view = useRead(identity, () => api.GET(`/api/v1/${domain}/workspace`).then(unwrap), 'fresh');
+  // The parent outlives the submitting editor. A new workspace response
+  // or route is a new visit, even on browser Back to the same URL.
+  const stamp = useMemo(() => view.key ? {} : undefined, [view.key]);
+  return { ...view, stamp };
 }
 
 type Workspaces = Record<PayDomain, ReturnType<typeof useNavigationWorkspace>>;
@@ -42,6 +47,61 @@ export function useRegularWorkspace(_session: Models['Principal'], domain: PayDo
 export function useOriginalRead<T>(domain: PayDomain, key: string | undefined, read: () => Promise<T>) {
   const cycle = useContext(RegularWorkspaces)?.[domain].key;
   return useRead(key && cycle ? JSON.stringify([cycle, key]) : undefined, read, 'fresh');
+}
+
+function useReceiptVisit(domain: PayDomain) {
+  const stamp = useContext(RegularWorkspaces)?.[domain].stamp;
+  const epoch = useRef(0);
+  const visible = () => document.visibilityState === 'visible' && document.hasFocus();
+  const [visit, set] = useState(() => ({ visible: visible(), version: 0 }));
+  useLayoutEffect(() => {
+    const hide = () => set({ visible: false, version: ++epoch.current });
+    const show = () => set({ visible: visible(), version: ++epoch.current });
+    window.addEventListener('blur', hide);
+    window.addEventListener('focus', show);
+    window.addEventListener('pagehide', hide);
+    window.addEventListener('pageshow', show);
+    document.addEventListener('visibilitychange', show);
+    return () => {
+      window.removeEventListener('blur', hide);
+      window.removeEventListener('focus', show);
+      window.removeEventListener('pagehide', hide);
+      window.removeEventListener('pageshow', show);
+      document.removeEventListener('visibilitychange', show);
+    };
+  }, []);
+  return { ...visit, stamp, current: () => visit.version === epoch.current && visible() };
+}
+
+export const receiptUnavailable = '当前无法核对原办理权限。';
+
+// Keep command authorization separate from access to the business original.
+// POST can supply more attribution than an intentionally minimal receipt.
+// Check that attribution against the original inside read, never copy it
+// into an answer from the command-receipt endpoint.
+export function useReceiptOriginal<T>(domain: PayDomain, receipt: Receipt, context: unknown, read: (initial: boolean) => Promise<T>) {
+  const visit = useReceiptVisit(domain);
+  const key = visit.visible && visit.stamp ? JSON.stringify([visit.version, receipt, context]) : undefined;
+  const pending = useRef(0);
+  useLayoutEffect(() => () => { pending.current++; }, [key, visit.stamp]);
+  return useOriginalRead(domain, key, async () => {
+    const issued = ++pending.current;
+    const same = sessionGuard();
+    if (!visit.current()) throw Error(receiptUnavailable);
+    const initial = !visit.version && consumeReceiptVisit(receipt, visit.stamp);
+    if (!initial) {
+      const current = await readRegularReceipt(domain, receipt.requestId).catch(() => undefined);
+      if (!current || !same() || !visit.current() || issued !== pending.current ||
+          !receiptMatches(domain, receipt.requestId, current, { ...receipt, ...receipt.original }) ||
+          (domain === 'payroll' && ['proposal', 'candidate', 'result'].includes(receipt.original.kind) &&
+            (['assignmentId', 'personId', 'periodId', 'month', 'proposalId', 'proposalRevision', 'resultId'] as const)
+              .some(k => receipt[k] !== undefined && receipt[k] !== current[k])) ||
+          (receipt.original.kind === 'assessment' &&
+            (current.month !== receipt.month || (domain === 'tax' && current.assignmentId !== receipt.assignmentId))))
+        throw Error(receiptUnavailable);
+    }
+    return read(initial);
+  });
 }
 
 // Rechecking this visit after an uncertain response, a workspace refresh

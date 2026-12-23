@@ -1397,12 +1397,12 @@ async function lostConfirmation327(page: Page, manager: Page, s: Awaited<ReturnT
     const saved = page.getByText('已确认封存 · '+value.result.id);
     await expect(saved).toBeVisible();
     expect(writes).toBe(1);
-    // The receipt lookup verifies the proposal exactly once. During
-    // refresh the old desk is withdrawn. Remounting SavedWage with the
-    // new desk must recheck the same action before displaying the link.
+    // The receipt and its proposal are verified once on this visible
+    // visit. The refresh and the original each read their own desk.
+    // A subsequent visit must recheck the action (see revocation below).
     console.log('327 常规确认失答请求顺序',timeline.join('/'));
-    expect(timeline).toEqual(['回执','拟发','工资','回执','工资']);
-    expect(receipts).toEqual([key,key]);
+    expect(timeline).toEqual(['回执','拟发','工资','工资']);
+    expect(receipts).toEqual([key]);
     expect(proposal).toEqual(['true']);
     expect(desk).toEqual(['true','true']);
     expect(activity()===after).toBe(true);
@@ -1428,6 +1428,7 @@ async function lostConfirmation327(page: Page, manager: Page, s: Awaited<ReturnT
     await expect(saved).toBeVisible();
     expect(writes).toBe(1);
     expect(activity()===beforeRecheck).toBe(true);
+    expect(receipts).toEqual([key,key,key]);
     console.log('327 同页单撤封存权查不到，恢复重读原号，无重发、无续期',receipts.length);
     return value;
   } finally {

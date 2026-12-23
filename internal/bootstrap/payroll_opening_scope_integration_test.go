@@ -4,7 +4,10 @@ package bootstrap_test
 
 import (
 	"errors"
+	"net/http"
 	"net/url"
+	"reflect"
+	"strings"
 	"testing"
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
@@ -58,6 +61,9 @@ func TestRegularPayrollOpeningScope(t *testing.T) {
 	key := id()
 	original, e := store.OpenBalance(ctx, user, key, cmd)
 	must(t, e)
+	checkPassiveOriginal327(m.clerk, "/api/v1/payroll/balance-definitions/"+definition.ID+"?revision="+definition.Revision)
+	checkPassiveOriginal327(m.clerk, "/api/v1/payroll/opening-balances/"+original.ID)
+	m.clerk.call("POST", "/api/v1/payroll/opening-balances?passive=true", cmd, id(), 400)
 	if db.scalar("SELECT count(*) FROM payroll.balance_attribution WHERE batch_id=$1", original.ID) != 2 {
 		t.Fatal("no-line assignment missing")
 	}
@@ -77,7 +83,7 @@ func TestRegularPayrollOpeningScope(t *testing.T) {
 	}
 	checkHidden := func() {
 		t.Helper()
-		_, err := store.OpeningBalance(ctx, user, original.ID)
+		_, err := store.OpeningBalance(ctx, user, original.ID, false)
 		denied(err)
 		_, err = store.OpeningBalances(ctx, user, cmd.Person, cmd.Payer, month, true, 1)
 		denied(err)
@@ -99,7 +105,7 @@ func TestRegularPayrollOpeningScope(t *testing.T) {
 		issue(g, read)
 	}
 	revoke(g1, correct)
-	v, e := store.OpeningBalance(ctx, user, original.ID)
+	v, e := store.OpeningBalance(ctx, user, original.ID, false)
 	must(t, e)
 	if v.Capabilities["correct"].Allowed || v.Lines[0].Amount != 800000 {
 		t.Fatal("wrong read-only capability")
@@ -127,12 +133,12 @@ func TestRegularPayrollOpeningScope(t *testing.T) {
 	denied(e)
 	_, e = store.OpenBalance(ctx, user, changeKey, correction)
 	denied(e)
-	_, e = store.OpeningBalance(ctx, user, saved.ID)
+	_, e = store.OpeningBalance(ctx, user, saved.ID, false)
 	must(t, e)
 	revoke(g1, "payroll.read")
 	q.Sequence = 2
 	checkHidden()
-	_, e = store.OpeningBalance(ctx, user, saved.ID)
+	_, e = store.OpeningBalance(ctx, user, saved.ID, false)
 	denied(e)
 	if db.scalar("SELECT count(*) FROM payroll.balance_batch") != 2 {
 		t.Fatal("duplicate batch")
@@ -171,4 +177,38 @@ func TestRegularPayrollOpeningScope(t *testing.T) {
 		t.Fatal("other payer leaked")
 	}
 	t.Log("separate payer", other, second.ID)
+}
+
+// Exercise the actual HTTP handler, separating the original from the
+// protected command receipt and from any navigation read.
+func checkPassiveOriginal327(b *browser, path string) {
+	t := b.f.t
+	t.Helper()
+	sep := "?"
+	if strings.Contains(path, "?") {
+		sep = "&"
+	}
+	before := sessionTimes326(b)
+	active := b.call("GET", path+sep+"passive=false", nil, "", 200)
+	after := sessionTimes326(b)
+	if before == after {
+		t.Fatal("主动读未记活动", path)
+	}
+	passive := path + sep + "passive=true"
+	for _, method := range []string{"GET", "HEAD"} {
+		got := b.call(method, passive, nil, "", 200)
+		if method == "GET" && !reflect.DeepEqual(active, got) || method == "HEAD" && len(got) != 0 || after != sessionTimes326(b) {
+			t.Fatal("重读原件信息或会话变动", method, path)
+		}
+	}
+	b.call("GET", passive+"&passive=false", nil, "", 400)
+	b.call("GET", path+sep+"passive=1", nil, "", 400)
+	unknown := *b
+	unknown.client = &http.Client{}
+	unknown.call("GET", passive, nil, "", 401)
+	if after != sessionTimes326(b) {
+		t.Fatal("无效请求改变会话", path)
+	}
+	measureOriginal327(b, path, sep)
+	t.Log("主动原件、被动 GET 与 HEAD、非规范、重复、未登录通过", path)
 }

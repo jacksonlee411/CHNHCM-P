@@ -16284,6 +16284,7 @@ paths:
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: 当前获权原件
@@ -16333,6 +16334,7 @@ paths:
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: 当前获权原件
@@ -16382,6 +16384,7 @@ paths:
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: 当前获权原件
@@ -16431,6 +16434,7 @@ paths:
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: 当前获权原件
@@ -16513,6 +16517,7 @@ paths:
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: 当前获权原件
@@ -16562,6 +16567,7 @@ paths:
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: 当前获权原件
@@ -16611,6 +16617,7 @@ paths:
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: 当前获权原件
@@ -16660,6 +16667,7 @@ paths:
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: 当前获权原件
@@ -16709,6 +16717,7 @@ paths:
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: 当前获权原件
@@ -16768,6 +16777,7 @@ paths:
       security: [{session: []}]
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: 当前获权原件
@@ -16866,6 +16876,7 @@ paths:
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: 当前获权原件
@@ -16912,6 +16923,7 @@ paths:
       security: [{session: []}]
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: 当前获权原件
@@ -16950,6 +16962,7 @@ paths:
       - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: month, required: true, schema: {type: string}}
       - {in: query, name: revision, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 仅指定修订时可用，被动核对原件，不延长会话。}
       responses:
         '200':
           description: Authorized result
@@ -16986,6 +16999,7 @@ paths:
       - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: month, required: true, schema: {type: string}}
       - {in: query, name: revision, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 仅指定修订时可用，被动核对原件，不延长会话。}
       responses:
         '200':
           description: Authorized result

@@ -198,15 +198,17 @@ func (e *assessmentReadFailure) Unwrap() error { return e.cause }
 
 func (api *API) assessmentHandler(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		q, err := regularQuery(r, "month revision")
+		q, err := regularQuery(r, "month revision passive")
+		if q.Has("passive") && !q.Has("revision") {
+			err = badLocation()
+		}
 		if err != nil {
 			writeError(w, err)
 			return
 		}
 		var out any
 		var refusal *assessmentReadFailure
-		err = api.Runtime.withStatutory(r.Context(), credentials(r), kind, r, func(ctx context.Context, u statutorySession) error {
-			u.q = q
+		err = api.Runtime.withStatutory(r.Context(), credentials(r), kind, r, q, func(ctx context.Context, u statutorySession) error {
 			var readErr error
 			out, readErr = api.readAssessment(ctx, u, r, kind)
 			if readErr == nil {
@@ -251,6 +253,11 @@ func (api *API) readAssessment(ctx context.Context, u statutorySession, r *http.
 		if !assessmentHidden(kind, e) {
 			return nil, assessmentServiceError(kind, e)
 		}
+	}
+	// A passive receipt lookup always refers to a specific regular
+	// revision. A missing one cannot authorize a legacy payroll search.
+	if u.q.Get("passive") == "true" {
+		return nil, statutoryMissing()
 	}
 	reg := api.Runtime.regular
 	if ref == "" {

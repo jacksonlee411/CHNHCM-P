@@ -1,4 +1,3 @@
-import { useLayoutEffect, useState } from 'react';
 import { SavedForecast } from './ListedProposals';
 import type { ForecastOrigin } from './ForecastLink';
 import type { ForecastScope } from './forecastModel';
@@ -6,8 +5,7 @@ import { Alert, Button } from '@mui/material';
 import { Link } from 'react-router-dom';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import { ObjectDetailField, ObjectDetailSection, recordedTime } from '@chnhcm/ui';
-import { consumeReceiptVisit, readRegularReceipt, useOriginalRead } from './regularReads';
-import { receiptMatches } from './regularReceipt';
+import { useReceiptOriginal } from './regularReads';
 import { settlementLink } from './SettlementForm';
 import { readProposal, type PeriodScope } from './proposalRequests';
 import { yuan } from './settlementAmount';
@@ -35,7 +33,7 @@ export function ProposalSummary({ value }: { value: Models['IncomeProposal'] }) 
 
 // A separate wage has no regular income proposal. Only the authorized
 // receipt can locate a prior visit. Re-read the exact result and its candidate.
-export async function readSavedBonus(receipt: Receipt, previous?: string) {
+async function readSavedBonus(receipt: Receipt, previous?: string) {
   const {assignmentId, periodId, personId, month, original, action} = receipt;
   if (!assignmentId || !periodId || !personId || !month || receipt.proposalId || receipt.proposalRevision ||
       !['prepare', 'cancel', 'confirm'].includes(action) || original.id !== original.revision ||
@@ -53,28 +51,14 @@ export async function readSavedBonus(receipt: Receipt, previous?: string) {
   const link = action === 'confirm' || row.state === 'PENDING'
     ? settlementLink({ assignment: assignmentId, period: periodId, month,
       [action === 'confirm' ? 'result' : 'candidate']: row.id }, 'results') : undefined;
-  return { link, row, proposal: undefined };
+  return { link, row: { id: row.id }, proposal: undefined };
 }
 
-function useReceiptVisit() {
-  const [visit, set] = useState({ visible: document.visibilityState === 'visible' && document.hasFocus(), version: 0 });
-  useLayoutEffect(() => {
-    const hide = () => set(v => ({ visible: false, version: v.version + 1 }));
-    const show = () => set(v => ({ visible: document.visibilityState === 'visible' && document.hasFocus(), version: v.version + 1 }));
-    window.addEventListener('blur', hide);
-    window.addEventListener('focus', show);
-    window.addEventListener('pagehide', hide);
-    window.addEventListener('pageshow', show);
-    document.addEventListener('visibilitychange', show);
-    return () => {
-      window.removeEventListener('blur', hide);
-      window.removeEventListener('focus', show);
-      window.removeEventListener('pagehide', hide);
-      window.removeEventListener('pageshow', show);
-      document.removeEventListener('visibilitychange', show);
-    };
-  }, []);
-  return visit;
+// Before clearing a pending number, validate its exact candidate or
+// result. Only its link and ID may travel to the same visible render.
+const checkedBonus = new WeakMap<Receipt, Awaited<ReturnType<typeof readSavedBonus>>>();
+export async function verifyBonusOriginal(receipt: Receipt, previous?: string) {
+  checkedBonus.set(receipt, await readSavedBonus(receipt, previous));
 }
 
 // Direct responses are scoped to the submitting editor. For a request left by
@@ -82,19 +66,13 @@ function useReceiptVisit() {
 export function SavedWage({ receipt, scope, previous, forecast }: {
   receipt: Receipt; scope?: PeriodScope; previous?: string; forecast?: ForecastOrigin & { scope: ForecastScope };
 }) {
-  const visit = useReceiptVisit();
-  const view = useOriginalRead('payroll', visit.visible ? JSON.stringify([visit.version, receipt, scope, previous]) : undefined, async () => {
+  const view = useReceiptOriginal('payroll', receipt, [scope, previous], async initial => {
     const original = receipt.original;
-    if (visit.version || !consumeReceiptVisit(receipt)) {
-      const current = await readRegularReceipt('payroll', receipt.requestId);
-      if (!receiptMatches('payroll', receipt.requestId, current, { ...original, action: receipt.action }) ||
-          current.original.id !== original.id || current.original.revision !== original.revision ||
-          (['assignmentId', 'personId', 'periodId', 'month', 'proposalId', 'proposalRevision', 'resultId'] as const).some(
-            k => receipt[k] !== undefined && receipt[k] !== current[k]))
-        throw Error('当前无法核对原办理权限。');
+    if (!scope && !receipt.proposalId && ['candidate', 'result'].includes(original.kind)) {
+      const checked = checkedBonus.get(receipt);
+      checkedBonus.delete(receipt);
+      return initial && checked ? checked : readSavedBonus(receipt, previous);
     }
-    if (!scope && !receipt.proposalId && ['candidate', 'result'].includes(original.kind))
-      return readSavedBonus(receipt, previous);
     const assignmentId = receipt.assignmentId ?? scope?.assignmentId;
     const periodId = receipt.periodId ?? scope?.periodId;
     const personId = receipt.personId ?? scope?.personId;
@@ -118,7 +96,6 @@ export function SavedWage({ receipt, scope, previous, forecast }: {
       settlementLink({ ...locator, [candidate ? 'candidate' : 'result']: original.id }, 'results');
     return { link, row: rows[0] };
   });
-  if (!visit.visible) return null;
   if (view.error) return <Alert severity="warning" tabIndex={-1}
     ref={node => { if (forecast?.visit.point?.receipt?.requestId === receipt.requestId) forecast?.visit.restore(node); }}
     action={<Button onClick={view.invalidate}>重读原件</Button>}>

@@ -99,10 +99,15 @@ export class SubmissionFlow<C, R extends Outcome, Wire> {
   get inFlight() { return this.busy || Boolean(this.submittedId && this.ports.channel.busy(this.reference(this.submittedId))); }
   reference(id: string): Pending { return { instanceRef: this.ports.owner.instanceId, subjectRef: this.ports.owner.subjectId, submissionId: id }; }
   clearPayload() {
-    this.attempt = undefined; this.serial++;
+    this.attempt = undefined;
+    this.interrupt();
+  }
+  // A temporarily hidden editor may still own its exact frozen
+  // command. Discard the outstanding response, but keep that command
+  // until the editor loses authorization, leaves or clears its payload.
+  interrupt() {
+    this.serial++;
     if (this.submittedId) {
-      // Discarding sensitive input also abandons the in-flight response owner.
-      // If navigation/logout fails, the mounted form must offer recovery.
       this.busy = false; this.unknown = true; this.ports.changed();
     }
   }
