@@ -90,7 +90,7 @@ function clearRequest(scope: string, request: string) {
 }
 
 // Only locators are stored. Reading a receipt always requires current rights.
-export function usePayrollRequests(session: Models['Principal'], kind: 'input' | 'rule' | 'calendar' | `payer/${string}`) {
+export function usePayrollRequests(session: Models['Principal'], kind: 'input' | 'rule' | 'calendar' | `membership/${string}` | `payer/${string}`) {
   const scope = JSON.stringify(['payroll', session.instanceId, session.subjectId, kind]);
   const [requests, setRequests] = useState<string[]>([]);
   const [deletions, setDeletions] = useState(new Map<string, string>());

@@ -1936,3 +1936,329 @@ for (const zoomed of [false, true]) {
     }
   });
 }
+
+for (const zoomed of [false, true]) {
+  test('327 计薪归属失答查回 ' + (zoomed ? '原生 200%' : '1440×900'), async ({ page: initial }) => {
+    test.setTimeout(420000);
+    requireTemporaryProfile();
+    const zoom = zoomed ? await nativeZoomBrowser(true) : undefined;
+    const page = zoom?.page || initial;
+    page.setDefaultTimeout(25000);
+    try {
+      await installPayrollReadGates(page);
+      await signIn(page);
+      const name = '何秋 ' + randomUUID().slice(0, 8);
+      const { assignment, employerId, side } = await twoPosts(page, { name });
+      const groupName = '按月计薪' + randomUUID().slice(0, 5);
+      const group = await postAwardFixture(page, 'payroll/groups', {
+        code: 'R' + randomUUID().slice(0, 6), name: groupName, from: '2026-11-01',
+        employerId, basis: 'CALENDAR', payDay: 10,
+      });
+      const calendarKey = randomUUID();
+      expect((await request(page,'POST','/api/v1/payroll/member-calendars',
+        { groupId: group.id, month: '2027-04', payDate: '' }, calendarKey)).status).toBe(200);
+      const { instanceId, subjectId } = (await request(page, 'GET', '/api/v1/session')).body;
+      const db = database();
+      const activity = () => db("select string_agg(last_seen_at::text,',' order by created_at) from access.session " +
+        "where revoked_at is null and instance_id='" + instanceId + "' and principal_id='" + subjectId + "'");
+      if (zoom) { await calibrateDesktopWindow(page); await zoom.setZoom(2); }
+      else await page.setViewportSize({ width: 1440, height: 900 });
+      await deskRow(page, name, assignment);
+      await page.getByRole('link', {name:'计薪归属',exact:true}).press('Enter');
+      const button = (label: string) => page.getByRole('button', {name:label,exact:true});
+      const form = page.locator('#basis');
+      const url = page.url();
+      const apiPath = '/api/v1/payroll/assignments/' + assignment + '/membership';
+      const setupPath = '/api/v1/payroll/setup';
+      const receipts = setupPath + '-receipts/';
+      const setup = () => page.waitForResponse(r => new URL(r.url()).pathname === setupPath);
+      let writes = 0, lookups = 0, reads = 0;
+      page.on('request', r => {
+        const path = new URL(r.url()).pathname;
+        if (path === apiPath && r.method() === 'POST') writes++;
+        if (path.startsWith(receipts)) lookups++;
+        if (path === setupPath) reads++;
+      });
+      async function edit(basis: string, newRecord: boolean, day = '2027-04-01') {
+        await button(newRecord ? '登记归组' : '更正').press('Enter');
+        if (newRecord) {
+          await page.locator('#from').fill(day);
+          await choose(page, '薪资组', groupName);
+        }
+        await form.fill(basis);
+      }
+      await edit('主岗归组原件', true);
+      // Simulate storage refusal before any command leaves the browser.
+      await page.evaluate(() => {
+        const original = Storage.prototype.setItem;
+        Storage.prototype.setItem = function(k, v) {
+          if (k.includes('membership/')) {
+            Storage.prototype.setItem = original;
+            throw new DOMException('storage unavailable');
+          }
+          return original.call(this, k, v);
+        };
+      });
+      await button('保存').press('Enter');
+      await expect(page.getByText('未提交。无法保存归组申请号，请检查浏览器存储。')).toBeVisible();
+      expect(writes).toBe(0);
+      const denyGuard = () => page.evaluate(() => {
+        const get = Storage.prototype.getItem;
+        Storage.prototype.getItem = function(key) {
+          if (key !== 'chnhcm-session-generation') return get.call(this,key);
+          Storage.prototype.getItem = get;
+          throw new DOMException('storage unavailable');
+        };
+      });
+      const savedNumbers = () => page.evaluate(post => Object.keys(localStorage)
+        .filter(name=>name.includes('membership/'+post)),assignment);
+      const beforeGuard = await savedNumbers();
+      await denyGuard();
+      await button('保存').press('Enter');
+      await expect(page.getByText('未提交。请检查浏览器存储。',{exact:true})).toBeVisible();
+      expect(writes).toBe(0);
+      expect(await savedNumbers()).toEqual(beforeGuard);
+      const pending: string[] = [];
+      let revision = '';
+      async function lose(commit: boolean) {
+        const size = pending.length;
+        await page.route('**' + apiPath, async route => {
+          const key = route.request().headers()['idempotency-key'];
+          expect(key).toBeTruthy();
+          pending.push(key);
+          expect(await page.evaluate(([k, post]) => Object.keys(localStorage).some(name =>
+            name.includes('membership/' + post) && name.endsWith('/' + k) && localStorage.getItem(name) === 'pending'),
+          [key, assignment])).toBe(true);
+          if (commit) {
+            const res = await route.fetch();
+            expect(res.status()).toBe(200);
+            revision = (await res.json()).revision;
+          }
+          await route.abort('failed');
+        }, {times: 1});
+        await button('保存').press('Enter');
+        await expect.poll(() => pending.length).toBe(size + 1);
+        await expect(page.getByText('归组办理结果待确认。').first()).toBeVisible({timeout:30000});
+        await expect(button('查回 ' + pending.at(-1))).toBeEnabled();
+        await expect(form).toHaveCount(0);
+      }
+      await lose(false);
+      const lookup = async (number: string, status: number) => {
+        const prev = [lookups, reads, writes];
+        const before = activity();
+        expect(before.length).toBeGreaterThan(0);
+        const [response] = await Promise.all([
+          page.waitForResponse(r=>new URL(r.url()).pathname === receipts+number),
+          button('查回 '+number).press('Enter'),
+        ]);
+        expect(response.status()).toBe(status);
+        if (status === 200) await expect(button('查看原归组记录')).toBeVisible();
+        else await expect(page.getByText(/当前查不到本任职的归组回执/)).toBeVisible();
+        expect([lookups, reads, writes]).toEqual([prev[0]+1, prev[1], prev[2]]);
+        expect(activity() === before).toBe(true);
+      };
+      await lookup(pending[0],404);
+      await Promise.all([setup(),button('重新打开计薪归属').press('Enter')]);
+      await edit('重新核对后登记主岗',true);
+      await lose(true);
+      expect(new Set(pending).size).toBe(2);
+      expect(writes).toBe(2);
+      const totals=[lookups,reads,writes];
+      await page.reload();
+      for (const k of pending) await expect(button('查回 '+k)).toBeEnabled();
+      expect([lookups,reads,writes]).toEqual(totals);
+      await withPolicy(page,async(where,mutate)=>{
+        mutate('DELETE FROM access.subject_grant WHERE '+where+" AND action='payroll.assign'");
+        await lookup(pending[1],404);
+        await expect(button('查回 '+pending[1])).toBeEnabled();
+      },'payroll.assign');
+      await Promise.all([setup(),button('重新打开计薪归属').press('Enter')]);
+      await button('更正').press('Enter');
+      await expect(button('保存')).toBeDisabled();
+      const prior = await form.inputValue();
+      await form.fill('');
+      await expect(button('保存')).toBeDisabled();
+      await page.locator('#percent').fill('100.00');
+      await expect(button('保存')).toBeDisabled();
+      await form.fill('临时输入');
+      await form.fill(prior);
+      await expect(button('保存')).toBeDisabled();
+      await page.locator('#percent').fill('100');
+      await form.fill('后继原件');
+      const [saved] = await Promise.all([
+        page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname === apiPath),
+        button('保存').press('Enter'),
+      ]);
+      expect(saved.status()).toBe(200);
+      expect(saved.request().postDataJSON().expectedVersion).toBe(revision);
+      const latest = (await saved.json()).revision;
+      expect(latest).not.toBe(revision);
+      const link = page.getByRole('link', {name:'计薪归属',exact:true});
+      await expect(link).toBeFocused({timeout:30000});
+      await link.press('Enter');
+      await lookup(pending[1],200);
+      await expect(page.getByText(revision,{exact:true})).toBeVisible();
+      await expect(button('查回 '+pending[0])).toBeEnabled();
+      let start=reads;
+      await Promise.all([setup(),button('查看原归组记录').press('Enter')]);
+      await expect(page.getByText('重新核对后登记主岗',{exact:true})).toBeVisible();
+      await expect(page.getByText('后继原件',{exact:true})).toHaveCount(0);
+      expect(reads).toBe(start+1);
+      const previousLookups=lookups;
+      start=reads;
+      await page.evaluate(()=>{window.dispatchEvent(new Event('blur'));window.dispatchEvent(new Event('focus'));});
+      await expect(page.getByText('重新核对后登记主岗',{exact:true})).toHaveCount(0);
+      await expect(button('查回归组回执')).toBeEnabled();
+      expect([lookups,reads,writes]).toEqual([previousLookups,start,3]);
+      // Hold a genuine Go response across a return from browser history.
+      const numberField = page.getByRole('textbox', {name:/归组申请号/});
+      const manual = async (id: string) => {
+        await numberField.fill(id);
+        await button('查回归组回执').press('Enter');
+      };
+      const held = await holdPayrollReply(page, {path: receipts + pending[1],method:'GET'});
+      await manual(pending[1]);
+      await held.reachedGo();
+      await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+      await held.returnToPage();
+      await held.returned();
+      await expect(button('查看原归组记录')).toHaveCount(0);
+      // Failure to establish a session guard keeps the locator and allows another read.
+      const beforeRead = lookups;
+      await denyGuard();
+      await button('查回 '+pending[0]).press('Enter');
+      await expect(page.getByText(/当前查不到本任职的归组回执/)).toBeVisible();
+      await expect(button('查回 '+pending[0])).toBeEnabled();
+      expect(lookups).toBe(beforeRead);
+      await manual(pending[1]);
+      await expect(button('查看原归组记录')).toBeEnabled();
+      const detail = await holdPayrollReply(page, {path:setupPath, method:'GET', query:{assignmentId:assignment}});
+      await button('查看原归组记录').press('Enter');
+      await detail.reachedGo();
+      const second = new URL(url);
+      second.searchParams.set('assignment',side);
+      await page.evaluate(path => {
+        history.pushState({...history.state, key:'other-post',usr:null},'',path);
+        window.dispatchEvent(new PopStateEvent('popstate',{state:history.state}));
+      },second.href);
+      await expect(button('登记归组')).toBeEnabled();
+      await detail.returnToPage();
+      await detail.returned();
+      await expect(page.getByText('重新核对后登记主岗',{exact:true})).toHaveCount(0);
+      await expect(button('查回 '+pending[0])).toHaveCount(0);
+      // Direct visit. No return context and no outstanding locators.
+      await page.goto(second.href);
+      await edit('兼岗初次归组',true,'2027-04-21');
+      const sidePath = '/api/v1/payroll/assignments/' + side + '/membership';
+      const [direct] = await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname === sidePath && r.request().method()==='POST'),
+        button('保存').press('Enter'),
+      ]);
+      expect(direct.status(),(await direct.json()).message).toBe(200);
+      const sideKey = direct.request().headers()['idempotency-key'];
+      const originalSide = (await direct.json()).revision;
+      await expect(page.getByText('已保存计薪归属',{exact:true})).toBeVisible();
+      await expect(page.getByText(groupName+' · 100% · 沿用薪资组默认',{exact:true})).toBeVisible();
+      await expect(page.getByText(originalSide,{exact:true})).toBeVisible();
+      await page.reload();
+      await button('按申请号查回归组').press('Enter');
+      for (const other of [calendarKey,pending[1]]) {
+        await manual(other);
+        await expect(page.getByText(/当前查不到本任职的归组回执/)).toBeVisible();
+        await expect(button('查看原归组记录')).toHaveCount(0);
+      }
+      const unchanged=reads;
+      await manual(sideKey);
+      await expect(button('查看原归组记录')).toBeEnabled();
+      await expect(page.getByText(originalSide,{exact:true})).toBeVisible();
+      expect(reads).toBe(unchanged);
+      await page.goto(url);
+      await expect(button('查回 '+pending[0])).toBeVisible();
+      await manual(sideKey);
+      await expect(page.getByText(/当前查不到本任职的归组回执/)).toBeVisible();
+      await expect(button('查回 '+pending[0])).toBeVisible();
+      const late = await holdPayrollReply(page,{path:receipts+pending[1],method:'GET'});
+      await manual(pending[1]);
+      await late.reachedGo();
+      await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
+      // A different browser operation narrows the assignment right to
+      // the secondary post. The original read reached Go before the change.
+      expect(side).toMatch(/^[a-f0-9-]{36}$/);
+      await withPolicy(page,async(where,mutate)=>{
+        try {
+          mutate("UPDATE access.subject_grant SET scope_kind='payroll_member',scope_id='"+side+"' WHERE "+where);
+          await late.returnToPage();
+          await late.returned();
+          await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+          await expect(button('查看原归组记录')).toHaveCount(0);
+          const [denied] = await Promise.all([
+            page.waitForResponse(r=>new URL(r.url()).pathname === receipts+pending[1]), manual(pending[1]),
+          ]);
+          expect(denied.status()).toBe(404);
+          await expect(page.getByText(/当前查不到本任职的归组回执/)).toBeVisible();
+          await expect(button('查回 '+pending[0])).toBeVisible();
+          await page.goto(second.href);
+          await button('按申请号查回归组').press('Enter');
+          await manual(sideKey);
+          await expect(page.getByText(originalSide,{exact:true})).toBeVisible();
+        } finally {
+          mutate('DELETE FROM access.subject_grant WHERE '+where);
+        }
+      },'payroll.assign');
+      console.log('归组失答、原号、后继、提交尝试和查号',zoomed,writes,lookups);
+      await page.goto(url);
+      await button('重新打开计薪归属').press('Enter');
+      const priorCount = writes;
+      await button('新增归组').press('Enter');
+      await page.locator('#from').fill('2027-04-01');
+      await form.fill('后继原件');
+      await expect(button('保存')).toBeDisabled();
+      await form.fill('');
+      await expect(button('保存')).toBeDisabled();
+      expect(writes).toBe(priorCount);
+      // A real request on each tab carries the same head. Release only
+      // after both writes have reached the browser boundary, in both orders.
+      const peer = await page.context().newPage();
+      try {
+        let head=latest;
+        for (const order of [[0,1],[1,0]]) {
+          const tabs=[page,peer], keys=new Set<string>();
+          const replies: Array<import('@playwright/test').Route> = [];
+          for (const [i,tab] of tabs.entries()) {
+            const control=(name:string)=>tab.getByRole('button',{name,exact:true});
+            await tab.goto(url);
+            await control('重新打开计薪归属').press('Enter');
+            await control('更正').press('Enter');
+            await tab.locator('#basis').fill('同行两窗 '+order[0]+'-'+i);
+            await tab.route('**'+apiPath, async route => { replies[i]=route; },{times:1});
+            await control('保存').press('Enter');
+            await expect.poll(()=>!!replies[i]).toBe(true);
+            expect(replies[i].request().postDataJSON().expectedVersion).toBe(head);
+            keys.add(replies[i].request().headers()['idempotency-key']);
+          }
+          expect(keys.size).toBe(2);
+          for (const [j,i] of order.entries()) {
+            const route=replies[i];
+            const r=await route.fetch();
+            expect(r.status()).toBe(j ? 409 : 200);
+            if (!j) {
+              const result=await r.json();
+              expect(result.basis).toBe('同行两窗 '+order[0]+'-'+i);
+              head=result.revision;
+            }
+            await route.fulfill({response:r});
+          }
+          const read=await request(page,'GET',setupPath+'?assignmentId='+assignment);
+          expect(read.status).toBe(200);
+          expect(read.body.memberships[0].revision).toBe(head);
+          console.log('归组旧头竞争、到达顺序及响应',order.join('/'),200,409);
+        }
+      } finally {
+        await peer.close();
+      }
+
+    } finally {
+      await zoom?.close();
+    }
+  });
+}
