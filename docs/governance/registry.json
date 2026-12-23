@@ -7040,6 +7040,66 @@
             ]
           },
           {
+            "entry": "个税已采用原件 / tax",
+            "source": "internal/contexts/tax/infra/postgres/applied.go",
+            "test_file": "internal/bootstrap/applied_original327_integration_test.go",
+            "test": "TestAppliedOriginal327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "每表及每层中间结果访问行数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 12,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
+            "entry": "工资所得核对 / contribution",
+            "source": "internal/contexts/contribution/infra/postgres/income_quote.go",
+            "test_file": "internal/bootstrap/payroll_joint_integration_test.go",
+            "test": "TestRegularPayrollJoint",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "一次核对的参缴核定次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
+            "entry": "同月任职复核 / staffing",
+            "source": "internal/contexts/staffing/infra/postgres/pay_assignment.go",
+            "test_file": "internal/bootstrap/individual_pay_reads327_integration_test.go",
+            "test": "TestIndividualPayReads327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "同人当月一岗及双岗，完整名册保护下月初与月末单次驱动调用",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 2
+              },
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 2
+              }
+            ]
+          },
+          {
             "entry": "单发准备 / payroll",
             "source": "internal/contexts/payroll/infra/postgres/attribution.go",
             "test_file": "internal/bootstrap/bonus_authority_integration_test.go",

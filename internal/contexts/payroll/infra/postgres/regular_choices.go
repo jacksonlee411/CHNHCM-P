@@ -447,7 +447,7 @@ func (s *Store) balanceChoices(ctx context.Context, u *unit, q p.RegularBrowse) 
 			return nil, missing()
 		}
 	} else if reader, ok := s.Assignments.(st.IndividualPayReader); ok {
-		ctx = reader.IndividualPayReads(ctx, span, u.today)
+		ctx = reader.IndividualPayReads(ctx, span, u.today, "")
 	}
 	for i := range people {
 		c := &people[i]

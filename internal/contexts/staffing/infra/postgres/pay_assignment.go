@@ -94,8 +94,11 @@ func (s *Store) payAssignment(ctx context.Context, enterprise, subject, id, day,
 	var e error
 	var locked bool
 	b, _ := ctx.Value(populationKey{}).(*payPopulation)
-	if !writing && serviceRead == nil && b != nil && b.store == s && b.today == currentDay && b.owns(tx) {
+	if !writing && serviceRead == nil && b != nil && b.store == s && b.today == currentDay && b.owns(tx) && (!b.individual || b.span.Includes(day)) {
 		a, locked = b.identities[id]
+		if locked && b.person != "" && b.person != a.Person {
+			locked = false
+		}
 		if locked && (a.Assignment != id || !foundation.ValidID(a.SourceVersion)) {
 			return out, st.PayAssignmentUnpublished
 		}

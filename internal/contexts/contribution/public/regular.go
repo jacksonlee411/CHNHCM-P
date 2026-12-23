@@ -16,6 +16,14 @@ type RegularService interface {
 	CheckAdoption(ctx context.Context, result string) error
 }
 
+// IncomeEvidence checks the same current obligation for wage collection
+// and for withholding in one transaction. The callback sees a copy of the
+// wage lines and the previously applied personal amount. The returned
+// evidence only contains the tax projection and prior allocations.
+type IncomeEvidence interface {
+	IncomeQuote(context.Context, QuoteRequest, string, func(QuoteResult, int64) error) (QuoteResult, []Allocation, error)
+}
+
 type QuoteRequest struct {
 	Person, Month, Purpose, Expected string
 	Assignments                      []string

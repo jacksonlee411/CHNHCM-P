@@ -31,7 +31,7 @@ type StatutoryRoster interface {
 // IndividualPayReader allows an individual census and later assignment
 // reads to share locked facts in one read-only traversal, never decisions.
 type IndividualPayReader interface {
-	IndividualPayReads(context.Context, foundation.Period, string) context.Context
+	IndividualPayReads(ctx context.Context, period foundation.Period, today, person string) context.Context
 }
 
 type StatutoryEntry struct {

@@ -31,10 +31,7 @@ func (r regularServices) taxOperator(ctx context.Context, g a.Guard) (*taxdb.Ope
 		if payerErr != nil && !paydb.IsIncomeSourceChanged(payerErr) {
 			return taxdb.ContributionBasis{}, payerErr
 		}
-		if e := r.payroll.CheckIncomeCollection(ctx, social, plan); e != nil {
-			return taxdb.ContributionBasis{}, e
-		}
-		basis, e := protectedProofs(ctx, social, plan)
+		basis, e := protectedProofs(ctx, social, plan, r.payroll.CheckIncomeCollection)
 		if e != nil {
 			return taxdb.ContributionBasis{}, e
 		}
@@ -87,9 +84,9 @@ func (r regularServices) wire() {
 	r.payroll.RegularContributions = func(g a.Guard) c.RegularService { return r.contributions.WithGuard(g) }
 }
 
-func protectedProofs(ctx context.Context, s c.RegularService, plan t.Plan) (taxdb.ContributionBasis, error) {
+func protectedProofs(ctx context.Context, s c.IncomeEvidence, plan t.Plan, check func(c.QuoteResult, int64) error) (taxdb.ContributionBasis, error) {
 	out := taxdb.ContributionBasis{Expected: []string{}}
-	q, err := s.Quote(ctx, c.QuoteRequest{Person: plan.Person, Assignments: plan.Assignments, Month: plan.Month, Expected: plan.ContributionRevision, Purpose: "tax"})
+	q, prior, err := s.IncomeQuote(ctx, c.QuoteRequest{Person: plan.Person, Assignments: plan.Assignments, Month: plan.Month, Expected: plan.ContributionRevision, Purpose: "tax"}, plan.Previous, check)
 	if err != nil {
 		return taxdb.ContributionBasis{}, err
 	}
@@ -103,14 +100,7 @@ func protectedProofs(ctx context.Context, s c.RegularService, plan t.Plan) (taxd
 	// A release of the first issue has no remaining active allocation.
 	carried := map[string]c.Allocation{}
 	if plan.Previous != "" {
-		prev, e := s.Adoption(ctx, plan.Previous)
-		if e != nil {
-			return taxdb.ContributionBasis{}, e
-		}
-		if prev.Result != plan.Previous {
-			return taxdb.ContributionBasis{}, conflict()
-		}
-		for _, line := range prev.Lines {
+		for _, line := range prior {
 			if line.Original == "" && line.Cents > 0 {
 				if _, ok := carried[line.Obligation]; ok {
 					return taxdb.ContributionBasis{}, conflict()

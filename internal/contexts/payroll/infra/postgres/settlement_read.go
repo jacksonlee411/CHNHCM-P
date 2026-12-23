@@ -4,6 +4,7 @@ import (
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	"sync"
 
 	tax "chnhcm.local/chnhcm/internal/contexts/tax/public"
@@ -249,6 +250,9 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 			return e
 		}
 		if visible {
+			if reader, ok := s.Assignments.(st.IndividualPayReader); ok {
+				ctx = reader.IndividualPayReads(ctx, monthPeriod(out.Month), u.today, term.Person)
+			}
 			if _, e = s.periodCandidates(ctx, u, p.PayPeriod{ID: period, Month: out.Month}, term.Person, false); e != nil {
 				return e
 			}

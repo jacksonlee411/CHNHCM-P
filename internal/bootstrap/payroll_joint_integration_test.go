@@ -117,10 +117,12 @@ func (g *deniedTaxOriginal) Decide(ctx context.Context, in a.Intent) (a.Decision
 	}
 	return decision, err
 }
-func TestRegularRepeatAssessment(t *testing.T)         { runRegularPayrollJoint(t, jointRepeatAssessment) }
-func TestRegularPayrollFreeze(t *testing.T)            { runRegularPayrollJoint(t, jointFreeze) }
-func TestRegularPayrollProofSwap(t *testing.T)         { runRegularPayrollJoint(t, jointProofSwap) }
-func TestRegularPayrollJoint(t *testing.T)             { runRegularPayrollJoint(t, jointStandard) }
+func TestRegularRepeatAssessment(t *testing.T) { runRegularPayrollJoint(t, jointRepeatAssessment) }
+func TestRegularPayrollFreeze(t *testing.T)    { runRegularPayrollJoint(t, jointFreeze) }
+func TestRegularPayrollProofSwap(t *testing.T) { runRegularPayrollJoint(t, jointProofSwap) }
+func TestRegularPayrollJoint(t *testing.T) {
+	runRegularPayrollJoint(t, jointStandard)
+}
 func TestRegularPayrollDualPayerAdoption(t *testing.T) { runRegularPayrollJoint(t, jointDualAdoption) }
 func TestRegularPayrollDualPayerReverseOrder(t *testing.T) {
 	runRegularPayrollJoint(t, jointDualReverseOrder)
@@ -628,7 +630,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 	var forecastGrant, forecastSubject string
 	var forecaster *browser
 	var calendar planBody
-	var prior string
+	var prior, julyOriginal string
 	var total int64
 	cases := []struct {
 		name, paid                                string
@@ -1382,6 +1384,9 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 		proposal, e := propose()
 		must(t, e)
 		t.Log("proposal", proposal.ID, proposal.Revision, proposal.Gross, proposal.Personal)
+		if sample == jointStandard && (n == 0 || n == 3) {
+			x.incomeEvidence327(credentials(clerk), c.QuoteRequest{Person: person, Month: month, Expected: contributionRevision, Assignments: posts, Purpose: "tax"}, prior, julyOriginal)
+		}
 		scopeQuery := "balances?personId=" + person + "&payerId=" + entity + "&fromMonth=2025-07&toMonth=" + month
 		proposalQuery := scopeQuery + "&proposalId=" + proposal.ID + "&proposalRevision=" + proposal.Revision
 		choiceQuery := "choices?purpose=forecastProposal&" + query
@@ -3251,6 +3256,9 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 		}
 		t.Log("journal", journal["id"], cost, unit)
 
+		if n == 1 {
+			julyOriginal = v.ID
+		}
 		prior = v.ID
 		total += v.NetDelta
 		x.b.call("POST", costPath, planBody{"action": "post", "journalId": journal["id"], "reference": "GL-" + tc.name}, id(), 200)

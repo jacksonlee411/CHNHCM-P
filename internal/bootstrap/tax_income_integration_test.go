@@ -52,7 +52,9 @@ func TestLocalIncomeAuthority327(t *testing.T) {
 }
 
 func runIncomeSeries(t *testing.T, transfer, legacy bool, crossYear string, measure bool) {
-	h := fresh(t)
+	runIncomeSample(t, fresh(t), transfer, legacy, crossYear, measure, nil)
+}
+func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear string, measure bool, sample *appliedTarget327) {
 	next := f.NewID
 	person, authority, subject, j1, j2 := next(), next(), next(), next(), next()
 	period := f.Period{From: "2025-01-01", Until: "2026-01-01"}
@@ -143,7 +145,11 @@ func runIncomeSeries(t *testing.T, transfer, legacy bool, crossYear string, meas
 		none := source("deduction", tax.SourceValue{Person: person, Scope: registration.Scope, Deduction: &tax.Deduction{Category: "none", Item: "none", Beneficiary: person, Proof: "NONE-2025-" + number, Revision: "1", Share: 10000, Amount: taxValue(int64(0))}})
 		return registration, none
 	}
-	registration, none := configure("TEST-T1")
+	number := "TEST-T1"
+	if sample != nil {
+		number = "T" + person[:8]
+	}
+	registration, none := configure(number)
 	if crossYear != "" {
 		origin := source("opening", tax.SourceValue{Person: person, Scope: registration.Scope, Opening: &tax.Opening{Origin: "JAN-ZERO", NoPrior: true, Months: []tax.OpeningMonth{}}})
 		checkDecemberPayroll(t, h, &s, payStore, origin, person, authority, subject, j1, refs, app, admin, crossYear)
@@ -258,6 +264,9 @@ func runIncomeSeries(t *testing.T, transfer, legacy bool, crossYear string, meas
 			}
 			tc.name = "T2-" + tc.name
 		}
+		if sample != nil {
+			tc.name += "-" + person[:8]
+		}
 		plan := tax.Plan{ID: next(), Revision: next(), Period: next(), Month: tc.month, Person: person, Authority: authority, Assignment: j1, Assignments: []string{j1, j2},
 			PlannedDate: tc.day, Order: 1, ContributionRevision: next(), Personal: tc.personal}
 		proof := taxdb.ContributionBasis{Revision: plan.ContributionRevision, Expected: []string{}}
@@ -298,7 +307,7 @@ func runIncomeSeries(t *testing.T, transfer, legacy bool, crossYear string, meas
 				return e
 			})
 		}
-		if i == 0 {
+		if i == 0 && sample == nil {
 			must(t, admin(func(ctx context.Context) error {
 				if e := dbtx.Lock(ctx, "tax/deductions/"+h.instance+"/"+person); e != nil {
 					return e
@@ -482,7 +491,7 @@ func runIncomeSeries(t *testing.T, transfer, legacy bool, crossYear string, meas
 		}
 		// The ledger and amounts are identical. Only the explicitly selected
 		// opening changes in a separate committed transaction.
-		if v == 1 {
+		if v == 1 && sample == nil {
 			readSelection := func() tax.LedgerView {
 				t.Helper()
 				var view tax.LedgerView
@@ -559,7 +568,7 @@ func runIncomeSeries(t *testing.T, transfer, legacy bool, crossYear string, meas
 			}
 		}
 		key := next()
-		if i == 0 {
+		if i == 0 && sample == nil {
 			failReceipt(func(ctx context.Context) error {
 				got, e := s.Assess(ctx, subject, "test", key, input)
 				if got != (tax.AssessmentRef{}) {
@@ -583,7 +592,7 @@ func runIncomeSeries(t *testing.T, transfer, legacy bool, crossYear string, meas
 				req.Transfers = append(req.Transfers, tax.NetTransfer{Assignment: l.Assignment, Payer: l.Payer, Cents: l.Cents})
 			}
 		}
-		if i < 2 {
+		if i < 2 && sample == nil {
 			for _, mode := range []string{"post", "payer", "cent"} {
 				bad := req
 				bad.Transfers = append([]tax.NetTransfer{}, req.Transfers...)
@@ -666,6 +675,10 @@ func runIncomeSeries(t *testing.T, transfer, legacy bool, crossYear string, meas
 			t.Log("legacy", oldKey, ref.ID, result, id)
 		} else {
 			must(t, app(seal))
+		}
+		if sample != nil {
+			*sample = appliedTarget327{result, plan, proof.Proofs}
+			return
 		}
 		ledger(v, tc.prior, "pending")
 		if measure || !transfer && !legacy && crossYear == "" && i == 2 {
