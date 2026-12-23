@@ -451,7 +451,7 @@
       "review": {
         "date": "2026-12-23",
         "reviewer": "独立项目评审代理 review327，未参与编写、实施或整改",
-        "scope": "架构、完整差异与高风险取数的独立评审。 上次审阅见 docs/verification/005-standing-delegation.md。",
+        "scope": "架构、完整差异与高风险取数的独立评审。 上次审阅见 docs/verification/005-standing-delegation.md。 本次第一阶段交付实施后整版三轮独评通过。",
         "result": "accepted",
         "evidence": "docs/verification/327-unified-delivery.md"
       },
@@ -499,7 +499,7 @@
       "review": {
         "date": "2026-12-23",
         "reviewer": "独立项目评审代理 review327，未参与编写、实施或整改",
-        "scope": "统一实施期间的唯一写入方、交付、暂停和原址保管。 上次审阅见 docs/verification/321-branch-access-review.md。",
+        "scope": "统一实施期间的唯一写入方、交付、暂停和原址保管。 上次审阅见 docs/verification/321-branch-access-review.md。 本次第一阶段交付实施后整版三轮独评通过。",
         "result": "accepted",
         "evidence": "docs/verification/327-unified-delivery.md"
       },
@@ -3104,7 +3104,7 @@
       "review": {
         "date": "2026-12-23",
         "reviewer": "独立项目评审代理 review327，未参与编写、实施或整改",
-        "scope": "第 15 节数据库性能证据和实测职责。 上次审阅见 docs/verification/137-pr54-full-integration-capacity.md。",
+        "scope": "第 15 节数据库性能证据和实测职责。 上次审阅见 docs/verification/137-pr54-full-integration-capacity.md。 本次第一阶段交付实施后整版三轮独评通过。",
         "result": "accepted",
         "evidence": "docs/verification/327-unified-delivery.md"
       },
@@ -6140,7 +6140,7 @@
       "review": {
         "date": "2026-12-23",
         "reviewer": "独立项目评审代理 review327，未参与编写、实施或整改",
-        "scope": "第 1、4 节当前由 D 实施，第三批先结案。 上次审阅见 docs/verification/321-branch-access-review.md。",
+        "scope": "第 1、4 节当前由 D 实施，第三批先结案。 上次审阅见 docs/verification/321-branch-access-review.md。 本次第一阶段交付实施后整版三轮独评通过。",
         "result": "accepted",
         "evidence": "docs/verification/327-unified-delivery.md"
       },
@@ -6467,7 +6467,7 @@
       "review": {
         "date": "2026-12-23",
         "reviewer": "独立项目评审代理 review327，未参与编写、实施或整改",
-        "scope": "六阶段安排和第一阶段的交付设计。三轮方案独评通过。",
+        "scope": "六阶段安排和第一阶段的交付设计。三轮方案独评通过。 本次第一阶段交付实施后整版三轮独评通过。",
         "result": "accepted",
         "evidence": "docs/verification/327-unified-delivery.md"
       },
@@ -6508,11 +6508,31 @@
         "environment": "D 固定工作树、GitHub 公开仓库及本地文档检查。",
         "scope": "六阶段计划和第一阶段交付，按 321 单列第三批结案。",
         "purpose": "governance",
-        "conclusion": "已核对基线及原单，评审和各阶段实测分列。",
+        "conclusion": "六阶段方案及首件实施后各三轮独评通过。旧派工取消，原两份 PR 未合并。84 人名册实库回归通过。",
         "evidence_access": "repository",
         "results": [
           {
             "check": "主线与既有分工核对",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "六阶段与首件方案独立评审",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "旧派工、未合入 PR 及未办事项接续",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "访问量正反例及 84 人隔离库回归",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第一阶段实施后独立评审",
             "result": "passed",
             "evidence": "docs/verification/327-unified-delivery.md"
           }
