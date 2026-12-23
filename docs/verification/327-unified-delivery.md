@@ -142,7 +142,9 @@ review327 未参与编制、实施或整改。方案和实施各重新计轮，�
 | 联合结果 | RegularPayrollJoint、PaymentLocalCreditEvidence、PayrollCostComparison321 | 核异号争用、实付、所得和成本在同一业务链的对应关系 |
 | 页面 | [实口单岗](../../tests/e2e/payroll045.spec.ts#L480)及[模拟双岗](../../tests/e2e/payroll-entry040.spec.ts#L2109) | 同版真实原号核双岗、两账户、实付差额、双档及返回 |
 
-主体目录原实施见 [C 三轮确认](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7741832412)及 [D 核收](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7742111562)。首轮重大 2 项、普通 1 项，二三轮各普通 1 项，至 e83024ba 全销。[#204 合入记录](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7744408731)中原候选及合入 62bf261b 文件树相同。该记录只覆盖目录原范围。另留[会话活动和提交顺序](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7909185266)、[工资人员和上级有效范围](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7909257194)未通过意见，按现行合同和用例独立核实，不能用目录合入销掉。
+主体目录的[原方案](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7739514257)经 [D 核收](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7739561583)。F 的[目录独验三轮](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7740075470)至 77819686，M02 连续三轮无重大，第二轮重复编号和脱敏两项普通已核销。[D 保留此版](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7740134865)时尚未正式接线，另见[四目录组合](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7740936287)。[作用段资格](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7750336994)首轮两重，6b31184c 第二轮核销、第三轮通过，见 [D 核收](https://github.com/jacksonlee411/CHNHCM-P/issues/169#issuecomment-7750491665)。
+
+原文把 C 的 520 授撤实施三轮计作目录提供方，按原记录订正。[C 隔离接测](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7741280876)与 F 正式提供分列。授撤原实施见 [C 三轮确认](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7741832412)及 [D 核收](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7742111562)。首轮重大 2 项、普通 1 项，二三轮各普通 1 项，至 e83024ba 全销。[#204 合入记录](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7744408731)中原候选及合入 62bf261b 文件树相同。该记录只覆盖当时授撤实施范围。另留[会话活动和提交顺序](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7909185266)、[工资人员和上级有效范围](https://github.com/jacksonlee411/CHNHCM-P/issues/198#issuecomment-7909257194)未通过意见，按现行合同和用例独立核实，不能用授撤合入销掉。
 
 ### 8.2 影响结案的差异
 
@@ -892,3 +894,12 @@ M11 原有轮次据 [F 受评记录](https://github.com/jacksonlee411/CHNHCM-P/b
 - §7.32 实施第二轮 source_review 另报重大一项。omitted505 用已办的六月 1,000 元期初，保留月合计与第一道检查，仅使第二次查声明和明细整月无返回。证明原样与已改两次历史查账均错误交账，试办更正为 2,000 元也错误返回成功。三项均在独立事务内回退。整改先核期初逐月原数、正额逐项及独立总额，零额查无实扣。测试最初局部变量重名未编过，已改名。
 - execute498 离职后读取一件冷读 606 次驱动、618 条语句，随后等锁过期例客户端超时。两件冷读 811 次驱动、832 条语句，其中税账 674 次、692 条，各超原限一。保留两次失败，优化零额取证后按原限复测。
 - §7.31 双岗菜单实施第二轮 source_review 原两普通在 b98a0cabf 同轮核销。reissue494 桌面及原生 200% 的两岗各明细、四项参数、间距、回焦和失权 404 段通过。桌面后续渠道准备时本地就绪读取两秒超时，整例失败。旧断言的 reissue471 两档分别 15.2、16.1 分钟通过，不能代替当前版。
+
+### 16.22 按原件重核、离职查询及送评前独查
+
+- D 507ea2173 的 make check 通过，含 320 个脚本用例。预检按 52f8cd583 比较有 258 个文件，选全量 27 个集成分片、48 个浏览器分片。第一次 ci-ready 因 00162 的两个新增列尚未同步至三域的生成类型而停，通过 make generate 更新 6 行，6819d7d3a 收入，待重验。未推送或变更原址。
+- §7.31 双岗工资单增量，db_review 第三轮 b98a0cabf 至 507ea2173 零重大普通，末两轮无重大。reissue494 原生 200% 整例通过 14.4 分钟。lock500 单、双岗各 202.07、204.62 秒通过。以 cb4ac9209 的 execute507 复验，养老未缴及离职后单件 376.44 秒，两件 266.06 秒均通过。首次查询单件驱动、语句、往返 605、617、723，税账 404、413。双件 810、831、930，税账 673、691，未放宽上限。
+- §7.32 第二轮重大已在 cb4ac9209 同轮核销。recheck507 整根 157.93 秒通过。六月漏读、证明更正后漏读、更正期初漏读均待核，同号恢复可办；有前期六个月零额、无前期两种情形均只查一次，添加七月孤行即拒。正额整根 161.23 秒通过，未付两项各占 1,000 元，冲销后均释放。旧拟发拒、新拟发预扣 343.50 元、重送未再扣。§7.38 首轮新增普通销项。第二轮 source_review、第三轮 payments_review 均零重大普通，整例 before512 正额 154.60 秒又过，另列期初计量。
+- §7.27 实施第六轮、§7.29 第三轮，payments_review 一项共因普通。proof510 在原声明未动、只更新证明并缺原账项时先报失效。改为在相同锁内完整核查前账，未收齐的本次扣除不参与核对。before512 在两档分别核八月已确认原件的评估与承诺，换证明及受控用途变化原账齐全时拒作新采用，仅遮前一笔原扣除时先报待核，四表无新增。原普通已核销，两范围各连续一轮无重大。§7.35、7.37 第三轮均无重大普通。
+- §7.32 第二轮另有普通，补逐句读量。before512 的期初整根 120.70 秒失败。六个月正额一笔，保留本人与另人及更正前三笔。核对总额与月外明细读取期初月 30 行、实扣 2 行。联查正额的月、实扣、声明、来源分别读 6、6、12、6 行。改按一期初分月合计对照，明细按实扣的确版取证，继续复查同档计划。
+- db_review 以 52f8cd583 至 507ea2173 对 325 前三范围各完成一次实施检查。§8.1 归属错误一普已按原评论核销。主体目录和授撤各一重大，前者是普通经办空编号可能误取全目录，未见回显，后者是同样授权不同范围版连续接替误拒。义务及调基同受后者影响。三范围连续无重大数归零。按第 7.39 节整改，兼核候选时人员范围、按任职查核定与历史分支。source_review 方案首轮两重一普、第二轮一重一普分别在 8ce56fb52ac7、69732730198d 核销。
