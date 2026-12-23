@@ -131,7 +131,7 @@ func (x *payrollCase) order326(m *queryManager, grant string, seal func() (p.Set
 func (x *payrollCase) contend327(target string, first, second func(), lockKey ...string) {
 	t, db := x.t, x.f
 	t.Helper()
-	if target != "payroll.settlement_receipt" && target != "contribution.command_receipt" && target != "compensation.bonus_receipt" && target != "payment.command_receipt" {
+	if target != "payroll.settlement_receipt" && target != "contribution.command_receipt" && target != "compensation.bonus_receipt" && target != "payment.command_receipt" && target != "tax.command_receipt" {
 		t.Fatal("unexpected barrier")
 	}
 	db.exec("CREATE FUNCTION public.hold327() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_advisory_xact_lock(3270123); RETURN NEW; END $$")
@@ -215,7 +215,8 @@ func (x *payrollCase) order327(clerk *browser, taxPath string, evaluation any, c
 	x.restartTracing(tr)
 	path := "/api/v1/payroll/assignments/" + x.id + "/settlement/prepare"
 	begin := tr.begin()
-	initial := x.b.call("POST", path, command, f.NewID(), 200)
+	initialKey := f.NewID()
+	initial := x.b.call("POST", path, command, initialKey, 200)
 	calls, statements := tr.calls.Load()-begin.calls, tr.sql.Load()-begin.sql+tr.sets.Load()
 	t.Logf("%d 岗常规准备 驱动 %d SQL %d 批次 %d 成员待遇 %d 共 %d 行 各岗待遇 %d 考勤 %d 福利 %d 耗时 %v", len(posts), calls, statements, tr.batches.Load(), tr.periods.Load(), tr.rosterRows.Load(), tr.posts.Load(), tr.attendance.Load(), tr.benefits.Load(), time.Since(begin.at))
 	maxCalls, maxSQL := int64(655), int64(676)
@@ -327,6 +328,33 @@ func (x *payrollCase) order327(clerk *browser, taxPath string, evaluation any, c
 		t.Fatal("准备或评估未办结")
 	}
 
+	if len(posts) == 2 {
+		// The other period's writer owns A. A retry must not hold B
+		// when it starts waiting for A. The earlier month and its
+		// original request, grants and candidate are all real.
+		other, e := h.admin.Begin(h.ctx)
+		must(t, e)
+		defer other.Rollback(h.ctx)
+		period := f.NewID()
+		must(t, dbtx.Lock(dbtx.With(h.ctx, other), "payroll/settle/"+h.instance+"/"+x.sample.person+"/"+period))
+		prefix := "base-pay/term/" + h.instance + "/"
+		must(t, dbtx.Lock(dbtx.With(h.ctx, other), prefix+slices.Min(posts)))
+		resend := posted(x.b, path, command, initialKey)
+		waiter := observe(other.Conn().PgConn().PID(), 0, resend)
+		var nextFree bool
+		must(t, other.QueryRow(h.ctx, "SELECT pg_try_advisory_xact_lock(hashtextextended($1,0))", prefix+slices.Max(posts)).Scan(&nextFree))
+		must(t, other.Rollback(h.ctx))
+		retry := <-resend
+		must(t, retry.err)
+		if !nextFree || retry.status != 200 || retry.body["id"] != initial["id"] {
+			t.Fatal("重送倒序取锁或未取原件", nextFree, retry.status)
+		}
+		changed := command
+		changed.Member = f.NewID()
+		x.b.call("POST", path, changed, initialKey, 409)
+		t.Log("异期锁屏障，重送等待首岗，后岗仍可取，放行查回原件，异载拒绝", waiter, initialKey)
+	}
+
 	// Both requests passed admission. Expire only the preparer's seal
 	// authority while it waits for the evaluating session's term lock.
 	// The final case queues a real trial cancellation ahead of preparation.
@@ -404,7 +432,9 @@ func (x *payrollCase) order327(clerk *browser, taxPath string, evaluation any, c
 		}
 		x.b.call("GET", payrollAPI+"/command-receipts/"+key, nil, "", 404)
 		if !sourceChange {
+			x.b.call("POST", path, command, initialKey, 403)
 			mgr.groupDuty(role, nil, groups...)
+			x.b.call("POST", path, command, initialKey, 200)
 			x.b.call("POST", path, command, key, 200)
 			x.b.call("GET", payrollAPI+"/command-receipts/"+key, nil, "", 200)
 		}

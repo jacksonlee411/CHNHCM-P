@@ -3021,6 +3021,26 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 				t.Fatal("preview or denied recognition posted")
 			}
 			x.failInserts326(recognize, pgx.Identifier{"tax", "ledger_entry"}, pgx.Identifier{"tax", "command_receipt"})
+			otherKey := id()
+			var another tax.Commitment
+			var firstErr, secondErr error
+			x.contend327("tax.command_receipt", func() { firstErr = recognize() }, func() {
+				secondErr = with(func(ctx context.Context, _ a.Guard, op *taxdb.Operator) error {
+					var err error
+					another, err = op.Recognize(ctx, promise, otherKey, reqIncome)
+					return err
+				})
+			}, "tax/source/"+db.instance+"/"+entity)
+			must(t, firstErr)
+			must(t, secondErr)
+			anchor := confirmation.Recognition
+			if !f.ValidID(anchor) || another.Recognition != anchor ||
+				db.scalar("SELECT count(*) FROM tax.ledger_entry WHERE instance_id=$1 AND commitment_id=$2 AND id=$3 AND payment_request=$4", db.instance, promise, anchor, actual.Request) != 1 ||
+				db.scalar("SELECT count(*) FROM tax.payment_use WHERE instance_id=$1 AND recognition_id=$2", db.instance, anchor) != len(actual.Lines) ||
+				db.scalar("SELECT count(*) FROM tax.command_receipt WHERE instance_id=$1 AND request_id IN ($2,$3) AND original_id=$4", db.instance, recognizeKey, otherKey, anchor) != 2 {
+				t.Fatal("异号确认所得产生重复或漏用")
+			}
+			t.Log("两个请求同一承诺", promise, "同一确认", anchor, "两回执，实付行", len(actual.Lines))
 			httpRegular(clerk, commitmentPath+"/recognitions", recognizeKey, reqIncome, &confirmation, 200)
 		} else {
 			must(t, recognize())

@@ -156,6 +156,7 @@ func (s *Store) authorizeSettlement(ctx context.Context, u *unit, v p.Settlement
 			return err
 		}
 	}
+	var prior []p.Trial
 	if v.Previous != "" {
 		// Earnings and net deltas carry the preceding result's amounts even
 		// when that assignment or its group is absent from the new result.
@@ -163,11 +164,33 @@ func (s *Store) authorizeSettlement(ctx context.Context, u *unit, v p.Settlement
 		if err != nil {
 			return err
 		}
-		if err := s.authorizeSettlementTrials(ctx, u, previous.Trials, runPrevious); err != nil {
+		prior = previous.Trials
+	}
+	// A replay starts with the saved original, without going through
+	// periodCandidates. It must acquire the same set in the same global
+	// order before checking either version. Separate bonuses use their
+	// own nonblocking admission, including the original assignments.
+	ordered := !v.BonusOnly && u.action == "settlement" && (write || runPrevious)
+	if ordered {
+		var ids []string
+		if runPrevious {
+			for _, t := range prior {
+				ids = append(ids, t.Assignment)
+			}
+		}
+		if write {
+			for _, t := range v.Trials {
+				ids = append(ids, t.Assignment)
+			}
+		}
+		if err := s.lockPayAssignments(ctx, ids...); err != nil {
 			return err
 		}
 	}
-	return s.authorizeSettlementTrials(ctx, u, v.Trials, write)
+	if err := s.authorizeTrialScope(ctx, u, prior, runPrevious, runPrevious && !ordered); err != nil {
+		return err
+	}
+	return s.authorizeTrialScope(ctx, u, v.Trials, write, write && !ordered)
 }
 
 func (s *Store) authorizeSettlementTrials(ctx context.Context, u *unit, trials []p.Trial, write bool) error {
