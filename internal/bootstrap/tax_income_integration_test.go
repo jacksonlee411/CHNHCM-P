@@ -377,7 +377,7 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 					}
 					t.Log("opening benefit", ref.ID, already, added, ref.Tax)
 					if transfer && already == 300000 {
-						checkOtherWithholding327(t, ctx, &s, person, period, m)
+						checkOtherWithholding327(t, ctx, &s, person, period)
 					}
 					if already > 0 {
 						d.Proof = "JUNE2"
@@ -1341,7 +1341,7 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 // Reuse the verified June deduction which has already been fully used
 // by T1. Only the second unit's registration and opening are new. The
 // enclosing test rolls this branch back before the real transfer series.
-func checkOtherWithholding327(t *testing.T, ctx context.Context, s *taxdb.RegularStore, person string, period f.Period, opening tax.Opening) {
+func checkOtherWithholding327(t *testing.T, ctx context.Context, s *taxdb.RegularStore, person string, period f.Period) {
 	t.Helper()
 	tx, e := dbtx.Require(ctx)
 	must(t, e)
@@ -1373,9 +1373,19 @@ func checkOtherWithholding327(t *testing.T, ctx context.Context, s *taxdb.Regula
 		value := tax.SourceValue{Scope: reg.Scope, Person: person, Authority: authority, Period: f.Period{From: "2025-06-01", Until: "2025-07-01"}, Deduction: item}
 		d, e := s.Maintain(sub, permit, subject, f.NewID(), "deduction", tax.SourceCommand{Action: "create", SourceValue: value})
 		must(t, e)
-		next := opening
-		next.Origin = "T2-JUNE-" + proof
-		next.Months = append([]tax.OpeningMonth(nil), opening.Months...)
+		// A distinct opening for T2. T1 already occupies each month of
+		// social-insurance deductions. No such deduction is carried into T2.
+		next := tax.Opening{Origin: "T2-JUNE-" + proof, Through: "2025-06"}
+		for n := 1; n <= 6; n++ {
+			zero := taxValue(int64(0))
+			row := tax.OpeningMonth{Month: fmt.Sprintf("2025-%02d", n), Line: fmt.Sprintf("T2-%s-%d", proof, n), Employed: taxValue(n == 6), Income: zero, Exempt: zero, Expenses: zero, Special: zero, Additional: zero, Other: zero, Relief: zero, Withheld: zero}
+			if n == 6 {
+				row.Income = taxValue(int64(800000))
+				row.Expenses = taxValue(int64(500000))
+				row.Additional = taxValue(int64(300000))
+			}
+			next.Months = append(next.Months, row)
+		}
 		next.Months[5].Uses = []tax.DeductionUse{{Revision: d.Revision, Share: 10000, Amount: 300000}}
 		prior := counts()
 		save, e := branch.Begin(sub)
@@ -1386,10 +1396,18 @@ func checkOtherWithholding327(t *testing.T, ctx context.Context, s *taxdb.Regula
 		if !errors.As(err, &fault) || fault.Status != 409 || got.Revision != "" || got.Ledger != "" {
 			t.Fatal("另一主体重复使用六月扣除", proof, err)
 		}
-		// A rejected opening must not be acknowledged even before rollback.
-		if counts()[2] != prior[2] {
-			t.Fatal("重复享受已经取得回执", proof)
+		// Validate the exact rejection point before the command rolls back.
+		// A duplicate social-insurance month cannot fulfil this assertion.
+		var monthly, uses, addition int
+		must(t, save.QueryRow(ctx, `SELECT count(*),coalesce(sum(m.additional),0),
+   (SELECT count(*) FROM tax.deduction_use WHERE deduction_revision=$2)
+   FROM tax.opening o JOIN tax.opening_month m USING(instance_id,revision)
+   WHERE o.origin=$1 AND m.special=0`, next.Origin, d.Revision).Scan(&monthly, &addition, &uses))
+		attempted := counts()
+		if monthly != 6 || addition != 300000 || uses != 0 || attempted[1] != prior[1] || attempted[2] != prior[2] || fault.Code != "M11_PENDING" {
+			t.Fatal("未在六月专项附加采用处拒绝", proof, monthly, addition, uses, prior, attempted)
 		}
+		t.Log("第二主体到达六月，六个月专项扣除均零，专项附加3000元采用拒绝", proof)
 		must(t, save.Rollback(ctx))
 		if counts() != prior {
 			t.Fatal("重复申报留下开账事实", proof)

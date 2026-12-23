@@ -131,7 +131,7 @@ func (x *payrollCase) order326(m *queryManager, grant string, seal func() (p.Set
 func (x *payrollCase) contend327(target string, first, second func(), lockKey ...string) {
 	t, db := x.t, x.f
 	t.Helper()
-	if target != "payroll.settlement_receipt" && target != "contribution.command_receipt" && target != "compensation.bonus_receipt" && target != "payment.command_receipt" && target != "payment.local_credit" && target != "tax.command_receipt" && target != "payment.local_reversal" && target != "staffing.assignment" {
+	if target != "payroll.settlement_receipt" && target != "contribution.command_receipt" && target != "compensation.bonus_receipt" && target != "payment.command_receipt" && target != "payment.local_credit" && target != "tax.command_receipt" && target != "tax.opening" && target != "payment.local_reversal" && target != "staffing.assignment" {
 		t.Fatal("unexpected barrier")
 	}
 	db.exec("CREATE FUNCTION public.hold327() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_advisory_xact_lock(3270123); RETURN NEW; END $$")
