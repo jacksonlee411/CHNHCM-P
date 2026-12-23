@@ -65,13 +65,15 @@ func originalError(err error) error {
 	return err
 }
 
-func (s *RegularStore) lockLedger(ctx context.Context, id string, through int64) (accountState, error) {
+// Lock the original owner, deductions and ledger in the same order for
+// recognition and for evidence intake. Both require an intact opening.
+func (s *RegularStore) lockLedgerOpening(ctx context.Context, id string) (accountState, error) {
 	var l accountState
 	tx, err := dbtx.Require(ctx)
 	if err != nil {
 		return l, err
 	}
-	if !f.ValidID(id) || through < 0 {
+	if !f.ValidID(id) {
 		return l, pending()
 	}
 	l.ID = id
@@ -136,7 +138,22 @@ func (s *RegularStore) lockLedger(ctx context.Context, id string, through int64)
 	}
 	l.opening = l.Totals
 	l.Version = 1
-	rows, err = tx.Query(ctx, `SELECT e.id::text,c.result_id::text,a.period_id::text,c.id::text,e.sequence,
+	return l, nil
+}
+
+func (s *RegularStore) lockLedger(ctx context.Context, id string, through int64) (accountState, error) {
+	if through < 0 {
+		return accountState{}, pending()
+	}
+	l, err := s.lockLedgerOpening(ctx, id)
+	if err != nil {
+		return l, err
+	}
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return l, err
+	}
+	rows, err := tx.Query(ctx, `SELECT e.id::text,c.result_id::text,a.period_id::text,c.id::text,e.sequence,
  c.revision::text,e.recorded_at,a.current_gross,a.deducted,a.current_tax,
  to_char(e.income_date,'YYYY-MM-DD'),e.income_order,a.opening_revision::text,a.ledger_version,
  a.income,a.exempt,a.expenses,a.special,a.additional,a.other_amount,a.relief,a.withheld,

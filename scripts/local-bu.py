@@ -310,7 +310,62 @@ def first_business(command, conn):
     print(command + " completed" + receipt)
 
 
+def local_channel(args):
+    # Neither the API nor its caller supplies a database address, key, amount
+    # or business date. Read an archived original from this profile only.
+    if (os.environ.get("CHNHCM_LOCAL_PROFILE") != runtime.PROFILE
+            or not runtime.temporary_profile() or args.channel != "LOCAL_TEST"):
+        raise RuntimeError("仅限明确选择的本树临时 LOCAL_TEST 实例")
+    db = runtime.database_container()
+    if not db or not db["running"]:
+        raise RuntimeError("临时实例的数据库未运行")
+    conn = runtime.connection()
+    runtime.verify_api(conn)
+    config = configuration()
+    root = runtime.STATE / "channel"
+    if (not root.is_dir() or root.is_symlink() or root.stat().st_mode & 0o077
+            or root.stat().st_uid != os.getuid()):
+        raise RuntimeError("请核对独立出具方的私有原件目录")
+    digest = args.original
+    if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+        raise RuntimeError("请选择本实例的渠道原件")
+    original = root / (digest + ".json")
+    if original.is_symlink() or not original.is_file():
+        raise RuntimeError("本地渠道原件不可用")
+    raw = original.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != digest:
+        raise RuntimeError("本地渠道原件已变更")
+    try:
+        issuer = str(uuid.UUID(json.loads(raw)["Statement"]["Issuer"]))
+    except (ValueError, TypeError, KeyError, AttributeError) as err:
+        raise RuntimeError("本地渠道来源无法核实") from err
+    # Resolve only an issuer already registered by the test administrator.
+    # Never replace an older trust record when a later run starts.
+    entries = [p for p in root.glob("offices_*.json") if issuer in p.stem.split("_")[1:]]
+    if len(entries) != 1:
+        raise RuntimeError("本地出具方登记缺失或不唯一")
+    directory = entries[0]
+    for path in (original, directory):
+        if (path.is_symlink() or not path.is_file() or path.stat().st_mode & 0o077
+                or path.stat().st_uid != os.getuid()):
+            raise RuntimeError("本地渠道原件或签发人登记不可用")
+    key = "CHNHCM_ADMIN_DATABASE_URL"
+    env = {key: environment(config, conn)[key], "CHNHCM_INSTANCE_ID": config["instance"],
+           "CHNHCM_CHANNEL_DIRECTORY": str(directory), "CHNHCM_CHANNEL": args.channel,
+           "CHNHCM_TEMPORARY": "true"}
+    worker = BIN / "local-channel"
+    # Only an explicit, local administrative request builds the writer.
+    subprocess.run(["go", "build", "-tags=localchannel", "-o", str(worker), "./cmd/worker"],
+                   cwd=ROOT, check=True)
+    result = subprocess.run([str(worker)], cwd=ROOT, input=raw, env=env, capture_output=True)
+    if result.returncode:
+        raise RuntimeError("本地渠道拒绝受理，请核对签发机构、承诺和实付原件")
+    print("渠道原件已核对", digest)
+
+
 def execute(args):
+    if args.command == "local-channel":
+        return local_channel(args)
     if args.command == "list":
         print(json.dumps(runtime.profile_inventory(), ensure_ascii=False, indent=2))
         return
@@ -513,6 +568,9 @@ def main():
     verify = commands.add_parser("verify")
     verify.add_argument("--origin", help="exact expected Web origin; checked before contacting services")
     verify.add_argument("--api-only", action="store_true")
+    channel = commands.add_parser("local-channel", help="核对临时实例的独立签发原件")
+    channel.add_argument("--channel", choices=["LOCAL_TEST"], required=True)
+    channel.add_argument("--original", required=True)
     commands.add_parser("list", help="list CHNHCM profiles without reading credentials")
     commands.add_parser("set-default", help="use the selected persistent profile as this checkout's default")
     commands.add_parser("destroy", help="remove only the selected explicitly temporary profile")
@@ -523,7 +581,7 @@ def main():
     args = parser.parse_args()
     if args.command == "smoke":
         smoke(args)
-    elif args.command in ("configure", "set-default", "resume-fixed", "up", "down", "destroy", "migrate", "restart-api", "login-passwords", "access-admin", *BUSINESS_COMMANDS):
+    elif args.command in ("local-channel", "configure", "set-default", "resume-fixed", "up", "down", "destroy", "migrate", "restart-api", "login-passwords", "access-admin", *BUSINESS_COMMANDS):
         with runtime.lifecycle_lock():
             execute(args)
     else:

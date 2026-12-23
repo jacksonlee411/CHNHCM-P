@@ -6755,6 +6755,231 @@
             ]
           },
           {
+            "entry": "本地渠道付款原件 / payment",
+            "source": "internal/contexts/payment/infra/postgres/integration_channel.go",
+            "test_file": "internal/bootstrap/payment_authority327_integration_test.go",
+            "test": "TestLocalPaymentAuthority327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "首次受理驱动次数，逐回执排序取锁并按请求批写",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 10,
+                "limit": 10
+              },
+              {
+                "size": 2,
+                "observed": 11,
+                "limit": 11
+              },
+              {
+                "size": 12,
+                "observed": 21,
+                "limit": 21
+              }
+            ]
+          },
+          {
+            "entry": "本地渠道付款重送 / payment",
+            "source": "internal/contexts/payment/infra/postgres/history.go",
+            "test_file": "internal/bootstrap/payment_authority327_integration_test.go",
+            "test": "TestLocalPaymentAuthority327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "实付前后重送驱动次数，实付后读取各原行和一次查询观察",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 7,
+                "limit": 7
+              },
+              {
+                "size": 2,
+                "observed": 8,
+                "limit": 8
+              },
+              {
+                "size": 12,
+                "observed": 18,
+                "limit": 18
+              }
+            ]
+          },
+          {
+            "entry": "本地渠道常规承诺 / tax",
+            "source": "internal/contexts/tax/infra/postgres/recognition.go",
+            "test_file": "internal/bootstrap/tax_income_integration_test.go",
+            "test": "TestLocalIncomeAuthority327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "独立核对常规承诺及转账行驱动次数，单行另由 TestRegularIncomeLedger 复测",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 12,
+                "limit": 15
+              },
+              {
+                "size": 12,
+                "observed": 12,
+                "limit": 15
+              }
+            ]
+          },
+          {
+            "entry": "本地渠道所得原件 / tax",
+            "source": "internal/contexts/tax/infra/postgres/local_channel.go",
+            "test_file": "internal/bootstrap/tax_income_integration_test.go",
+            "test": "TestLocalIncomeAuthority327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "首次受理驱动次数，含原实付取证，单行另由 TestRegularIncomeLedger 复测",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 21,
+                "limit": 24
+              },
+              {
+                "size": 12,
+                "observed": 21,
+                "limit": 24
+              }
+            ]
+          },
+          {
+            "entry": "本地渠道所得重送 / tax",
+            "source": "internal/contexts/tax/infra/postgres/local_channel.go",
+            "test_file": "internal/bootstrap/tax_income_integration_test.go",
+            "test": "TestLocalIncomeAuthority327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "原件重送驱动次数，不重取实付，单行另由 TestRegularIncomeLedger 复测",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 14,
+                "limit": 17
+              },
+              {
+                "size": 12,
+                "observed": 14,
+                "limit": 17
+              }
+            ]
+          },
+          {
+            "entry": "本地渠道实际付款核对 / payment",
+            "source": "internal/contexts/payment/infra/postgres/evidence.go",
+            "test_file": "internal/bootstrap/tax_income_integration_test.go",
+            "test": "TestLocalIncomeAuthority327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "所得首次受理按整件读取实付头次数，单行另由 TestRegularIncomeLedger 复测",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 12,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
+            "entry": "单发后追溯原工资 / payroll",
+            "source": "internal/contexts/payroll/infra/postgres/bonus_sources.go",
+            "test_file": "internal/bootstrap/payroll_settlement_legacy_scope_integration_test.go",
+            "test": "TestPayrollSeparateBonusRetainsOtherPost129",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "追溯常规工资的封存访问行数，单岗见同文件 TestGroupSettlementLegacyBonus223，双岗同时核对原岗",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 4
+              },
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 4
+              }
+            ]
+          },
+          {
+            "entry": "本地渠道支付撤回首次受理 / payment",
+            "source": "internal/contexts/payment/infra/postgres/integration_channel.go",
+            "test_file": "internal/bootstrap/payment_authority327_integration_test.go",
+            "test": "TestLocalPaymentAuthority327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "撤回首次受理驱动次数，不含外层事务",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 7,
+                "limit": 7
+              },
+              {
+                "size": 2,
+                "observed": 7,
+                "limit": 7
+              },
+              {
+                "size": 12,
+                "observed": 7,
+                "limit": 7
+              }
+            ]
+          },
+          {
+            "entry": "本地渠道支付撤回原号重送 / payment",
+            "source": "internal/contexts/payment/infra/postgres/integration_channel.go",
+            "test_file": "internal/bootstrap/payment_authority327_integration_test.go",
+            "test": "TestLocalPaymentAuthority327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "撤回原号重送驱动次数，不含外层事务",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 5,
+                "limit": 5
+              },
+              {
+                "size": 2,
+                "observed": 5,
+                "limit": 5
+              },
+              {
+                "size": 12,
+                "observed": 5,
+                "limit": 5
+              }
+            ]
+          },
+          {
+            "entry": "已到账的全期付款历史 / payment",
+            "source": "internal/contexts/payment/infra/postgres/history.go",
+            "test_file": "internal/bootstrap/payment_authority327_integration_test.go",
+            "test": "TestLocalPaymentAuthority327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "本期已有渠道到账的请求数，工作台读取驱动次数，含事务起止",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 5,
+                "limit": 5
+              },
+              {
+                "size": 2,
+                "observed": 5,
+                "limit": 5
+              },
+              {
+                "size": 3,
+                "observed": 5,
+                "limit": 5
+              }
+            ]
+          },
+          {
             "entry": "单发待确认工资 / payroll",
             "source": "internal/contexts/payroll/infra/postgres/settlement_read.go",
             "test_file": "internal/bootstrap/payroll_settlement_legacy_scope_integration_test.go",

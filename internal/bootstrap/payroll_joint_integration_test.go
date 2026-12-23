@@ -2908,20 +2908,24 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			t.Fatal("missing payee")
 		}
 		delayed := sample == jointStandard && n == 1
-		register := func(ctx context.Context) error {
-			ledgerStore := taxdb.RegularStore{Store: &taxdb.Store{Instance: db.instance}}
-			return ledgerStore.ImportIndependentIncome(ctx, taxdb.IndependentIncome{Person: person, Authority: entity, Result: v.ID, Event: "IIT-" + tc.name, Line: "1", Revision: "1", PaymentEvent: "CREDIT-" + tc.name, PaidOn: tc.paid, Gross: tc.gross, Personal: tc.personal, Tax: tc.tax, Net: tc.net})
+		income := taxdb.IndependentIncome{Person: person, Authority: entity, Result: v.ID, Event: "IIT-" + tc.name, Line: "1", Revision: "1", PaymentEvent: "CREDIT-" + tc.name, PaidOn: tc.paid, Gross: tc.gross, Personal: tc.personal, Tax: tc.tax, Net: tc.net}
+		// Keep the original early-arrival case. The late proof path
+		// requires a complete real transfer before accepting the proof.
+		var channel *bankOffice327
+		if reprice || delayed || (sample == jointStandard && i == 2) {
+			channel = localOffices327(t, db.instance, promise, ref.ID, actual, income)
+			actual = *channel.receipt.Credit
+			channel.before(db)
+		} else {
+			must(t, pgx.BeginFunc(db.ctx, db.admin, func(tx pgx.Tx) error {
+				ctx := dbtx.With(db.ctx, tx)
+				ledgerStore := taxdb.RegularStore{Store: &taxdb.Store{Instance: db.instance}}
+				if e := ledgerStore.ImportIndependentIncome(ctx, income); e != nil {
+					return e
+				}
+				return bank.ImportLocalCredit(ctx, actual)
+			}))
 		}
-		must(t, pgx.BeginFunc(db.ctx, db.admin, func(tx pgx.Tx) error {
-			ctx := dbtx.With(db.ctx, tx)
-			if e := bank.ImportLocalCredit(ctx, actual); e != nil {
-				return e
-			}
-			if delayed {
-				return nil
-			}
-			return register(ctx)
-		}))
 		if sample == jointStandard && i == 1 {
 			checkEarlyRecord(t, with, promise, v.ID)
 		}
@@ -2937,7 +2941,9 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			if err := recognize(); err == nil {
 				t.Fatal("paid in full without independent registration")
 			}
-			must(t, pgx.BeginFunc(db.ctx, db.admin, func(tx pgx.Tx) error { return register(dbtx.With(db.ctx, tx)) }))
+		}
+		if channel != nil {
+			channel.after(db)
 		}
 		if i == 0 {
 			for _, lockKey := range []string{"payroll/config/" + db.instance, "base-pay/term/" + db.instance + "/" + posts[len(posts)-1]} {
@@ -3492,9 +3498,12 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 		}
 		checkRead(clerk, "contribution", month, contributionRevision, 404, "")
 		line := actual.Lines[0]
-		must(t, pgx.BeginFunc(db.ctx, db.admin, func(tx pgx.Tx) error {
-			return bank.ImportLocalReversal(dbtx.With(db.ctx, tx), paybank.LocalReversal{Person: person, Period: period, Request: actual.Request, Event: actual.Event, Line: line.Line, Reference: line.Reference, Reversal: "REV-JOINT", ReversedOn: "2025-08-30", Cents: 1})
-		}))
+		reversal := paybank.LocalReversal{Result: actual.Result, Revision: actual.Revision, PaidOn: actual.PaidOn, Person: person, Period: period, Request: actual.Request, Event: actual.Event, Line: line.Line, Reference: line.Reference, Reversal: "REV-JOINT", ReversedOn: "2025-08-30", Cents: 1}
+		if channel != nil {
+			channel.reverse(db, reversal)
+		} else {
+			must(t, pgx.BeginFunc(db.ctx, db.admin, func(tx pgx.Tx) error { return bank.ImportLocalReversal(dbtx.With(db.ctx, tx), reversal) }))
+		}
 		for _, queried := range []bool{false, true} {
 			if queried {
 				x.b.call("POST", path, planBody{"action": "query", "requestId": actual.Request}, id(), 200)

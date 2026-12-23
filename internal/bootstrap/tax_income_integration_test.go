@@ -42,6 +42,16 @@ func runRegularIncomeLedger(t *testing.T, transfer, legacy bool) {
 	runIncomeFixture(t, transfer, legacy, "")
 }
 func runIncomeFixture(t *testing.T, transfer, legacy bool, crossYear string) {
+	runIncomeSeries(t, transfer, legacy, crossYear, false)
+}
+
+// The independent expected July and August amounts stay the same. Only the
+// secondary assignment's allocation across payers changes in the large probe.
+func TestLocalIncomeAuthority327(t *testing.T) {
+	runIncomeSeries(t, false, false, "", true)
+}
+
+func runIncomeSeries(t *testing.T, transfer, legacy bool, crossYear string, measure bool) {
 	h := fresh(t)
 	next := f.NewID
 	person, authority, subject, j1, j2 := next(), next(), next(), next(), next()
@@ -215,6 +225,7 @@ func runIncomeFixture(t *testing.T, transfer, legacy bool, crossYear string) {
 	var out07, out08a paydb.LocalReversal
 	var augPeriod, augResult string
 	var netSum int64
+	var july taxdb.LocalPromiseRef
 	t1 := origin
 	for i, tc := range []struct {
 		name, month, day                        string
@@ -262,6 +273,12 @@ func runIncomeFixture(t *testing.T, transfer, legacy bool, crossYear string) {
 		} else {
 			plan.Period, plan.Previous = augPeriod, previous
 			plan.Lines = []tax.PlanLine{{ID: next(), Revision: next(), Assignment: j1, Payer: authority, Cents: 200000}}
+		}
+		if measure && i == 1 {
+			plan.Lines[1].Cents = 300000
+			for range 10 {
+				plan.Lines = append(plan.Lines, tax.PlanLine{ID: next(), Revision: next(), Assignment: j2, Payer: next(), Cents: 50000})
+			}
 		}
 		s.Plan = func(_ context.Context, id, revision string) (tax.Plan, error) {
 			if id != plan.ID || revision != plan.Revision {
@@ -562,7 +579,9 @@ func runIncomeFixture(t *testing.T, transfer, legacy bool, crossYear string) {
 			Transfers: []tax.NetTransfer{{Assignment: j1, Payer: authority, Cents: tc.net}}}
 		if i < 2 {
 			req.Transfers[0].Cents = 1004650
-			req.Transfers = append(req.Transfers, tax.NetTransfer{Assignment: j2, Payer: authority, Cents: 800000})
+			for _, l := range plan.Lines[1:] {
+				req.Transfers = append(req.Transfers, tax.NetTransfer{Assignment: l.Assignment, Payer: l.Payer, Cents: l.Cents})
+			}
 		}
 		if i < 2 {
 			for _, mode := range []string{"post", "payer", "cent"} {
@@ -649,6 +668,9 @@ func runIncomeFixture(t *testing.T, transfer, legacy bool, crossYear string) {
 			must(t, app(seal))
 		}
 		ledger(v, tc.prior, "pending")
+		if measure || !transfer && !legacy && crossYear == "" && i == 2 {
+			measurePromise327(h, req, committed, tc.day, authority)
+		}
 		expectConflict(assess(next()))
 		if i != 1 {
 			reversed, successor := result, next()
@@ -666,6 +688,15 @@ func runIncomeFixture(t *testing.T, transfer, legacy bool, crossYear string) {
 			ledger(v, tc.prior, "confirmed")
 			expectConflict(app(release))
 			expectConflict(app(func(ctx context.Context) error { return s.CheckAdoption(ctx, reversed) }))
+			released := taxdb.LocalPromiseRef{ID: committed.ID, Revision: req.ID, Result: req.Result, Person: req.Person, Period: req.Period, Authority: authority}
+			expectConflict(admin(func(ctx context.Context) error { return s.CheckLocalPayment(ctx, released, tc.day, nil) }))
+			expectConflict(admin(func(ctx context.Context) error {
+				return s.AcceptLocalIncome(ctx, released, taxdb.IndependentIncome{Person: person, Authority: authority, Result: reversed, Event: "released", Line: "1", Revision: "1", PaymentEvent: "released", PaidOn: tc.day, Gross: tc.gross, Personal: tc.personal, Tax: tc.tax, Net: tc.net})
+			}))
+			if h.scalar("SELECT count(*) FROM tax.income_evidence WHERE result_id=$1", reversed) != 0 {
+				t.Fatal("已释放承诺产生新所得凭据")
+			}
+			t.Log("已释放承诺拒绝付款和所得原件", released.ID)
 			must(t, app(func(ctx context.Context) error {
 				id, event, e := s.SettlementEvent(ctx, successor)
 				if e != nil {
@@ -694,6 +725,28 @@ func runIncomeFixture(t *testing.T, transfer, legacy bool, crossYear string) {
 			must(t, app(seal))
 			ledger(v, tc.prior, "pending")
 		}
+		active := taxdb.LocalPromiseRef{ID: committed.ID, Revision: req.ID, Result: req.Result, Person: req.Person, Period: req.Period, Authority: authority}
+		if i == 0 {
+			july = active
+		}
+		if transfer && i == 1 {
+			before := h.scalar("SELECT count(*) FROM tax.income_evidence")
+			must(t, admin(func(ctx context.Context) error { return s.CheckLocalPayment(ctx, active, tc.day, nil) }))
+			must(t, admin(func(ctx context.Context) error { return s.CheckLocalPayment(ctx, july, "2025-07-25", nil) }))
+			for _, replace := range []func(*taxdb.LocalPromiseRef){
+				func(r *taxdb.LocalPromiseRef) { r.ID = july.ID }, func(r *taxdb.LocalPromiseRef) { r.Revision = july.Revision },
+				func(r *taxdb.LocalPromiseRef) { r.Result = july.Result }, func(r *taxdb.LocalPromiseRef) { r.Authority = july.Authority },
+				func(r *taxdb.LocalPromiseRef) { r.Period = july.Period },
+			} {
+				bad := active
+				replace(&bad)
+				expectConflict(admin(func(ctx context.Context) error { return s.CheckLocalPayment(ctx, bad, tc.day, nil) }))
+			}
+			if before != h.scalar("SELECT count(*) FROM tax.income_evidence") {
+				t.Fatal("跨账核付款产生所得凭据")
+			}
+			t.Log("同人同额异账，原承诺分别通过，交换承诺号、评估、结果、扣缴主体或期间全部拒绝", july.ID, active.ID)
+		}
 		confirmKey := next()
 		var confirmation tax.Commitment
 		recognize := func(ctx context.Context) error {
@@ -703,6 +756,12 @@ func runIncomeFixture(t *testing.T, transfer, legacy bool, crossYear string) {
 		}
 		expectConflict(app(recognize))
 		src := pay.Source{Current: true, Person: person, Period: plan.Period, Result: result, Month: tc.month, Payees: []pay.Payee{{Assignment: j1, Payer: authority, Cents: 1004650}, {Assignment: j2, Payer: authority, Cents: 800000}}}
+		if measure && i == 1 {
+			src.Payees = nil
+			for _, tr := range req.Transfers {
+				src.Payees = append(src.Payees, pay.Payee{Assignment: tr.Assignment, Payer: tr.Payer, Cents: tr.Cents})
+			}
+		}
 		if i == 2 {
 			src.Payees[0].Cents = 1004650 + tc.net
 		}
@@ -742,19 +801,58 @@ func runIncomeFixture(t *testing.T, transfer, legacy bool, crossYear string) {
 		}
 		event := paydb.LocalCredit{Person: person, Period: plan.Period, Result: result, Request: original.ID, Event: "C-" + tc.name, Revision: "1", PaidOn: tc.day}
 		for j, tr := range req.Transfers {
-			event.Lines = append(event.Lines, pay.CreditLine{Line: original.Lines[j].ID, Assignment: tr.Assignment, Payer: authority, Reference: tc.name + "-J" + strconv.Itoa(j+1), Cents: tr.Cents})
+			event.Lines = append(event.Lines, pay.CreditLine{Line: original.Lines[j].ID, Assignment: tr.Assignment, Payer: tr.Payer, Reference: tc.name + "-J" + strconv.Itoa(j+1), Cents: tr.Cents})
 		}
 		must(t, admin(func(ctx context.Context) error { return payStore.ImportLocalCredit(ctx, event) }))
 		taxRecord := taxdb.IndependentIncome{Person: person, Authority: authority, Result: result, Event: "T-" + tc.name, Line: "1", Revision: "1", PaymentEvent: event.Event, PaidOn: tc.day, Gross: tc.gross, Personal: tc.personal, Tax: tc.tax, Net: tc.net}
-		must(t, admin(func(ctx context.Context) error { return s.ImportIndependentIncome(ctx, taxRecord) }))
+		late := measure || !transfer && !legacy && crossYear == "" && i == 2
+		if !late {
+			must(t, admin(func(ctx context.Context) error { return s.ImportIndependentIncome(ctx, taxRecord) }))
+		}
 		for _, line := range event.Lines {
 			expectConflict(app(recognize))
 			execute(pay.Command{Action: "credit", Request: original.ID, Line: line.Line, Reference: line.Reference, Amount: fmt.Sprintf("%d.%02d", line.Cents/100, line.Cents%100)})
 		}
+		if late {
+			// Before acceptance, a real reversal takes precedence. Roll this
+			// isolated branch back so the very same proof can then win.
+			originalRef := taxdb.LocalPromiseRef{ID: committed.ID, Revision: req.ID, Result: req.Result, Person: req.Person, Period: req.Period, Authority: authority}
+			receipt := func(ctx context.Context) error { return s.AcceptLocalIncome(ctx, originalRef, taxRecord) }
+			reverse := func(ctx context.Context) error {
+				if err := s.CheckLocalPayment(ctx, originalRef, event.PaidOn, nil); err != nil {
+					return err
+				}
+				l := event.Lines[0]
+				return payStore.ImportLocalReversal(ctx, paydb.LocalReversal{Result: result, Revision: event.Revision, PaidOn: event.PaidOn, Person: person, Period: plan.Period, Request: original.ID, Event: event.Event, Line: l.Line, Reference: l.Reference, Reversal: "REV-FIRST", ReversedOn: tc.day, Cents: 1})
+			}
+			if err := admin(func(ctx context.Context) error {
+				if err := reverse(ctx); err != nil {
+					return err
+				}
+				expectConflict(receipt(ctx))
+				return injected
+			}); !errors.Is(err, injected) {
+				t.Fatal(err)
+			}
+			measureReceipt327(h, req, committed, taxRecord)
+			if measure && i == 1 {
+				var first, second error
+				x := &payrollCase{f: h, t: t}
+				x.contend327("payment.local_reversal", func() { first = admin(reverse) }, func() { second = admin(receipt) }, "tax/source/"+h.instance+"/"+authority)
+				must(t, first)
+				must(t, second)
+				expectConflict(app(recognize))
+				if h.scalar("SELECT count(*) FROM tax.income_evidence WHERE result_id=$1", result) != 1 || h.scalar("SELECT count(*) FROM payment.local_reversal WHERE attempt_id=$1", original.ID) != 1 {
+					t.Fatal("实付撤回后原件重送不唯一")
+				}
+				t.Log("撤回先行拒收新件，原件先行后撤回只回原件，拒绝新增所得", original.ID)
+				return
+			}
+		}
 		must(t, app(func(ctx context.Context) error { return s.CheckAdoption(ctx, result) }))
 		if err := admin(func(ctx context.Context) error {
 			l := event.Lines[0]
-			if e := payStore.ImportLocalReversal(ctx, paydb.LocalReversal{Person: person, Period: plan.Period, Request: original.ID, Event: event.Event, Line: l.Line, Reference: l.Reference, Reversal: "REV-PENDING", ReversedOn: tc.day, Cents: 1}); e != nil {
+			if e := payStore.ImportLocalReversal(ctx, paydb.LocalReversal{Result: event.Result, Revision: event.Revision, PaidOn: event.PaidOn, Person: person, Period: plan.Period, Request: original.ID, Event: event.Event, Line: l.Line, Reference: l.Reference, Reversal: "REV-PENDING", ReversedOn: tc.day, Cents: 1}); e != nil {
 				return e
 			}
 			expectConflict(s.CheckAdoption(ctx, result))
@@ -839,6 +937,16 @@ func runIncomeFixture(t *testing.T, transfer, legacy bool, crossYear string) {
 		entries = append(entries, tax.LedgerEntry{Sequence: v + 1, Recognition: anchor, Commitment: committed.ID, Assessment: ref.ID, Date: tc.day, Order: 1, RecordedAt: stamp.UTC().Format(time.RFC3339Nano),
 			Current: tax.LedgerAmounts{Income: tc.gross, Expenses: expense, Special: tc.personal, Withheld: tc.tax}, Cumulative: sum})
 		ledger(v+1, tc.after, "confirmed")
+		if late || transfer {
+			must(t, admin(func(ctx context.Context) error { return s.AcceptLocalIncome(ctx, active, taxRecord) }))
+			bad := taxRecord
+			bad.Revision += "B"
+			expectConflict(admin(func(ctx context.Context) error { return s.AcceptLocalIncome(ctx, active, bad) }))
+			if h.scalar("SELECT count(*) FROM tax.income_evidence WHERE result_id=$1", result) != 1 {
+				t.Fatal("所得确认后原件重送不唯一")
+			}
+			t.Log("已确认所得原件同载可查、异载拒绝", committed.ID)
+		}
 		must(t, app(func(ctx context.Context) error {
 			for j := 0; j <= len(entries); j++ {
 				history, e := s.LedgerAt(ctx, origin.Ledger, int64(j+1))
@@ -853,10 +961,10 @@ func runIncomeFixture(t *testing.T, transfer, legacy bool, crossYear string) {
 		}))
 		t.Log(tc.name, origin.Ledger, plan.ID, ref.ID, result, committed.ID, original.ID, anchor)
 		if i == 0 {
-			out07 = paydb.LocalReversal{Person: person, Period: plan.Period, Request: original.ID, Event: event.Event, Line: event.Lines[0].Line, Reference: event.Lines[0].Reference, Reversal: "REV-07", ReversedOn: "2025-08-30", Cents: 1}
+			out07 = paydb.LocalReversal{Result: event.Result, Revision: event.Revision, PaidOn: event.PaidOn, Person: person, Period: plan.Period, Request: original.ID, Event: event.Event, Line: event.Lines[0].Line, Reference: event.Lines[0].Reference, Reversal: "REV-07", ReversedOn: "2025-08-30", Cents: 1}
 		}
 		if i == 2 {
-			out08a = paydb.LocalReversal{Person: person, Period: plan.Period, Request: original.ID, Event: event.Event, Line: event.Lines[0].Line, Reference: event.Lines[0].Reference, Reversal: "REV-08A", ReversedOn: "2025-08-30", Cents: 1}
+			out08a = paydb.LocalReversal{Result: event.Result, Revision: event.Revision, PaidOn: event.PaidOn, Person: person, Period: plan.Period, Request: original.ID, Event: event.Event, Line: event.Lines[0].Line, Reference: event.Lines[0].Reference, Reversal: "REV-08A", ReversedOn: "2025-08-30", Cents: 1}
 		}
 		if i == 1 {
 			augResult = result

@@ -23,7 +23,13 @@ const originalPaymentLines = `SELECT a.id::text,a.result_id::text,a.line_count,
  AND ($4::uuid IS NULL OR a.result_id=$4) AND ($5::uuid IS NULL OR a.id=$5)
  ORDER BY a.recorded_at,a.id,l.position`
 
-const paymentObservations = `SELECT attempt_id::text,id::text,kind,reference,line,cents,recorded_at,result,ordinal,event_id,paid_on,reversal_id,reversed_on,valid FROM (
+// Each event is shared by all the credited lines of one request.
+// Restrict headers to the authorized request IDs before joining observations.
+const paymentObservations = `WITH credits AS MATERIALIZED (
+ SELECT instance_id,attempt_id,event_id,paid_on FROM payment.local_credit
+ WHERE instance_id=$1 AND attempt_id=ANY($2::uuid[])
+)
+SELECT attempt_id::text,id::text,kind,reference,line,cents,recorded_at,result,ordinal,event_id,paid_on,reversal_id,reversed_on,valid FROM (
  SELECT o.attempt_id,o.id,CASE WHEN x.reversal_id IS NULL THEN o.kind ELSE 'reversal' END AS kind,
  coalesce(r.reference,x.reference,'') AS reference,coalesce(o.line_id::text,'') AS line,o.cents,o.recorded_at,'' AS result,o.ordinal,
  coalesce(c.event_id,x.event_id,'') AS event_id,coalesce(to_char(c.paid_on,'YYYY-MM-DD'),'') AS paid_on,
@@ -34,7 +40,7 @@ const paymentObservations = `SELECT attempt_id::text,id::text,kind,reference,lin
  ELSE o.channel_reply IS NULL END AS valid
  FROM payment.observation o LEFT JOIN payment.channel_reply r ON (r.instance_id,r.id)=(o.instance_id,o.channel_reply)
  LEFT JOIN payment.local_credit_line l ON (l.instance_id,l.attempt_id,l.line_id,l.reference,l.cents)=(r.instance_id,r.attempt_id,r.line_id,r.reference,r.cents)
- LEFT JOIN payment.local_credit c ON (c.instance_id,c.event_id)=(l.instance_id,l.event_id)
+ LEFT JOIN credits c ON (c.instance_id,c.attempt_id,c.event_id)=(l.instance_id,l.attempt_id,l.event_id)
  LEFT JOIN payment.reversal_observation ro ON (ro.instance_id,ro.observation_id)=(o.instance_id,o.id)
  LEFT JOIN payment.local_reversal x ON (x.instance_id,x.reversal_id)=(ro.instance_id,ro.reversal_id)
  WHERE o.instance_id=$1 AND o.attempt_id=ANY($2::uuid[])

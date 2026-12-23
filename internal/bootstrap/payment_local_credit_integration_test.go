@@ -104,7 +104,7 @@ func TestPaymentLocalCreditEvidence(t *testing.T) {
 		t.Fatal("credit recovery changed", got, first)
 	}
 	apply(f.NewID(), payment.Command{Action: "return", Request: a.ID, Line: one.Line, Amount: "1.00", Reference: "NO-EXCESS"}, false)
-	reversal := paydb.LocalReversal{Person: src.Person, Period: src.Period, Request: a.ID, Event: "C08", Line: one.Line, Reference: one.Reference, Reversal: "CR08", ReversedOn: "2025-08-26", Cents: 1004651}
+	reversal := paydb.LocalReversal{Result: credit.Result, Revision: credit.Revision, PaidOn: credit.PaidOn, Person: src.Person, Period: src.Period, Request: a.ID, Event: "C08", Line: one.Line, Reference: one.Reference, Reversal: "CR08", ReversedOn: "2025-08-26", Cents: 1004651}
 	reverse := func() error {
 		return admin(func(ctx context.Context) error { return s.ImportLocalReversal(ctx, reversal) })
 	}

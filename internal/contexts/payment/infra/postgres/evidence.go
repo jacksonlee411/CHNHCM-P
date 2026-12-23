@@ -2,12 +2,10 @@ package postgres
 
 import (
 	"context"
-	"errors"
 
 	p "chnhcm.local/chnhcm/internal/contexts/payment/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
-	"github.com/jackc/pgx/v5"
 )
 
 var _ p.EvidenceReader = (*Store)(nil)
@@ -108,21 +106,52 @@ func (s *Store) PaymentEvidence(ctx context.Context, person, period, result stri
 	if target.Result != result || target.Status != "CREDITED" {
 		return out, nil
 	}
-	err = tx.QueryRow(ctx, `SELECT c.event_id,c.revision,to_char(c.paid_on,'YYYY-MM-DD')
- FROM payment.local_credit c JOIN payment.attempt a ON (a.instance_id,a.id)=(c.instance_id,c.attempt_id)
- WHERE c.instance_id=$1 AND c.attempt_id=$2 AND c.person_id=$3 AND a.person_id=c.person_id
- AND NOT EXISTS(SELECT FROM payment.local_reversal r WHERE r.instance_id=c.instance_id AND r.attempt_id=c.attempt_id)
- AND a.line_count=(SELECT count(*) FROM payment.local_credit_line l
- JOIN payment.attempt_line b ON (b.instance_id,b.id,b.line_id,b.assignment_id,b.payer_id,b.cents)=
- (l.instance_id,l.attempt_id,l.line_id,l.assignment_id,l.payer_id,l.cents)
- WHERE l.instance_id=c.instance_id AND l.event_id=c.event_id)`, s.Instance, target.ID, person).Scan(&out.Event, &out.Revision, &out.PaidOn)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return out, nil
-	}
+	// history already checked the request's owner, result, positive
+	// line_count and every position while the period lock was held.
+	rows, err := tx.Query(ctx, `WITH accepted AS MATERIALIZED (
+ SELECT c.event_id,c.revision,c.paid_on FROM payment.local_credit c
+ WHERE c.instance_id=$1 AND c.attempt_id=$2 AND c.person_id=$3
+ )
+ SELECT c.event_id,c.revision,to_char(c.paid_on,'YYYY-MM-DD'),
+ l.line_id::text,l.assignment_id::text,l.payer_id::text,l.reference,l.cents
+ FROM accepted c JOIN payment.local_credit_line l ON l.event_id=c.event_id
+ WHERE l.instance_id=$1 AND l.attempt_id=$2`, s.Instance, target.ID, person)
 	if err != nil {
 		return out, err
 	}
-	out.Lines, out.Complete = completeCredit(target, out.Event, out.PaidOn)
+	defer rows.Close()
+	var expected map[string]p.CreditLine
+	var lines []p.CreditLine
+	for rows.Next() {
+		var event, revision, paidOn string
+		var line p.CreditLine
+		if err = rows.Scan(&event, &revision, &paidOn, &line.Line, &line.Assignment, &line.Payer, &line.Reference, &line.Cents); err != nil {
+			return out, err
+		}
+		if expected == nil {
+			out.Event, out.Revision, out.PaidOn = event, revision, paidOn
+			var ok bool
+			lines, ok = completeCredit(target, event, paidOn)
+			if !ok {
+				return out, nil
+			}
+			expected = make(map[string]p.CreditLine, len(lines))
+			for _, l := range lines {
+				expected[l.Line] = l
+			}
+		}
+		original, ok := expected[line.Line]
+		if !ok || event != out.Event || revision != out.Revision || paidOn != out.PaidOn || original != line {
+			return out, nil
+		}
+		delete(expected, line.Line)
+	}
+	if err = rows.Err(); err != nil {
+		return out, err
+	}
+	if expected != nil && len(expected) == 0 {
+		out.Lines, out.Complete = lines, true
+	}
 	return out, nil
 }
 

@@ -262,6 +262,7 @@ func checkBonusRecovery327(t *testing.T, count int) {
 	bank := "/api/v1/payment/results/" + first["id"].(string)
 	pay := func(in planBody) planBody { t.Helper(); return x.b.call("POST", bank, in, f.NewID(), 200) }
 	sent := pay(planBody{"action": "prepare"})
+	x.rejectNonRegular327(period, "2027-09-25", sent, gross, 20000, 3000)
 	target := sent["lines"].([]any)[0].(planBody)["id"]
 	pay(planBody{"action": "accepted", "requestId": sent["id"], "reference": "多笔受理"})
 	pay(planBody{"action": "credit", "lineId": target, "requestId": sent["id"], "amount": fmt.Sprint((gross - 23000) / 100), "reference": "多笔到账"})
