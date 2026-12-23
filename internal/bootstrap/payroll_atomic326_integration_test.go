@@ -37,7 +37,7 @@ func (x *payrollCase) failInserts326(command func() error, tables ...pgx.Identif
 		if !reflect.DeepEqual(initial, x.ledger("")) {
 			t.Fatalf("%s 写后故障留下业务差异", name)
 		}
-		t.Logf("24 %s 写后故障，三域及支付、成本、回执、事件与原流水均无变化", name)
+		t.Logf("%s 写后故障，三域及支付、成本、回执、事件与原流水均无变化", name)
 	}
 	db.exec("DROP FUNCTION public.fail_after_326()")
 }

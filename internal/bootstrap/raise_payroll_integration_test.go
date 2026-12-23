@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"testing"
 
+	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 )
 
@@ -92,4 +94,84 @@ func TestSpringRaiseContinuesIntoSealedPayroll(t *testing.T) {
 		t.Fatal("按三月有效段重演", trial)
 	}
 	w.pool(w.ref, 50000, 0, 450000)
+}
+
+// Run separate July and August decisions on the two eligible Shanghai months.
+// Each test starts at hire. The older 2027 restoration above is independent.
+func TestRegularRaiseJuly222(t *testing.T)   { runRegularPayrollJoint(t, jointJulyRaise327) }
+func TestRegularRaiseAugust222(t *testing.T) { runRegularPayrollJoint(t, jointAugustRaise327) }
+
+type jointRaise327 struct {
+	first, raised planBody
+	july          p.Settlement
+}
+
+func (v *jointRaise327) confirm(x *payrollCase, month string) {
+	x.t.Helper()
+	args := springRaise(x.id, "FISCAL", "合成调薪拨付")
+	policy := args["policy"].(planBody)
+	policy["effectiveDate"], policy["fiscalFrom"], policy["fiscalThrough"] = month+"-01", "2025-01-01", "2025-12-31"
+	w := x.openRaise(args)
+	lines := x.b.call("GET", w.path, nil, "", 200)["lines"].([]any)
+	if len(lines) != 1 || lines[0].(planBody)["assignmentId"] != x.id {
+		x.t.Fatal("冻结人员不符")
+	}
+	basis := lines[0].(planBody)["basis"].(planBody)
+	if basis["baseRevision"] != v.first["revision"] || basis["monthlyCents"] != float64(1000000) {
+		x.t.Fatal("冻结原定薪不符")
+	}
+	if x.f.scalar(`SELECT count(*) FROM compensation.raise_line l JOIN compensation.raise_cycle c ON (c.instance_id,c.id)=(l.instance_id,l.cycle_id)
+ WHERE l.instance_id=$1 AND l.id=$2 AND l.assignment_id=$3 AND l.base_award_id=$4 AND l.base_revision=$5 AND l.monthly_cents=1000000 AND l.plan_id=$6 AND c.effective_date=$7`, x.f.instance, w.line, x.id, v.first["awardId"], v.first["revision"], x.plan, month+"-01") != 1 {
+		x.t.Fatal("冻结原件缺计划、核定或生效日")
+	}
+	w.post("RESERVE", 0, raiseParts(w.ref), 200)
+	v.raised = w.post("CONFIRM", 1, nil, 200)
+	if v.raised["revision"] == v.first["revision"] || v.raised["awardId"] == v.first["awardId"] {
+		x.t.Fatal("调薪未形成新核定")
+	}
+	committed := 300000
+	if month == "2025-08" {
+		committed = 250000
+	}
+	w.pool(w.ref, 500000-committed, 0, committed)
+	x.t.Log("调薪生效", month, w.line, v.first["revision"], v.raised["revision"], "本年预算占用分", committed)
+}
+
+func (v *jointRaise327) verify(x *payrollCase, result p.Settlement, raised bool) p.Line {
+	x.t.Helper()
+	source, amount := v.first, "10000.00"
+	if raised {
+		source, amount = v.raised, "10500.00"
+	}
+	if len(result.Trials) != 1 || len(result.Trials[0].Lines) != 1 || result.Trials[0].Assignment != x.id {
+		x.t.Fatal("原工资基本工资行不符")
+	}
+	line := result.Trials[0].Lines[0]
+	if line.Award != source["awardId"] || line.Revision != source["revision"] || !f.ValidID(line.Delivery) || !f.ValidID(line.Adoption) {
+		x.t.Fatal("原工资未采用应有核定", line.Award, line.Revision, line.Delivery, line.Adoption)
+	}
+	got := x.b.call("GET", "/api/v1/compensation/awards/"+line.Award+"/revisions/"+line.Revision, nil, "", 200)
+	if got["assignmentId"] != x.id || got["amount"] != amount {
+		x.t.Fatal("原核定金额或任职不符")
+	}
+	x.t.Log("核对原薪资", result.Month, result.ID, line.Revision, line.Delivery, line.Adoption, result.NetDelta)
+	return line
+}
+
+// This operator reads the earned result and records the bank transfer.
+// The raise clerk and the income registrar hold their own grants.
+func (x *payrollCase) raisePayer327(m *managementFixture, enterprise string) *browser {
+	pass := f.NewID()
+	who := m.create("raise-pay-clerk", x.sample.bu, pass)
+	clerk := m.login("raise-pay-clerk", pass)
+	manager := &queryManager{managementFixture: m, account: who, enterprise: enterprise, owner: x.sample.bu, clerk: clerk}
+	for _, purpose := range []string{"employment", "basepay.history"} {
+		manager.grant(manager.role(purpose, "enterprise", enterprise), x.id, "duty", nil)
+	}
+	grantCalculationRole(manager, who, "payroll.read", []string{"amount"}, nil, x.group)
+	scope := a.Definition{TargetKind: "enterprise", TargetID: enterprise}
+	for _, grant := range [][2]string{{"legalentity.read", "name"}, {"legalpurpose.check", "rule"}, {"payment.reconcile", "amount"}} {
+		firstIssue(m, who, firstRole(scope, grant[0], grant[1], ""), nil)
+	}
+	return clerk
 }

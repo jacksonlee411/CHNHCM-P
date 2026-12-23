@@ -44,7 +44,7 @@ func (tr *channelTrace327) TraceQueryStart(ctx context.Context, _ *pgx.Conn, q p
 		kind = "stored_income"
 	case strings.HasPrefix(q.SQL, "SELECT ledger_id::text FROM tax.regular_assessment"):
 		kind = "ledger_by_assessment"
-	case strings.Contains(q.SQL, "FROM tax.ledger_entry e JOIN tax.promise c"):
+	case strings.Contains(q.SQL, "FROM tax.ledger_entry e CROSS JOIN LATERAL"):
 		kind = "confirmed_entries"
 	case strings.Contains(q.SQL, "FROM tax.promise c JOIN tax.regular_assessment a USING") && strings.Contains(q.SQL, "SELECT EXISTS"):
 		kind = "pending"

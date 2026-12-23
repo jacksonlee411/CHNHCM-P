@@ -15,6 +15,7 @@ type regularTransfer326 struct {
 	management                                             *managementFixture
 	definitions                                            map[string]p.BalanceDefinition
 	side                                                   *payrollCase
+	newPeer, other, former                                 *payrollCase
 	firstLedger, firstTax, firstCharges                    string
 	firstHousing, firstEnrollment, firstProof, firstIncome string
 	checkJuly                                              func()
@@ -26,7 +27,7 @@ func TestRegularPayrollAgency326(t *testing.T)   { transferPayroll326(t, true) }
 func transferPayroll326(t *testing.T, independentSponsor bool) {
 	x := jointPayrollNamed(t, "甲换扣缴主体")
 	change := &regularTransfer326{}
-	runRegularEmployer(t, jointTransfer, x, change)
+	runRegularEmployer(t, jointTransfer, x, change, nil)
 	if change.checkJuly == nil {
 		t.Fatal("七月所得尚未确认")
 	}
@@ -65,7 +66,10 @@ func transferPayroll326(t *testing.T, independentSponsor bool) {
 	root := "/api/v1/assignments/" + next.id
 	version := x.b.call("GET", root+"?businessAt="+day, nil, "", 200)["sourceVersion"]
 	x.b.call("POST", root+"/grade-records", planBody{"businessDate": day, "expectedSourceVersion": version, "grade": x.grade, "notice": "新单位初次任用"}, f.NewID(), 200)
-	runRegularEmployer(t, jointTransfer, &next, change)
+	if !independentSponsor {
+		change.newPeer, change.other, change.former = next.hire326(32701), x.hire326(32702), x
+	}
+	runRegularEmployer(t, jointTransfer, &next, change, nil)
 }
 
 func (x *payrollCase) costTotals327() [6]int {

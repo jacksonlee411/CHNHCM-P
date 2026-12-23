@@ -213,10 +213,25 @@ func planAccess326(t *testing.T, rows pgx.Rows, table string, readings ...map[st
 }
 func measurePlan326(t *testing.T, rows pgx.Rows, table string, probe func(string, int, float64), readings ...map[string]float64) (visits, tuples float64, loops int) {
 	t.Helper()
+	return inspectPlan326(t, rows, table, probe, nil, readings...)
+}
+
+type planScan326 struct {
+	Table, Alias, Kind string
+	Loops              int
+	Visited            int
+}
+
+func inspectPlan326(t *testing.T, rows pgx.Rows, table string, probe func(string, int, float64), scan func(planScan326), readings ...map[string]float64) (visits, tuples float64, loops int) {
+	t.Helper()
 	type node struct {
 		Kind         string  `json:"Node Type"`
+		Alias        string  `json:"Alias"`
 		CTE          string  `json:"CTE Name"`
 		Index        string  `json:"Index Name"`
+		Searches     *int    `json:"Index Searches"`
+		Condition    string  `json:"Index Cond"`
+		Estimated    int     `json:"Plan Rows"`
 		Filtered     float64 `json:"Rows Removed by Filter"`
 		JoinFiltered float64 `json:"Rows Removed by Join Filter"`
 		Rechecked    float64 `json:"Rows Removed by Index Recheck"`
@@ -242,6 +257,12 @@ func measurePlan326(t *testing.T, rows pgx.Rows, table string, probe func(string
 		t.Logf("plan %s table=%s rows=%.2f loops=%d hit=%d read=%d", v.Kind, v.Table, v.Rows, v.Loops, v.Hits, v.Reads)
 		if len(readings) > 0 && v.Index != "" {
 			t.Log("索引", v.Index)
+			if scan != nil {
+				t.Log("访问节点、估计行及索引条件", v.Alias, v.Kind, v.Estimated, v.Condition)
+				if v.Searches != nil {
+					t.Log("索引、别名、节点执行轮数、索引检索次数", v.Index, v.Alias, v.Loops, *v.Searches)
+				}
+			}
 		}
 		if len(readings) > 0 && v.JoinFiltered+v.Rechecked+v.Filtered > 0 {
 			t.Logf("plan %s table=%s filter=%.2f recheck=%.2f join_filter=%.2f loops=%d", v.Kind, v.Table, v.Filtered, v.Rechecked, v.JoinFiltered, v.Loops)
@@ -254,6 +275,7 @@ func measurePlan326(t *testing.T, rows pgx.Rows, table string, probe func(string
 			probe(v.Table, v.Loops, v.Rows)
 		}
 		if v.Table != "" && len(readings) == 1 {
+			before := readings[0][v.Table]
 			// PG18 prints per-loop averages with two decimals. Recover
 			// each integer before adding output, filter and recheck counts.
 			for _, avg := range []float64{v.Rows, v.Filtered, v.Rechecked} {
@@ -263,6 +285,9 @@ func measurePlan326(t *testing.T, rows pgx.Rows, table string, probe func(string
 					t.Fatalf("执行计划节点 %s 均值 %.4f 循环 %d 无法唯一还原访问行数", v.Table, avg, v.Loops)
 				}
 				readings[0][v.Table] += hi
+			}
+			if scan != nil && v.Loops > 0 {
+				scan(planScan326{v.Table, v.Alias, v.Kind, v.Loops, int(readings[0][v.Table] - before)})
 			}
 		}
 		if v.Table == table || table == "query_target" && v.Index == "query_target_pkey" {

@@ -3,12 +3,14 @@ package postgres
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	pay "chnhcm.local/chnhcm/internal/contexts/payment/public"
+	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	d "chnhcm.local/chnhcm/internal/contexts/tax/domain"
 	p "chnhcm.local/chnhcm/internal/contexts/tax/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
@@ -25,6 +27,7 @@ type RegularStore struct {
 	WageUse          func(context.Context, p.Plan, string, []p.SourceSlice) ([]p.SourceSlice, error)
 	*Store
 	Payments      pay.EvidenceReader
+	Posts         st.StatutorySources
 	Principal     func(context.Context, string, f.Period, string) ([]p.PrincipalUse, error)
 	PlanMatches   func(context.Context, p.Plan) (bool, error)
 	Plan          func(context.Context, string, string) (p.Plan, error)
@@ -50,12 +53,47 @@ type accountState struct {
 	ID, Origin, Authority string
 	Confirmed             []anchor
 	// Projection-only fields stay out of the persisted assessment digest.
-	opening d.Totals
+	opening  d.Totals
+	claimed  map[deductionLineKey]int64
+	selected map[deductionUnit]bool
+	check    *deductionCheck
 }
 type anchor struct {
-	id, result, period, commitment string
-	sequence                       int64
-	entry                          p.LedgerEntry
+	id, result, period, commitment                    string
+	sequence                                          int64
+	entry                                             p.LedgerEntry
+	rules                                             taxRulePair
+	origin, policy, proposal, proposalRevision, month string
+	base                                              int64
+	postCount                                         int
+	deductionDelta                                    d.Totals
+	digest                                            []byte
+}
+
+// Read the immutable adoption once, together with the promise. For a
+// confirmed prefix the statement covers all entries in sequence order.
+const anchorColumns = `c.id::text,c.result_id::text,a.period_id::text,a.revision::text,a.ledger_version,
+ a.opening_revision::text,to_char(a.planned_date,'YYYY-MM-DD'),a.planned_order,
+ a.registration_revision::text,a.identity_revision::text,a.policy_revision::text,
+ a.proposal_id::text,a.proposal_revision::text,to_char(q.month,'YYYY-MM'),q.authority_use_count,a.deduction_digest`
+
+// Bind the unique revision before checking the ledger. Otherwise a
+// nested loop can traverse every assessment on that ledger for each
+// entry. Keep the ordered revision lookup used by OriginalCommitment.
+const anchorAssessment = ` CROSS JOIN LATERAL (
+ SELECT instance_id,revision,period_id,ledger_id,ledger_version,opening_revision,
+ planned_date,planned_order,registration_revision,identity_revision,policy_revision,
+ proposal_id,proposal_revision,current_gross,deducted,current_tax,deduction_digest,
+ income,exempt,expenses,special,additional,other_amount,relief,withheld
+ FROM tax.regular_assessment
+ WHERE instance_id=c.instance_id AND revision=ANY(ARRAY[c.revision])
+ ORDER BY revision LIMIT 1
+ ) a JOIN tax.assessment q ON (q.instance_id,q.revision)=(a.instance_id,a.revision) `
+
+func (v *anchor) fields() []any {
+	return []any{&v.commitment, &v.result, &v.period, &v.entry.Assessment, &v.base,
+		&v.origin, &v.entry.Date, &v.entry.Order, &v.rules.registration, &v.rules.identity, &v.policy,
+		&v.proposal, &v.proposalRevision, &v.month, &v.postCount, &v.digest}
 }
 
 func originalError(err error) error {
@@ -94,18 +132,37 @@ func (s *RegularStore) lockLedgerOpening(ctx context.Context, id string) (accoun
 	}
 	// A zero opening needs its own verified record. A deleted or ambiguous
 	// opening must not expose an older revision as the current one.
-	rows, err := tx.Query(ctx, `SELECT o.revision::text,o.no_prior,coalesce(to_char(o.through_month,'YYYY-MM'),''),
- (SELECT count(*) FROM tax.opening_month m WHERE (m.instance_id,m.revision)=(o.instance_id,o.revision))
- FROM tax.opening o JOIN tax.source_record r USING(instance_id,revision)
- WHERE o.instance_id=$1 AND o.ledger_id=$2 AND r.scope_id=$3 AND r.person_id=$4 AND r.action<>'delete'
- AND NOT EXISTS (SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision)`, s.Instance, id, l.Withholding, l.Person)
+	// Find direct successors as a set. The source FK also
+	// binds a successor to the same ID, including a deletion. Count all
+	// detail rows as well as those in range before accepting their sums.
+	rows, err := tx.Query(ctx, `WITH candidates AS MATERIALIZED (
+ SELECT o.revision,o.no_prior,o.through_month FROM tax.opening o WHERE o.instance_id=$1 AND o.ledger_id=$2
+), originals AS MATERIALIZED (
+ SELECT revision,id FROM tax.source_record
+ WHERE instance_id=$1 AND scope_id=$3 AND person_id=$4 AND kind='opening' AND action<>'delete'
+ AND revision=ANY(ARRAY(SELECT revision FROM candidates))
+), heads AS (
+ SELECT revision FROM originals EXCEPT
+ SELECT n.previous FROM tax.source_record n
+ WHERE n.instance_id=$1 AND n.id=ANY(ARRAY(SELECT id FROM originals))
+ AND n.previous=ANY(ARRAY(SELECT revision FROM originals))
+)
+SELECT c.revision::text,c.no_prior,coalesce(to_char(c.through_month,'YYYY-MM'),''),m.*
+ FROM candidates c JOIN heads USING(revision)
+ CROSS JOIN LATERAL (
+ SELECT count(*),count(*) FILTER(WHERE month >= $5::date AND month<=c.through_month),
+  coalesce(sum(income),0),coalesce(sum(exempt),0),coalesce(sum(expenses),0),coalesce(sum(special),0),
+  coalesce(sum(additional),0),coalesce(sum(other_amount),0),coalesce(sum(relief),0),coalesce(sum(withheld),0)
+ FROM tax.opening_month WHERE instance_id=$1 AND revision=c.revision
+ ) m`, s.Instance, id, l.Withholding, l.Person, l.Year+"-01-01")
 	if err != nil {
 		return l, err
 	}
 	var zero bool
-	var count int
+	var count, inRange int
+	fields := append([]any{&l.Origin, &zero, &l.OpeningThrough, &count, &inRange}, totalFields(&l.Totals)...)
 	_, err = pgx.CollectExactlyOneRow(rows, func(row pgx.CollectableRow) (int, error) {
-		return 0, row.Scan(&l.Origin, &zero, &l.OpeningThrough, &count)
+		return 0, row.Scan(fields...)
 	})
 	if errors.Is(err, pgx.ErrTooManyRows) {
 		return l, pending()
@@ -123,15 +180,11 @@ func (s *RegularStore) lockLedgerOpening(ctx context.Context, id string) (accoun
 			return l, pending()
 		}
 		months, _ := strconv.Atoi(l.OpeningThrough[5:])
-		if count != months {
+		if count != months || inRange != months {
 			return l, pending()
 		}
 		l.OpeningRevision = l.Origin
-		err = tx.QueryRow(ctx, `SELECT sum(income),sum(exempt),sum(expenses),sum(special),sum(additional),sum(other_amount),sum(relief),sum(withheld)
- FROM tax.opening_month WHERE instance_id=$1 AND revision=$2 AND month BETWEEN $3 AND $4 HAVING count(*)=$5`, s.Instance, l.Origin, l.Year+"-01-01", l.OpeningThrough+"-01", months).Scan(totalFields(&l.Totals)...)
-		if err != nil {
-			return l, originalError(err)
-		}
+
 	}
 	if _, ok := l.Totals.Increase(d.Totals{}); !ok {
 		return l, pending()
@@ -153,30 +206,29 @@ func (s *RegularStore) lockLedger(ctx context.Context, id string, through int64)
 	if err != nil {
 		return l, err
 	}
-	rows, err := tx.Query(ctx, `SELECT e.id::text,c.result_id::text,a.period_id::text,c.id::text,e.sequence,
- c.revision::text,e.recorded_at,a.current_gross,a.deducted,a.current_tax,
- to_char(e.income_date,'YYYY-MM-DD'),e.income_order,a.opening_revision::text,a.ledger_version,
- a.income,a.exempt,a.expenses,a.special,a.additional,a.other_amount,a.relief,a.withheld,
- to_char(a.planned_date,'YYYY-MM-DD'),a.planned_order
- FROM tax.ledger_entry e JOIN tax.promise c ON (c.instance_id,c.id)=(e.instance_id,e.commitment_id)
- JOIN tax.regular_assessment a ON (a.instance_id,a.revision,a.ledger_id)=(c.instance_id,c.revision,e.ledger_id)
- WHERE e.instance_id=$1 AND e.ledger_id=$2 AND ($3::bigint=0 OR e.sequence<=$3) ORDER BY e.sequence`, s.Instance, id, through)
+	rows, err := tx.Query(ctx, `SELECT `+anchorColumns+`,e.id::text,e.sequence,
+ e.recorded_at,a.current_gross,a.deducted,a.current_tax,to_char(e.income_date,'YYYY-MM-DD'),e.income_order,
+ a.income,a.exempt,a.expenses,a.special,a.additional,a.other_amount,a.relief,a.withheld
+ FROM tax.ledger_entry e CROSS JOIN LATERAL (
+ SELECT instance_id,id,result_id,revision FROM tax.promise
+ WHERE instance_id=e.instance_id AND id=ANY(ARRAY[e.commitment_id])
+ ORDER BY id LIMIT 1
+ ) c `+anchorAssessment+`
+ WHERE e.ledger_id=a.ledger_id AND e.instance_id=$1 AND e.ledger_id=$2 AND ($3::bigint=0 OR e.sequence<=$3) ORDER BY e.sequence`, s.Instance, id, through)
 	if err != nil {
 		return l, err
 	}
 	l.Confirmed, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (anchor, error) {
 		var v anchor
-		var origin, date, planned string
-		var plannedOrder, gross, deducted, tax int64
+		var date string
+		var order, gross, deducted, tax int64
 		var recorded time.Time
 		previous := l.Ledger
-		var base, order int64
-		args := []any{&v.id, &v.result, &v.period, &v.commitment, &v.sequence, &v.entry.Assessment, &recorded, &gross, &deducted, &tax, &date, &order, &origin, &base}
-		args = append(args, totalFields(&l.Totals)...)
-		if err := r.Scan(append(args, &planned, &plannedOrder)...); err != nil {
+		args := append(v.fields(), &v.id, &v.sequence, &recorded, &gross, &deducted, &tax, &date, &order)
+		if err := r.Scan(append(args, totalFields(&l.Totals)...)...); err != nil {
 			return v, err
 		}
-		if date != planned || order != plannedOrder || recorded.IsZero() || base != l.Version || v.sequence != base+1 || origin != l.Origin || !previous.AcceptsIncome(date, order) {
+		if date != v.entry.Date || order != v.entry.Order || recorded.IsZero() || v.base != l.Version || v.sequence != v.base+1 || v.origin != l.Origin || !previous.AcceptsIncome(date, order) {
 			return v, pending()
 		}
 		delta, ok := l.Totals.Increase(previous.Totals)
@@ -184,7 +236,8 @@ func (s *RegularStore) lockLedger(ctx context.Context, id string, through int64)
 			return v, pending()
 		}
 		v.entry.Recognition, v.entry.Commitment, v.entry.Sequence = v.id, v.commitment, v.sequence
-		v.entry.Date, v.entry.Order, v.entry.RecordedAt = date, order, recorded.UTC().Format(time.RFC3339Nano)
+		v.entry.RecordedAt = recorded.UTC().Format(time.RFC3339Nano)
+		v.deductionDelta = delta
 		v.entry.Current, v.entry.Cumulative = amounts(delta), amounts(l.Totals)
 		l.Version, l.LastDate, l.LastOrder = v.sequence, date, order
 		return v, nil
@@ -239,7 +292,18 @@ func (s *RegularStore) verifyChain(ctx context.Context, l accountState, current 
 		invalid = err
 		return true
 	}
-	if err := s.checkOpeningUses(ctx, l); err != nil && !keepChecking(err) {
+	uses := newDeductionHistory()
+	uses.selected = l.selected
+	verifyDeductions := func() error {
+		if l.claimed != nil && !maps.Equal(l.claimed, uses.amounts) {
+			return pending()
+		}
+		if l.check != nil {
+			return l.check.original.includesPrevious(uses)
+		}
+		return nil
+	}
+	if err := s.openingDeductions(ctx, l, uses); err != nil && !keepChecking(err) {
 		return err
 	}
 	all := slices.Clone(l.Confirmed)
@@ -247,13 +311,17 @@ func (s *RegularStore) verifyChain(ctx context.Context, l accountState, current 
 		all = append(all, *current)
 	}
 	if len(all) == 0 {
+		if err := verifyDeductions(); err != nil {
+			return err
+		}
 		return invalid
 	}
 	if s.Payments == nil || s.CheckSources == nil || s.Employment == nil {
 		return f.Fail(503, "M11_VERIFICATION", "所得原件暂时无法核实")
 	}
+	var corrections filingRevisions
 	for _, v := range all {
-		if err := s.checkTaxUse(ctx, l, v, history); err != nil && !keepChecking(err) {
+		if err := s.checkTaxUse(ctx, l, v, history, &corrections, uses); err != nil && !keepChecking(err) {
 			return err
 		}
 		// Only the exact pending promise being offset may rely on the
@@ -262,6 +330,9 @@ func (s *RegularStore) verifyChain(ctx context.Context, l accountState, current 
 		if err := s.CheckSources(ctx, v.result, reversing); err != nil && !keepChecking(err) {
 			return err
 		}
+	}
+	if err := verifyDeductions(); err != nil {
+		return err
 	}
 	slices.SortFunc(all, func(a, b anchor) int { return strings.Compare(a.period, b.period) })
 	for _, v := range all {

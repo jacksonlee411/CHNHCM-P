@@ -275,20 +275,16 @@ func (s *RegularStore) RecognizeIncome(ctx context.Context, subject, key, id str
 	if err != nil {
 		return empty, err
 	}
-	a := anchor{result: v.Result, commitment: id}
-	var ledger, origin string
-	var version, order int64
-	err = tx.QueryRow(ctx, `SELECT ledger_id::text,period_id::text,ledger_version,opening_revision::text,planned_order FROM tax.regular_assessment WHERE instance_id=$1 AND revision=$2`, s.Instance, v.Revision).Scan(&ledger, &a.period, &version, &origin, &order)
-	if err != nil {
-		return empty, originalError(err)
-	}
-	l, err := s.lockLedger(ctx, ledger, 0)
+	l, a, err := s.forResult(ctx, v.Result)
 	if err != nil {
 		return empty, err
 	}
 	v, err = s.OriginalCommitment(ctx, id)
 	if err != nil {
 		return empty, err
+	}
+	if a.commitment != id || v.Revision != a.entry.Assessment || v.Revision != in.Expected || v.Result != a.result {
+		return empty, pending()
 	}
 	if v.Status == "confirmed" {
 		if err = s.checkChain(ctx, l, nil); err != nil {
@@ -299,7 +295,7 @@ func (s *RegularStore) RecognizeIncome(ctx context.Context, subject, key, id str
 		}
 		return v, nil
 	}
-	if v.Status != "pending" || !l.Pending || l.Version != version || l.Origin != origin || v.PlannedDate < l.LastDate || v.PlannedDate == l.LastDate && order <= l.LastOrder {
+	if v.Status != "pending" || !l.Pending || l.Version != a.base || l.Origin != a.origin || v.PlannedDate < l.LastDate || v.PlannedDate == l.LastDate && a.entry.Order <= l.LastOrder {
 		return empty, pending()
 	}
 	check := paymentCheck{commitment: a.commitment}
@@ -312,7 +308,7 @@ func (s *RegularStore) RecognizeIncome(ctx context.Context, subject, key, id str
 	pay, rec := check.payment, check.record
 	original := f.NewID()
 	tag, err := tx.Exec(ctx, `INSERT INTO tax.ledger_entry(instance_id,ledger_id,sequence,id,commitment_id,income_date,income_order,event_id,line_id,payment_event,payment_revision,payment_request)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT DO NOTHING`, s.Instance, l.ID, l.Version+1, original, id, pay.PaidOn, order, rec.Event, rec.Line, pay.Event, pay.Revision, pay.Request)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT DO NOTHING`, s.Instance, l.ID, l.Version+1, original, id, pay.PaidOn, a.entry.Order, rec.Event, rec.Line, pay.Event, pay.Revision, pay.Request)
 	if err != nil {
 		return empty, err
 	}

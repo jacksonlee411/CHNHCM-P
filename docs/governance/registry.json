@@ -7955,6 +7955,196 @@
             ]
           },
           {
+            "entry": "同主体登记更正 / loadFilingRevisions",
+            "source": "internal/contexts/tax/infra/postgres/registration_correction.go",
+            "test_file": "internal/bootstrap/tax_income_integration_test.go",
+            "test": "TestRegularIncomeLedger",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "确认链四、五、六版按原件和后继取来源行，按索引含过滤，另增一主体三百八十四人及同主体十二人。仅至多四页且三十二行内的实测顺序扫描另计，每段最多一次",
+            "samples": [
+              {
+                "size": 4,
+                "observed": 4,
+                "limit": 4
+              },
+              {
+                "size": 5,
+                "observed": 5,
+                "limit": 5
+              },
+              {
+                "size": 6,
+                "observed": 6,
+                "limit": 6
+              }
+            ]
+          },
+          {
+            "entry": "同主体登记更正 / successor",
+            "source": "internal/contexts/tax/infra/postgres/registration_correction.go",
+            "test_file": "internal/bootstrap/tax_income_integration_test.go",
+            "test": "TestRegularIncomeLedger",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "每次核已确认所得新增暖往返上限，未更号不查修订链",
+            "samples": [
+              {
+                "size": 4,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 5,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 6,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
+            "entry": "已确认采用的三件后继 / checkTaxUse",
+            "source": "internal/contexts/tax/infra/postgres/revalidate.go",
+            "test_file": "internal/bootstrap/tax_income_integration_test.go",
+            "test": "TestRegularIncomeLedger",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "三份原采用与直接后继的来源行，索引含过滤，登记和身份更正后加十二人仍读五行。顺序扫描仅限四页及三十二行内，每段最多一次",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 3,
+                "limit": 3
+              },
+              {
+                "size": 5,
+                "observed": 5,
+                "limit": 5
+              }
+            ]
+          },
+          {
+            "entry": "个税期初有效版本 / lockLedgerOpening",
+            "source": "internal/contexts/tax/infra/postgres/ledger.go",
+            "test_file": "internal/bootstrap/tax_income_integration_test.go",
+            "test": "TestRegularIncomeLedger",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "一版、删除另建和三版各扩十二账，含过滤来源行数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 2
+              },
+              {
+                "size": 2,
+                "observed": 3,
+                "limit": 4
+              },
+              {
+                "size": 3,
+                "observed": 5,
+                "limit": 6
+              },
+              {
+                "size": 13,
+                "observed": 1,
+                "limit": 2
+              },
+              {
+                "size": 14,
+                "observed": 3,
+                "limit": 4
+              },
+              {
+                "size": 15,
+                "observed": 5,
+                "limit": 6
+              }
+            ]
+          },
+          {
+            "entry": "个税期初当年月额 / lockLedgerOpening",
+            "source": "internal/contexts/tax/infra/postgres/ledger.go",
+            "test_file": "internal/bootstrap/tax_income_integration_test.go",
+            "test": "TestRegularIncomeLedger",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "按原账及截至月核六个月，无关账扩容后有效月份读取行数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 6,
+                "limit": 6
+              },
+              {
+                "size": 2,
+                "observed": 6,
+                "limit": 6
+              },
+              {
+                "size": 3,
+                "observed": 6,
+                "limit": 6
+              },
+              {
+                "size": 13,
+                "observed": 6,
+                "limit": 6
+              },
+              {
+                "size": 14,
+                "observed": 6,
+                "limit": 6
+              },
+              {
+                "size": 15,
+                "observed": 6,
+                "limit": 6
+              }
+            ]
+          },
+          {
+            "entry": "个税期初取证 / lockLedgerOpening",
+            "source": "internal/contexts/tax/infra/postgres/ledger.go",
+            "test_file": "internal/bootstrap/tax_income_integration_test.go",
+            "test": "TestRegularIncomeLedger",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "候选至明细汇总的驱动调用、语句与暖往返各自上限",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 3,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 13,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 14,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 15,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
             "entry": "人员参缴身份连续性 / SameStatutoryIdentity",
             "source": "internal/contexts/personnel/infra/postgres/statutory.go",
             "test_file": "internal/bootstrap/contribution_identity327_integration_test.go",
@@ -8039,6 +8229,226 @@
               },
               {
                 "size": 2,
+                "observed": 2,
+                "limit": 2
+              }
+            ]
+          },
+          {
+            "entry": "原承诺与确版评估 / lockLedger",
+            "source": "internal/contexts/tax/infra/postgres/ledger.go",
+            "test_file": "internal/bootstrap/tax_income_integration_test.go",
+            "test": "TestRegularIncomeLedger",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "按所得笔数统计承诺、常规评估、个税评估每表含过滤行数。待确认按结果号，已确认按原账。驱动、SQL、暖往返各一次",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 2
+              }
+            ]
+          },
+          {
+            "entry": "待确认承诺和已确认所得的扣除 / forResult",
+            "source": "internal/contexts/tax/infra/postgres/commitment.go",
+            "test_file": "internal/bootstrap/tax_income_integration_test.go",
+            "test": "TestRegularIncomeLedger",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "按原采用项数统计扣除依据索引含过滤行数。未确认单项与双项，已确认两笔合计三项。顺序扫描仅限四页及三十二行内，每表最多一次",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 2
+              },
+              {
+                "size": 3,
+                "observed": 3,
+                "limit": 3
+              }
+            ]
+          },
+          {
+            "entry": "原评估按权取件 / allowAssessment",
+            "source": "internal/contexts/tax/infra/postgres/operator_ledger.go",
+            "test_file": "internal/bootstrap/payroll_joint_integration_test.go",
+            "test": "TestRegularRepeatAssessment",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "按评估总数统计按权原件、常规评估、原账每表含过滤行数，驱动、SQL及暖往返各一",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 5,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
+            "entry": "七月工资原准备及已取消件 / SettlementView",
+            "source": "internal/contexts/payroll/infra/postgres/settlement_read.go",
+            "test_file": "internal/bootstrap/payroll_cancelled327_integration_test.go",
+            "test": "TestRegularCancelled327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "有权一或两件，另有零、一、三件已取消工资。按实际总件数统计每笔工作台读取的候选集合查询次数，主动和被动分别核。",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 3,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 4,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 5,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
+            "entry": "扣除声明与已享金额 / deductionDetails",
+            "source": "internal/contexts/tax/infra/postgres/deduction_adoption.go",
+            "test_file": "internal/bootstrap/tax_deduction327_integration_test.go",
+            "test": "TestRegularDeductions327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "按本次声明数加实扣月行数，逐笔统计原采用和月额表含过滤访问行之和。实测一份零声明与三份声明两行实扣。顺序扫描仅限四页及三十二行内，每表最多一次，正额未刷新统计仍按原上限。",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 5,
+                "observed": 5,
+                "limit": 5
+              }
+            ]
+          },
+          {
+            "entry": "追加当月已享扣除复核 / deductions",
+            "source": "internal/contexts/tax/infra/postgres/deductions.go",
+            "test_file": "internal/bootstrap/tax_deduction327_integration_test.go",
+            "test": "TestRegularDeductions327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "按不同类别项目对象和月分别统计八月两个项目每次读取实扣的暖往返。",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 2
+              }
+            ]
+          },
+          {
+            "entry": "两笔不同登记版的更正 / loadFilingRevisions",
+            "source": "internal/contexts/tax/infra/postgres/registration_correction.go",
+            "test_file": "internal/bootstrap/tax_plans327_integration_test.go",
+            "test": "TestRegularFilingPrefix327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "正式升级后按表可见行数计。十三行时确版、后继、验尾各顺读一次。三百九十八行时索引含过滤分别四、四、零。独立及实际预备各自核算，仅至多四页且三十二行内可逐段单次顺读",
+            "samples": [
+              {
+                "size": 13,
+                "observed": 39,
+                "limit": 39
+              },
+              {
+                "size": 398,
+                "observed": 8,
+                "limit": 8
+              }
+            ]
+          },
+          {
+            "entry": "两笔不同登记版的取证 / loadFilingRevisions",
+            "source": "internal/contexts/tax/infra/postgres/registration_correction.go",
+            "test_file": "internal/bootstrap/tax_plans327_integration_test.go",
+            "test": "TestRegularFilingPrefix327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "按原表可见行数核两笔原采用、同号后继及验尾，驱动、语句、暖往返各一",
+            "samples": [
+              {
+                "size": 13,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 398,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
+            "entry": "追加当月已享扣除按版核本人 / deductions",
+            "source": "internal/contexts/tax/infra/postgres/deductions.go",
+            "test_file": "internal/bootstrap/tax_deduction327_integration_test.go",
+            "test": "TestRegularDeductions327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "按来源表可见行数核每个项目本人来源含过滤的访问行数。全新库七行时索引一行，已有件升级后七行表可单次顺读七行，另加异主体三百八十四人后每项须一行。独立及实际预备分别核",
+            "samples": [
+              {
+                "size": 7,
+                "observed": 7,
+                "limit": 7
+              },
+              {
+                "size": 392,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
+            "entry": "追加当月已享扣除取实扣 / deductions",
+            "source": "internal/contexts/tax/infra/postgres/deductions.go",
+            "test_file": "internal/bootstrap/tax_deduction327_integration_test.go",
+            "test": "TestRegularDeductions327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "按来源表可见行数核两项各一千元正例每次逐月查询的两行实扣上限。两组各增补一份原享被遮的拒绝例，不可截断其他人或其他账的业务输入",
+            "samples": [
+              {
+                "size": 7,
+                "observed": 2,
+                "limit": 2
+              },
+              {
+                "size": 392,
                 "observed": 2,
                 "limit": 2
               }

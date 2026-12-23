@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 
+	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 )
@@ -95,6 +96,10 @@ func (s *RegularStore) verifyDeclaration(ctx context.Context, rev, cutoff string
 // Never silently replace an opening's proof by a later declaration. Its
 // sources, share and allocation must still justify the original monthly sum.
 func (s *RegularStore) checkOpeningUses(ctx context.Context, l accountState) error {
+	return s.openingDeductions(ctx, l, newDeductionHistory())
+}
+
+func (s *RegularStore) openingDeductions(ctx context.Context, l accountState, h deductionHistory) error {
 	tx, err := dbtx.Require(ctx)
 	if err != nil {
 		return err
@@ -102,42 +107,69 @@ func (s *RegularStore) checkOpeningUses(ctx context.Context, l accountState) err
 	var complete bool
 	err = tx.QueryRow(ctx, `SELECT NOT EXISTS(
  SELECT FROM tax.opening_month m WHERE m.instance_id=$1 AND m.revision=$2 AND m.additional<>coalesce((
- SELECT sum(u.cents) FROM tax.deduction_use u WHERE u.instance_id=m.instance_id AND u.opening_revision=m.revision AND u.month=m.month),0))
- AND NOT EXISTS(SELECT FROM tax.deduction_use u WHERE u.instance_id=$1 AND u.opening_revision=$2 AND NOT EXISTS(
- SELECT FROM tax.opening_month m WHERE m.instance_id=u.instance_id AND m.revision=u.opening_revision AND m.month=u.month))`, s.Instance, l.Origin).Scan(&complete)
+ SELECT sum(u.cents) FROM tax.deduction_use u WHERE u.instance_id=m.instance_id AND u.revision=m.revision AND u.opening_revision=m.revision AND u.month=m.month),0))
+ AND NOT EXISTS(SELECT FROM tax.deduction_use u WHERE u.instance_id=$1 AND u.opening_revision=$2 AND u.revision=$2 AND ($3::bigint=0 OR NOT EXISTS(
+ SELECT FROM tax.opening_month m WHERE m.instance_id=u.instance_id AND m.revision=u.opening_revision AND m.month=u.month)))`, s.Instance, l.Origin, l.opening.Additional).Scan(&complete)
 	if err != nil {
 		return err
 	}
 	if !complete {
 		return pending()
 	}
+	// The zero case above excluded every use, including an orphan
+	// outside the opening months. No declaration can remain to verify.
+	if l.opening.Additional == 0 {
+		return nil
+	}
 	rows, err := tx.Query(ctx, `SELECT u.deduction_revision::text,
  r.scope_id=$3 AND r.person_id=$4 AND d.category='additional' AND d.share_bps=u.share_bps
  AND d.monthly_cents>=u.cents AND r.period @> u.month AND m.additional=sum(u.cents) OVER(PARTITION BY u.month),
- to_char(u.month+interval '1 month - 1 day','YYYY-MM-DD')
+ to_char(u.month+interval '1 month - 1 day','YYYY-MM-DD'),u.cents,d.item,d.beneficiary
  FROM tax.deduction_use u JOIN tax.deduction d ON (d.instance_id,d.revision)=(u.instance_id,u.deduction_revision)
  JOIN tax.source_record r ON (r.instance_id,r.revision)=(d.instance_id,d.revision)
  JOIN tax.opening_month m ON (m.instance_id,m.revision,m.month)=(u.instance_id,u.opening_revision,u.month)
- WHERE u.instance_id=$1 AND u.opening_revision=$2`, s.Instance, l.Origin, l.Withholding, l.Person)
+ WHERE u.instance_id=$1 AND u.opening_revision=$2 AND u.revision=$2`, s.Instance, l.Origin, l.Withholding, l.Person)
 	if err != nil {
 		return err
 	}
 	type basis struct {
-		revision, date string
-		valid          bool
+		revision, date, item, beneficiary string
+		cents                             int64
+		valid                             bool
 	}
 	uses, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (basis, error) {
 		var b basis
-		return b, r.Scan(&b.revision, &b.valid, &b.date)
+		return b, r.Scan(&b.revision, &b.valid, &b.date, &b.cents, &b.item, &b.beneficiary)
 	})
 	if err != nil {
 		return err
 	}
-	var invalid error
+	// An inner join can lose an entire month, leaving no partition for
+	// the window sum. Reconcile every positive line with the independently
+	// verified opening before classifying any later change of declaration.
+	remaining := l.opening.Additional
+	seen := make(map[[2]string]bool, len(uses))
 	for _, u := range uses {
-		if !u.valid {
+		if !u.valid || u.cents <= 0 || u.cents > remaining || !f.ValidDate(u.date) {
 			return pending()
 		}
+		month := u.date[:7]
+		key := [2]string{u.revision, month}
+		if seen[key] {
+			return pending()
+		}
+		seen[key] = true
+		unit := deductionSubject("additional", u.item, u.beneficiary, month)
+		if h.add(l.Origin, u.revision, month, u.cents, unit) != nil {
+			return pending()
+		}
+		remaining -= u.cents
+	}
+	if remaining != 0 {
+		return pending()
+	}
+	var invalid error
+	for _, u := range uses {
 		if err = s.verifyDeclaration(ctx, u.revision, u.date); err != nil {
 			if !isAdoptionChange(err) {
 				return err

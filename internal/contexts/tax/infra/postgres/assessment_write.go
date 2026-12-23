@@ -36,7 +36,7 @@ func (s *RegularStore) Assess(ctx context.Context, subject, operator, key string
 	if r.original != "" {
 		return s.OriginalAssessment(ctx, r.revision)
 	}
-	b, err := s.resolve(ctx, in)
+	b, err := s.resolve(ctx, in, nil)
 	if err != nil {
 		return v, err
 	}
@@ -76,12 +76,12 @@ func (s *RegularStore) Assess(ctx context.Context, subject, operator, key string
 	_, err = tx.Exec(ctx, `INSERT INTO tax.regular_assessment(instance_id,revision,ledger_id,ledger_version,opening_revision,
  identity_revision,registration_revision,policy_revision,proposal_id,proposal_revision,contribution_revision,
  period_id,previous_result,member_id,planned_date,planned_order,basis_digest,current_gross,current_personal,current_tax,current_net,
- income,exempt,expenses,special,additional,other_amount,relief,withheld,taxable,theoretical,difference,deducted,floor_cents,ceiling,rate_bps,quick)
+ income,exempt,expenses,special,additional,other_amount,relief,withheld,taxable,theoretical,difference,deducted,floor_cents,ceiling,rate_bps,quick,deduction_digest,deduction_at_upgrade)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,nullif($13,'')::uuid,$14,$15,$16,$17,$18,$19,$20,$21,
- $22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37)`,
+ $22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,false)`,
 		s.Instance, v.ID, l.ID, l.Version, l.Origin, b.Input.IdentityRevision, b.Registration, b.Policy.Revision, plan.ID, plan.Revision, plan.ContributionRevision,
 		plan.Period, plan.Previous, v.Member, plan.PlannedDate, plan.Order, digest, t.Gross, plan.Personal, t.Tax, t.Gross-plan.Personal-t.Tax,
-		t.Income, t.Exempt, t.Expenses, t.Special, t.Additional, t.Other, t.Relief, t.Withheld, t.Taxable, t.Theoretical, t.Difference, t.Deducted, floor, t.Upper, t.RateBPS, t.Quick)
+		t.Income, t.Exempt, t.Expenses, t.Special, t.Additional, t.Other, t.Relief, t.Withheld, t.Taxable, t.Theoretical, t.Difference, t.Deducted, floor, t.Upper, t.RateBPS, t.Quick, deductionDigest(s.Instance, v.ID, b.Declarations, b.Deductions))
 	if err != nil {
 		return p.AssessmentRef{}, err
 	}

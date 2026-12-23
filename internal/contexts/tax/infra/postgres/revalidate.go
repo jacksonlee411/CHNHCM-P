@@ -7,27 +7,22 @@ import (
 	p "chnhcm.local/chnhcm/internal/contexts/tax/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
-	"github.com/jackc/pgx/v5"
 )
 
 // M11 must establish that the exact tax sources are still effective even
 // after the consumer has rechecked its wage plan and social insurance.
-func (s *RegularStore) checkTaxUse(ctx context.Context, l accountState, a anchor, history bool) error {
+func (s *RegularStore) checkTaxUse(ctx context.Context, l accountState, a anchor, history bool, corrections *filingRevisions, uses deductionHistory) error {
 	tx, err := dbtx.Require(ctx)
 	if err != nil {
 		return err
 	}
 	var v assessmentBasis
-	plan := p.Plan{Person: l.Person, Authority: l.Authority}
+	plan := p.Plan{Person: l.Person, Authority: l.Authority, ID: a.proposal, Revision: a.proposalRevision, Period: a.period, Month: a.month}
 	v.Account = l
-	var registration, identity, policy, revision, origin string
-	err = tx.QueryRow(ctx, `SELECT t.revision::text,t.registration_revision::text,t.identity_revision::text,t.policy_revision::text,
- t.opening_revision::text,to_char(t.planned_date,'YYYY-MM-DD'),t.proposal_id::text,t.proposal_revision::text,t.period_id::text,to_char(q.month,'YYYY-MM')
-
- FROM tax.regular_assessment t JOIN tax.promise p USING(instance_id,revision) JOIN tax.assessment q USING(instance_id,revision)
- WHERE t.instance_id=$1 AND p.id=$2 AND t.ledger_id=$3 AND p.result_id=$4`, s.Instance, a.commitment, l.ID, a.result).Scan(&revision, &registration, &identity, &policy, &origin, &v.Input.Date, &plan.ID, &plan.Revision, &plan.Period, &plan.Month)
-	if err != nil {
-		return originalError(err)
+	v.Input.Date = a.entry.Date
+	revision, registration, identity, policy := a.entry.Assessment, a.rules.registration, a.rules.identity, a.policy
+	if !f.ValidID(revision) {
+		return pending()
 	}
 	if s.Employment == nil {
 		return pending()
@@ -36,7 +31,7 @@ func (s *RegularStore) checkTaxUse(ctx context.Context, l accountState, a anchor
 	if err != nil {
 		return err
 	}
-	if len(original) == 0 {
+	if a.postCount == 0 || len(original) != a.postCount {
 		return pending()
 	}
 	var invalid error
@@ -50,6 +45,7 @@ func (s *RegularStore) checkTaxUse(ctx context.Context, l accountState, a anchor
 			return err
 		}
 	}
+	annual := v.Slices
 	plan.PlannedDate = v.Input.Date
 	if !f.ValidID(a.result) {
 		return pending()
@@ -83,22 +79,66 @@ func (s *RegularStore) checkTaxUse(ctx context.Context, l accountState, a anchor
 	// Resolve all adopted rules by original revision before asking for
 	// the effective set. A corrected registration may leave no matching head.
 	var originals int
-	var superseded bool
-	err = tx.QueryRow(ctx, `SELECT count(*),coalesce(bool_or(EXISTS(SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision)),false)
- FROM tax.source_record r WHERE r.instance_id=$1 AND r.revision IN ($2,$3,$4)`, s.Instance, registration, policy, identity).Scan(&originals, &superseded)
+	var regChanged, policyChanged, identityChanged bool
+	err = tx.QueryRow(ctx, `WITH requested AS MATERIALIZED (
+ SELECT ARRAY[$2::uuid,$3::uuid,$4::uuid] AS ids
+), picked AS MATERIALIZED (
+ SELECT r.* FROM requested
+ CROSS JOIN LATERAL (
+   SELECT id,revision FROM tax.source_record adopted
+   WHERE adopted.instance_id=$1 AND adopted.revision=ANY(requested.ids)
+   ORDER BY revision LIMIT cardinality(requested.ids)) r
+), following AS MATERIALIZED (
+ SELECT successor.* FROM (SELECT array_agg(id) AS ids,array_agg(revision) AS revisions FROM picked) keys
+ CROSS JOIN LATERAL (
+   SELECT id,previous,revision FROM tax.source_record n
+   WHERE n.instance_id=$1 AND n.id=ANY(keys.ids) AND n.previous=ANY(keys.revisions)
+   ORDER BY id,previous LIMIT cardinality(keys.revisions)) successor
+)
+SELECT count(*),count(next_row.revision) FILTER(WHERE r.revision=$2)>0,
+ count(next_row.revision) FILTER(WHERE r.revision=$3)>0,count(next_row.revision) FILTER(WHERE r.revision=$4)>0
+ FROM picked r LEFT JOIN following next_row ON next_row.id=r.id AND next_row.previous=r.revision`, s.Instance, registration, policy, identity).Scan(&originals, &regChanged, &policyChanged, &identityChanged)
 	if err != nil {
 		return err
 	}
-	if originals != 3 {
+	if originals != 3 || registration == policy || registration == identity || policy == identity {
 		return pending()
 	}
-	if origin != l.Origin {
+	if a.origin != l.Origin {
 		return pending()
 	}
-	if superseded {
-		invalid = adoptionChanged()
+	// Only a confirmed ledger entry can carry forward the same liability
+	// after renumbering. Never apply the exception to an unpaid or pending
+	// promise, including when reading its history.
+	expected := a.rules
+	if regChanged || identityChanged || policyChanged {
+		if a.id != "" && (regChanged || identityChanged) {
+			current, err := corrections.successor(ctx, tx, s, l, expected, filingCheck{regChanged: regChanged, identityChanged: identityChanged, original: original, annual: annual})
+			if err != nil {
+				if !isAdoptionChange(err) {
+					return err
+				}
+				invalid = err
+			} else if policyChanged || !regChanged || !identityChanged {
+				invalid = adoptionChanged()
+			} else {
+				expected = current
+			}
+		} else {
+			invalid = adoptionChanged()
+		}
 	}
-	if history {
+	if !history && invalid == nil {
+		if err = s.rules(ctx, &v); err != nil {
+			if !isAdoptionChange(err) {
+				return err
+			}
+			invalid = err
+		} else if v.Registration != expected.registration || v.Input.IdentityRevision != expected.identity || v.Policy.Revision != policy {
+			invalid = adoptionChanged()
+		}
+	}
+	if history || invalid != nil {
 		// Even when the posting or rule was replaced, verify both original
 		// purpose records. The current rule set cannot substitute for them.
 		for _, id := range []string{registration, policy} {
@@ -109,31 +149,18 @@ func (s *RegularStore) checkTaxUse(ctx context.Context, l accountState, a anchor
 				invalid = err
 			}
 		}
-	} else {
-		if invalid != nil {
-			return invalid
-		}
-		if err = s.rules(ctx, &v); err != nil {
-			return err
-		}
-		if v.Registration != registration || v.Input.IdentityRevision != identity || v.Policy.Revision != policy {
-			return adoptionChanged()
-		}
 	}
-	rows, err := tx.Query(ctx, `SELECT deduction_revision::text FROM tax.deduction_basis WHERE instance_id=$1 AND revision=$2 ORDER BY deduction_revision`, s.Instance, revision)
+	details, err := s.deductionDetails(ctx, l, revision, v.Input.Date, a.digest)
 	if err != nil {
 		return err
 	}
-	applied, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
+	if err = details.extend(uses, revision, a.deductionDelta); err != nil {
 		return err
 	}
-	if len(applied) == 0 {
-		return pending()
-	}
+	applied := details.declarations
 	// A historical prefix depends only on declarations actually adopted.
 	// A later election is checked on every new evaluation or commitment.
-	if history && a.id != "" {
+	if (history || invalid != nil) && a.id != "" {
 		for _, rev := range applied {
 			if err = s.verifyDeclaration(ctx, rev, v.Input.Date); err != nil {
 				if !isAdoptionChange(err) {

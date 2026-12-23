@@ -86,6 +86,10 @@ func TestRegularPayrollFirstGrantLocks(t *testing.T) {
 
 // Only the temporary T07 and department fixtures reconstruct older ledgers.
 func removeEmptyRegularPayrollFixture(f *fixture) {
+	if f.scalar("SELECT count(*) FROM tax.regular_assessment") != 0 {
+		f.t.Fatal("00162 fixture contains deduction checks")
+	}
+	f.exec("DROP INDEX tax.tax_source_order; ALTER TABLE tax.regular_assessment DROP COLUMN deduction_digest,DROP COLUMN deduction_at_upgrade; DELETE FROM public.goose_db_version WHERE version_id IN (162,163)")
 	if f.scalar("SELECT count(*) FROM access.session WHERE replay_activity IS NOT NULL") != 0 {
 		f.t.Fatal("00161 fixture contains pending activity")
 	}

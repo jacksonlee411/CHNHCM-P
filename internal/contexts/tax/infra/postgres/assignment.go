@@ -37,6 +37,13 @@ func collectSpans(rows pgx.Rows) ([]p.SourceSlice, error) {
 	return out, err
 }
 
+// The caller matches the assignment and intersects the applicable dates.
+func samePostEvidence(a, v p.SourceSlice) bool {
+	return a.Source == v.Source && a.Employer == v.Employer && a.BU == v.BU && a.Location == v.Location &&
+		a.PurposeVersion == v.PurposeVersion && a.Declaration == v.Declaration && a.EntityVersion == v.EntityVersion &&
+		a.EntityRevision == v.EntityRevision && slices.Equal(a.Bindings, v.Bindings)
+}
+
 func sameAssignments(old, current []p.SourceSlice) bool {
 	if len(old) == 0 || len(old) != len(current) {
 		return false
@@ -52,7 +59,7 @@ func sameAssignments(old, current []p.SourceSlice) bool {
 	for _, v := range current {
 		k := key{v.Assignment, v.Period}
 		a, ok := byPost[k]
-		if !ok || a.Source != v.Source || a.Employer != v.Employer || a.BU != v.BU || a.Location != v.Location || a.PurposeVersion != v.PurposeVersion || a.Declaration != v.Declaration || a.EntityVersion != v.EntityVersion || a.EntityRevision != v.EntityRevision || !slices.Equal(a.Bindings, v.Bindings) {
+		if !ok || !samePostEvidence(a, v) {
 			return false
 		}
 		delete(byPost, k)

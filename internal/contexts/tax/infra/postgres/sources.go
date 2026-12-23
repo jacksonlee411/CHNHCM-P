@@ -276,7 +276,8 @@ func (s *RegularStore) saveOpening(ctx context.Context, rev, scope string, v p.S
 		}
 		months = append(months, d.Month{Source: m.Line, Month: m.Month, Employed: *m.Employed, Totals: d.Totals{Income: *m.Income, Exempt: *m.Exempt, Expenses: *m.Expenses, Special: *m.Special, Additional: *m.Additional, Other: *m.Other, Relief: *m.Relief, Withheld: *m.Withheld}})
 	}
-	if _, err = d.CheckOpening(year, o.Through, o.Origin, o.NoPrior, months); err != nil {
+	totals, err := d.CheckOpening(year, o.Through, o.Origin, o.NoPrior, months)
+	if err != nil {
 		return err
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO tax.ledger(instance_id,id,person_id,scope_id,income_year,income_class,currency)
@@ -372,6 +373,7 @@ func (s *RegularStore) saveOpening(ctx context.Context, rev, scope string, v p.S
 	l := accountState{}
 	l.Person, l.Year, l.Withholding, l.Authority = v.Person, year, scope, v.Authority
 	l.Origin = rev
+	l.opening = totals
 	if err = s.checkOpeningUses(ctx, l); err != nil {
 		return err
 	}

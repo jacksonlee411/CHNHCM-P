@@ -651,7 +651,9 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint,162::bigint,163::bigint]
+          OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint,162::bigint])
+          OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint])
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint])
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint])
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint))
@@ -1275,7 +1277,7 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
           ) spec(version,rel,cols)
           CROSS JOIN LATERAL (SELECT to_regclass(spec.rel) AS oid) r
           WHERE (spec.version=ANY(versions))<>(r.oid IS NOT NULL)
-            OR ((spec.version=160 OR spec.rel IN ('payroll.balance_member','payroll.balance_attribution','payroll.trial_payer_adoption','tax.tax_identity')) AND r.oid IS NOT NULL AND
+            OR ((spec.version=160 OR spec.rel IN ('tax.regular_assessment','payroll.balance_member','payroll.balance_attribution','payroll.trial_payer_adoption','tax.tax_identity')) AND r.oid IS NOT NULL AND
               (NOT has_table_privilege('chnhcm_app',r.oid,'SELECT') OR NOT has_table_privilege('chnhcm_app',r.oid,'INSERT')
                 OR has_any_column_privilege('chnhcm_app',r.oid,'UPDATE') OR has_table_privilege('chnhcm_app',r.oid,'DELETE,TRUNCATE')))
             OR (spec.rel='tax.deduction_evidence' AND r.oid IS NOT NULL AND
@@ -1501,6 +1503,19 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             WHERE (159=ANY(versions))<>EXISTS(SELECT FROM pg_attribute a WHERE a.attrelid=to_regclass('tax.tax_identity')
               AND a.attname=v.name AND a.atttypid=to_regtype(v.kind) AND NOT a.attisdropped AND NOT a.attnotnull AND NOT a.atthasdef
               AND a.attgenerated='' AND a.attidentity=''))
+          AND (163=ANY(versions))=(to_regclass('tax.tax_source_order') IS NOT NULL)
+          AND (NOT (163=ANY(versions)) OR EXISTS(SELECT FROM pg_index i
+            WHERE i.indexrelid=to_regclass('tax.tax_source_order') AND i.indrelid=to_regclass('tax.source_record')
+              AND i.indisvalid AND i.indisready AND i.indislive AND NOT i.indisunique
+              AND i.indpred IS NULL AND i.indexprs IS NULL AND i.indnatts=i.indnkeyatts AND i.indnkeyatts=3
+              AND pg_get_indexdef(i.indexrelid)=format('CREATE INDEX tax_source_order ON %s USING btree (instance_id, id, ordinal)',i.indrelid::regclass)))
+          AND NOT EXISTS(SELECT FROM (VALUES ('deduction_digest','bytea'),('deduction_at_upgrade','boolean')) v(name,kind)
+            LEFT JOIN pg_attribute a ON a.attrelid=to_regclass('tax.regular_assessment') AND a.attname=v.name AND NOT a.attisdropped
+            WHERE (162=ANY(versions))<>(a.attnum IS NOT NULL)
+               OR a.atttypid<>to_regtype(v.kind) OR NOT a.attnotnull OR a.atthasdef OR a.attgenerated<>'' OR a.attidentity<>'')
+          AND (162=ANY(versions))=EXISTS(SELECT FROM pg_constraint c WHERE c.conrelid=to_regclass('tax.regular_assessment')
+               AND c.conname='deduction_digest_length' AND c.contype='c' AND c.convalidated
+               AND pg_get_expr(c.conbin,c.conrelid,true)='octet_length(deduction_digest) = 32')
           AND NOT EXISTS(SELECT FROM (VALUES ('replay_activity','uuid'),('replay_authenticated','timestamptz'),
                      ('replay_observed','timestamptz'),('replay_until','timestamptz')) v(name,kind)
             LEFT JOIN pg_attribute a ON a.attrelid=to_regclass('access.session') AND a.attname=v.name AND NOT a.attisdropped

@@ -107,17 +107,42 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 		}
 		return r.Purposes, nil
 	}
-	permit := func(_ context.Context, _ string, v tax.SourceCommand, _ *tax.Source) (tax.SourceAuthority, error) {
+	sourceJ2 := next()
+	permit := func(_ context.Context, kind string, v tax.SourceCommand, prev *tax.Source) (tax.SourceAuthority, error) {
+		if v.Action == "delete" && prev != nil {
+			v.SourceValue = prev.SourceValue
+		}
 		a := refs
 		a.Person = v.Person
 		if a.Person != "" {
 			a.Assignments = []tax.SourceSlice{{Assignment: j1, Source: refs.AssignmentSource, Employer: authority, Period: period, EntityVersion: use.EntityVersion, EntityRevision: use.EntityRevision, PurposeVersion: use.PurposeVersion, Declaration: use.Declaration}}
+			if kind == "identity" && v.Person == person && !transfer && !legacy && !measure && crossYear == "" && sample == nil && (race == "" || race == "filing-prefix") {
+				side := a.Assignments[0]
+				side.Source, side.Assignment, side.From = sourceJ2, j2, "2025-07-01"
+				a.Assignments = append(a.Assignments, side)
+			}
 		}
 		return a, nil
 	}
+	splitDeclarations := !transfer && !legacy && !measure && crossYear == "" && sample == nil && race == ""
+	positive := race == "adoption" || race == "adoption-fresh" || race == "filing-prefix"
 	source := func(kind string, v tax.SourceValue) tax.Source {
 		t.Helper()
 		v.Period = period
+		if kind == "deduction" && positive {
+			if v.Deduction.Category == "none" {
+				v.Until = "2025-08-01"
+			} else {
+				v.From = "2025-08-01"
+			}
+		}
+		if kind == "deduction" && splitDeclarations {
+			if v.Deduction.Proof == "NONE-AUG-327" {
+				v.From = "2025-08-01"
+			} else {
+				v.Until = "2025-08-01"
+			}
+		}
 		if kind == "opening" {
 			v.From = "2025-01-01"
 		}
@@ -141,10 +166,11 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 		t.Log(kind, got.ID, got.Revision)
 		return got
 	}
+	var identity327 tax.Source
 	var enablePolicy func()
 	configure := func(number string) (tax.Source, tax.Source) {
 		registration := source("registration", tax.SourceValue{Registration: &tax.Registration{Region: "SH", Number: number}})
-		source("identity", tax.SourceValue{Person: person, Scope: registration.Scope, Identity: &tax.Identity{Assignment: j1, Registration: registration.Revision, Residence: "resident", Method: "monthly", Evidence: "SYNTHETIC-" + number}})
+		identity327 = source("identity", tax.SourceValue{Person: person, Scope: registration.Scope, Identity: &tax.Identity{Assignment: j1, Registration: registration.Revision, Residence: "resident", Method: "monthly", Evidence: "SYNTHETIC-" + number}})
 		enablePolicy = func() {
 			source("policy", tax.SourceValue{Scope: registration.Scope, Policy: &tax.Policy{Region: "SH", Published: "2018-12-21", Reference: "SH-2025", MonthlyExpense: 500000, Brackets: []tax.Bracket{
 				{Ceiling: 3600000, Rate: 300}, {Ceiling: 14400000, Rate: 1000, Quick: 252000}, {Ceiling: 30000000, Rate: 2000, Quick: 1692000},
@@ -162,6 +188,10 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 		number = "T" + person[:8]
 	}
 	registration, none := configure(number)
+	if race == "filing" {
+		checkFilingOrder327(h, &s, permit, subject, registration, identity327)
+		return
+	}
 	if crossYear != "" {
 		origin := source("opening", tax.SourceValue{Person: person, Scope: registration.Scope, Opening: &tax.Opening{Origin: "JAN-ZERO", NoPrior: true, Months: []tax.OpeningMonth{}}})
 		checkDecemberPayroll(t, h, &s, payStore, origin, person, authority, subject, j1, refs, app, admin, crossYear, enablePolicy)
@@ -195,7 +225,6 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 		}))
 	}
 	ledger(1, 26100, "confirmed")
-	sourceJ2 := next()
 	type roster struct{ first, second, source, begin, side string }
 	jobs := map[string]roster{authority: {j1, j2, sourceJ2, "2025-01-01", "2025-07-01"}}
 	s.Employment = func(_ context.Context, who, principal string, window f.Period) ([]tax.SourceSlice, error) {
@@ -239,6 +268,8 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 		return uses, e
 	}
 	s.CheckSources = func(context.Context, string, bool) error { return nil }
+	var adopted []string
+	adoption := deductionSeries327{h: h, s: &s, channel: payStore, operator: subject, permit: permit, freshUntilAppend: race == "adoption-fresh"}
 	var previous string
 	var out07, out08a paydb.LocalReversal
 	var augPeriod, augResult string
@@ -254,6 +285,15 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 		{"R08A", "2025-08", "2025-08-29", 200000, 0, 17200, 182800, 106800, 124000},
 	} {
 		v := int64(i + 1)
+		// Two non-overlapping declarations, both adopted by August.
+		// The July payment still depends on its one exact original.
+		if i == 1 && splitDeclarations {
+			value := none.SourceValue
+			d := *none.Deduction
+			d.Proof = "NONE-AUG-327"
+			value.Deduction = &d
+			none = source("deduction", value)
+		}
 		if transfer && i > 0 {
 			v--
 			if i == 1 {
@@ -310,6 +350,24 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 		}
 		s.Contributions = func(context.Context, tax.Plan) (taxdb.ContributionBasis, error) { return proof, nil }
 		input := tax.EvaluateRequest{Proposal: plan.ID, Revision: plan.Revision, Ledger: origin.Ledger, OpeningRevision: origin.Revision, ExpectedVersion: v}
+		if race == "filing-prefix" {
+			registration, identity327 = adoption.correctFiling(i, registration, identity327)
+			if i == 2 {
+				adoption.checkPrefix(origin, adopted)
+				return
+			}
+			adopted = append(adopted, registration.Revision, identity327.Revision)
+		}
+		if positive {
+			if i == 1 {
+				adoption.declare(source, person, registration.Scope)
+			}
+			previous = adoption.round(i, plan, input)
+			if i == 2 {
+				return
+			}
+			continue
+		}
 		var ref tax.AssessmentRef
 		assess := func(key string) error {
 			return app(func(ctx context.Context) error {
@@ -363,6 +421,15 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 					}
 					changed := input
 					changed.OpeningRevision = revised.Revision
+					checkOpening := !transfer && !legacy && !measure && crossYear == "" && race == ""
+					if checkOpening && already == 0 {
+						adoption.zeroOpening(ctx, revised, dec.Revision)
+					}
+					checkJune := checkOpening && already == 100000
+					if checkJune {
+						adoption.missingOpening(ctx, revised, false)
+						adoption.checkOpeningUse(ctx, revised, prev, dec, v, changed)
+					}
 					ref, e := s.Assess(ctx, subject, "test", next(), changed)
 					if e != nil {
 						return e
@@ -387,6 +454,9 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 						}
 						_, e = s.Assess(ctx, subject, "test", next(), changed)
 						expectConflict(e)
+						if checkJune {
+							adoption.missingOpening(ctx, revised, true)
+						}
 						prior, e := s.LedgerAt(ctx, origin.Ledger, 0)
 						if e != nil {
 							return e
@@ -503,6 +573,10 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 				}); !errors.Is(err, rollback) {
 					t.Fatal(err)
 				}
+				ledger(3, 106800, "confirmed")
+			}
+			if !legacy && !measure && crossYear == "" && sample == nil && race == "" {
+				checkFilingCorrections327(h, &s, permit, subject, registration, identity327, origin, input, &sourceJ2)
 				ledger(3, 106800, "confirmed")
 			}
 			for _, edge := range []struct{ gross, tax, base, rate, quick int64 }{
@@ -635,6 +709,10 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 				return [5]int{h.scalar("SELECT count(*) FROM tax.assessment"), h.scalar("SELECT count(*) FROM tax.regular_assessment"), h.scalar("SELECT count(*) FROM tax.command_receipt"), h.scalar("SELECT count(*) FROM tax.promise"), h.scalar("SELECT count(*) FROM tax.ledger_entry")}
 			}
 			selected := readSelection()
+			if i == 0 && !transfer && !legacy && !measure && crossYear == "" && race == "" {
+				checkOpeningRange327(h, &s, permit, subject, origin, 1)
+				checkOpeningRange327(h, &s, permit, subject, origin, 2)
+			}
 			t.Log(tc.name, "O1", selected.ID, selected.Opening)
 			replace("O2")
 			before := counts()
@@ -652,6 +730,9 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 			}
 			t.Log(tc.name, "rejected", rejected, "reselected", accepted, o2.ID, o2.Member)
 			replace("O3")
+			if i == 0 && !transfer && !legacy && !measure && crossYear == "" && race == "" {
+				checkOpeningRange327(h, &s, permit, subject, origin, 3)
+			}
 			before = counts()
 			must(t, assess(accepted))
 			if ref != o2 {
@@ -783,6 +864,9 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 			return
 		}
 		ledger(v, tc.prior, "pending")
+		if splitDeclarations && i < 2 {
+			checkPendingRead327(h, &s, result, i+1)
+		}
 		if measure || !transfer && !legacy && crossYear == "" && i == 2 {
 			measurePromise327(h, req, committed, tc.day, authority)
 		}
@@ -1022,6 +1106,17 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 			return injected
 		}); !errors.Is(err, injected) {
 			t.Fatal(err)
+		}
+		if i == 1 && !transfer && !legacy && !measure && crossYear == "" && sample == nil && race == "" {
+			if err := app(func(ctx context.Context) error {
+				checkPendingFiling327(t, ctx, &s, permit, subject, registration, identity327, origin, result, recognize)
+				if confirmation != (tax.Commitment{}) {
+					t.Fatal("原承诺失效仍返回确认")
+				}
+				return injected
+			}); !errors.Is(err, injected) {
+				t.Fatal(err)
+			}
 		}
 		// Same amounts do not prove that the original job or filing still applies.
 		originalSource := sourceJ2

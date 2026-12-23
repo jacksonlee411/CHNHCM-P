@@ -169,7 +169,7 @@ func proofKey(origin, event, line string) string {
 	return strconv.Itoa(len(origin)) + ":" + origin + strconv.Itoa(len(event)) + ":" + event + line
 }
 
-func (s *RegularStore) resolve(ctx context.Context, in p.EvaluateRequest) (assessmentBasis, error) {
+func (s *RegularStore) resolve(ctx context.Context, in p.EvaluateRequest, check *deductionCheck) (assessmentBasis, error) {
 	var b assessmentBasis
 	if s.Plan == nil || s.Employment == nil || s.Contributions == nil || !f.ValidID(in.Proposal) || !f.ValidID(in.Revision) {
 		return b, pending()
@@ -209,6 +209,12 @@ func (s *RegularStore) resolve(ctx context.Context, in p.EvaluateRequest) (asses
 		return b, pending()
 	}
 	b.Account = l
+	b.Account.check = check
+	if check != nil {
+		if err = check.verify(ctx, s, l, plan.PlannedDate); err != nil {
+			return b, err
+		}
+	}
 	b.Input = d.Proposal{WageMonth: plan.Month, Account: l.Account, ID: plan.ID, Revision: plan.Revision, Date: plan.PlannedDate, Order: plan.Order, ExpectedVersion: l.Version}
 	for _, span := range b.Slices {
 		if span.Employer != plan.Authority || span.From < window.From || span.Until > window.Until {
@@ -245,7 +251,7 @@ func (s *RegularStore) resolve(ctx context.Context, in p.EvaluateRequest) (asses
 		// Even a definite payer change cannot establish the condition of
 		// prior commitments. A late dependency failure invalidates the read.
 		if isAdoptionChange(err) {
-			if late := s.verifyChain(ctx, l, nil, true, nil); late != nil && !isAdoptionChange(late) {
+			if late := s.verifyChain(ctx, b.Account, nil, true, nil); late != nil && !isAdoptionChange(late) {
 				return b, late
 			}
 		}
@@ -292,7 +298,7 @@ func (s *RegularStore) resolve(ctx context.Context, in p.EvaluateRequest) (asses
 	if plan.Previous != previous || b.PriorTax < 0 || b.PriorTax > math.MaxInt64-b.Output.Tax || b.PriorGross < 0 || b.PriorGross > l.Income || b.PriorGross > math.MaxInt64-b.Output.Gross {
 		return b, pending()
 	}
-	return b, s.checkChain(ctx, l, nil)
+	return b, s.checkChain(ctx, b.Account, nil)
 }
 
 func (b *assessmentBasis) applyHousingLimit(c *ContributionProof) error {

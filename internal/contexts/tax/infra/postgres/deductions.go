@@ -16,6 +16,7 @@ func (s *RegularStore) deductions(ctx context.Context, b *assessmentBasis) error
 	if err != nil {
 		return err
 	}
+	b.Account.claimed = map[deductionLineKey]int64{}
 	l := b.Account
 	choices, err := s.deductionChoices(ctx, l)
 	if err != nil {
@@ -26,8 +27,8 @@ func (s *RegularStore) deductions(ctx context.Context, b *assessmentBasis) error
 	}
 	var empty, positive bool
 	current := false
-	type subject struct{ category, item, object, month string }
-	seen := map[subject]bool{}
+	seen := map[deductionUnit]bool{}
+	b.Account.selected = seen
 	selected := map[[2]string]string{}
 	date, _ := time.Parse(time.DateOnly, b.Input.Date)
 	for _, v := range choices {
@@ -83,29 +84,40 @@ func (s *RegularStore) deductions(ctx context.Context, b *assessmentBasis) error
 			if v.scope != l.Withholding || month <= l.OpeningThrough && v.category != "additional" {
 				continue
 			}
-			k := subject{v.category, v.item, v.beneficiary, month}
-			if v.item == "elderCare" {
-				k.object = ""
-			}
+			k := deductionSubject(v.category, v.item, v.beneficiary, month)
 			if seen[k] {
 				return pending()
 			}
 			seen[k] = true
-			var used int64
-			var reserved bool
-			err = tx.QueryRow(ctx, `SELECT coalesce(sum(u.cents),0),coalesce(bool_or(u.assessment_revision IS NOT NULL AND e.id IS NULL),false)
- FROM tax.deduction_use u JOIN tax.deduction d ON (d.instance_id,d.revision)=(u.instance_id,u.deduction_revision)
- JOIN tax.source_record r ON (r.instance_id,r.revision)=(d.instance_id,d.revision)
+			// Match the month and item before reading the owner of each original.
+			// Keep this join boundary: otherwise small ledgers can rescan the
+			// source table once per unrelated item. Keep all uses across scopes.
+			rows, err := tx.Query(ctx, `SELECT u.revision::text,u.deduction_revision::text,r.scope_id::text,u.cents,
+ (u.assessment_revision IS NOT NULL AND e.id IS NULL)
+ FROM tax.deduction_use u
+ CROSS JOIN LATERAL (
+   SELECT d.revision,d.category,d.item,d.beneficiary
+   FROM tax.deduction d WHERE d.instance_id=$1 AND d.revision=u.deduction_revision OFFSET 0
+ ) original
+ CROSS JOIN LATERAL (
+   SELECT owner_source.person_id,owner_source.scope_id FROM tax.source_record owner_source
+   WHERE owner_source.instance_id=$1 AND owner_source.revision=original.revision OFFSET 0
+ ) r
  LEFT JOIN tax.promise c ON (c.instance_id,c.revision)=(u.instance_id,u.assessment_revision)
  LEFT JOIN tax.ledger_entry e ON (e.instance_id,e.commitment_id)=(c.instance_id,c.id)
  LEFT JOIN tax.promise_release z ON (z.instance_id,z.commitment_id)=(c.instance_id,c.id)
- WHERE u.instance_id=$1 AND r.person_id=$2 AND d.category=$3 AND d.item=$4 AND (d.beneficiary=$5 OR d.item='elderCare') AND u.month=$6
+ WHERE u.instance_id=$1 AND u.month=$6 AND original.category=$3 AND original.item=$4
+ AND (original.beneficiary=$5 OR original.item='elderCare') AND r.person_id=$2
  AND ((u.opening_revision IS NOT NULL AND NOT EXISTS(SELECT FROM tax.source_record newer WHERE newer.instance_id=u.instance_id AND newer.previous=u.opening_revision))
- OR (c.id IS NOT NULL AND z.commitment_id IS NULL))`, s.Instance, l.Person, v.category, v.item, v.beneficiary, first).Scan(&used, &reserved)
+ OR (c.id IS NOT NULL AND z.commitment_id IS NULL))`, s.Instance, l.Person, v.category, v.item, v.beneficiary, first)
 			if err != nil {
 				return err
 			}
-			if reserved || used > v.cents {
+			used, err := b.usedAmounts(rows, month)
+			if err != nil {
+				return err
+			}
+			if used > v.cents {
 				return pending()
 			}
 			if used == v.cents {

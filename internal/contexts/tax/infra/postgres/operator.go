@@ -58,6 +58,7 @@ func (d Directory) Bind(ctx context.Context, g a.Guard, base RegularStore) (*Ope
 	base.authorizeReceipt = op.checkReceipt
 	base.Principal = op.principalUses
 	base.Employment = op.employment
+	base.Posts = d.Posts
 	base.WageUse = op.wageUse
 	return op, nil
 }

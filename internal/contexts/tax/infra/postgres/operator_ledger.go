@@ -37,16 +37,42 @@ func (op *Operator) allowAssessment(ctx context.Context, id, action string) erro
 		return err
 	}
 	var scope, person string
-	err = tx.QueryRow(ctx, `SELECT l.scope_id::text,l.person_id::text FROM tax.regular_assessment t
- JOIN tax.ledger l ON (l.instance_id,l.id)=(t.instance_id,t.ledger_id) WHERE t.instance_id=$1 AND t.revision=$2`, op.Instance, id).Scan(&scope, &person)
+	var month f.Period
+	var expected int
+	err = tx.QueryRow(ctx, `SELECT l.scope_id::text,l.person_id::text,q.authority_use_count,
+ to_char(q.month,'YYYY-MM-DD'),to_char(q.month+interval '1 month','YYYY-MM-DD')
+ FROM tax.assessment q CROSS JOIN LATERAL (
+ SELECT ledger_id FROM tax.regular_assessment
+ WHERE instance_id=q.instance_id AND revision=ANY(ARRAY[q.revision])
+ ORDER BY revision LIMIT 1
+ ) t JOIN tax.ledger l ON (l.instance_id,l.id)=(q.instance_id,t.ledger_id)
+ WHERE q.instance_id=$1 AND q.revision=$2`, op.Instance, id).Scan(&scope, &person, &expected, &month.From, &month.Until)
 	if err != nil {
 		return originalError(err)
 	}
 	spans, err := op.assessmentSlices(ctx, id)
+	if err == noBasis {
+		// With no surviving slices, use the original assessment and its
+		// own month only to determine whether a gap may be disclosed.
+		if _, e := op.person(ctx, person); e != nil {
+			return e
+		}
+		original := p.Source{Kind: "assessment", ID: id, Revision: id, SourceValue: p.SourceValue{Scope: scope, Person: person, Period: month}}
+		if e := op.permit(ctx, original, id, action); e != nil {
+			return e
+		}
+		return pending()
+	}
 	if err != nil {
 		return err
 	}
-	return op.allowSpans(ctx, scope, person, id, action, spans)
+	if err = op.allowSpans(ctx, scope, person, id, action, spans); err != nil {
+		return err
+	}
+	if len(spans) != expected {
+		return pending()
+	}
+	return nil
 }
 func (op *Operator) Evaluate(ctx context.Context, assignment, key string, in p.EvaluateRequest) (p.AssessmentRef, error) {
 	var zero p.AssessmentRef
