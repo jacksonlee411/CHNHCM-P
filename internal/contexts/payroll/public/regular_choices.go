@@ -1,6 +1,7 @@
 package public
 
 type RegularBrowse struct {
+	Passive                                                                     bool
 	Purpose, Day, Person, Payer, Assignment, Period, Proposal, Revision, Search string
 	Page                                                                        int
 }

@@ -30,7 +30,7 @@ export function useSealAction({ recovery, session, scope, action, row, message, 
       const { assignmentId, personId, periodId, proposalId, proposalRevision } = receipt;
       if (!assignmentId || !periodId || !personId || !proposalId || !proposalRevision ||
           receipt.requestId !== id || receipt.action !== action) throw Error('无法核对本次拟发任职。');
-      await readProposal({ assignmentId, personId, periodId }, { id: proposalId, revision: proposalRevision });
+      await readProposal({ assignmentId, personId, periodId }, { id: proposalId, revision: proposalRevision }, true);
       return receipt;
     },
     matchesAttempt: receipt => {

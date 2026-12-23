@@ -194,8 +194,8 @@ func (s *Store) proposalRead(ctx context.Context, u *unit, assignment, id, rev s
 	}
 	return v.Proposal, nil
 }
-func (s *Store) OriginalProposal(ctx context.Context, cred f.Credentials, assignment, id, rev string) (out p.Proposal, err error) {
-	err = s.within(ctx, cred, "read", func(ctx context.Context, u *unit) error {
+func (s *Store) OriginalProposal(ctx context.Context, cred f.Credentials, assignment, id, rev string, passive bool) (out p.Proposal, err error) {
+	err = s.withSession(ctx, cred, "read", passive, func(ctx context.Context, u *unit) error {
 		var e error
 		out, e = s.proposalRead(ctx, u, assignment, id, rev)
 		return e

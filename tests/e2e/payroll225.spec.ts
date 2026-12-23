@@ -2002,19 +2002,31 @@ for (const zoomed of [false, true]) {
       await button('保存').press('Enter');
       await expect(page.getByText('未提交。无法保存归组申请号，请检查浏览器存储。')).toBeVisible();
       expect(writes).toBe(0);
-      const denyGuard = () => page.evaluate(() => {
-        const get = Storage.prototype.getItem;
-        Storage.prototype.getItem = function(key) {
-          if (key !== 'chnhcm-session-generation') return get.call(this,key);
-          Storage.prototype.getItem = get;
-          throw new DOMException('storage unavailable');
-        };
-      });
+      // Scope the injected failure to the intended action. A late response
+      // on a different path can also read the session generation.
+      const denyGuard = async (label: string) => {
+        const target = button(label);
+        await target.evaluate(node => {
+          const event = node.getAttribute('type') === 'submit' ? 'submit' : 'click';
+          const owner = event === 'submit' ? (node as HTMLButtonElement).form! : node;
+          owner.addEventListener(event, () => {
+            const get = Storage.prototype.getItem;
+            Storage.prototype.getItem = function(key) {
+              if (key !== 'chnhcm-session-generation') return get.call(this,key);
+              Storage.prototype.getItem = get;
+              node.setAttribute('data-guard-blocked', 'true');
+              throw new DOMException('storage unavailable');
+            };
+            setTimeout(() => { Storage.prototype.getItem = get; }, 0);
+          }, { capture: true, once: true });
+        });
+        await target.press('Enter');
+        await expect(target).toHaveAttribute('data-guard-blocked', 'true');
+      };
       const savedNumbers = () => page.evaluate(post => Object.keys(localStorage)
         .filter(name=>name.includes('membership/'+post)),assignment);
       const beforeGuard = await savedNumbers();
-      await denyGuard();
-      await button('保存').press('Enter');
+      await denyGuard('保存');
       await expect(page.getByText('未提交。请检查浏览器存储。',{exact:true})).toBeVisible();
       expect(writes).toBe(0);
       expect(await savedNumbers()).toEqual(beforeGuard);
@@ -2125,8 +2137,7 @@ for (const zoomed of [false, true]) {
       await expect(button('查看原归组记录')).toHaveCount(0);
       // Failure to establish a session guard keeps the locator and allows another read.
       const beforeRead = lookups;
-      await denyGuard();
-      await button('查回 '+pending[0]).press('Enter');
+      await denyGuard('查回 '+pending[0]);
       await expect(page.getByText(/当前查不到本任职的归组回执/)).toBeVisible();
       await expect(button('查回 '+pending[0])).toBeEnabled();
       expect(lookups).toBe(beforeRead);

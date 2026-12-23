@@ -16133,6 +16133,7 @@ paths:
       - {in: query, name: payerId, schema: {type: string, format: uuid}}
       - {in: query, name: proposalId, schema: {type: string, format: uuid}}
       - {in: query, name: proposalRevision, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 仅 trial、additional、proposal、assessment 支持被动重核，不延长会话。}
       responses:
         '200':
           description: 按当前授权可见的结果
@@ -16800,6 +16801,7 @@ paths:
       - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: 当前获权原件
@@ -17016,6 +17018,7 @@ paths:
       parameters:
       - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: periodId, required: true, schema: {type: string}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: Authorized result

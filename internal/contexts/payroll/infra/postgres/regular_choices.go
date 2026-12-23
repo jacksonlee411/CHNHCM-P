@@ -52,7 +52,10 @@ func (s *Store) RegularChoices(ctx context.Context, cred f.Credentials, q p.Regu
 	case "payer", "person", "assignment", "definition":
 		action = "choices"
 	}
-	err = s.within(ctx, cred, action, func(ctx context.Context, u *unit) error {
+	if q.Passive && !slices.Contains([]string{"trial", "additional", "proposal", "assessment"}, q.Purpose) {
+		return out, invalid("办理选项不支持被动重核")
+	}
+	err = s.withSession(ctx, cred, action, q.Passive, func(ctx context.Context, u *unit) error {
 		var items []p.RegularChoice
 		var e error
 		switch q.Purpose {

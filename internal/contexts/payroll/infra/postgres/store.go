@@ -78,6 +78,7 @@ type separateOriginals struct {
 }
 
 type unit struct {
+	exitLegacy       *tax.Assessment
 	deskOriginals    map[[2]string]separateOriginals
 	reviewHistory    map[string]p.Settlement
 	bonusCheck       *bonusCheck

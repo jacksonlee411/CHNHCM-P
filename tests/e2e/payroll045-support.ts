@@ -99,7 +99,7 @@ export async function regular045(manager: Page, actor: Page, name: string, dual 
     manager, post, tag, ['payroll', 'bank', 'cost'], async (_key, work) => work(),
     (duty, item) => {
       if (duty === 'payroll' || duty === 'bank' || duty === 'cost') grants[duty].push(item);
-    },
+    }, dual,
   );
   const { instanceId } = await call(manager, 'session');
   const admin = async (body: object) => (await call(manager, 'access/commands', { ...body, instanceId, requestId: randomUUID() })).target as string;
@@ -115,6 +115,7 @@ export async function regular045(manager: Page, actor: Page, name: string, dual 
         attribution: { payer: { id: authorityId }, definition: { id: scope.definitionId }, groups: [{ id: scope.id }] } });
     };
     for (const g of groups) {
+      await issue('payroll.accumulator.read', ['amount'], [], g);
       await issue('payroll.rule.read', ['payrollRule'], [], g);
       await issue('payroll.rule.maintain', [], ['payrollRule'], g);
     }

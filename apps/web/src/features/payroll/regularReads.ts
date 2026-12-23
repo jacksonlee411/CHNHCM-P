@@ -1,7 +1,19 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useRef } from 'react';
 import { api, ApiError, unwrap, type Models } from '@chnhcm/api-client';
 import { useRead } from '../../shared/useRead';
 import type { PayDomain } from './regularReceipt';
+
+// First presentation can rely on the very same authorized response only
+// while the issuing visit is still current. The guard retains no payload.
+const firstRead = new WeakMap<Models['CommandReceipt'], () => boolean>();
+export function rememberReceiptVisit(receipt: Models['CommandReceipt'], current: () => boolean) {
+  firstRead.set(receipt, current);
+}
+export function consumeReceiptVisit(receipt: Models['CommandReceipt']) {
+  const current = firstRead.get(receipt);
+  firstRead.delete(receipt);
+  return current?.() === true;
+}
 
 export const readRegularReceipt = (domain: PayDomain, requestId: string) =>
   api.GET(`/api/v1/${domain}/command-receipts/{requestId}`, {
@@ -32,6 +44,32 @@ export function useOriginalRead<T>(domain: PayDomain, key: string | undefined, r
   return useRead(key && cycle ? JSON.stringify([cycle, key]) : undefined, read, 'fresh');
 }
 
+// Rechecking this visit after an uncertain response, a workspace refresh
+// or a focus event must never count as another user action. Keep this key
+// across temporary loss of the parent read. Explicit user queries can
+// still start a new active read of the same selection.
+export function usePayrollRead<T>(
+  key: string | undefined,
+  read: (passive: boolean) => Promise<T>,
+  visit = key,
+  automatic: boolean | (() => boolean) = false,
+) {
+  const last = useRef<string | undefined>(undefined);
+  const active = useRef(false);
+  const view = useRead(key, () => {
+    const background = typeof automatic === 'function' ? automatic() : automatic;
+    const passive = !active.current && (background || last.current === visit);
+    active.current = false;
+    last.current = visit;
+    return read(passive);
+  }, 'fresh');
+  function reread() {
+    active.current = true;
+    view.invalidate();
+  }
+  return { ...view, reread };
+}
+
 type PickFrom = Parameters<typeof readChoices>[1];
 export function readChoices(domain: PayDomain, query: {
   purpose: string;
@@ -45,7 +83,9 @@ export function readChoices(domain: PayDomain, query: {
   payerId?: string;
   q?: string;
   page: number;
-}) {
+}, passive = false) {
+  if (passive && domain === 'payroll' && ['trial', 'additional', 'proposal', 'assessment'].includes(query.purpose))
+    return api.GET('/api/v1/payroll/choices', { params: { query: { ...query, passive: true } } }).then(unwrap);
   return api.GET(`/api/v1/${domain}/choices`, { params: { query } }).then(unwrap);
 }
 
@@ -54,11 +94,12 @@ export type ChoiceCriteria = Omit<PickFrom, 'q' | 'page'>;
 export function useRegularChoices(
   domain: PayDomain,
   query: PickFrom | undefined,
+  automatic?: () => boolean,
 ) {
   const key = query ? JSON.stringify([domain, query]) : undefined;
-  return useRead(key, async () => {
+  const view = usePayrollRead(key, async passive => {
     if (!query) throw Error('请先选择办理条件');
-    const result = await readChoices(domain, query);
+    const result = await readChoices(domain, query, passive);
     if (result.page !== query.page || !Array.isArray(result.items) || result.items.some(row =>
       !row.id || row.kind !== query.purpose ||
       (query.accountId && row.accountId && query.accountId !== row.accountId) ||
@@ -69,7 +110,8 @@ export function useRegularChoices(
       (query.payerId && row.payerId && row.payerId !== query.payerId) ||
       (query.purpose !== 'trial' && query.assignmentId && row.assignmentId && query.assignmentId !== row.assignmentId))) throw Error('无法核对本页记录，请重新查询');
     return result;
-  }, 'fresh');
+  }, key, automatic);
+  return { ...view, invalidate: view.reread };
 }
 
 // These query inputs are held only while their selected rows are alive.
@@ -95,7 +137,7 @@ export function useVerifiedPicks(
       const query = origins.get(selected);
       const purpose = multiple ? name.split('/')[0] : name;
       if (!query || query.purpose !== purpose) throw Error('请重新选择办理对象。');
-      const result = await readChoices(domain, query).catch(error => {
+      const result = await readChoices(domain, query, true).catch(error => {
         if (multiple && error instanceof ApiError && [403, 404].includes(error.status))
           throw new ApiError('SELECTION_UNAVAILABLE', '原选择不再可用，请重新选择。', error.status, name);
         throw error;

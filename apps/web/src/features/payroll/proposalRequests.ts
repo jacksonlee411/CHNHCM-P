@@ -4,9 +4,9 @@ import { checkProposal } from './proposalModel';
 export type PeriodScope = { assignmentId: string; periodId: string; personId?: string };
 type Proposal = { id: string; revision: string };
 
-export async function readProposal({ assignmentId, periodId, personId }: PeriodScope, { id, revision }: Proposal) {
+export async function readProposal({ assignmentId, periodId, personId }: PeriodScope, { id, revision }: Proposal, passive = false) {
   const v = unwrap(await api.GET('/api/v1/payroll/assignments/{assignmentId}/income-proposals/{id}', {
-    params: { path: { assignmentId, id }, query: { revision } },
+    params: { path: { assignmentId, id }, query: { revision, passive: passive || undefined } },
   }));
   if (!id || !revision || v.id !== id || v.revision !== revision || v.assignmentId !== assignmentId ||
       !v.personId || (personId && v.personId !== personId) || v.periodId !== periodId) throw Error('无法核对原拟发清单。');

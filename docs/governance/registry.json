@@ -7100,6 +7100,26 @@
             ]
           },
           {
+            "entry": "单发封存工作台 / payroll",
+            "source": "internal/contexts/payroll/infra/postgres/settlement_read.go",
+            "test_file": "internal/bootstrap/payroll_settlement_legacy_scope_integration_test.go",
+            "test": "TestSeparateBonusDesk327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "一次主动和一次被动核对合计登录活动次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 4,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
             "entry": "工资部门上级路径 / PayDepartmentLineage",
             "source": "internal/contexts/organization/infra/postgres/pay_scope.go",
             "test_file": "internal/bootstrap/pay_department327_integration_test.go",
@@ -7376,6 +7396,126 @@
                 "size": 4,
                 "observed": 44,
                 "limit": 44
+              }
+            ]
+          },
+          {
+            "entry": "整月退出原工资查阅 / reviewAfterExit",
+            "source": "internal/contexts/payroll/infra/postgres/regular_settlement.go",
+            "test_file": "internal/bootstrap/payroll_joint_integration_test.go",
+            "test": "TestRegularPayrollSingle7400",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "驱动调用，同账核证件数，单件见同文件 TestRegularPayrollUnpaidPension",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 608,
+                "limit": 608
+              },
+              {
+                "size": 2,
+                "observed": 810,
+                "limit": 810
+              }
+            ]
+          },
+          {
+            "entry": "整月退出原工资查阅 / reviewAfterExit",
+            "source": "internal/contexts/payroll/infra/postgres/regular_settlement.go",
+            "test_file": "internal/bootstrap/payroll_joint_integration_test.go",
+            "test": "TestRegularPayrollSingle7400",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "语句，同账核证件数，单件见同文件 TestRegularPayrollUnpaidPension",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 620,
+                "limit": 620
+              },
+              {
+                "size": 2,
+                "observed": 831,
+                "limit": 831
+              }
+            ]
+          },
+          {
+            "entry": "整月退出原工资查阅 / reviewAfterExit",
+            "source": "internal/contexts/payroll/infra/postgres/regular_settlement.go",
+            "test_file": "internal/bootstrap/payroll_joint_integration_test.go",
+            "test": "TestRegularPayrollSingle7400",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "批次，同账核证件数，单件见同文件 TestRegularPayrollUnpaidPension",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 4,
+                "limit": 4
+              },
+              {
+                "size": 2,
+                "observed": 7,
+                "limit": 7
+              }
+            ]
+          },
+          {
+            "entry": "整月退出原工资查阅 / reviewAfterExit",
+            "source": "internal/contexts/payroll/infra/postgres/regular_settlement.go",
+            "test_file": "internal/bootstrap/payroll_joint_integration_test.go",
+            "test": "TestRegularPayrollSingle7400",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "实测往返上限，同账核证件数，单件见同文件 TestRegularPayrollUnpaidPension",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 729,
+                "limit": 735
+              },
+              {
+                "size": 2,
+                "observed": 933,
+                "limit": 940
+              }
+            ]
+          },
+          {
+            "entry": "退出整月的原承诺核证 / CheckAdoption",
+            "source": "internal/contexts/tax/infra/postgres/commitment.go",
+            "test_file": "internal/bootstrap/payroll_joint_integration_test.go",
+            "test": "TestRegularPayrollSingle7400",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "驱动调用，按原承诺核证件数，单件见同文件 TestRegularPayrollUnpaidPension",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 407,
+                "limit": 407
+              },
+              {
+                "size": 2,
+                "observed": 673,
+                "limit": 673
+              }
+            ]
+          },
+          {
+            "entry": "退出整月的原承诺核证 / CheckAdoption",
+            "source": "internal/contexts/tax/infra/postgres/commitment.go",
+            "test_file": "internal/bootstrap/payroll_joint_integration_test.go",
+            "test": "TestRegularPayrollSingle7400",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "语句，按原承诺核证件数，单件见同文件 TestRegularPayrollUnpaidPension",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 416,
+                "limit": 416
+              },
+              {
+                "size": 2,
+                "observed": 691,
+                "limit": 691
               }
             ]
           },

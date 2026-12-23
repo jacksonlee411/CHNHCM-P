@@ -232,12 +232,12 @@ func (s *RegularStore) OriginalCommitment(ctx context.Context, id string) (p.Com
 		return v, pending()
 	}
 	err = tx.QueryRow(ctx, `SELECT c.id::text,a.member_id::text,c.result_id::text,c.revision::text,to_char(a.planned_date,'YYYY-MM-DD'),
- coalesce(e.id::text,''),coalesce(to_char(e.income_date,'YYYY-MM-DD'),''),
+ coalesce(r.result_id::text,''),coalesce(e.id::text,''),coalesce(to_char(e.income_date,'YYYY-MM-DD'),''),
  CASE WHEN r.result_id IS NOT NULL THEN 'released' WHEN e.id IS NULL THEN 'pending' ELSE 'confirmed' END
  FROM tax.promise c JOIN tax.regular_assessment a USING(instance_id,revision)
  LEFT JOIN tax.ledger_entry e ON (e.instance_id,e.commitment_id)=(c.instance_id,c.id)
  LEFT JOIN tax.promise_release r ON (r.instance_id,r.commitment_id)=(c.instance_id,c.id)
- WHERE c.instance_id=$1 AND c.id=$2`, s.Instance, id).Scan(&v.ID, &v.Member, &v.Result, &v.Revision, &v.PlannedDate, &v.Recognition, &v.IncomeDate, &v.Status)
+ WHERE c.instance_id=$1 AND c.id=$2`, s.Instance, id).Scan(&v.ID, &v.Member, &v.Result, &v.Revision, &v.PlannedDate, &v.ReleaseResult, &v.Recognition, &v.IncomeDate, &v.Status)
 	if err != nil {
 		return p.Commitment{}, originalError(err)
 	}

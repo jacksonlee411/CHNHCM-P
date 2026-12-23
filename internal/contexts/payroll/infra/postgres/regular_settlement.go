@@ -295,3 +295,130 @@ func (s *Store) checkExecution(ctx context.Context, u *unit, v p.Settlement) err
 	}
 	return taxService.CheckAdoption(ctx, v.ID)
 }
+
+// reviewAfterExit is called for the physical head only, after the reader
+// has proved current access to all originals. A current post, even outside
+// payroll, ends this inquiry before we follow any tax or payment chain.
+func (s *Store) reviewAfterExit(ctx context.Context, u *unit, v, head p.Settlement, person, period, month string) (bool, error) {
+	if v.State != "SEALED" || v.ID != head.ID || v.Candidate != head.Candidate || v.Person != person || v.Period != period || v.Month != month {
+		return false, conflict("工资确认原件已变化，请刷新")
+	}
+	if v.BonusOnly {
+		return false, nil
+	}
+	var candidate, seal, reversed, matches bool
+	var commitment, member, planned, originalID string
+	err := u.tx.QueryRow(ctx, `SELECT c.candidate_id IS NOT NULL,s.result_id IS NOT NULL,
+ EXISTS(SELECT FROM payroll.regular_reversal x WHERE x.instance_id=r.instance_id AND x.original_id=r.id),
+ coalesce((SELECT x.original_id::text FROM payroll.regular_reversal x WHERE x.instance_id=r.instance_id AND x.successor_id=r.id),''),
+ coalesce(c.proposal_id=s.proposal_id AND c.tax_revision::text=$4 AND c.contribution_revision::text=$5
+ AND p.previous_result IS NOT DISTINCT FROM r.previous_result
+ AND p.contribution_revision=c.contribution_revision AND p.person_id=r.person_id AND p.period_id=r.period_id,false),
+ coalesce(s.commitment_id::text,''),coalesce(c.tax_member::text,''),coalesce(to_char(p.planned_date,'YYYY-MM-DD'),'')
+ FROM payroll.sealed_result r
+ LEFT JOIN payroll.regular_candidate c ON (c.instance_id,c.candidate_id)=(r.instance_id,r.candidate_id)
+ LEFT JOIN payroll.regular_seal s ON (s.instance_id,s.result_id)=(r.instance_id,r.id)
+ LEFT JOIN payroll.income_proposal p ON (p.instance_id,p.id,p.revision)=(c.instance_id,c.proposal_id,c.proposal_revision)
+ WHERE r.instance_id=$1 AND r.id=$2 AND r.candidate_id=$3`, s.Instance, v.ID, v.Candidate, v.Tax.Revision, v.Contribution.Revision).
+		Scan(&candidate, &seal, &reversed, &originalID, &matches, &commitment, &member, &planned)
+	if err != nil {
+		return false, err
+	}
+	if reversed {
+		// An offset already exists, so the original can no longer be the head.
+		return false, notRegular()
+	}
+	if originalID != "" {
+		if candidate || seal || originalID != v.Previous {
+			return false, notRegular()
+		}
+		return false, s.checkExitOffset(ctx, u, v)
+	}
+	if !candidate && !seal {
+		// The pre-regular tax port excludes regular revisions. Missing both
+		// links is never in itself proof of an old wage.
+		old, err := s.Tax.Original(ctx, person, month, v.Tax.Revision)
+		if err != nil {
+			return false, err
+		}
+		if old == nil || old.Revision != v.Tax.Revision || old.Person != person || old.Month != month || old.AmountCents != v.Tax.Amount {
+			return false, notRegular()
+		}
+		u.exitLegacy = old
+		return false, nil
+	}
+	if !matches || !candidate || !seal || s.BalancePosts == nil {
+		return false, notRegular()
+	}
+	posts, err := s.BalancePosts.StatutoryPeriods(ctx, person, monthPeriod(month))
+	if err != nil || len(posts) != 0 {
+		return false, err
+	}
+	if s.RegularTax == nil {
+		return false, notRegular()
+	}
+	service, err := s.RegularTax(ctx, u.guard)
+	if err != nil {
+		return false, err
+	}
+	original, err := service.OriginalCommitment(ctx, commitment)
+	if err != nil {
+		return false, err
+	}
+	if original.ID != commitment || original.Result != v.ID || original.Revision != v.Tax.Revision || original.Member != member || original.PlannedDate != planned || original.ReleaseResult != "" || original.Status != "pending" && original.Status != "confirmed" {
+		return false, notRegular()
+	}
+	err = service.CheckAdoption(ctx, v.ID)
+	if tax.IsAdoptionChanged(err) {
+		return true, nil
+	}
+	if err == nil {
+		return false, conflict("原工资与当前任职依据不一致，请核对")
+	}
+	return false, err
+}
+
+// Offsets retain the original tax and contribution revisions. Amounts
+// and trials on the offset can belong to an earlier point in the month.
+func (s *Store) checkExitOffset(ctx context.Context, u *unit, v p.Settlement) error {
+	prior, err := s.previousSettlement(ctx, u, v)
+	if err != nil {
+		return err
+	}
+	if prior.State != "SEALED" || prior.BonusOnly || prior.Tax.Revision != v.Tax.Revision || prior.Contribution.Revision != v.Contribution.Revision ||
+		v.GrossDelta != -prior.GrossDelta || v.NetDelta != -prior.NetDelta {
+		return notRegular()
+	}
+	if s.RegularTax == nil {
+		return notRegular()
+	}
+	var id, member, planned string
+	err = u.tx.QueryRow(ctx, `SELECT s.commitment_id::text,c.tax_member::text,to_char(p.planned_date,'YYYY-MM-DD')
+ FROM payroll.sealed_result r
+ JOIN payroll.regular_seal s ON (s.instance_id,s.result_id)=(r.instance_id,r.id)
+ JOIN payroll.regular_candidate c ON (c.instance_id,c.candidate_id,c.proposal_id)=(r.instance_id,r.candidate_id,s.proposal_id)
+ JOIN payroll.income_proposal p ON (p.instance_id,p.id,p.revision)=(c.instance_id,c.proposal_id,c.proposal_revision)
+ WHERE r.instance_id=$1 AND r.id=$2 AND r.candidate_id=$3 AND c.tax_revision=$4 AND c.contribution_revision=$5
+ AND p.previous_result IS NOT DISTINCT FROM r.previous_result AND p.contribution_revision=c.contribution_revision
+ AND p.person_id=r.person_id AND p.period_id=r.period_id`, s.Instance, prior.ID, prior.Candidate, v.Tax.Revision, v.Contribution.Revision).Scan(&id, &member, &planned)
+	if err == pgx.ErrNoRows {
+		return notRegular()
+	}
+	if err != nil {
+		return err
+	}
+	service, err := s.RegularTax(ctx, u.guard)
+	if err != nil {
+		return err
+	}
+	commitment, err := service.OriginalCommitment(ctx, id)
+	if err != nil {
+		return err
+	}
+	if commitment.ID != id || commitment.Member != member || commitment.Result != prior.ID || commitment.Revision != prior.Tax.Revision ||
+		commitment.PlannedDate != planned || commitment.Status != "released" || commitment.ReleaseResult != v.ID ||
+		commitment.Recognition != "" || commitment.IncomeDate != "" {
+		return notRegular()
+	}
+	return nil
+}

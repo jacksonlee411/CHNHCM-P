@@ -5,7 +5,7 @@ import { useLayoutEffect, useState } from 'react';
 import { Alert, Button, Stack, Typography } from '@mui/material';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import { ObjectDetailField, ObjectDetailSection, ObjectForm, ObjectTextField, recordedTime } from '@chnhcm/ui';
-import { useRead } from '../../shared/useRead';
+import { usePayrollRead } from './regularReads';
 import { SettlementPageFrame, useSettlementLocation, type Operator } from './SettlementForm';
 import { useRegularWorkspace } from './regularReads';
 import { usePriorRequest } from './PriorRequest';
@@ -35,13 +35,13 @@ export function ProposalDesk({ session }: { session: Operator }) {
   const caps = access.data?.capabilities;
   const read = caps?.['payroll.read']?.allowed === true;
   const run = caps?.['payroll.run']?.allowed === true;
-  const desk = useRead(read ? JSON.stringify(scope) : undefined, async () => {
+  const desk = usePayrollRead(read ? JSON.stringify(scope) : undefined, async passive => {
     const v = unwrap(await api.GET('/api/v1/payroll/assignments/{assignmentId}/settlement', {
-      params: { path: { assignmentId }, query: { periodId } },
+      params: { path: { assignmentId }, query: { periodId, passive: passive || undefined } },
     }));
     if (v.month !== month) throw Error('所属月与工资期不一致，请返回工作台重新选择。');
     return v;
-  }, 'fresh');
+  });
   const results = desk.data?.results?.filter(row => row.regular && row.periodId === periodId && row.month === month) ?? [];
   const prior = previous ? results.find(row => row.id === previous) : undefined;
   const stale = !!previous && !!desk.data && !prior;
@@ -59,6 +59,7 @@ export function ProposalDesk({ session }: { session: Operator }) {
     [401, 403, 404].includes(available.status ?? 0);
   const hidden = !!access.error || !!desk.error || !!available.error;
   const invalidate = () => { access.invalidate(); desk.invalidate(); available.invalidate(); };
+  const reread = () => { access.invalidate(); desk.reread(); available.invalidate(); };
   const lookup = usePriorRequest(access.key, invalidate, !!desk.data || denied || hidden);
   const command = useRegularCommand<Models['IncomeProposalCommand']>({
     ...lookup.callbacks, session, domain: 'payroll', completedRequest: saved?.requestId, target: { ...scope, action: 'create', kind: 'proposal' },
@@ -89,7 +90,7 @@ export function ProposalDesk({ session }: { session: Operator }) {
     const failure = error || (desk.data && !mayBrowse ? '当前无法查看已存清单。' : undefined);
     return <SettlementPageFrame title="拟发清单" ready={!!desk.data || !!failure} readError={failure}
       feedback={{ busy: false, notice: '', error: '' }}
-      actions={failure && <Button onClick={invalidate}>重新读取</Button>}>
+      actions={failure && <Button onClick={reread}>重新读取</Button>}>
       <ListedProposals denied={denied || (!!desk.data && !mayBrowse)} ready={mayBrowse} failure={failure} visit={visit} scope={{ ...scope, month }} session={session} />
     </SettlementPageFrame>;
   }
@@ -102,7 +103,7 @@ export function ProposalDesk({ session }: { session: Operator }) {
   return <SettlementPageFrame title="拟发清单" ready={!!desk.data || !!error} dirty={dirty}
     discard={() => change(blank)} pending={locked} feedback={{ busy: command.busy, notice: '', error: '' }}
     readError={error} actions={<>
-      {error && <Button onClick={invalidate}>重新读取</Button>}
+      {error && <Button onClick={reread}>重新读取</Button>}
       {mayBrowse && !locked && <Button component={Link} to={location.pathname + location.search + '&list=1'}
         state={{ fromPayroll: true, returnLabel: '返回拟发清单' }}>查已存清单</Button>}
       {eligible && valid && !locked && <Button variant="contained" type="submit" form="proposal" disabled={!orderOk}>建立拟发清单</Button>}

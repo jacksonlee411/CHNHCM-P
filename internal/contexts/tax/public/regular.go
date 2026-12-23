@@ -48,14 +48,16 @@ type CommitRequest struct {
 	Transfers                        []NetTransfer
 }
 type Commitment struct {
-	ID          string `json:"commitmentId"`
-	Member      string `json:"memberId"`
-	Result      string `json:"resultId"`
-	Revision    string `json:"revision"`
-	Status      string `json:"status"`
-	PlannedDate string `json:"plannedPaymentDate"`
-	Recognition string `json:"recognitionId,omitempty"`
-	IncomeDate  string `json:"incomeDate,omitempty"`
+	// ReleaseResult is checked only by the wage domain for the matching reversal.
+	ReleaseResult string `json:"-"`
+	ID            string `json:"commitmentId"`
+	Member        string `json:"memberId"`
+	Result        string `json:"resultId"`
+	Revision      string `json:"revision"`
+	Status        string `json:"status"`
+	PlannedDate   string `json:"plannedPaymentDate"`
+	Recognition   string `json:"recognitionId,omitempty"`
+	IncomeDate    string `json:"incomeDate,omitempty"`
 }
 type RecognitionRequest struct {
 	Member   string `json:"memberId"`

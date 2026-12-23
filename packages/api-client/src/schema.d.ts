@@ -39153,6 +39153,8 @@ export interface operations {
                 payerId?: string;
                 proposalId?: string;
                 proposalRevision?: string;
+                /** @description 仅 trial、additional、proposal、assessment 支持被动重核，不延长会话。 */
+                passive?: boolean;
             };
             header?: never;
             path?: never;
@@ -40605,6 +40607,8 @@ export interface operations {
         parameters: {
             query: {
                 revision: string;
+                /** @description 被动核对原件，不延长会话。 */
+                passive?: boolean;
             };
             header?: never;
             path: {
@@ -41079,6 +41083,8 @@ export interface operations {
         parameters: {
             query: {
                 periodId: string;
+                /** @description 被动核对原件，不延长会话。 */
+                passive?: boolean;
             };
             header?: never;
             path: {

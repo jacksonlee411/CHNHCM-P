@@ -53,7 +53,12 @@ func (api *API) settlementRoutes(mux *http.ServeMux) {
 	})
 	const path = "/api/v1/payroll/assignments/{assignmentId}/settlement"
 	mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
-		v, e := api.Runtime.Payroll.SettlementView(r.Context(), credentials(r), r.PathValue("assignmentId"), r.URL.Query().Get("periodId"))
+		q, e := regularQuery(r, "periodId passive")
+		if e != nil {
+			writeError(w, e)
+			return
+		}
+		v, e := api.Runtime.Payroll.SettlementView(r.Context(), credentials(r), r.PathValue("assignmentId"), q.Get("periodId"), q.Get("passive") == "true")
 		respond(w, 200, v, e)
 	})
 	for _, action := range []string{"prepare", "confirm", "cancel"} {

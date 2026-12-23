@@ -17,6 +17,15 @@ import (
 	"time"
 )
 
+// Only a verified original on this transaction's unfiltered head
+// can be reused. The access decision is still made for each projection.
+func (s *Store) legacyTaxOriginal(ctx context.Context, u *unit, person, month, revision string) (*tax.Assessment, error) {
+	if old := u.exitLegacy; old != nil && old.Person == person && old.Month == month && old.Revision == revision {
+		return old, nil
+	}
+	return s.Tax.Original(ctx, person, month, revision)
+}
+
 // Older snapshots identify both original revisions but omit their confirmation times.
 func (s *Store) statutoryTimes(ctx context.Context, u *unit, v *p.Settlement) error {
 	link, err := s.regularLink(ctx, u, v.Candidate)
@@ -27,7 +36,7 @@ func (s *Store) statutoryTimes(ctx context.Context, u *unit, v *p.Settlement) er
 		return nil
 	}
 	if v.Tax.RecordedAt == "" {
-		original, err := s.Tax.Original(ctx, v.Person, v.Month, v.Tax.Revision)
+		original, err := s.legacyTaxOriginal(ctx, u, v.Person, v.Month, v.Tax.Revision)
 		if err != nil {
 			return err
 		}
@@ -229,11 +238,11 @@ func (s *Store) precedingSlip(ctx context.Context, u *unit, v p.Settlement, issu
 	return id, nil
 }
 
-func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, period string) (out p.SettlementView, err error) {
+func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, period string, passive bool) (out p.SettlementView, err error) {
 	if !f.ValidID(period) {
 		return out, invalid("请选择工资期")
 	}
-	err = s.within(ctx, cred, "read", func(ctx context.Context, u *unit) error {
+	err = s.withSession(ctx, cred, "read", passive, func(ctx context.Context, u *unit) error {
 		term, rights, e := s.assignmentRights(ctx, u, id, false)
 		if e != nil {
 			return e
@@ -475,6 +484,12 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 				if !visible || out.NeedsReview {
 					row.result.CanPublish = false
 					out.CanPublish = false
+				}
+			}
+			if !visible && i == 0 {
+				out.NeedsReview, e = s.reviewAfterExit(ctx, u, row.result, head, term.Person, period, out.Month)
+				if e != nil {
+					return e
 				}
 			}
 			if e = s.statutoryTimes(ctx, u, &row.result); e != nil {

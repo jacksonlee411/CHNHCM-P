@@ -158,7 +158,7 @@ func TestPayrollOriginalConsumers139(t *testing.T) {
 		probe := &consumerProbe{BasePayAuthorizer: orig, target: x.id}
 		store.PayAccess = probe
 		defer func() { store.PayAccess = orig }()
-		v, e := store.SettlementView(x.f.ctx, cred, x.id, period)
+		v, e := store.SettlementView(x.f.ctx, cred, x.id, period, false)
 		must(t, e)
 		n := probe.visits
 		body := m.clerk.call("GET", desk, nil, "", 200)
@@ -287,7 +287,7 @@ func (x *payrollCase) checkConsumerFaults(t *testing.T, m *queryManager, cred f.
 		t.Run(fmt.Sprintf("late-denial-%d", idx), func(t *testing.T) {
 			pr := replace(t)
 			pr.denyAt = idx
-			v, e := store.SettlementView(x.f.ctx, cred, x.id, period)
+			v, e := store.SettlementView(x.f.ctx, cred, x.id, period, false)
 			must(t, e)
 			pr.visits = 0
 			status, body, e := m.clerk.response("GET", desk, nil, "")
@@ -519,7 +519,7 @@ func (x *payrollCase) checkConsumerFaults(t *testing.T, m *queryManager, cred f.
 			must(t, readErr)
 			failure(t, body, e, status, tc.want)
 			pr.failAt, pr.visits = n, 0
-			d, e := store.SettlementView(x.f.ctx, cred, x.id, period)
+			d, e := store.SettlementView(x.f.ctx, cred, x.id, period, false)
 			if !reflect.DeepEqual(d, p.SettlementView{}) || pr.visits != n {
 				t.Fatal("partial desk", pr.visits)
 			}

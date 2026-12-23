@@ -13,6 +13,7 @@ import (
 )
 
 type bonusTrace327 struct {
+	touches                                                                    atomic.Int64
 	taxHead                                                                    atomic.Int64
 	whole, allowance, byAssignment, byRoster, withdrawals, allowPost, allowAll atomic.Int64
 	baseQuery, allowanceQuery, grantQuery                                      atomic.Pointer[pgx.TraceQueryStartData]
@@ -38,6 +39,7 @@ type bonusStart327 struct {
 }
 
 func (tr *bonusTrace327) begin() bonusStart327 {
+	tr.touches.Store(0)
 	tr.feed.Store(nil)
 	tr.baseQuery.Store(nil)
 	tr.grantQuery.Store(nil)
@@ -71,6 +73,9 @@ func (tr *bonusTrace327) begin() bonusStart327 {
 }
 
 func (tr *bonusTrace327) TraceQueryStart(ctx context.Context, c *pgx.Conn, q pgx.TraceQueryStartData) context.Context {
+	if strings.Contains(q.SQL, "UPDATE access.session SET last_seen_at=") {
+		tr.touches.Add(1)
+	}
 	if tr.observeSQL(q.SQL, q.Args) {
 		ctx = context.WithValue(ctx, rosterFeed327{}, true)
 	}

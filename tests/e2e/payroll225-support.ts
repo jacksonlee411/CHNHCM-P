@@ -157,6 +157,10 @@ export async function payrollMenu(page: Page, label: string) {
     await page.getByRole('button', { name: section, exact: true }).click();
   }
   if (label === '工资工作台' && new URL(page.url()).pathname !== '/payroll/workbench') {
+    // Keep focus on the selected item while the native zoom drawer expands.
+    await expect(target).toBeVisible();
+    await target.focus();
+    await expect(target).toBeFocused();
     const [request] = await Promise.all([
       page.waitForRequest(request => {
         const url = new URL(request.url());
@@ -164,7 +168,7 @@ export async function payrollMenu(page: Page, label: string) {
           && request.method() === 'GET' && url.pathname === '/api/v1/payroll/workbench'
           && !url.searchParams.has('assignment') && url.searchParams.get('passive') !== 'true';
       }, { timeout: 30_000 }),
-      target.click(),
+      target.press('Enter'),
     ]);
     expect((await request.response())?.status()).toBe(200);
   } else {

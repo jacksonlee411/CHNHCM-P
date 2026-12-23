@@ -1280,6 +1280,157 @@ for (const width of [1440, 1280]) {
   });
 }
 
+// A confirmed result must be discoverable without a second write.
+// Recheck the original action separately from authorization to read wages.
+async function checkProposalRights327(page: Page, manager: Page, s: Awaited<ReturnType<typeof regular045>>,
+  e: Evidence, path: string) {
+  const grant = s.grants.payroll.find(g => g.actions.includes('payroll.run') && g.targetId === s.assignmentId)!;
+  expect(grant.actions).toEqual(['payroll.run']);
+  const issue = async (body: object) => {
+    const r = await request(manager, 'POST', '/api/v1/access/commands', {
+      ...body, instanceId: s.instanceId, requestId: randomUUID(), subject: grant.subject,
+    });
+    expect(r.status, r.body.message).toBe(200);
+    return r.body.target as string;
+  };
+  const db = database();
+  const activity = () => db("SELECT string_agg(last_seen_at::text, ',' ORDER BY created_at) FROM access.session " +
+    "WHERE revoked_at IS NULL AND instance_id='" + s.instanceId + "' AND principal_id='" + grant.subject + "'");
+  const receipt = () => page.waitForResponse(r => r.url().endsWith('/command-receipts/' + e['建立拟发清单']));
+  const record = page.locator('[data-forecast-area]').filter({ hasText: e.proposal });
+  const forecast = button(page, '查找本清单的累计预测');
+  await expect(record).toBeVisible();
+  await expect(forecast).toBeEnabled();
+  const pulls: string[] = [];
+  let submissions = 0;
+  const watch = (req: Request) => {
+    const u = new URL(req.url());
+    if (req.method() === 'POST' && u.pathname === '/api/v1/' + path) submissions++;
+    if (req.method() === 'GET' && u.pathname.endsWith('/income-proposals/' + e.proposal))
+      pulls.push(u.searchParams.get('passive') || '');
+  };
+  page.on('request', watch);
+  try {
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await expect(record).toHaveCount(0);
+    await issue({ operation: 'grant.revoke', id: grant.grant, revision: 1 });
+    try {
+      const [denied] = await Promise.all([receipt(), page.evaluate(() => window.dispatchEvent(new Event('focus')))]);
+      expect(denied.status()).toBe(404);
+      await expect(button(page, '重读原件')).toBeEnabled();
+      await expect(record).toHaveCount(0);
+      await expect(forecast).toHaveCount(0);
+      expect(pulls).toEqual([]);
+    } finally {
+      grant.grant = await issue({ operation: 'grant.issue', source: 'duty', ...grant.binding });
+    }
+    const before = activity();
+    expect(before.length).toBeGreaterThan(0);
+    const [allowed] = await Promise.all([receipt(), button(page, '重读原件').press('Enter')]);
+    expect(allowed.status()).toBe(200);
+    await expect(record).toBeVisible();
+    await expect(forecast).toBeEnabled();
+    expect(pulls).toEqual(['true']);
+    expect(submissions).toBe(0);
+    expect(activity() === before).toBe(true);
+    console.log('327 单撤原岗核算权，拟发回执 404、原件和预测隐藏，复权查回原号，无重发无续期');
+  } finally {
+    page.off('request', watch);
+  }
+}
+
+async function lostConfirmation327(page: Page, manager: Page, s: Awaited<ReturnType<typeof regular045>>,
+  e: Evidence, path: string) {
+  const post = '/api/v1/' + path;
+  const action = '确认封存';
+  const db = database();
+  const [seal] = s.grants.payroll.filter(g => g.actions.includes('payroll.seal'));
+  expect(seal.actions).toEqual(['payroll.seal']);
+  const activity = () => db("SELECT string_agg(last_seen_at::text, ',' ORDER BY created_at) FROM access.session " +
+    "WHERE revoked_at IS NULL AND instance_id='" + s.instanceId + "' AND principal_id='" + seal.subject + "'");
+  const command = async (body: object) => {
+    const response = await request(manager, 'POST', '/api/v1/access/commands',
+      { ...body, instanceId: s.instanceId, requestId: randomUUID(), subject: seal.subject });
+    expect(response.status, response.body.message).toBe(200);
+    return response.body.target as string;
+  };
+  let writes = 0, key = '', after = '';
+  const proposal: string[] = [], desk: string[] = [], receipts: string[] = [],timeline:string[]=[];
+  const see = (req: Request) => {
+    const u = new URL(req.url());
+    if (req.method()==='POST' && u.pathname===post) writes++;
+    if (!key || req.method()!=='GET') return;
+    if (u.pathname.endsWith('/command-receipts/'+key)) { receipts.push(key); timeline.push('回执'); }
+    if (u.pathname.endsWith('/income-proposals/'+e.proposal)) {proposal.push(u.searchParams.get('passive') || '');timeline.push('拟发');}
+    if (u.pathname.endsWith('/settlement')) {desk.push(u.searchParams.get('passive') || '');timeline.push('工资');}
+  };
+  const arrived = Promise.withResolvers<{sent: Record<string,string>; result: {id: string}}>();
+  const lose = async (route: Route) => {
+    try {
+      const req = route.request();
+      key = req.headers()['idempotency-key'];
+      const real = await route.fetch({ maxRedirects: 0 });
+      expect(real.status()).toBe(200);
+      const result = await real.json();
+      expect(result).toMatchObject({candidateId:e.candidate, state:'SEALED',personId:s.personId});
+      after = activity();
+      expect(after.length).toBeGreaterThan(0);
+      await route.abort('failed');
+      arrived.resolve({ sent:req.postDataJSON(),result });
+    } catch (error) {
+      arrived.reject(error);
+      await route.abort('failed').catch(()=>{});
+    }
+  };
+  const match = (url: URL) => url.pathname === post;
+  page.on('request',see);
+  await page.route(match,lose);
+  try {
+    await button(page,action).press('Enter');
+    const value = await arrived.promise;
+    e[action]=key;
+    const saved = page.getByText('已确认封存 · '+value.result.id);
+    await expect(saved).toBeVisible();
+    expect(writes).toBe(1);
+    // The receipt lookup verifies the proposal exactly once. During
+    // refresh the old desk is withdrawn. Remounting SavedWage with the
+    // new desk must recheck the same action before displaying the link.
+    console.log('327 常规确认失答请求顺序',timeline.join('/'));
+    expect(timeline).toEqual(['回执','拟发','工资','回执','工资']);
+    expect(receipts).toEqual([key,key]);
+    expect(proposal).toEqual(['true']);
+    expect(desk).toEqual(['true','true']);
+    expect(activity()===after).toBe(true);
+    console.log('327 常规确认失答，提交、查回、拟发、被动工资单，活动未变',writes,receipts.length,proposal.length,desk.length);
+    const receipt = () => page.waitForResponse(r=>r.url().endsWith('/command-receipts/'+key));
+    await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
+    await expect(saved).toHaveCount(0);
+    await command({operation:'grant.revoke',id:seal.grant,revision:1});
+    try {
+      const [denied] = await Promise.all([receipt(),page.evaluate(()=>window.dispatchEvent(new Event('focus')))]);
+      expect(denied.status()).toBe(404);
+      await expect(button(page,'重读原件')).toBeEnabled();
+      await expect(saved).toHaveCount(0);
+      await expect(link(page,'查看工资原件')).toHaveCount(0);
+    } finally {
+      seal.grant = await command({ operation:'grant.issue', source:'duty', ...seal.binding });
+    }
+    // Shell focus can issue its own, unrelated active reads. Isolate
+    // the explicit receipt retry from that navigation.
+    const beforeRecheck = activity();
+    const [visible] = await Promise.all([receipt(),button(page,'重读原件').press('Enter')]);
+    expect(visible.status()).toBe(200);
+    await expect(saved).toBeVisible();
+    expect(writes).toBe(1);
+    expect(activity()===beforeRecheck).toBe(true);
+    console.log('327 同页单撤封存权查不到，恢复重读原号，无重发、无续期',receipts.length);
+    return value;
+  } finally {
+    page.off('request',see);
+    await page.unroute(match,lose);
+  }
+}
+
 async function twoMonths327(page: Page, manager: Page, info: TestInfo, width: number) {
   page.setDefaultTimeout(35_000);
   manager.setDefaultTimeout(35_000);
@@ -1296,6 +1447,13 @@ async function twoMonths327(page: Page, manager: Page, info: TestInfo, width: nu
     const extra = sample === 'R08A';
     if (extra) page.on('response', r => {
       const url = new URL(r.url());
+      if (url.pathname.endsWith('/settlement') && r.request().method() === 'GET' && r.status() === 503) {
+        void r.json().then(body => {
+          const timing = r.request().timing();
+          const code = String(body?.code ?? body?.error?.code ?? '');
+          console.log('327 八月候选未取到', /^[A-Za-z0-9_]{1,60}$/.test(code) ? code : '未给码', timing.responseStart, timing.responseEnd);
+        }).catch(() => console.log('327 未取得错误码'));
+      }
       if (url.pathname.startsWith('/api/v1/') && (r.request().method() === 'POST' || url.pathname.endsWith('/settlement')))
         console.log('327 八月追加', r.request().method(), url.pathname.split('/').pop(), r.status());
     });
@@ -1370,6 +1528,7 @@ async function twoMonths327(page: Page, manager: Page, info: TestInfo, width: nu
     await expect(field('清单号')).toHaveText(e.proposal);
     await expect(field('应发')).toHaveText(extra ? '2,000.00 元' : '20,000.00 元');
     await expect(field('个人拟扣')).toHaveText(extra ? '0.00 元' : '1,550.00 元');
+    if (index === 0) await checkProposalRights327(page, manager, s, e, base + '/income-proposals');
     await use045(page, s.logins.tax);
     await regularMenu045(page, '个税扣缴', '税务评估');
     await page.getByLabel(/^业务日期/).fill(day);
@@ -1402,7 +1561,8 @@ async function twoMonths327(page: Page, manager: Page, info: TestInfo, width: nu
     await expect(page.getByText('已保存候选 · ' + e.candidate)).toBeVisible();
     await link(page, '查看工资原件').press('Enter');
     await expect(page).toHaveURL(u => u.searchParams.get('candidate') === e.candidate);
-    const sealed = await post('确认封存', base + '/settlement/confirm');
+    const sealed = index ? await post('确认封存', base + '/settlement/confirm')
+      : await lostConfirmation327(page, manager, s, e, base + '/settlement/confirm');
     expect(sealed.sent.candidateId).toBe(e.candidate);
     e.result = sealed.result.id;
     await expect(page.getByText('已确认封存 · ' + e.result)).toBeVisible();

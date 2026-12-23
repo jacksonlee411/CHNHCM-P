@@ -39,6 +39,8 @@ func queryClass326(sql string) string {
 		return "group"
 	case strings.Contains(sql, "enterprise_id::text FROM organization.enterprise WHERE instance_id"):
 		return "enterprise"
+	case strings.HasPrefix(sql, "SELECT department_id::text, head_source_id::text") && strings.Contains(sql, "department_id BETWEEN $2 AND $2 ORDER BY hp.department_id FOR SHARE"):
+		return "departmentHead"
 	case strings.Contains(sql, "coalesce(d.q_parent::text"):
 		return "department"
 	case strings.Contains(sql, "staffing.job_published_head"):
@@ -413,5 +415,51 @@ func TestPayrollRecoverExpiry326(t *testing.T) {
 	must(t, reply.err)
 	if reply.status != 403 || reply.body["code"] != "ACCESS_DENIED" || len(reply.body) != 2 || !maps.Equal(x.ledger(""), before) {
 		t.Fatal("应先报核算权已到期，不返回任职资料也不写工资", reply.status, reply.body["code"])
+	}
+}
+
+// An expired temporary duty is not a successful passive read. Use the
+// actual payroll configuration lock and the stored grant's database clock.
+func (x *payrollCase) checkProposalDeadline327(m *managementFixture, enterprise, original string) {
+	t, db := x.t, x.f
+	t.Helper()
+	pass := f.NewID()
+	account := m.create("read-grant327", x.sample.bu, pass)
+	clerk := m.login("read-grant327", pass)
+	r := &queryManager{managementFixture: m, account: account, clerk: clerk, enterprise: enterprise, owner: x.sample.bu}
+	for _, action := range []string{"employment", "basepay.history"} {
+		r.grant(r.role(action, "enterprise", enterprise), x.id, "duty", nil)
+	}
+	role := r.payrollRole("临时拟发查阅", "payroll.read")
+	grant := r.groupDuty(role, nil, x.group)
+	clerk.call("GET", original, nil, "", 200)
+	r.revoke(grant)
+	for _, suffix := range []string{"", "&passive=true"} {
+		func() {
+			ctx := db.ctx
+			var end time.Time
+			must(t, db.admin.QueryRow(ctx, "SELECT clock_timestamp()+interval '5 seconds'").Scan(&end))
+			short := r.groupDuty(role, &end, x.group)
+			before := sessionTimes326(clerk)
+			blocker, e := db.runtime.Pool.Begin(ctx)
+			must(t, e)
+			defer blocker.Rollback(ctx)
+			_, e = blocker.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", "payroll/config/"+db.instance)
+			must(t, e)
+			done := make(chan jointReply, 1)
+			go func() {
+				code, body, err := clerk.response("GET", original+suffix, nil, "")
+				done <- jointReply{code, body, err}
+			}()
+			payBlocked321(x, blocker.Conn().PgConn().PID())
+			waitForStoredGrantExpiry(t, db, blocker, short)
+			must(t, blocker.Commit(ctx))
+			v := <-done
+			must(t, v.err)
+			if v.status != 403 || v.body["code"] != "ACCESS_DENIED" || len(v.body) != 2 || before != sessionTimes326(clerk) {
+				t.Fatal("拟发查阅等锁越过截止仍有内容或活动", v.status, v.body["code"])
+			}
+			t.Log("拟发查阅等待真实业务锁越过截止，无内容和续期", suffix, v.status)
+		}()
 	}
 }

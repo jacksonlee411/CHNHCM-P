@@ -630,7 +630,8 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 	var forecastGrant, forecastSubject string
 	var forecaster *browser
 	var calendar planBody
-	var prior, julyOriginal string
+	var prior, julyOriginal, julyPeriod, augustPeriod string
+	var pendingCost327 func()
 	var total int64
 	cases := []struct {
 		name, paid                                string
@@ -647,7 +648,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 	revPass := id()
 	manager.account = m.create("payroll-reversal"+suffix, x.sample.bu, revPass)
 	reverseClerk := m.login("payroll-reversal"+suffix, revPass)
-	var exitGrant, employmentRead string
+	var exitGrant, sideExitGrant, employmentRead, exitReadRole, exitReadGrant string
 	var exitRole a.Definition
 	for _, purpose := range []string{"employment", "basepay.history"} {
 		r := manager.role(purpose, "enterprise", enterprise)
@@ -658,6 +659,8 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			}
 			if purpose == "basepay.history" && post == x.id {
 				exitGrant, exitRole = issued, r
+			} else if purpose == "basepay.history" && len(posts) == 2 {
+				sideExitGrant = issued
 			}
 		}
 	}
@@ -665,6 +668,9 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 		role := manager.payrollRole("独立反向 "+action, action)
 		scope := &a.PayrollScope{Payer: a.ScopeValue{ID: entity}, Definition: a.ScopeValue{ID: x.group["definitionId"].(string)}, Groups: []a.ScopeValue{{ID: x.group["id"].(string)}}}
 		issued := manager.cmd(manager.root, a.ManagementCommand{Operation: "grant.issue", Subject: manager.account, Role: role, ConfigID: role, Source: "duty", Attribution: scope}, 200)
+		if action == "payroll.read" {
+			exitReadRole, exitReadGrant = role, issued["target"].(string)
+		}
 		if nextEmployer && action == "payroll.accumulator.read" {
 			// Compare the actual T2 assignments of duty, without submitting
 			// wage, contribution or withholding originals to the manager.
@@ -1463,7 +1469,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 				t.Fatal("missing authorized input")
 			}
 			firstRevoke(m, x.b.subject, inputRead)
-			projected, err := store.OriginalProposal(db.ctx, cred, x.id, proposal.ID, proposal.Revision)
+			projected, err := store.OriginalProposal(db.ctx, cred, x.id, proposal.ID, proposal.Revision, false)
 			must(t, err)
 			replay, err := propose()
 			must(t, err)
@@ -1531,6 +1537,22 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 		var firstTaxHTTP tax.AssessmentRef
 		httpRegular(clerk, taxPath, evalKey, payloadTax, &firstTaxHTTP, 200)
 		must(t, evaluate())
+		if single && !lockProbe && n == 0 {
+			original := "assignments/" + x.id + "/income-proposals/" + proposal.ID + "?revision=" + proposal.Revision
+			paths := []string{original, "choices?purpose=trial&" + query, "choices?purpose=additional&" + query,
+				"choices?purpose=proposal&" + query, "choices?purpose=assessment&" + query + "&proposalId=" + proposal.ID + "&proposalRevision=" + proposal.Revision}
+			for _, path := range paths {
+				before := sessionTimes326(x.b)
+				active := httpRegular(x.b, "payroll/"+path, "", nil, nil, 200)
+				after := sessionTimes326(x.b)
+				passive := httpRegular(x.b, "payroll/"+path+"&passive=true", "", nil, nil, 200)
+				if before == after || after != sessionTimes326(x.b) || !bytes.Equal(active, passive) {
+					t.Fatal("原拟发及选项重核活动或内容不符", path, before == after, after == sessionTimes326(x.b))
+				}
+			}
+			t.Log("原拟发、试算、追加、拟发和评估选项，主动续期、被动不续、同内容", len(paths))
+			x.checkProposalDeadline327(m, enterprise, payrollAPI+"/"+original)
+		}
 		if ref != firstTaxHTTP {
 			t.Fatal("different assessment after first HTTP command")
 		}
@@ -1784,7 +1806,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 		candidateQuery := func() string { return scopeQuery + "&candidateId=" + candidate.ID }
 		forecastAllowed := func(who *browser, want bool) {
 			t.Helper()
-			desk, err := store.SettlementView(db.ctx, credentials(who), x.id, period)
+			desk, err := store.SettlementView(db.ctx, credentials(who), x.id, period, false)
 			must(t, err)
 			for _, item := range desk.Candidates {
 				if item.ID == candidate.ID && item.Regular != nil {
@@ -1831,7 +1853,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 					}
 					db.exec(probe)
 					defer db.exec(definition)
-					view, err := store.SettlementView(db.ctx, cred, x.id, period)
+					view, err := store.SettlementView(db.ctx, cred, x.id, period, false)
 					var fault *f.Fault
 					if !errors.As(err, &fault) || fault.Status != 503 || !reflect.DeepEqual(view, p.SettlementView{}) {
 						t.Fatal("partial desk on missing use", err)
@@ -1999,7 +2021,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 								t.Fatal("unverified forecast response", opening, string(raw))
 							}
 						}
-						desk, err := store.SettlementView(db.ctx, credentials(forecaster), x.id, period)
+						desk, err := store.SettlementView(db.ctx, credentials(forecaster), x.id, period, false)
 						readFailure(desk, p.SettlementView{}, err)
 						result := forecaster.call("GET", payrollAPI+"/assignments/"+x.id+"/settlement?periodId="+period, nil, "", 503)
 						raw, err := json.Marshal(result)
@@ -2261,7 +2283,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 					}
 				}
 				if cause != nil {
-					desk, err := store.SettlementView(db.ctx, credentials(forecaster), x.id, period)
+					desk, err := store.SettlementView(db.ctx, credentials(forecaster), x.id, period, false)
 					if !errors.Is(err, cause) || !reflect.DeepEqual(desk, p.SettlementView{}) {
 						t.Fatal("failed roster returned a partial settlement", err, desk)
 					}
@@ -2397,14 +2419,14 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			if _, err := store.SettlementAction(db.ctx, balanceUser, side.id, "cancel", id(), cmd); err == nil {
 				t.Fatal("cancel on different post")
 			}
-			other, err := store.SettlementView(db.ctx, balanceUser, side.id, period)
+			other, err := store.SettlementView(db.ctx, balanceUser, side.id, period, false)
 			must(t, err)
 			if slices.ContainsFunc(other.Candidates, func(row p.Settlement) bool { return row.ID == candidate.ID && (row.CanConfirm || row.CanCancel) }) {
 				t.Fatal("candidate on wrong post")
 			}
 			canConfirm := func(allowed, cancel bool) {
 				t.Helper()
-				view, err := store.SettlementView(db.ctx, balanceUser, x.id, period)
+				view, err := store.SettlementView(db.ctx, balanceUser, x.id, period, false)
 				must(t, err)
 				if !slices.ContainsFunc(view.Candidates, func(row p.Settlement) bool {
 					return row.ID == candidate.ID && row.CanConfirm == allowed && row.CanCancel == cancel
@@ -2505,7 +2527,9 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 					t.Fatal("失败仍交付结果")
 				}
 				return err
-			}, pgx.Identifier{"payroll", "sealed_result"}, pgx.Identifier{"tax", "promise"}, pgx.Identifier{"contribution", "deduction"}, pgx.Identifier{"payroll", "balance_entry"}, pgx.Identifier{"payroll", "settlement_outbox"}, pgx.Identifier{"tax", "settlement_outbox"}, pgx.Identifier{"contribution", "settlement_outbox"}, pgx.Identifier{"payroll", "settlement_receipt"})
+			}, pgx.Identifier{"payroll", "sealed_result"}, pgx.Identifier{"payroll", "seal_original"}, pgx.Identifier{"payroll", "regular_seal"}, pgx.Identifier{"payroll", "regular_allocation"}, pgx.Identifier{"payroll", "payable"},
+				pgx.Identifier{"tax", "commitment"}, pgx.Identifier{"tax", "promise"}, pgx.Identifier{"tax", "promise_payee"}, pgx.Identifier{"contribution", "regular_adoption"}, pgx.Identifier{"contribution", "collection"}, pgx.Identifier{"contribution", "adoption_line"},
+				pgx.Identifier{"contribution", "deduction"}, pgx.Identifier{"payroll", "balance_batch"}, pgx.Identifier{"payroll", "balance_entry"}, pgx.Identifier{"payroll", "settlement_outbox"}, pgx.Identifier{"tax", "settlement_outbox"}, pgx.Identifier{"contribution", "settlement_outbox"}, pgx.Identifier{"payroll", "settlement_receipt"})
 		}
 		if n == 0 {
 			db.exec("CREATE TRIGGER inject_failure BEFORE INSERT ON payroll.settlement_outbox FOR EACH ROW EXECUTE FUNCTION payroll.immutable_fact()")
@@ -2730,7 +2754,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			if db.scalar("SELECT count(*) FROM payroll.income_proposal WHERE id=$1 AND authority_id=$2", proposal.ID, entity) != 1 || v.Tax.Authority != "" || v.Tax.Amount != 40350 || v.Contribution.Amount != 155000 || v.NetDelta != 1804650 {
 				t.Fatal("payer changed tax authority or amount", v.Tax, v.Contribution, v.NetDelta)
 			}
-			original, e := store.SettlementView(db.ctx, cred, x.id, period)
+			original, e := store.SettlementView(db.ctx, cred, x.id, period, false)
 			must(t, e)
 			if original.NeedsReview || len(original.Results) == 0 || original.Results[0].ID != v.ID {
 				t.Fatal("unchanged payers", original)
@@ -2750,7 +2774,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 				}
 				return nil
 			}))
-			desk, e := store.SettlementView(db.ctx, cred, x.id, period)
+			desk, e := store.SettlementView(db.ctx, cred, x.id, period, false)
 			must(t, e)
 			if !desk.NeedsReview || desk.CanPublish || len(desk.Results) == 0 || desk.Results[0].ID != v.ID || desk.Results[0].CanPublish {
 				t.Fatal("P2 review", desk)
@@ -2806,6 +2830,8 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 				t.Log("payer net after replay", pair.payer, v.ID, offset.ID, net, delta, net+delta)
 			}
 			t.Log("reverse after payer change", reverseKey, offset.ID)
+			x.reassignExit327(primaryMembership, month, period)
+			checkExitHistory327(t, db.ctx, store, balanceUser, x.id, period, offset.ID, true)
 			return
 		}
 		if sample == jointStandard {
@@ -2835,7 +2861,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			x.b.call("POST", "/api/v1/payment/results/"+v.ID, planBody{"action": "prepare"}, id(), 409)
 			x.b.call("POST", "/api/v1/payment/results/"+offset.ID, planBody{"action": "prepare"}, id(), 409)
 			checkReceipt(reverseClerk, reverseKey, "reverse", "result", offset.ID, offset.ID)
-			view, err := store.SettlementView(db.ctx, cred, x.id, period)
+			view, err := store.SettlementView(db.ctx, cred, x.id, period, false)
 			must(t, err)
 			for _, rows := range [][]p.Settlement{view.Candidates, view.Results} {
 				if !slices.ContainsFunc(rows, func(row p.Settlement) bool {
@@ -3031,7 +3057,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			if counts() != before {
 				t.Fatal("preview or denied recognition posted")
 			}
-			x.failInserts326(recognize, pgx.Identifier{"tax", "ledger_entry"}, pgx.Identifier{"tax", "command_receipt"})
+			x.failInserts326(recognize, pgx.Identifier{"tax", "ledger_entry"}, pgx.Identifier{"tax", "payment_use"}, pgx.Identifier{"tax", "command_receipt"})
 			otherKey := id()
 			var another tax.Commitment
 			var firstErr, secondErr error
@@ -3153,7 +3179,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 						}
 					}
 				}
-				view, e := store.SettlementView(db.ctx, cred, x.id, period)
+				view, e := store.SettlementView(db.ctx, cred, x.id, period, false)
 				var busy *f.Fault
 				if !errors.As(e, &busy) || busy.Code != "M10_INCOME_BUSY" || !reflect.DeepEqual(view, p.SettlementView{}) {
 					t.Fatal("busy settlement must not show amounts or review status", e, view)
@@ -3208,7 +3234,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			checkAdoptedOriginals(t, with, ledger.Ledger, promise)
 			x.checkMonthlyFailures(social, with, httpRegular, clerk, period, ledger.Ledger, chooser, promise, anchor, reqIncome)
 			history()
-			desk, e := store.SettlementView(db.ctx, cred, x.id, period)
+			desk, e := store.SettlementView(db.ctx, cred, x.id, period, false)
 			must(t, e)
 			if desk.NeedsReview || len(desk.Results) == 0 || desk.Results[0].ID != v.ID || desk.Results[0].NetDelta != tc.net {
 				t.Fatal("settlement retry", desk)
@@ -3241,27 +3267,60 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 		if i != 2 {
 			x.b.call("POST", costPath, planBody{"action": "open", "postingMonth": month}, id(), 200)
 		}
-		journal := x.b.call("POST", costPath, planBody{"action": "prepare", "postingMonth": month}, costKey, 200)
-		var cost, unit float64
-		for _, raw := range journal["entries"].([]any) {
-			row := raw.(planBody)
-			if row["item"] == "EMPLOYER_CONTRIBUTION" {
-				unit += row["deltaCents"].(float64)
+		// T1 posts August before the supplement. The two actual transfer
+		// series also cover an unstarted and an unacknowledged journal.
+		wholeMonth := nextEmployer && transfer.sponsor == ""
+		awaitingReceipt := nextEmployer && transfer.sponsor != ""
+		var journal planBody
+		if i == 2 && awaitingReceipt {
+			if pendingCost327 == nil {
+				t.Fatal("缺原制证记录")
+			}
+			x.checkCostWait327(costPath, month, costKey)
+			pendingCost327()
+		}
+		if !wholeMonth || i != 1 {
+			wantCost, wantUnit := tc.gross, tc.unit
+			if wholeMonth && i == 2 {
+				wantCost, wantUnit = 2200000, 675400
+			}
+			journal = x.b.call("POST", costPath, planBody{"action": "prepare", "postingMonth": month}, costKey, 200)
+			var cost, unit float64
+			for _, raw := range journal["entries"].([]any) {
+				row := raw.(planBody)
+				if row["item"] == "EMPLOYER_CONTRIBUTION" {
+					unit += row["deltaCents"].(float64)
+				} else {
+					cost += row["deltaCents"].(float64)
+				}
+			}
+			if unit != float64(wantUnit) || cost != float64(wantCost) {
+				t.Fatal("cost mismatch", cost, unit)
+			}
+			t.Log("journal", journal["id"], cost, unit)
+
+			ack := func() {
+				x.b.call("POST", costPath, planBody{"action": "post", "journalId": journal["id"], "reference": "GL-" + tc.name}, id(), 200)
+			}
+			if awaitingReceipt && i == 1 {
+				pendingCost327 = ack
 			} else {
-				cost += row["deltaCents"].(float64)
+				ack()
+			}
+			if i == 2 && nextEmployer {
+				x.checkCostReplay327(costPath, month, costKey, journal["id"].(string))
+				t.Log("调入追加成本，首版未制证、待回执、工资、单位", wholeMonth, awaitingReceipt, cost, unit)
 			}
 		}
-		if unit != float64(tc.unit) || cost != float64(tc.gross) {
-			t.Fatal("cost mismatch", cost, unit)
-		}
-		t.Log("journal", journal["id"], cost, unit)
 
 		if n == 1 {
-			julyOriginal = v.ID
+			julyOriginal, julyPeriod = v.ID, period
+		} else if n == 2 {
+			augustPeriod = period
 		}
 		prior = v.ID
 		total += v.NetDelta
-		x.b.call("POST", costPath, planBody{"action": "post", "journalId": journal["id"], "reference": "GL-" + tc.name}, id(), 200)
+
 		if sample == jointTransfer {
 			want := []int{2215000, 1159000, 1359000}[i]
 			if db.scalar("SELECT taxable FROM tax.regular_assessment WHERE revision=$1", ref.ID) != want ||
@@ -3353,6 +3412,8 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			}))
 			checkAdoptedOriginals(t, with, ledger.Ledger, promise)
 			t.Log("calendar changed", calendar["revision"], corrected["revision"], "original ledger", ledger.Ledger)
+			x.reassignExit327(primaryMembership, month, period)
+			checkExitHistory327(t, db.ctx, store, balanceUser, x.id, period, prior, false)
 			for _, quit := range []struct{ post, action string }{{side.id, "/end"}, {x.id, "/leave"}} {
 				path := "/api/v1/assignments/" + quit.post
 				version := x.b.call("GET", path+"?businessAt=2025-06-30", nil, "", 200)["sourceVersion"]
@@ -3392,7 +3453,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			reject := func(status, hits int) {
 				t.Helper()
 				probe = nil
-				view, err := store.SettlementView(db.ctx, cred, x.id, period)
+				view, err := store.SettlementView(db.ctx, cred, x.id, period, false)
 				var fault *f.Fault
 				if !errors.As(err, &fault) || fault.Code != "M11_VERIFICATION" || fault.Status != status || errors.Is(err, failure) != inject || probe == nil || probe.calls != hits || !reflect.DeepEqual(view, p.SettlementView{}) {
 					t.Fatal("empty roster hid failure", err, view, probe)
@@ -3406,7 +3467,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 				t.Log("all posts ended", period, prior, "real sources", "payment calls", probe.calls, "status", status)
 			}
 
-			current, e := store.SettlementView(db.ctx, cred, x.id, period)
+			current, e := store.SettlementView(db.ctx, cred, x.id, period, false)
 			must(t, e)
 			if !current.NeedsReview || current.CanPublish || len(current.Results) == 0 || current.Results[0].ID != prior || current.Results[0].CanPublish || probe.calls != 1 {
 				t.Fatal("empty roster", current)
@@ -3430,7 +3491,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			checkExitReader := func(status int) {
 				t.Helper()
 				probe = nil
-				v, err := store.SettlementView(db.ctx, balanceUser, x.id, period)
+				v, err := store.SettlementView(db.ctx, balanceUser, x.id, period, false)
 				path := x.term + "/settlement?periodId=" + period
 				if status != 200 {
 					var fault *f.Fault
@@ -3456,6 +3517,34 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 				t.Log("exit reader", prior, exitGrant, "status", status)
 			}
 			checkExitReader(200)
+			checkExit327(t, db.ctx, store, balanceUser, x.id, period, prior, &probe)
+			checkMissingLinks327(t, db, store, balanceUser, x.id, period, prior)
+			assertPaymentUnchanged(t, db, before)
+			inject = true
+			probe = nil
+			denied, fault := store.SettlementView(db.ctx, balanceUser, x.id, period, true)
+			if !errors.Is(fault, failure) || !reflect.DeepEqual(denied, p.SettlementView{}) || probe == nil || probe.calls != 1 {
+				t.Fatal("退出后被动核对未报告付款故障", fault)
+			}
+			probe = nil
+			passivePath := x.term + "/settlement?periodId=" + period + "&passive=true"
+			refused := reverseClerk.call("GET", passivePath, nil, "", 503)
+			if refused["code"] != "M11_VERIFICATION" || refused["needsReview"] != nil || refused["results"] != nil || probe == nil || probe.calls != 1 {
+				t.Fatal("付款取件失败仍有投影")
+			}
+			inject = false
+			sideBasic := manager.grant(manager.role("basepay", "enterprise", enterprise), side.id, "duty", nil)
+			manager.revoke(sideExitGrant)
+			probe = nil
+			hidden := reverseClerk.call("GET", passivePath, nil, "", 200)
+			rowsHidden, _ := hidden["results"].([]any)
+			if hidden["needsReview"] == true || probe != nil || len(rowsHidden) != 0 {
+				t.Fatal("单撤兼岗历史仍能核对")
+			}
+			manager.grant(exitRole, side.id, "duty", nil)
+			checkExitReader(200)
+			manager.revoke(sideBasic)
+			t.Log("保留兼岗普通读单撤历史，原件不回显不查付款，复权同头可读")
 			// The history role includes basic pay read. Without either grant the
 			// assignment is invisible. Restore read alone to isolate history denial.
 			manager.revoke(exitGrant)
@@ -3469,6 +3558,11 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			exitGrant = manager.grant(exitRole, x.id, "duty", nil)
 			checkExitReader(200)
 			manager.revoke(basic)
+			manager.revoke(exitReadGrant)
+			checkExitReader(403)
+			x.checkExitExpiry327(manager, reverseClerk, exitReadRole, period, prior)
+			manager.issue326(exitReadRole, x.group)
+			checkExitReader(200)
 			return
 		}
 		if i != 2 {
@@ -3693,6 +3787,10 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 		if total != 2135482 {
 			t.Fatal("single post total", total)
 		}
+		path := "/api/v1/assignments/" + x.id
+		version := x.b.call("GET", path+"?businessAt=2025-06-30", nil, "", 200)["sourceVersion"]
+		x.b.call("POST", path+"/leave", planBody{"date": "2025-07-01", "meaning": "first-inactive", "notice": "两月追溯退出", "expectedSourceVersion": version}, id(), 200)
+		x.checkExitMonths327(store, balanceUser, julyPeriod, augustPeriod, julyOriginal, prior)
 		return
 	}
 	cutoff := checkTotal("2025-01", "gross", 0, 4200000, false)
@@ -3740,6 +3838,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 	}
 	checkTotal("2025-01", "gross", cutoff, 4200000, false)
 	seq := checkTotal("2025-01", "gross", 0, 9000000, true)
+	checkTotal("2025-07", "gross", 0, 4200000, true)
 	changed := june.OpeningBalanceCommand
 	changed.Previous, changed.Action, changed.Source = june.ID, "correct", id()
 	changed.Lines[0].Amount = 800001
@@ -3750,6 +3849,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 	}
 	checkTotal("2025-01", "gross", 0, 9000001, true)
 	checkTotal("2025-01", "gross", seq, 9000000, true)
+	checkTotal("2025-07", "gross", 0, 4200000, true)
 	checkTotal("2025-07", "net", 0, 3792100, true)
 	if sample == jointStandard {
 		record := "opening-balances/" + june.ID

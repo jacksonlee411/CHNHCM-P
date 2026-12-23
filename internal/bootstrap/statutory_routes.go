@@ -53,7 +53,7 @@ func regularQuery(r *http.Request, parameters string) (url.Values, error) {
 			if e != nil || n < 1 || strconv.FormatInt(n, 10) != v[0] || k == "page" && n > 1000000 {
 				return nil, badLocation()
 			}
-		case "history", "includePayrollCollections":
+		case "history", "includePayrollCollections", "passive":
 			if v[0] != "true" && v[0] != "false" {
 				return nil, badLocation()
 			}

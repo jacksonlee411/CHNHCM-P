@@ -17,7 +17,7 @@ func (s *Store) legacyBasisVisible(ctx context.Context, u *unit, person, month, 
 	}
 	if action == "tax.assess" {
 		// The legacy port rejects regular assessments, including offsets.
-		if _, err := s.Tax.Original(ctx, person, month, b.Revision); err != nil {
+		if _, err := s.legacyTaxOriginal(ctx, u, person, month, b.Revision); err != nil {
 			return false, err
 		}
 	}

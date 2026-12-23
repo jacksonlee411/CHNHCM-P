@@ -6,6 +6,7 @@ import (
 	"errors"
 	"github.com/jackc/pgx/v5/pgconn"
 	"net/url"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -369,6 +370,24 @@ func TestSeparateBonusDesk327(t *testing.T) {
 	x.settlementBonus223()
 	d := x.issueBonus223(period, x.id, 2000000)
 	ids := map[string]bool{}
+	viewPath := x.term + "/settlement?periodId=" + period
+	activity := func() string {
+		var value string
+		must(t, x.f.admin.QueryRow(x.f.ctx, "SELECT string_agg(last_seen_at::text||idle_expires_at::text||absolute_expires_at::text,',' ORDER BY session_id) FROM access.session WHERE principal_id=$1", x.b.subject).Scan(&value))
+		return value
+	}
+	prior := activity()
+	for _, bad := range []string{"&passive=1", "&passive=true&passive=false", "&passive="} {
+		x.b.call("GET", viewPath+bad, nil, "", 400)
+		x.b.call("GET", x.term+"/income-proposals/"+f.NewID()+"?revision="+f.NewID()+bad, nil, "", 400)
+		x.b.call("GET", payrollAPI+"/choices?purpose=trial&businessAt=2027-08-01"+bad, nil, "", 400)
+	}
+	for _, purpose := range []string{"forecastProposal", "person", "definition", "assignment", "payer"} {
+		x.b.call("GET", payrollAPI+"/choices?purpose="+purpose+"&businessAt=2027-08-01&passive=true", nil, "", 400)
+	}
+	if activity() != prior {
+		t.Fatal("非法被动参数更新会话")
+	}
 	var first string
 	for n := 1; n <= 4; n++ {
 		v := x.b.call("POST", x.term+"/settlement/prepare", planBody{"periodId": period, "bonusOnly": true}, f.NewID(), 200)
@@ -379,8 +398,14 @@ func TestSeparateBonusDesk327(t *testing.T) {
 		if n != 1 && n != 4 {
 			continue
 		}
+		before := activity()
 		start := d.trace.begin()
-		desk := x.b.call("GET", x.term+"/settlement?periodId="+period, nil, "", 200)
+		desk := x.b.call("GET", viewPath, nil, "", 200)
+		activeCalls := d.trace.calls.Load() - start.calls
+		seen := activity()
+		if d.trace.touches.Load() != 1 || before == seen {
+			t.Fatal("主动读取活动次数", d.trace.touches.Load())
+		}
 		list := desk["candidates"].([]any)
 		if len(list) != n || len(ids) != n {
 			t.Fatal("待确认单发笔数", len(list), n)
@@ -400,6 +425,13 @@ func TestSeparateBonusDesk327(t *testing.T) {
 		}
 		t.Log("同头待办", n, "人月授予", d.trace.reads.Load(), "双证", d.trace.tax.Load(), d.trace.fee.Load())
 		d.trace.check(x, start, 1, false)
+		passiveStart := d.trace.begin()
+		again := x.b.call("GET", viewPath+"&passive=true", nil, "", 200)
+		passiveCalls := d.trace.calls.Load() - passiveStart.calls
+		if !reflect.DeepEqual(again, desk) || d.trace.touches.Load() != 0 || seen != activity() || passiveCalls >= activeCalls {
+			t.Fatal("被动重核与原权限或会话不符", n, activeCalls, passiveCalls, d.trace.touches.Load())
+		}
+		t.Log("待办张数、主动及被动调用、被动活动", n, activeCalls, passiveCalls, d.trace.touches.Load())
 	}
 	prefix := x.term + "/settlement/"
 	x.b.call("POST", prefix+"confirm", planBody{"periodId": period, "candidateId": first}, f.NewID(), 200)

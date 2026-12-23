@@ -5,7 +5,7 @@ import { database } from './community-list-support.mjs';
 
 export type Duty = 'personnel' | 'time' | 'tax' | 'payroll' | 'bank' | 'cost' | 'sealer' | 'publisher';
 type Post = { id: string; name: string; assignment: string; side?: string };
-export type IssuedGrant = { subject: string; grant: string; actions: string[]; targetId: string };
+export type IssuedGrant = { subject: string; grant: string; actions: string[]; targetId: string; binding?: Binding };
 type Binding = { role: string; scope: string; fields: string };
 type Keep = <T>(key: string, work: () => Promise<T>) => Promise<T>;
 const labels: Record<Duty, string> = {
@@ -25,6 +25,7 @@ export async function settlementOperators(
   duties: Duty[],
   keep: Keep,
   issued?: (duty: Duty, item: IssuedGrant) => void,
+  splitSealing = false,
 ) {
   const session = (await request(manager, 'GET', '/api/v1/session')).body;
   const enterprise = database()('SELECT enterprise_id::text FROM organization.enterprise LIMIT 1');
@@ -96,7 +97,7 @@ export async function settlementOperators(
       });
       if (issued) {
         const scope = scopes.get(binding.role)!;
-        issued(duty, { subject, grant, actions: scope.actions, targetId: target ?? scope.targetId });
+        issued(duty, { subject, grant, binding, actions: scope.actions, targetId: target ?? scope.targetId });
       }
     }
     const wage = ['payroll', 'bank', 'cost', 'sealer', 'publisher'].includes(duty);
@@ -121,7 +122,9 @@ export async function settlementOperators(
       bank: ['payment.reconcile'],
       cost: ['cost.post'],
     };
-    await give(await role(actions[duty], duty === 'time' ? ['quantity'] : ['amount']));
+    if (splitSealing && duty === 'payroll') {
+      for (const action of actions.payroll) await give(await role([action], ['amount']));
+    } else await give(await role(actions[duty], duty === 'time' ? ['quantity'] : ['amount']));
     if (duty === 'time') {
       // The operator on the confirmation receipt requires a separate audit read for this post.
       await give(await role(['worktime.attendance.read'], ['quantity', 'sourceAudit'], 'payroll_source_assignment', post.assignment));

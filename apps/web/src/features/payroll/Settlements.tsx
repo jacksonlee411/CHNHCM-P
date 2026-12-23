@@ -21,7 +21,7 @@ import { Link, useLocation, useNavigationType, useSearchParams } from 'react-rou
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import { ObjectDetailField, ObjectDetailSection, ObjectForm, recordedTime } from '@chnhcm/ui';
 import { rememberDetailOpener, useDetailOpener, usePageTitle } from '../../shared/navigation';
-import { useRead } from '../../shared/useRead';
+import { usePayrollRead } from './regularReads';
 import {
   SettlementPageFrame,
   useSettlementCommand,
@@ -239,10 +239,12 @@ function Settlements({ session }: { session: Operator }) {
     [params, setParams] = useSearchParams();
   const location = useLocation();
   const workspace = useRegularWorkspace(session, 'payroll', true);
-  const view = useRead(
+  const navigation = useNavigationType();
+  const view = usePayrollRead(
     workspace.key ? JSON.stringify([assignmentId, periodId, month, location.key, workspace.key]) : undefined,
-    () => api.GET(desk, { params: { path: { assignmentId }, query: { periodId } } }).then(unwrap),
-    'fresh',
+    passive => api.GET(desk, { params: { path: { assignmentId }, query: { periodId, passive: passive || undefined } } }).then(unwrap),
+    location.key,
+    navigation === 'REPLACE' && location.state?.passiveSettlement === true,
   );
   const cmd = useSettlementCommand(session, view.invalidate, view);
   const visit = useOriginalVisit(session);
@@ -251,7 +253,7 @@ function Settlements({ session }: { session: Operator }) {
   // Only the local selector replaces this history entry within the same
   // visit. Carry the other selection in memory, never in history state.
   const shown = useRef<{ key: string; candidate?: string | null; result?: string | null }>({ key: location.key });
-  const replacing = useNavigationType() === 'REPLACE' && location.state?.settlementFrom === shown.current.key;
+  const replacing = navigation === 'REPLACE' && location.state?.settlementFrom === shown.current.key;
   const sameVisit = shown.current.key === location.key;
   const previous = sameVisit || replacing ? shown.current : undefined;
   const requested = origin?.candidateId ?? params.get('candidate') ?? undefined;
@@ -307,9 +309,9 @@ function Settlements({ session }: { session: Operator }) {
   }, [location.key, revoked, presented, candidate, result, priorCandidate, previous?.result]);
   function acceptedBonus(action: string, id: string) {
     cmd.clearFeedback();
-    if (action === 'prepare') { selectCandidate(id); cmd.setNotice('已形成待确认的工资候选'); }
-    if (action === 'confirm') { selectCandidate('', id); cmd.setNotice('工资已正式封存'); }
-    if (action === 'cancel') { selectCandidate(''); cmd.setNotice('候选已取消'); }
+    if (action === 'prepare') { selectCandidate(id, undefined, true); cmd.setNotice('已形成待确认的工资候选'); }
+    if (action === 'confirm') { selectCandidate('', id, true); cmd.setNotice('工资已正式封存'); }
+    if (action === 'cancel') { selectCandidate('', undefined, true); cmd.setNotice('候选已取消'); }
   }
   const controls = { acceptedBonus, recovery: lookup.callbacks, session, scope: { assignmentId, periodId }, denied, visible: visible && !monthMismatch, canRecover, refresh: view.invalidate };
   const bonus = { ...controls, row: candidate?.bonusOnly ? candidate : undefined, selected: candidate?.id ?? selected ?? '' };
@@ -329,11 +331,11 @@ function Settlements({ session }: { session: Operator }) {
     prepareBonus.busy || confirmBonus.busy || cancelBonus.busy ||
     (!!candidate?.bonusOnly && (confirmBonus.pending || cancelBonus.pending));
   const blocked = cmd.busy || pendingCommand;
-  function selectionState(changedSettlement: 'candidate' | 'result') {
-    return { ...location.state, settlementFrom: location.key, changedSettlement,
+  function selectionState(changedSettlement: 'candidate' | 'result', passiveSettlement = false) {
+    return { ...location.state, settlementFrom: location.key, changedSettlement, passiveSettlement,
       settlementMonthKey: location.state?.settlementMonthKey ?? month };
   }
-  function selectCandidate(id: string, confirmedResult?: string) {
+  function selectCandidate(id: string, confirmedResult?: string, passive = false) {
     visit.clear();
     setParams(current => {
       const next = new URLSearchParams(current);
@@ -342,7 +344,7 @@ function Settlements({ session }: { session: Operator }) {
       else next.delete('candidate');
       if (confirmedResult) next.set('result', confirmedResult);
       return next;
-    }, { replace: true, state: selectionState('candidate') });
+    }, { replace: true, state: selectionState('candidate', passive) });
   }
   // Any deliberate move during a slow read ends automatic return for this visit,
   // including when the chosen element has subsequently lost focus.
@@ -424,7 +426,7 @@ function Settlements({ session }: { session: Operator }) {
             <Button onClick={() => {
               moved.current = false;
               refocus.current = 'result-choice';
-              view.invalidate();
+              view.reread();
               workspace.invalidate();
             }}>重新读取</Button>}
           {readable && closed && !pendingCommand && <Button onClick={() => selectCandidate('')}>返回本期工资</Button>}

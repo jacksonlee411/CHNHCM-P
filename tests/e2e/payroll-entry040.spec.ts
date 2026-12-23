@@ -3718,6 +3718,10 @@ async function otherProposal({ page }: { page: Page }, info: TestInfo) {
       posts.push(req.headers()['idempotency-key']);
       return path.includes(assignment) ? route.fulfill({ json: proposal(true) }) : route.abort('failed');
     }
+    if (path === 'command-receipts/' + posts[0]) return route.fulfill({ json: {
+      action: 'create', requestId: posts[0], personId: person, assignmentId: assignment, periodId: period,
+      original: { kind: 'proposal', id: current, revision },
+    } });
     if (path === 'command-receipts/' + posts[1]) return available ? route.fulfill({ json: {
       action: 'create', requestId: posts[1], personId: another, assignmentId: other, periodId: later,
       original: { kind: 'proposal', id: target, revision: version },

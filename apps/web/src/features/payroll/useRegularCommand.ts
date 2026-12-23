@@ -1,10 +1,10 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { ApiError, sessionGuard, type Models } from '@chnhcm/api-client';
 import { type Pending, ownedReference } from '../../shared/dated/submission';
 import { useSessionRecovery } from '../../shared/sessionRecovery';
 import { message } from '../../shared/useRead';
-import { readRegularReceipt } from './regularReads';
+import { readRegularReceipt, RegularWorkspaces, rememberReceiptVisit } from './regularReads';
 import { type PayDomain, type ReceiptTarget } from './regularReceipt';
 import { regularSubmission } from './regularSubmission';
 
@@ -41,6 +41,9 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
   const { session, domain, target, permitted } = props;
   const blocked = useSessionRecovery();
   const route = useLocation();
+  const workspace = useContext(RegularWorkspaces)?.[domain].key;
+  const generation = useRef(0);
+  const payroll = domain === 'payroll' && ['candidate', 'result', 'proposal'].includes(target.kind);
   const [epoch, restart] = useState(0);
   const scope = JSON.stringify([epoch, session.instanceId, session.subjectId, domain, target, route.key, props.completedRequest, props.readDenied]);
   const active = useRef<ReturnType<typeof regularSubmission<C>> | undefined>(undefined);
@@ -53,6 +56,28 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
   const running = useRef(false);
 
   useLayoutEffect(() => { latest.current = props; });
+
+  // An outstanding response belongs only to the visit which requested
+  // it. Keep its request number, never publish an obsolete result.
+  useLayoutEffect(() => {
+    if (!payroll) return;
+    const invalidate = () => {
+      generation.current++;
+      const flow = active.current?.flow;
+      if (flow?.busy) flow.clearPayload();
+      setRecovered(undefined);
+    };
+    const hide = () => { if (document.visibilityState !== 'visible') invalidate(); };
+    window.addEventListener('blur', invalidate);
+    window.addEventListener('pagehide', invalidate);
+    document.addEventListener('visibilitychange', hide);
+    return () => {
+      invalidate();
+      window.removeEventListener('blur', invalidate);
+      window.removeEventListener('pagehide', invalidate);
+      document.removeEventListener('visibilitychange', hide);
+    };
+  }, [payroll, workspace, blocked, permitted === false]);
   useLayoutEffect(() => {
     let alive = true;
     // Separately issued bonuses allow a retry only after this request's
@@ -60,7 +85,15 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
     let absent: string | undefined;
     const current = () => {
       const same = sessionGuard();
-      return () => alive && same();
+      const visit = generation.current;
+      return () => alive && same() && visit === generation.current;
+    };
+    const issued = async (operation: () => Promise<Receipt>) => {
+      const same = sessionGuard();
+      const visit = generation.current;
+      const receipt = await operation();
+      if (payroll) rememberReceiptVisit(receipt, () => visit === generation.current && same());
+      return receipt;
     };
     function changed() {
       if (!alive) return;
@@ -81,7 +114,7 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
       send: (body, id) => {
         absent = undefined;
         setRetry(false);
-        return latest.current.send(body, id);
+        return issued(() => latest.current.send(body, id));
       },
       lookup: async (id, selected) => {
         const same = current();
@@ -89,7 +122,7 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
         if (target.separateScope) setRetry(false);
         try {
           const lookup = latest.current.lookupReceipt;
-          return await (lookup ? lookup(id) : readRegularReceipt(domain, id));
+          return await issued(() => lookup ? lookup(id) : readRegularReceipt(domain, id));
         } catch (e) {
           // A hidden receipt and an uncommitted request may both yield 404.
           // Revalidate the editor without assuming the write failed.
@@ -147,6 +180,7 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
   async function run(work: (state: NonNullable<typeof active.current>) => Promise<void>) {
     const state = active.current;
     if (!state || running.current || blocked) return;
+    const requested = generation.current;
     let same: () => boolean;
     try { same = sessionGuard(); }
     catch { setError(storageError); return; }
@@ -156,7 +190,7 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
     setRecovered(undefined);
     try {
       await navigator.locks.request(state.channel.key, { ifAvailable: true }, async lock => {
-        if (state !== active.current || !same()) return;
+        if (state !== active.current || !same() || requested !== generation.current) return;
         if (!lock) {
           setError('另一个页面正在处理此请求，请稍后查看。');
           return;
@@ -207,18 +241,21 @@ export function useRegularCommand<C>(props: CommandProps<C>) {
     const other = active.current?.flow.submittedId !== ref.submissionId;
     const inspect = other ? latest.current.inspectOther ?? latest.current.inspect : latest.current.inspect;
     const inspection = inspect?.(ref.submissionId);
+    const visit = generation.current;
+    const selected = () => visit === generation.current && (!inspection || inspection.current());
     return run(async state => {
       const own = state.flow.submittedId === ref.submissionId;
       try {
-        const result = await state.check(ref, inspection?.current);
-        if (!result || state !== active.current || (inspection && !inspection.current())) return;
+        if (!selected()) return;
+        const result = await state.check(ref, selected);
+        if (!result || state !== active.current || !selected()) return;
         if (own) latest.current.saved(result);
         else if (latest.current.restored) latest.current.restored(result);
         else setRecovered(result);
       } catch (e) {
-        if (state !== active.current || (inspection && !inspection.current())) return;
+        if (state !== active.current || !selected()) return;
         setError(pendingText);
-        if (own || !target.separateScope || !latest.current.permitted || state.flow.attempt ||
+        if (!target.separateScope || !latest.current.permitted || state.flow.attempt ||
             !state.channel.has(ref) || !ownedReference(ref, session)) return;
         const body = latest.current.retryMissing?.(e);
         if (body !== undefined) {
