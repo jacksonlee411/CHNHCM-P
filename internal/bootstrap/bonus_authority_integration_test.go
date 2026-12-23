@@ -382,7 +382,7 @@ func checkBonusRecovery327(t *testing.T, count int) {
 	d.trace.resetUses327()
 	applied := x.b.call("POST", primary.path, change, replay, 200)
 	if count == 1 || count == 3 {
-		d.measureUses327(count)
+		d.measureUses327(count, false)
 	}
 	d.trace.begin()
 	if again := x.b.call("POST", primary.path, change, replay, 200); again["revisionId"] != applied["revisionId"] || d.trace.scopeReads.Load() != 1 {

@@ -114,14 +114,16 @@ function deniedWage(reply: { status: number; body: unknown }, status: 403 | 404)
     : { code: 'M10_UNAVAILABLE', message: '所选工资资料不可用' });
 }
 
-function periodRead(url: URL, desk: string, periodId: string) {
-  return url.pathname === desk && url.searchParams.size === 1 && url.searchParams.get('periodId') === periodId;
+function periodRead(url: URL, desk: string, periodId: string, passive: boolean) {
+  const query = url.searchParams;
+  return url.pathname === desk && query.get('periodId') === periodId &&
+    (passive ? query.size === 2 && query.get('passive') === 'true' : query.size === 1);
 }
 
 // A workspace denial alone can render the alert before the period read resolves.
-async function deniedDesk(page: Page, desk: string, periodId: string, act: () => Promise<unknown>) {
+async function deniedDesk(page: Page, desk: string, periodId: string, act: () => Promise<unknown>, passive = false) {
   const [response] = await Promise.all([
-    page.waitForResponse(r => r.request().method() === 'GET' && periodRead(new URL(r.url()), desk, periodId)),
+    page.waitForResponse(r => r.request().method() === 'GET' && periodRead(new URL(r.url()), desk, periodId, passive)),
     act(),
   ]);
   deniedWage({ status: response.status(), body: await response.json() }, 403);
@@ -527,7 +529,7 @@ async function firstPayMenu(page: Page, manager: Page, info: TestInfo, width: nu
   const frames = () => page.evaluate(() => new Promise<void>(resolve =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   let holding = true;
-  const holdDesk = (url: URL) => periodRead(url, desk, periodId);
+  const holdDesk = (url: URL) => periodRead(url, desk, periodId, true);
   await page.route(holdDesk, async route => {
     if (!holding || route.request().method() !== 'GET') return route.fallback();
     const exact = route.request();
@@ -544,13 +546,16 @@ async function firstPayMenu(page: Page, manager: Page, info: TestInfo, width: nu
   const other = await nativeTab(page);
   try {
     await focusTab(other, page);
-    await focusTab(page, other);
+    await Promise.all([
+      page.waitForRequest(req => req.method() === 'GET' && holdDesk(new URL(req.url())), { timeout: 30_000 }),
+      focusTab(page, other),
+    ]);
     await held.promise;
     await frames();
     await focusTab(other, page);
     holding = false;
     await revoke('payroll', 'payroll.read', assignmentId);
-    evidence.denied = String(await deniedDesk(page, desk, periodId, () => focusTab(page, other)));
+    evidence.denied = String(await deniedDesk(page, desk, periodId, () => focusTab(page, other), true));
   } finally { release.resolve(); await other.close(); }
   expect(finished.length).toBeGreaterThan(0);
   await Promise.all(finished);

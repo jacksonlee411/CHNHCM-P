@@ -331,10 +331,12 @@ func (d *bonusOffices327) cancelledHead327(path string, in, query, candidate pla
 		d.rejectHead327(path, query, in, retry, bonusCounts327("bonus_source", "assessment", "obligation"))
 	}()
 	d.trace.headCalls[1].Store(0)
+	d.trace.resetUses327()
 	if check := d.statement(path+"bonus-statement", query, paid.Facts.GrossCents); check.Digest != next.Digest {
 		t.Fatal("三版原号未恢复")
 	}
 	d.measureHead327(3, 1)
+	d.measureUses327(3, true)
 	return x.b.call("POST", path+"prepare", in, retry, 200)
 }
 
@@ -356,11 +358,23 @@ func (tr *bonusTrace327) assertUses327(x *payrollCase, limit [4]int64) {
 	}
 }
 
-func (d *bonusOffices327) measureUses327(count int) {
+func (d *bonusOffices327) measureUses327(count int, predecessor bool) {
 	x := d.x
 	t, h := x.t, x.f
 	t.Helper()
-	d.trace.assertUses327(x, [4]int64{1, 1, 1, 1})
+	first := 0
+	if predecessor {
+		// On the restored third statement only the two current-source
+		// lookups need the immediately preceding revision.
+		first = 2
+		for i := first; i < len(d.trace.uses); i++ {
+			if d.trace.useCalls[i].Load() != 1 || d.trace.uses[i].Load() == nil {
+				t.Fatal("现头取证缺失或重复", i, d.trace.useCalls[i].Load())
+			}
+		}
+	} else {
+		d.trace.assertUses327(x, [4]int64{1, 1, 1, 1})
+	}
 	n := 1
 	if count == 3 {
 		n = 2
@@ -375,6 +389,9 @@ func (d *bonusOffices327) measureUses327(count int) {
 	_, e = conn.Exec(h.ctx, "SET ROLE chnhcm_app")
 	must(t, e)
 	for i, tab := range []string{"assessment", "obligation", "assessment", "obligation"} {
+		if i < first {
+			continue
+		}
 		q := d.trace.uses[i].Load()
 		rows, e := conn.Query(h.ctx, "EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) "+q.SQL, q.Args...)
 		must(t, e)
@@ -385,8 +402,12 @@ func (d *bonusOffices327) measureUses327(count int) {
 		if i >= 2 {
 			wantLoops++
 		}
-		if seen[tab] != 1 || loops != wantLoops {
-			t.Fatal("原件应只取一行", tab, seen, loops)
+		wantRows := 1.0
+		if predecessor {
+			wantRows++
+		}
+		if seen[tab] != wantRows || loops != wantLoops {
+			t.Fatal("原件或前件取证行数", tab, seen, loops, wantRows)
 		}
 		if i < 2 {
 			if q.Args[8] != int64(2*n) || seen[[]string{"commitment", "deduction"}[i]] != 1 {
@@ -399,7 +420,8 @@ func (d *bonusOffices327) measureUses327(count int) {
 	for pass := 0; pass < 2; pass++ {
 		rounds.Store(0)
 		calls, sql := tr.calls.Load(), tr.sql.Load()
-		for i := range d.trace.uses {
+		for i := first; i < len(d.trace.uses); i++ {
+			before := rounds.Load()
 			q := d.trace.uses[i].Load()
 			rows, e := conn.Query(h.ctx, q.SQL, q.Args...)
 			must(t, e)
@@ -417,10 +439,14 @@ func (d *bonusOffices327) measureUses327(count int) {
 				t.Fatal("原用途多于一行")
 			}
 			must(t, rows.Err())
+			if pass == 1 && rounds.Load()-before != 1 {
+				t.Fatal("单域原件往返超限", i)
+			}
 		}
 		calls, sql = tr.calls.Load()-calls, tr.sql.Load()-sql
 		t.Log("核用途段数、轮次、驱动、SQL、往返", n, pass, calls, sql, rounds.Load())
-		if calls != 4 || sql != 4 || pass == 1 && rounds.Load() != 4 {
+		want := int64(len(d.trace.uses) - first)
+		if calls != want || sql != want || pass == 1 && rounds.Load() != want {
 			t.Fatal("用途核证往返超限")
 		}
 	}
