@@ -7860,6 +7860,101 @@
             ]
           },
           {
+            "entry": "兼岗全期原任职 / additionalParts",
+            "source": "internal/contexts/staffing/infra/postgres/additional_job.go",
+            "test_file": "internal/bootstrap/additional_job_segments_integration_test.go",
+            "test": "TestAdditionalJobChannelsAndSegments",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "相交的原任职确版分段访问行数（一个月与两个月）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 2,
+                "observed": 3,
+                "limit": 3
+              }
+            ]
+          },
+          {
+            "entry": "兼岗拟任部门 / PositionCandidateIDs",
+            "source": "internal/contexts/organization/infra/postgres/position_references.go",
+            "test_file": "internal/bootstrap/additional_job_segments_integration_test.go",
+            "test": "TestAdditionalJobChannelsAndSegments",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "当日活动部门头每句访问行数上限（按匹配部门数量，另有四个不匹配）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 5,
+                "limit": 5
+              },
+              {
+                "size": 64,
+                "observed": 68,
+                "limit": 68
+              },
+              {
+                "size": 65,
+                "observed": 69,
+                "limit": 69
+              }
+            ]
+          },
+          {
+            "entry": "兼岗授权取时 / AdditionalJobTargets",
+            "source": "internal/contexts/access/infra/postgres/additional_job.go",
+            "test_file": "internal/bootstrap/additional_job_segments_integration_test.go",
+            "test": "TestAdditionalJobChannelsAndSegments",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "兼岗部门逐批判权数据库取时次数（候选按64个一批）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 64,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 65,
+                "observed": 2,
+                "limit": 2
+              }
+            ]
+          },
+          {
+            "entry": "兼岗部门原件 / currentFacts",
+            "source": "internal/contexts/organization/infra/postgres/history_current.go",
+            "test_file": "internal/bootstrap/additional_job_segments_integration_test.go",
+            "test": "TestAdditionalJobChannelsAndSegments",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "单个获权部门的现版历史块访问行数（按候选数量）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 64,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 65,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
             "entry": "单发准备 / payroll",
             "source": "internal/contexts/payroll/infra/postgres/attribution.go",
             "test_file": "internal/bootstrap/bonus_authority_integration_test.go",

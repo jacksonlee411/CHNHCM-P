@@ -47,8 +47,8 @@ func addFirstBusiness(add func(string, string, string, string)) {
 	const hire = "人员 → 直接入职"
 	add(access.CheckHireIdentity, "核对指定人员入职身份", hire, "Personnel")
 	add(access.DirectHire, "按职务直接首聘", hire, "EmploymentAllowed")
-	add(access.AdditionalJob, "按职务新增兼岗", "人员 → 人员名录 → 职务信息", "EmploymentAllowed")
-	add(access.AdditionalJobTarget, "查看兼岗拟任目标", "人员 → 人员名录 → 职务信息", "EmploymentAllowed")
+	add(access.AdditionalJob, "按职务新增兼岗", "人员 → 人员名录 → 职务信息", "addSecondaryAssignment,assignmentSecondaryArrangement,assignmentSecondaryOptions")
+	add(access.AdditionalJobTarget, "查看兼岗拟任目标", "人员 → 人员名录 → 职务信息", "addSecondaryAssignment,assignmentSecondaryOptions")
 	add(access.DirectHireHistory, "查看按职务直接首聘原件", hire, "EmploymentAllowed")
 }
 

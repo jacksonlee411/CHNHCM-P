@@ -281,6 +281,8 @@ Oracle Fusion Cloud HCM 用数据角色组合工作职责与数据安全范围�
 
 **X03-BR-028 多任职。** 先分清人员、工作关系和任职。两岗均符合且具备相应读权时可查两岗。仅甲岗合格时不得用人员相同推知乙岗，不能显示可反推乙岗的总额。必须完整的试算或发布缺一项就停止。任职缺发布或事实错误不能借隐匿答复跳过。见[任职取值](../../architecture/035-hcm-protected-data-and-access-scope.md#assignment-read-outcomes)。
 
+按职务新增同一工作关系下的兼岗，先识别本人和在任的 0 号主岗。当前授权须可查该份任职、读取主岗及拟任期间每段实际部门。主岗任一段具有按职务新增兼岗授权时，全期均须逐段获准办理。拟任部门还须同时获准办理和查看拟任目标，两项授权都要与人员、用人单位和部门相符。旧办理权不能补足。查看拟任目标不授予新任职查询权，回执只能按当前任职权限披露。并行关系、按岗位办理及原无专权业务仍按各自授权。重送原提交按原办理方式核现权。
+
 <a id="x03-br-029"></a>
 
 **X03-BR-029 日期。** 以访问和提交时的有效授权为准。按部门管人时，用办理当天在北京的日期确认当前管理归属。12 月 16 日从甲调往乙，12 月 21 日查 11 月工资，若乙的经办人同时具备相应任职及历史金额读权，可查当时原件。甲不能仅凭 11 月的归属继续查。定向权限和工资期分摊按[各自口径](../../architecture/035-hcm-protected-data-and-access-scope.md#access-dates)核对。
@@ -362,10 +364,10 @@ Oracle Fusion Cloud HCM 用数据角色组合工作职责与数据安全范围�
 | `employment.read` | `readAssignmentInfo` | `staffing/infra/postgres/job_information.go` 的 `assignmentAt` 调用 `requireTerm` | `assignment_population_integration_test.go` 的 `TestAssignmentPopulationReadScope` |
 | `basepay.read` | `getBasePay` | `compensation/infra/postgres/award_read.go` 的 `ordinaryPayAccess` 调用 `BasePayRights` | `base_pay_scope_integration_test.go` 的 `TestBasePayScopeAssignmentAndDelegation` |
 | `payroll.run` | `runPayrollTrial` | `payroll/infra/postgres/trial.go` 的 `calculateTrial` 调用 `requirePeriodRun` | `payroll_groups_integration_test.go` 的 `TestPayrollTwoCalendarTrial225` |
-| `assignment.additional.job` | `EmploymentAllowed` | `access/infra/postgres/employment.go` 的 `EmploymentAllowed` 调用 `additionalAllowed` | `additional_job_access_integration_test.go` 的 `TestAdditionalJobAccess139` |
-| `assignment.additional.target` | `EmploymentAllowed` | `access/infra/postgres/employment.go` 的 `EmploymentAllowed` 调用 `additionalAllowed` | `additional_job_access_integration_test.go` 的 `TestAdditionalJobAccess139` |
+| `assignment.additional.job` | `addSecondaryAssignment` | `staffing/infra/postgres/secondary.go` 的 `AddSecondary` 调用 `secondaryAccess` | `additional_job_integration_test.go` 的 `TestAdditionalJobFromFirstHire` |
+| `assignment.additional.target` | `assignmentSecondaryOptions` | `staffing/infra/postgres/secondary.go` 的 `SecondaryOptions` 调用 `requireSecondaryTarget` | `additional_job_integration_test.go` 的 `TestAdditionalJobFromFirstHire` |
 
-[自动检查](../../../internal/bootstrap/access_catalog_test.go)对照规则、目录、接口、实际调用及用例声明。前四处为既有业务调用。后两项是本轮接收的 X03 公共端口。分别核对办理和查看拟任目标的允许与拒绝、人员和部门不符、撤销及同笔事务。尚不能据此认定普通人事专员已经通过 M04 实际新增兼岗的页面验收。以 [#213 动作清单](../../../internal/bootstrap/testdata/access-catalog-213.txt) 为历史对照。新增每个动作须有独立行、实际调用与包含允许和拒绝的隔离库用例。只在目录和规则表补名称会被拦下。不得把新增动作写回历史对照。实际用例和验收状态另列。[专项计划](../../plans/326-access-platform.md)
+[自动检查](../../../internal/bootstrap/access_catalog_test.go)对照规则、目录、接口、实际调用及用例声明。兼岗两项分别核对 M04 业务调用、X03 的 `EmploymentAllowed` 端口和隔离库试验。`TestAdditionalJobAccess139` 仍核允许和拒绝、人员及部门错配、撤权和事务，`TestAdditionalJobChannelsAndSegments` 核跨部门、原号与职级。普通人事专员的页面办理另按 507 实测。以 [#213 动作清单](../../../internal/bootstrap/testdata/access-catalog-213.txt) 为历史对照。新增每个动作须有独立行、实际调用与包含允许和拒绝的隔离库用例。只在目录和规则表补名称会被拦下。不得把新增动作写回历史对照。实际用例和验收状态另列。[专项计划](../../plans/326-access-platform.md)
 
 ## 12 新模块接入与全平台核查
 

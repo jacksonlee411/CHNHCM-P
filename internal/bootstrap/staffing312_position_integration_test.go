@@ -70,7 +70,7 @@ func TestStaffing312Position(t *testing.T) {
 			t.Fatal("编码搜索错误")
 		}
 		h.f.exec("UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'code') WHERE principal_id=$1 AND action='department.history.read'", h.b.subject)
-		if len(list()["items"].([]any)) != 0 {
+		if got := list(); len(got["items"].([]any)) != 0 || got["hasMore"] != false {
 			t.Fatal("隐藏编码可被搜索")
 		}
 		probe["referenceQ"] = "研发部门"

@@ -158,6 +158,8 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 	st.HirePeople = people
 	st.HirePurposes = o
 	st.EmploymentAllowed = a.EmploymentAllowed
+	st.AdditionalIdentity = people.CandidateDirectory
+	st.AdditionalTargets = a.AdditionalJobTargets
 	st.EmploymentQuery = a.EmploymentQuery
 	o.EmploymentUses = st.EmploymentPurposeUses
 	personalCosts := &benefitdb.Store{Instance: instance}

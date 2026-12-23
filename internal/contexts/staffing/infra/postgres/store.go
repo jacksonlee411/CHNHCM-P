@@ -42,17 +42,19 @@ type Store struct {
 		RecognizedPeople(context.Context, foundation.Credentials, []string, string) ([]person.Summary, string, error)
 		CheckHirePerson(context.Context, foundation.Credentials, string) error
 	}
-	HirePurposes      org.LegalPurposes
-	EmploymentQuery   func(context.Context, pgx.Tx, string, string, access.QueryTerm, bool, ...string) (bool, error)
-	EmploymentAllowed func(context.Context, pgx.Tx, string, string, string, string, string, bool, ...string) (bool, error)
-	QuotaPolicies     func(context.Context, d.UsageIntent) ([]d.QuotaPolicy, error)
-	Usage             func(context.Context, string, string) (d.QuotaUsage, error)
-	Pool              *pgxpool.Pool
-	Instance          string
-	PositionDirectory org.PositionDirectory
-	Organization      org.EnterpriseFloor
-	Guard             func(context.Context, pgx.Tx, access.Credentials) (access.Guard, error)
-	Clock             func() time.Time
+	AdditionalIdentity func(context.Context, foundation.Credentials) (person.CandidateName, error)
+	AdditionalTargets  func(context.Context, pgx.Tx, string, string, string, []string) ([]string, error)
+	HirePurposes       org.LegalPurposes
+	EmploymentQuery    func(context.Context, pgx.Tx, string, string, access.QueryTerm, bool, ...string) (bool, error)
+	EmploymentAllowed  func(context.Context, pgx.Tx, string, string, string, string, string, bool, ...string) (bool, error)
+	QuotaPolicies      func(context.Context, d.UsageIntent) ([]d.QuotaPolicy, error)
+	Usage              func(context.Context, string, string) (d.QuotaUsage, error)
+	Pool               *pgxpool.Pool
+	Instance           string
+	PositionDirectory  org.PositionDirectory
+	Organization       org.EnterpriseFloor
+	Guard              func(context.Context, pgx.Tx, access.Credentials) (access.Guard, error)
+	Clock              func() time.Time
 }
 type unit struct {
 	queryTerms    map[string]assignmentScopeFacts

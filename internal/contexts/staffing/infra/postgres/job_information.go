@@ -8,12 +8,12 @@ import (
 	"time"
 	"unicode/utf8"
 
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	app "chnhcm.local/chnhcm/internal/contexts/staffing/application"
 	h "chnhcm.local/chnhcm/internal/contexts/staffing/application/hireprep"
 	d "chnhcm.local/chnhcm/internal/contexts/staffing/domain"
 	f "chnhcm.local/chnhcm/internal/foundation"
-	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -147,7 +147,7 @@ func (u *unit) assignmentView(ctx context.Context, c f.Credentials, id, day, ver
 			return unknownAssignment()
 		}
 		out = h.AssignmentView{Person: a.Person, Assignment: id, Employment: a.Employment, RecordNumber: a.RecordNumber, PrimaryJob: a.PrimaryJob, SourceVersion: version, BusinessAt: day, FutureTerm: !a.Cancelled && a.From > today, Actions: []h.Action{}}
-		recognized, _, e := st.HirePeople.RecognizedPeople(dbtx.With(ctx, u.tx), c, []string{a.Person}, "")
+		recognized, _, e := st.HirePeople.RecognizedPeople(u.transactionContext(ctx), c, []string{a.Person}, "")
 		if e != nil {
 			return e
 		}
@@ -276,6 +276,20 @@ func (u *unit) assignmentView(ctx context.Context, c f.Credentials, id, day, ver
 			if out.State != nil {
 				if out.CanAddSecondary, e = u.employmentAllowed(ctx, "assignment.add", a.Person, a.Employer, a.Department, false); e != nil {
 					return e
+				}
+				if !out.CanAddSecondary && a.RecordNumber == 0 {
+					ok, err := u.employmentAllowed(ctx, access.AdditionalJob, a.Person, a.Employer, a.Department, false)
+					if err != nil {
+						return err
+					}
+					if ok {
+						err = u.additionalAnchor(ctx, a, oneDay(day))
+						var problem *f.Fault
+						if err != nil && (!employmentBusinessFault(err, &problem) || problem.Status != 403 && problem.Status != 404) {
+							return err
+						}
+						out.CanAddSecondary = err == nil
+					}
 				}
 				if out.CanAddParallel, e = u.employmentAllowed(ctx, "employment.parallel", a.Person, a.Employer, a.Department, false); e != nil {
 					return e

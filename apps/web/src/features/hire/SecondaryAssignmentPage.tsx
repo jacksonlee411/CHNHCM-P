@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import PersonIcon from '@mui/icons-material/Person';
 import { Alert, Autocomplete, Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -31,6 +31,8 @@ function SecondaryTarget({
   assignment,
   session,
   selected,
+  enabled,
+  gradeRequired,
   choose,
 }: {
   kind: Kind;
@@ -38,24 +40,36 @@ function SecondaryTarget({
   assignment: string;
   session: Principal;
   selected?: Option;
-  choose: (value?: Option) => void;
+  enabled: boolean;
+  gradeRequired: boolean;
+  choose: (kind: Kind, value?: Option) => void;
 }) {
-  const [search, setSearch] = useState('');
+  const [typed, setTyped] = useState('');
+  const search = selected?.name ?? typed;
   const body = { ...request, kind, search, page: 1 };
-  const choices = useRead(request.from ? JSON.stringify([assignment, body]) : undefined, async () =>
+  const choices = useRead(enabled && request.from ? JSON.stringify([assignment, body]) : undefined, async () =>
     unwrap(
       await api.POST('/api/v1/assignments/{id}/additional-options', {
         params: { path: { id: assignment }, header: { 'X-CSRF-Token': session.csrf } },
         body,
       }),
-    ),
+    ), 'fresh',
   );
-  const required = kind !== 'bu' && kind !== 'location' && kind !== 'grade';
+  // Withdrawing just the target grant returns a successful empty list.
+  // Recheck the exact selection as well as failures when the tab regains focus.
+  const unavailable = !!selected && (!!choices.error || (!!choices.data &&
+    !choices.data.some(item => item.id === selected.id && item.name === selected.name)));
+  useEffect(() => {
+    if (unavailable) choose(kind);
+  }, [unavailable, kind, choose]);
+  const required = kind !== 'bu' && kind !== 'location' && (kind !== 'grade' || gradeRequired);
   return (
     <ObjectDetailField label={labels[kind]} inputId={'secondary-' + kind} required={required}>
       <Autocomplete
         id={'secondary-' + kind}
-        value={selected ?? null}
+        disabled={!enabled}
+        value={unavailable ? null : selected ?? null}
+        inputValue={unavailable ? '' : search}
         options={choices.data ?? []}
         filterOptions={(v) => v}
         size="small"
@@ -63,9 +77,12 @@ function SecondaryTarget({
         getOptionLabel={(v) => v.name}
         isOptionEqualToValue={(a, b) => a.id === b.id}
         onInputChange={(_, v, why) => {
-          if (why === 'input' || why === 'clear') setSearch(v);
+          if (why === 'input' || why === 'clear') {
+            setTyped(v);
+            if (selected) choose(kind);
+          }
         }}
-        onChange={(_, v) => choose(v ?? undefined)}
+        onChange={(_, v) => { setTyped(''); choose(kind, v ?? undefined); }}
         noOptionsText={choices.error ?? '没有匹配记录'}
         renderInput={(props) => (
           <TextField
@@ -90,6 +107,14 @@ export function SecondaryAssignmentPage({ session }: { session: Principal }) {
     [last, setLast] = useState(''),
     [notice, setNotice] = useState('');
   const [selected, setSelected] = useState<Partial<Record<Kind, Option>>>({});
+  const choose = useCallback((kind: Kind, value?: Option) => {
+    setSelected(previous => {
+      if (kind === 'employer') return { employer: value };
+      if (kind === 'department') return { employer: previous.employer, department: value };
+      if (kind === 'job' || kind === 'position') return { ...previous, [kind]: value, grade: undefined };
+      return { ...previous, [kind]: value };
+    });
+  }, []);
   const [mode, setMode] = useState<'existing' | 'parallel'>();
   const [error, setError] = useState('');
   const saved = useRef(false),
@@ -132,6 +157,7 @@ export function SecondaryAssignmentPage({ session }: { session: Principal }) {
     finished: (r, recovery) => {
       if (recovery === 'other') return;
       if (r.outcome !== 'accepted') {
+        setSelected({});
         setError(r.outcome === 'not_applied' ? '原号已确认未执行。' : '原提交已拒绝。');
         return;
       }
@@ -143,6 +169,7 @@ export function SecondaryAssignmentPage({ session }: { session: Principal }) {
       });
     },
     failed: (e) => {
+      setSelected({});
       setError(message(e));
       view.refresh();
     },
@@ -157,7 +184,10 @@ export function SecondaryAssignmentPage({ session }: { session: Principal }) {
   const arrangementRequest = {from:effective, lastDay:last||undefined, parallel, employer:parallel?selected.employer?.id:undefined,position:selected.position?.id};
   const arrangement = useRead(available && effective ? JSON.stringify([assignment, arrangementRequest]) : undefined,()=>api.POST('/api/v1/assignments/{id}/additional-arrangement',{
     params:{path:{id:assignment},header},body:arrangementRequest,
-  }).then(unwrap));
+  }).then(unwrap), 'fresh');
+  useEffect(() => {
+    if (arrangement.error || view.error || (data && !available)) setSelected({});
+  }, [arrangement.error, view.error, data, available]);
   const arrangementMode=arrangement.data;
   const query = {
     from: effective,
@@ -175,18 +205,25 @@ export function SecondaryAssignmentPage({ session }: { session: Principal }) {
     arrangementMode &&
     (!arrangementMode.jobRequired || (!!selected.department && !!selected.job)) &&
     (!arrangementMode.positionRequired || !!selected.position) &&
+    (!arrangementMode.gradeRequired || !!selected.grade) &&
     (!parallel || selected.employer) &&
     notice.trim()
   );
+  const departmentFirst = !!arrangementMode?.gradeRequired && !!arrangementMode.jobRequired;
   const target = (kind: Kind) => (
     <SecondaryTarget
-      key={kind}
+      key={JSON.stringify([kind, assignment, effective, last, parallel,
+        kind === 'employer' ? null : query.employer,
+        kind === 'department' || kind === 'employer' ? null : query.department,
+        kind === 'grade' ? query.job : null])}
+      enabled={kind === 'employer' || (!!arrangementMode && (!departmentFirst || kind === 'department' || !!query.department))}
+      gradeRequired={!!arrangementMode?.gradeRequired}
       kind={kind}
       request={query}
       assignment={assignment}
       session={session}
       selected={selected[kind]}
-      choose={(v) => setSelected({ ...selected, ...(kind==='job'||kind==='position'?{grade:undefined}:{}), [kind]: v })}
+      choose={choose}
     />
   );
   function save() {
@@ -254,7 +291,7 @@ export function SecondaryAssignmentPage({ session }: { session: Principal }) {
                 label="开始日期"
                 required
                 value={effective}
-                onChange={(e) => setFrom(e.target.value)}
+                onChange={(e) => { setSelected({}); setFrom(e.target.value); }}
               />
               {data && available && (
                 <>
@@ -263,7 +300,7 @@ export function SecondaryAssignmentPage({ session }: { session: Principal }) {
                       select
                       label="所属关系"
                       value={parallel ? 'parallel' : 'existing'}
-                      onChange={(e) => setMode(e.target.value as 'parallel' | 'existing')}
+                      onChange={(e) => { setSelected({}); setMode(e.target.value as 'parallel' | 'existing'); }}
                     >
                       <MenuItem value="existing">当前工作关系</MenuItem>
                       <MenuItem value="parallel">新增并行工作关系</MenuItem>
@@ -284,7 +321,12 @@ export function SecondaryAssignmentPage({ session }: { session: Principal }) {
                     type="date"
                     label="最后任职日（含）"
                     value={last}
-                    onChange={(e) => setLast(e.target.value)}
+                    onChange={(e) => {
+                      // A last day can be entered after the position. Reload
+                      // its full-period arrangement and choices before saving.
+                      setSelected(({ employer, position }) => position ? { employer, position } : {});
+                      setLast(e.target.value);
+                    }}
                   />
                   {target('bu')}
                   {target('location')}
