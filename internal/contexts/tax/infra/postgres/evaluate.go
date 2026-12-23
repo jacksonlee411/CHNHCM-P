@@ -169,6 +169,18 @@ func proofKey(origin, event, line string) string {
 	return strconv.Itoa(len(origin)) + ":" + origin + strconv.Itoa(len(event)) + ":" + event + line
 }
 
+// A known change cannot mask a missing original in the confirmed prefix.
+// The caller supplies only fully collected uses, never a partly evaluated
+// set of deductions. The ledger and source locks are still held here.
+func (s *RegularStore) verifyPriorChange(ctx context.Context, l accountState, cause error) error {
+	if isAdoptionChange(cause) {
+		if late := s.verifyChain(ctx, l, nil, true, nil); late != nil && !isAdoptionChange(late) {
+			return late
+		}
+	}
+	return cause
+}
+
 func (s *RegularStore) resolve(ctx context.Context, in p.EvaluateRequest, check *deductionCheck) (assessmentBasis, error) {
 	var b assessmentBasis
 	if s.Plan == nil || s.Employment == nil || s.Contributions == nil || !f.ValidID(in.Proposal) || !f.ValidID(in.Revision) {
@@ -225,7 +237,7 @@ func (s *RegularStore) resolve(ctx context.Context, in p.EvaluateRequest, check 
 	b.annual = b.Slices
 	b.Slices, err = s.assessmentUses(ctx, plan, "", nil, b.Slices, window)
 	if err != nil {
-		return b, err
+		return b, s.verifyPriorChange(ctx, b.Account, err)
 	}
 	posts := map[string]bool{}
 	for _, id := range plan.Assignments {
@@ -241,21 +253,15 @@ func (s *RegularStore) resolve(ctx context.Context, in p.EvaluateRequest, check 
 		b.Input.Lines = append(b.Input.Lines, d.IncomeLine{Source: line.ID, Revision: line.Revision, Cents: line.Cents})
 	}
 	if err = s.rules(ctx, &b); err != nil {
-		return b, err
+		return b, s.verifyPriorChange(ctx, b.Account, err)
 	}
+	beforeDeductions := b.Account
 	if err = s.deductions(ctx, &b); err != nil {
-		return b, err
+		return b, s.verifyPriorChange(ctx, beforeDeductions, err)
 	}
 	prior, err := s.proofs(ctx, &b)
 	if err != nil {
-		// Even a definite payer change cannot establish the condition of
-		// prior commitments. A late dependency failure invalidates the read.
-		if isAdoptionChange(err) {
-			if late := s.verifyChain(ctx, b.Account, nil, true, nil); late != nil && !isAdoptionChange(late) {
-				return b, late
-			}
-		}
-		return b, err
+		return b, s.verifyPriorChange(ctx, b.Account, err)
 	}
 	b.Output, err = d.Evaluate(l.Ledger, b.Input, b.Policy, prior)
 	if err != nil {

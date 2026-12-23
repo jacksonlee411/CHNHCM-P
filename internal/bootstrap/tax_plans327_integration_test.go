@@ -262,3 +262,84 @@ func (d *deductionSeries327) checkPrefix(origin tax.Source, expected []string) {
 		}()
 	}
 }
+
+type openingTrace327 struct {
+	trace326
+	rounds atomic.Int64
+	reads  []pgx.TraceQueryStartData
+}
+
+func (tr *openingTrace327) TraceQueryStart(ctx context.Context, c *pgx.Conn, q pgx.TraceQueryStartData) context.Context {
+	if strings.HasPrefix(q.SQL, "SELECT NOT coalesce(bool_or(") && strings.Contains(q.SQL, "tax.opening_month") ||
+		strings.HasPrefix(q.SQL, "SELECT u.deduction_revision::text,") && strings.Contains(q.SQL, openingUseWhere327) {
+		q.Args = append([]any(nil), q.Args...)
+		tr.reads = append(tr.reads, q)
+	}
+	return tr.trace326.TraceQueryStart(ctx, c, q)
+}
+
+func (d *deductionSeries327) tracedOpening(fn func(context.Context) error) error {
+	h := d.h
+	cfg := h.runtime.Pool.Config().ConnConfig.Copy()
+	tr := &openingTrace327{}
+	countExchanges327(cfg, &tr.rounds)
+	cfg.Tracer = tr
+	conn, err := pgx.ConnectConfig(h.ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer conn.Close(h.ctx)
+	return pgx.BeginFunc(h.ctx, conn, func(tx pgx.Tx) error { return fn(dbtx.With(h.ctx, tx)) })
+}
+
+func (d *deductionSeries327) openingPlan(ctx context.Context, opening tax.Source, positive int) {
+	t := d.h.t
+	t.Helper()
+	tx, err := dbtx.Require(ctx)
+	must(t, err)
+	tr := tx.Conn().Config().Tracer.(*openingTrace327)
+	tr.reads = nil
+	v, err := d.s.LedgerAt(ctx, opening.Ledger, 1)
+	must(t, err)
+	months := len(opening.Opening.Months)
+	if v.Opening != opening.Revision || v.Status != "confirmed" || len(tr.reads) != 1+positive {
+		t.Fatal("期初查证次数或确版不符", months, positive, len(tr.reads), v.Status)
+	}
+	for i, q := range tr.reads {
+		if q.Args[1] != opening.Revision {
+			t.Fatal("期初使用其他版")
+		}
+		before, sql := tr.calls.Load(), tr.sql.Load()
+		tr.rounds.Store(0)
+		rows, e := tx.Query(ctx, q.SQL, q.Args...)
+		must(t, e)
+		n := 0
+		for rows.Next() {
+			n++
+		}
+		must(t, rows.Err())
+		calls, statements, rounds := tr.calls.Load()-before, tr.sql.Load()-sql, tr.rounds.Load()
+		if n != 1 || calls != 1 || statements != 1 || rounds != 1 {
+			t.Fatal("期初行、驱动、语句、往返", n, calls, statements, rounds)
+		}
+		rows, e = tx.Query(ctx, "EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) "+q.SQL, q.Args...)
+		must(t, e)
+		for _, read := range []taxRead327{taxPlan327(t, rows), taxPrepared327(t, ctx, tx, q)} {
+			t.Log("期初月份、实扣笔数、查询序号、驱动、语句、往返及读取", months, positive, i+1, calls, statements, rounds, read.total, read.scans)
+			if i == 0 {
+				if read.total["opening_month"] != float64(months) || read.total["deduction_use"] != float64(positive) {
+					t.Error("期初核原额或孤行扩读", months, positive, read.total)
+				}
+			} else {
+				if read.total["opening_month"] != 0 {
+					t.Error("期初明细重复查原月额")
+				}
+				for _, table := range []string{"deduction_use", "deduction", "source_record"} {
+					if read.total[table] != 1 {
+						t.Error("期初正额取件扩读", table, read.total[table])
+					}
+				}
+			}
+		}
+	}
+}

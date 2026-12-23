@@ -491,7 +491,7 @@ func checkFilingOrder327(h *fixture, s *taxdb.RegularStore, permit taxdb.SourceA
 // only the isolated observation, never change an immutable row.
 type filingDamage327 struct {
 	pgx.Tx
-	from, to            string
+	from, to, target    string
 	hits                int
 	afterChain, inChain bool
 }
@@ -513,7 +513,8 @@ func (p *filingDamage327) Query(ctx context.Context, query string, args ...any) 
 		p.hits++
 		query = strings.Replace(query, p.from, p.to, 1)
 	}
-	if p.from == "FROM tax.deduction_basis" && strings.Contains(query, p.from+" ") {
+	if p.from == "FROM tax.deduction_basis" && strings.Contains(query, p.from+" ") &&
+		(p.target == "" || len(args) > 1 && args[1] == p.target) {
 		p.hits++
 		query = strings.Replace(query, p.from+" b WHERE", p.from+" b WHERE b.deduction_revision<>'"+p.to+"' AND", 1)
 		query = strings.Replace(query, p.from+" WHERE", p.from+" WHERE deduction_revision<>'"+p.to+"' AND", 1)

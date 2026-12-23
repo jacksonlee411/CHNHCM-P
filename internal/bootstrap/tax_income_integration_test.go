@@ -391,7 +391,12 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 			}))
 			rollback := errors.New("discard opening branch")
 			for _, already := range []int64{0, 100000, 300000, -1} {
-				err := app(func(ctx context.Context) error {
+				checkOpening := !transfer && !legacy && !measure && crossYear == "" && race == ""
+				branch := app
+				if checkOpening && (already == 0 || already == 100000) {
+					branch = adoption.tracedOpening
+				}
+				err := branch(func(ctx context.Context) error {
 					d := &tax.Deduction{Category: "additional", Item: "elderCare", Beneficiary: "PARENT", Proof: "JUNE", Revision: "1", Share: 10000, Amount: taxValue(int64(300000))}
 					if already < 0 {
 						d.Proof = "LATE"
@@ -421,7 +426,6 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 					}
 					changed := input
 					changed.OpeningRevision = revised.Revision
-					checkOpening := !transfer && !legacy && !measure && crossYear == "" && race == ""
 					if checkOpening && already == 0 {
 						adoption.zeroOpening(ctx, revised, dec.Revision)
 					}
@@ -1279,7 +1283,7 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 	}{
 		{"SELECT lower(period)::text,coalesce(upper(period)::text,'') FROM tax.source_record", "SELECT (lower(period)-1)::text,coalesce(upper(period)::text,'') FROM tax.source_record", 2},
 		{"SELECT lower(period)::text,coalesce(upper(period)::text,'') FROM tax.source_record", "SELECT lower(period)::text,coalesce(upper(period)+1,lower(period)+90)::text FROM tax.source_record", 2},
-		{"m.additional<>coalesce((", "m.additional+1<>coalesce((", 1},
+		{"m.additional<>coalesce(u.used", "m.additional+1<>coalesce(u.used", 1},
 	} {
 		must(t, app(func(ctx context.Context) error {
 			tx, e := dbtx.Require(ctx)

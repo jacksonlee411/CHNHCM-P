@@ -8455,6 +8455,66 @@
             ]
           },
           {
+            "entry": "期初核对月额 / openingDeductions",
+            "source": "internal/contexts/tax/infra/postgres/evidence.go",
+            "test_file": "internal/bootstrap/tax_income_integration_test.go",
+            "test": "TestRegularIncomeLedger",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "期初六个月，未实扣或一项实扣，规模为本版月份和实扣明细行数之和。月额核验含过滤读取行数。",
+            "samples": [
+              {
+                "size": 6,
+                "observed": 6,
+                "limit": 6
+              },
+              {
+                "size": 7,
+                "observed": 7,
+                "limit": 7
+              }
+            ]
+          },
+          {
+            "entry": "期初实扣取件 / openingDeductions",
+            "source": "internal/contexts/tax/infra/postgres/evidence.go",
+            "test_file": "internal/bootstrap/tax_income_integration_test.go",
+            "test": "TestRegularIncomeLedger",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "同实例六月有一至三项已存明细，含他人和旧版，所选版均实扣一笔。精确取本版实扣、声明和原来源，三表合计读取行数，月额不得重读。",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 3,
+                "limit": 3
+              },
+              {
+                "size": 3,
+                "observed": 3,
+                "limit": 3
+              }
+            ]
+          },
+          {
+            "entry": "期初查证往返 / openingDeductions",
+            "source": "internal/contexts/tax/infra/postgres/evidence.go",
+            "test_file": "internal/bootstrap/tax_income_integration_test.go",
+            "test": "TestRegularIncomeLedger",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "期初六个月，规模为本版月份和实扣明细行数之和。已预备语句重放，每次核对月额和取件的语句、驱动调用、往返分别合计。",
+            "samples": [
+              {
+                "size": 6,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 7,
+                "observed": 2,
+                "limit": 2
+              }
+            ]
+          },
+          {
             "entry": "单发准备 / payroll",
             "source": "internal/contexts/payroll/infra/postgres/attribution.go",
             "test_file": "internal/bootstrap/bonus_authority_integration_test.go",

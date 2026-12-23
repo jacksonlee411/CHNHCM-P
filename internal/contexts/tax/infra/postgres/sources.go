@@ -374,6 +374,7 @@ func (s *RegularStore) saveOpening(ctx context.Context, rev, scope string, v p.S
 	l.Person, l.Year, l.Withholding, l.Authority = v.Person, year, scope, v.Authority
 	l.Origin = rev
 	l.opening = totals
+	l.OpeningThrough = o.Through
 	if err = s.checkOpeningUses(ctx, l); err != nil {
 		return err
 	}

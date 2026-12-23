@@ -79,6 +79,7 @@ func (d *deductionSeries327) round(i int, plan tax.Plan, input tax.EvaluateReque
 	total := []int64{66450, 100800, 106800}[i]
 	net := gross - plan.Personal - withheld
 	if i == 2 {
+		d.changeBeforePrefix("评估", assess)
 		d.changeThen(func(ctx context.Context) {
 			if e := assess(ctx); !tax.IsAdoptionChanged(e) {
 				t.Fatal("更换受益人后新增评估", e)
@@ -153,6 +154,7 @@ func (d *deductionSeries327) round(i int, plan tax.Plan, input tax.EvaluateReque
 		d.damaged(i == 2, ref.ID, seal)
 	}
 	if i == 2 {
+		d.changeBeforePrefix("承诺", seal)
 		d.changeThen(func(ctx context.Context) {
 			if e := seal(ctx); !tax.IsAdoptionChanged(e) {
 				t.Fatal("更换受益人后未消费追加仍有效", e)
@@ -248,6 +250,57 @@ func (d *deductionSeries327) round(i int, plan tax.Plan, input tax.EvaluateReque
 	}
 	t.Log("逐月核实完成", i, total)
 	return result
+}
+
+// A new proof under the same number does not revise the declaration.
+// Before reporting that change, a fresh assessment and an adoption must
+// still verify both prior commitments, even if the second one is incomplete.
+func (d *deductionSeries327) changeBeforePrefix(step string, run func(context.Context) error) {
+	h, t := d.h, d.h.t
+	t.Helper()
+	for _, kind := range []string{"证明换版", "用途变更"} {
+		func() {
+			t.Helper()
+			tx, err := h.admin.Begin(h.ctx)
+			must(t, err)
+			defer tx.Rollback(h.ctx)
+			if kind == "证明换版" {
+				tag, err := tx.Exec(h.ctx, `INSERT INTO tax.deduction_evidence(instance_id,proof_id,revision,person_id,category,item,beneficiary,period,share_bps,ceiling,enjoyed,verified,issued_at)
+ SELECT instance_id,proof_id,'2',person_id,category,item,beneficiary,period,share_bps,ceiling,enjoyed,verified,issued_at
+ FROM tax.deduction_evidence WHERE instance_id=$1 AND proof_id=$2 AND revision='1'`, h.instance, d.second.Deduction.Proof)
+				must(t, err)
+				if tag.RowsAffected() != 1 {
+					t.Fatal("未签发同号新证明")
+				}
+			} else {
+				original := d.s.Principal
+				defer func() { d.s.Principal = original }()
+				changed := f.NewID()
+				d.s.Principal = func(ctx context.Context, id string, p f.Period, expected string) ([]tax.PrincipalUse, error) {
+					spans, err := original(ctx, id, p, expected)
+					if err != nil || len(spans) != 1 {
+						return spans, err
+					}
+					v := spans[0]
+					v.Declaration = changed
+					return []tax.PrincipalUse{v}, nil
+				}
+			}
+			_, err = tx.Exec(h.ctx, "SET LOCAL ROLE chnhcm_app")
+			must(t, err)
+			d.rejectDeduction(tx, run, "M11_ADOPTION_CHANGED")
+			var prior string
+			must(t, tx.QueryRow(h.ctx, `SELECT u.assessment_revision::text FROM tax.deduction_use u JOIN tax.promise p ON (p.instance_id,p.revision)=(u.instance_id,u.assessment_revision)
+ JOIN tax.ledger_entry l ON (l.instance_id,l.commitment_id)=(p.instance_id,p.id)
+ WHERE u.instance_id=$1 AND u.deduction_revision=$2 AND u.month='2025-08-01'`, h.instance, d.second.Revision).Scan(&prior))
+			q := &filingDamage327{Tx: tx, from: "FROM tax.deduction_basis", to: d.second.Revision, target: prior}
+			d.refused(q, run)
+			if q.hits != 1 {
+				t.Errorf("%s %s 未单独核八月已确认原件 %d", step, kind, q.hits)
+			}
+			t.Log(step, kind, "原账完整报失效，缺原采用待核，未新增", q.hits)
+		}()
+	}
 }
 
 // A later declaration must not rewrite earlier adoptions. Correct the
@@ -630,6 +683,7 @@ func (d *deductionSeries327) orphanUse(ctx context.Context, old tax.Source, revi
 	tx, err := parent.Begin(ctx)
 	must(t, err)
 	defer tx.Rollback(ctx)
+	d.openingPlan(ctx, old, 0)
 	q := &filingDamage327{Tx: tx, from: openingUseWhere327, to: openingUseWhere327 + " AND false"}
 	read := dbtx.With(ctx, q)
 	v, err := d.s.LedgerAt(read, old.Ledger, 1)
@@ -681,6 +735,12 @@ func (d *deductionSeries327) checkOpeningUse(ctx context.Context, old tax.Source
 	must(t, e)
 	defer tx.Rollback(ctx)
 	ctx = dbtx.With(ctx, tx)
+	var initialUses int
+	must(t, tx.QueryRow(ctx, `SELECT count(*) FROM tax.deduction_use WHERE instance_id=$1 AND month='2025-06-01'`, h.instance).Scan(&initialUses))
+	if initialUses != 1 {
+		t.Fatal("期初首档明细数", initialUses)
+	}
+	d.openingPlan(ctx, old, 1)
 	withAmount := func(proof, revision string, n int64) tax.SourceValue {
 		o := *opening.Opening
 		o.Origin = proof
@@ -767,6 +827,7 @@ func (d *deductionSeries327) checkOpeningUse(ctx context.Context, old tax.Source
 	if uses != 3 {
 		t.Fatal("期初核验未还原三笔明细", uses)
 	}
+	d.openingPlan(ctx, revised, 1)
 	q := probe.calls[0]
 	rows, e := tx.Query(ctx, "EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) "+q.SQL, q.Args...)
 	must(t, e)

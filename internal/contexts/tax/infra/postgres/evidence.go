@@ -3,6 +3,8 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strconv"
 	"strings"
 
 	f "chnhcm.local/chnhcm/internal/foundation"
@@ -104,30 +106,52 @@ func (s *RegularStore) openingDeductions(ctx context.Context, l accountState, h 
 	if err != nil {
 		return err
 	}
+	// Compare both sides of this one opening once. The full join also
+	// catches a use without a month, including a no-prior-income opening.
 	var complete bool
-	err = tx.QueryRow(ctx, `SELECT NOT EXISTS(
- SELECT FROM tax.opening_month m WHERE m.instance_id=$1 AND m.revision=$2 AND m.additional<>coalesce((
- SELECT sum(u.cents) FROM tax.deduction_use u WHERE u.instance_id=m.instance_id AND u.revision=m.revision AND u.opening_revision=m.revision AND u.month=m.month),0))
- AND NOT EXISTS(SELECT FROM tax.deduction_use u WHERE u.instance_id=$1 AND u.opening_revision=$2 AND u.revision=$2 AND ($3::bigint=0 OR NOT EXISTS(
- SELECT FROM tax.opening_month m WHERE m.instance_id=u.instance_id AND m.revision=u.opening_revision AND m.month=u.month)))`, s.Instance, l.Origin, l.opening.Additional).Scan(&complete)
+	var amounts []int64
+	err = tx.QueryRow(ctx, `SELECT NOT coalesce(bool_or(m.month IS NULL OR m.additional<>coalesce(u.used,0)),false),
+    coalesce(array_agg(m.additional ORDER BY m.month) FILTER(WHERE m.month IS NOT NULL),ARRAY[]::bigint[])
+ FROM (SELECT month,additional FROM tax.opening_month WHERE instance_id=$1 AND revision=$2) m
+ FULL JOIN (SELECT month,sum(cents) AS used FROM tax.deduction_use
+     WHERE instance_id=$1 AND revision=$2 AND opening_revision=$2 GROUP BY month) u ON m.month=u.month`, s.Instance, l.Origin).Scan(&complete, &amounts)
 	if err != nil {
 		return err
 	}
-	if !complete {
+	// Both the original ledger and a new opening require contiguous
+	// months starting in January. Their checked total is independent
+	// of this second read, including for an empty opening.
+	if !complete || len(amounts) > 12 || len(amounts) == 0 && l.OpeningThrough != "" ||
+		len(amounts) > 0 && l.OpeningThrough != fmt.Sprintf("%s-%02d", l.Year, len(amounts)) {
 		return pending()
 	}
-	// The zero case above excluded every use, including an orphan
-	// outside the opening months. No declaration can remain to verify.
+	unallocated := l.opening.Additional
+	for _, n := range amounts {
+		if n < 0 || n > unallocated {
+			return pending()
+		}
+		unallocated -= n
+	}
+	if unallocated != 0 {
+		return pending()
+	}
+	// Uses must be strictly positive. A verified zero needs no proofs.
 	if l.opening.Additional == 0 {
 		return nil
 	}
 	rows, err := tx.Query(ctx, `SELECT u.deduction_revision::text,
  r.scope_id=$3 AND r.person_id=$4 AND d.category='additional' AND d.share_bps=u.share_bps
- AND d.monthly_cents>=u.cents AND r.period @> u.month AND m.additional=sum(u.cents) OVER(PARTITION BY u.month),
+ AND d.monthly_cents>=u.cents AND r.period @> u.month,
  to_char(u.month+interval '1 month - 1 day','YYYY-MM-DD'),u.cents,d.item,d.beneficiary
- FROM tax.deduction_use u JOIN tax.deduction d ON (d.instance_id,d.revision)=(u.instance_id,u.deduction_revision)
- JOIN tax.source_record r ON (r.instance_id,r.revision)=(d.instance_id,d.revision)
- JOIN tax.opening_month m ON (m.instance_id,m.revision,m.month)=(u.instance_id,u.opening_revision,u.month)
+ FROM tax.deduction_use u
+ CROSS JOIN LATERAL (
+    SELECT category,share_bps,monthly_cents,item,beneficiary FROM tax.deduction
+    WHERE instance_id=$1 AND revision=u.deduction_revision OFFSET 0
+ ) d
+ CROSS JOIN LATERAL (
+    SELECT person_id,scope_id,period FROM tax.source_record
+    WHERE instance_id=$1 AND revision=u.deduction_revision OFFSET 0
+ ) r
  WHERE u.instance_id=$1 AND u.opening_revision=$2 AND u.revision=$2`, s.Instance, l.Origin, l.Withholding, l.Person)
 	if err != nil {
 		return err
@@ -144,9 +168,8 @@ func (s *RegularStore) openingDeductions(ctx context.Context, l accountState, h 
 	if err != nil {
 		return err
 	}
-	// An inner join can lose an entire month, leaving no partition for
-	// the window sum. Reconcile every positive line with the independently
-	// verified opening before classifying any later change of declaration.
+	// A join can lose an entire month. Match each detail against the
+	// checked monthly amounts before classifying any change of proof.
 	remaining := l.opening.Additional
 	seen := make(map[[2]string]bool, len(uses))
 	for _, u := range uses {
@@ -154,6 +177,11 @@ func (s *RegularStore) openingDeductions(ctx context.Context, l accountState, h 
 			return pending()
 		}
 		month := u.date[:7]
+		n, err := strconv.Atoi(month[5:])
+		if err != nil || month[:4] != l.Year || n < 1 || n > len(amounts) || u.cents > amounts[n-1] {
+			return pending()
+		}
+		amounts[n-1] -= u.cents
 		key := [2]string{u.revision, month}
 		if seen[key] {
 			return pending()
