@@ -120,11 +120,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-12-12",
-        "reviewer": "独立项目评审代理 independent_review，未参与编写或整改",
-        "scope": "第 2 批大批计薪输入、同额多实例、请求防重、恢复、权限和容量验证方案。",
+        "date": "2026-12-24",
+        "reviewer": "独立评审者 soc_review，未参与编写、实施或整改",
+        "scope": "大批计薪输入验证的评审计数。方案及实施合计两轮独评通过。上次审阅见 docs/verification/147-148-payroll-bulk-input-plan-review.md。",
         "result": "accepted",
-        "evidence": "docs/verification/147-148-payroll-bulk-input-plan-review.md"
+        "evidence": "docs/verification/003-soc-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -449,11 +449,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-12-23",
-        "reviewer": "独立项目评审代理 review327，未参与编写、实施或整改",
-        "scope": "架构、完整差异与高风险取数的独立评审。 上次审阅见 docs/verification/005-standing-delegation.md。 本次第一阶段交付实施后整版三轮独评通过。",
+        "date": "2026-12-24",
+        "reviewer": "独立评审者 soc_review，未参与编写、实施或整改",
+        "scope": "第 4.4 节的业务前提、SOC 评估、两轮上限、人工判定及工资评审衔接。方案及实施合计两轮独评通过。上次审阅见 docs/verification/327-unified-delivery.md。",
         "result": "accepted",
-        "evidence": "docs/verification/327-unified-delivery.md"
+        "evidence": "docs/verification/003-soc-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -497,11 +497,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-12-23",
-        "reviewer": "独立项目评审代理 review327，未参与编写、实施或整改",
-        "scope": "统一实施期间的唯一写入方、交付、暂停和原址保管。 上次审阅见 docs/verification/321-branch-access-review.md。 本次第一阶段交付实施后整版三轮独评通过。",
+        "date": "2026-12-24",
+        "reviewer": "独立评审者 soc_review，未参与编写、实施或整改",
+        "scope": "第 5、6 节的授权例外、同因排查与人工判定。方案及实施合计两轮独评通过。上次审阅见 docs/verification/327-unified-delivery.md。",
         "result": "accepted",
-        "evidence": "docs/verification/327-unified-delivery.md"
+        "evidence": "docs/verification/003-soc-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -862,11 +862,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-12-19",
-        "reviewer": "独立项目评审者 language_review，未参与编写、实施或整改",
-        "scope": "第 4.3 节及各分支在对话和工单中的应用，核对进度报告、业务规格和派工说明的用语、技术说明与模板。",
+        "date": "2026-12-24",
+        "reviewer": "独立评审者 soc_review，未参与编写、实施或整改",
+        "scope": "第 8.1 节记录同一交付的累计轮次和 SOC 处置。方案及实施合计两轮独评通过。上次审阅见 docs/verification/014-business-language.md。",
         "result": "accepted",
-        "evidence": "docs/verification/014-business-language.md"
+        "evidence": "docs/verification/003-soc-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -5054,11 +5054,11 @@
       "scope": "321 第 2 批 E 的源域入口、不可变版本、当前授权、事务、计薪读取和真实验证合同。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-12",
-        "reviewer": "独立评审者 review146，D 采纳",
-        "scope": "五轮复核假勤与福利的源端事务、公开端口、原版、字段现权、接入及验证顺序。",
+        "date": "2026-12-24",
+        "reviewer": "独立评审者 soc_review，未参与编写、实施或整改",
+        "scope": "AC-010 后段新增合同与实施共用评审轮次。方案及实施合计两轮独评通过。上次审阅见 docs/verification/321-batch2-worktime-benefit-plan-review.md。",
         "result": "accepted",
-        "evidence": "docs/verification/321-batch2-worktime-benefit-plan-review.md"
+        "evidence": "docs/verification/003-soc-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -6064,11 +6064,11 @@
       "scope": "六分支分批实施部门管理归属继承、HR 服务目录、关系及任职移交、范围授权、薪酬计划适用及工资原采用，以及首份获权服务范围报告。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-11",
-        "reviewer": "独立项目评审者 placement_review，未参与本次编写与整改",
-        "scope": "第 3、4 节 B 的现行容量排窗引用及三台主机的历史和现行分工。",
+        "date": "2026-12-24",
+        "reviewer": "独立评审者 soc_review，未参与编写、实施或整改",
+        "scope": "第 5 节交付评审与计数。方案及实施合计两轮独评通过。上次审阅见 docs/verification/005-a-x1-host-handoff.md。",
         "result": "accepted",
-        "evidence": "docs/verification/005-a-x1-host-handoff.md"
+        "evidence": "docs/verification/003-soc-review.md"
       },
       "execution_status": "in_progress",
       "superseded_by": [],
@@ -6095,11 +6095,11 @@
       "scope": "中国大陆薪酬以 PeopleSoft 为基准，界定取舍、差距及证据范围。各批先对照本机与最新版本的具体设计和命名，以配套规格及独立评审约束实现，普通维护直接办理。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-09",
-        "reviewer": "独立项目评审代理 review320，未参与本次编写或整改",
-        "scope": "第 5 节薪资组首选中文、原别名及项目规范关系，原第 1–6 节的验收沿既有记录查回。",
+        "date": "2026-12-24",
+        "reviewer": "独立评审者 soc_review，未参与编写、实施或整改",
+        "scope": "配套规格与实施后评审的计数。方案及实施合计两轮独评通过。上次审阅见 docs/verification/321-payroll-naming-review.md。",
         "result": "accepted",
-        "evidence": "docs/verification/321-payroll-naming-review.md"
+        "evidence": "docs/verification/003-soc-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -6138,11 +6138,11 @@
       "scope": "薪酬模块后续实施的唯一路线图。按大陆薪酬十批安排依赖、原件对标、分域规格、实施与验收。当前由 D 统一实施，第三批单独结案。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-23",
-        "reviewer": "独立项目评审代理 review327，未参与编写、实施或整改",
-        "scope": "第 1、4 节当前由 D 实施，第三批先结案。 上次审阅见 docs/verification/321-branch-access-review.md。 本次第一阶段交付实施后整版三轮独评通过。",
+        "date": "2026-12-24",
+        "reviewer": "独立评审者 soc_review，未参与编写、实施或整改",
+        "scope": "规格采纳、按业务范围评审、整版确认与退出。方案及实施合计两轮独评通过。上次审阅见 docs/verification/327-unified-delivery.md。",
         "result": "accepted",
-        "evidence": "docs/verification/327-unified-delivery.md"
+        "evidence": "docs/verification/003-soc-review.md"
       },
       "execution_status": "in_progress",
       "superseded_by": [],
@@ -6405,11 +6405,11 @@
       "scope": "由 D 集中建设现有权限平台。先核已用授权连续有效及任职读取，接入范围查询和管理员诊断，复核工资实际选人、对照千人容量与授权准确性。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-22",
-        "reviewer": "独立项目评审代理 access_review、review326，未参与编写、实施或整改",
-        "scope": "326 第 8 节方案三轮独评。第一项及第 8 节集中接续，覆盖授权业务规则、共用判定、授予说明、批量读取和业务接入。第 10.1 节工资选人与读取优化方案三轮独评通过。实施后结果分列。",
+        "date": "2026-12-24",
+        "reviewer": "独立评审者 soc_review，未参与编写、实施或整改",
+        "scope": "第 6、8、9 节的评审计数和整版确认。方案及实施合计两轮独评通过。上次审阅见 docs/verification/326-access-platform.md。",
         "result": "accepted",
-        "evidence": "docs/verification/326-access-platform.md"
+        "evidence": "docs/verification/003-soc-review.md"
       },
       "execution_status": "completed",
       "superseded_by": [],
@@ -6465,11 +6465,11 @@
       "scope": "在 321 路线内由 D 统一交付。覆盖开发治理、全平台数据库排查、工资第三批结案、权限与查询优化、第四批整组核算和分档容量验证。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-23",
-        "reviewer": "独立项目评审代理 review327，未参与编写、实施或整改",
-        "scope": "六阶段安排和第一阶段的交付设计。三轮方案独评通过。 本次第一阶段交付实施后整版三轮独评通过。",
+        "date": "2026-12-24",
+        "reviewer": "独立评审者 soc_review，未参与编写、实施或整改",
+        "scope": "第 6 节独评退出条件及第 7 节旧记录的适用范围。方案及实施合计两轮独评通过。上次审阅见 docs/verification/327-unified-delivery.md。",
         "result": "accepted",
-        "evidence": "docs/verification/327-unified-delivery.md"
+        "evidence": "docs/verification/003-soc-review.md"
       },
       "execution_status": "in_progress",
       "superseded_by": [],
@@ -6489,6 +6489,62 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/003-soc-review.md",
+        "related_documents": [
+          "CHNHCM-003",
+          "CHNHCM-005",
+          "CHNHCM-014",
+          "CHNHCM-148",
+          "CHNHCM-319",
+          "CHNHCM-320",
+          "CHNHCM-321",
+          "CHNHCM-326",
+          "CHNHCM-327",
+          "CHNHCM-412"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-24",
+        "base_commit": "8de4f01e96406f7ac918563ded62cf2c7594001f",
+        "working_tree": "dirty",
+        "change_description": "修订 003 及引用条款、评审技能和模板，保留在办 327 的业务差异和历次证据。",
+        "environment": "D 固定工作树，独立评审者只读核查，文档及差异检查。",
+        "scope": "全项目评审规则及 321 工资交付的范围计数，未变更业务实现。",
+        "purpose": "governance",
+        "conclusion": "方案与实施后合计两轮独评通过。首轮两处规则冲突已解决，第二轮无新增必改项。仅核评审制度及入口。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "第一轮方案独评",
+            "result": "passed",
+            "evidence": "docs/verification/003-soc-review.md"
+          },
+          {
+            "check": "第二轮实施后独评、两项整改及整版确认",
+            "result": "passed",
+            "evidence": "docs/verification/003-soc-review.md"
+          },
+          {
+            "check": "工作树 make docs、隔离副本 make ci-ready 及差异检查",
+            "result": "passed",
+            "evidence": "docs/verification/003-soc-review.md"
+          },
+          {
+            "check": "临时检查误要求验证模板连续写出 SOC",
+            "result": "failed",
+            "evidence": "docs/verification/003-soc-review.md"
+          },
+          {
+            "check": "按模板实际字段复查入口、审阅登记及评审锚点引用",
+            "result": "passed",
+            "evidence": "docs/verification/003-soc-review.md"
+          }
+        ],
+        "limitations": [
+          "仅核评审制度与使用入口，产品进度和验收另记。"
+        ]
+      },
       {
         "path": "docs/verification/327-unified-delivery.md",
         "related_documents": [

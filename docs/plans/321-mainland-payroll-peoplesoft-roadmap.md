@@ -38,9 +38,9 @@ D 开单时从 217 项按 G 编号选取本批原能力 ID。经办任务还涉�
 
 **查到哪一版。** 2026-12-09 核查，Oracle HCM 官方当前目录为 **9.2 Update Image 56**。本机为 9.1。后续各批从当前目录重查并在业务规则记核对日、实际 Image、相应章节和影响，不固定沿用 56。例如批 2 的单次覆盖与日历排除，008 在一次性人工输入处仅见搜索，而第 3.1 节列出了 9.2.056 已说明的选项和三个可复算结果，实施方须在本机补核可操作的部分。旧版本、CubeBox 和新手册各保留来源。[Oracle HCM 当前目录](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/index.html) · [Image 56 版本目录](https://docs.oracle.com/en/applications/peoplesoft/human-capital-management/9.2.056/index.html)
 
-**何时可以实施。** 先完成第 2 节原件对照，再写两份规格，形成待评的原型及字段设计。按 003 至少三轮独立评审，逐轮解决发现项，末两轮均无重大且全部独立复核后才按该版本实现。不同对象的两份规格可同时送评。评审者用同一合成样本从经办入口推到 Go 判定、保存结果和更正后可查的历史。若两份文档对同一对象、金额、权限或动作给出两种答案，修订后再据以实现。源接口已定即可推进消费方设计，同一样本再核双方的名称、金额、修订与办理结果。对象负责人在既有工单和项目评审中完成交接。实施后按各批真实入口从第一轮重新评审。[003 评审条件](../adr/003-implementation-stages.md#independent-review-rounds)
+**何时可以实施。** 先完成第 2 节原件对照，再写两份规格，形成待评的原型及字段设计。两份规格按 003 成对独评，先核业务前提，再用 SOC 判断整改取舍。方案通过后才按受评版本实现。不同对象的两份规格可同时送评。评审者用同一合成样本从经办入口推到 Go 判定、保存结果和更正后可查的历史。若两份文档对同一对象、金额、权限或动作给出两种答案，修订后再据以实现。源接口已定即可推进消费方设计，同一样本再核双方的名称、金额、修订与办理结果。对象负责人在既有工单和项目评审中完成交接。实施后按各批真实入口核对最终候选，与方案共用两轮上限。[003 评审条件](../adr/003-implementation-stages.md#independent-review-rounds)
 
-**怎样组织评审。** 第 2 批保留整版计数，执行[同类排查、当轮复核和证据复用](../adr/003-implementation-stages.md#payroll-review-evidence)。第 3 批起新进入评审的阶段按[003 的业务范围与整版确认规则](../adr/003-implementation-stages.md#payroll-review-scope)办理。沿用已采纳的方案结论，按[005](../governance/005-branches-and-documents.md#payroll-review-coordination)在原单组织交件和复审。例如参缴义务改变时，沿原号追查个人扣减、税务依据、工资采用与封存，逐项判断哪些结论须重评。
+**怎样组织评审。** 第 2 批保留整版计数，执行[同因排查、整改验证和证据复用](../adr/003-implementation-stages.md#payroll-review-evidence)。第 3 批起按[003 的业务范围与整版确认规则](../adr/003-implementation-stages.md#payroll-review-scope)办理。沿用已采纳的方案结论，按[005](../governance/005-branches-and-documents.md#payroll-review-coordination)在原单组织交件和复审。例如参缴义务改变时，沿原号追查个人扣减、税务依据、工资采用与封存，逐项判断哪些结论须重评。
 
 第 2 批于 2026-12-12 启动。[322 业务规则](../specs/m10/322-payroll-input-batch2-business-scenarios.md)持有跨域业务规则和联验预期，[323 技术规格](../specs/m10/323-payroll-input-batch2-integration-contract.md)持有来源交接、采用身份、处理顺序和联验要求。各责任分支在原工单登记本域两份规格、实际实施和独立评审。[联合方案评审](../verification/321-batch2-coordination-review.md)
 
@@ -219,7 +219,7 @@ D 仍是唯一派工、统筹及集成入口。B 仍独用 Vivobook 做受派的
 
 **不能省的交易证据。** 封存同一短事务完成 M10 工资及累计、M11 承诺、M12 实扣及相应回执和事件。逐处注错须整体回滚。并发和同号重试最多一份有效结果，异载拒绝。另测所得确认中断回滚。每笔封存后用既有 M14 测试渠道逐行核清实付与扣缴原件再确认，确认后才续下一笔。[`RecordedAt`](../../internal/contexts/payment/public/payments.go) 不能证明所得日。八月 J1 已付 10,046.50，追加版全额 11,874.50，J2 保持 8,000。扣除原占用后只能再付 1,828。未知、在途或证据不齐不新增执行，不得用单测证明代替。M15 成本不得重复计。另在未缴副本验个人养老扣收 800、机构新增实缴零，税前可扣按独立证明重评。保留原件变更前后、同次与分次舍入、反向、旧账升级及 523 全部回归。组级运行留批 4，复杂更正留批 5，新付款、申报及过账分别留批 6、7。
 
-**各阶段怎样退出。** 依[003](../adr/003-implementation-stages.md#payroll-review-scope)和[005](../governance/005-branches-and-documents.md#payroll-review-coordination)逐范围至少三轮独评，末两轮连续无重大，全部发现经独立复核。首轮全查，后续从各范围上次独评版追完累计影响并重判反例。只沿用证据不加轮。重大使受影响范围当轮连续数归零，边界不清按整版处理。普通修复定向复核不计新轮。同因再现 D 立即排查，第五轮后仍需第六轮先做专项分析。同一最终候选核累计差异和整版，换版复查。实施后重新起算。
+**怎样结束评审。** 依[003](../adr/003-implementation-stages.md#payroll-review-scope)和[005](../governance/005-branches-and-documents.md#payroll-review-coordination)逐范围核对累计变化、跨域影响与联合结果。同一范围方案及实施后合计最多两轮，最终候选的整版确认纳入适用轮次。第二轮后仍有 SOC 评估要求本次解决的问题，暂停受影响范围，等待人为判定。核实既定修复条件和沿用有效证据不加轮。
 
 <a id="batch3-payroll-selection"></a>
 
@@ -249,6 +249,6 @@ D 仍是唯一派工、统筹及集成入口。B 仍独用 Vivobook 做受派的
 ## 5 各批验收、未决事项和关闭
 
 1. **方案阶段。** 独立评审者逐分支核本批两份规格及其互引，对照本机、最新 PeopleSoft 章节、已有项目词条与正常菜单，核每一个沿用和差异的业务后果。对同名异义、一项源功能由多域承接、仅有运行控制等逐项核实。每批在其对象合同列一个正常样例和一个足以辨别错误设计的反例，并标哪些沿用 223 原件、哪些待本批补证。[003 两阶段评审](../adr/003-implementation-stages.md#independent-review-rounds)
-2. **实施阶段。** 进入所属域的真实 Go 入口和隔离实库，按正常桌面菜单复算金额、状态、原修订、当前读权、取消、更正、重复提交和并发。页面按 012 在同一构建的 1440×900 正常视口核对列表/详情、键盘及返回，受影响关键路径另验原生 200%。更正能核原值，删除误增记录保留日志。已封存件读回当时采用。每批实施后重新起算独立评审。按 137 选本地检查和 PR 检查，按 003 记录首败、复验和未覆盖项。[共享交互](../specs/m02/012-m02-functional-and-interaction-design.md#m02-ui-expression) · [后台维护](../adr/213-administrator-maintenance-and-effectivity.md#maintenance-actions) · [质量门禁](../governance/137-actions-and-validation.md)
+2. **实施阶段。** 进入所属域的真实 Go 入口和隔离实库，按正常桌面菜单复算金额、状态、原修订、当前读权、取消、更正、重复提交和并发。页面按 012 在同一构建的 1440×900 正常视口核对列表/详情、键盘及返回，受影响关键路径另验原生 200%。更正能核原值，删除误增记录保留日志。已封存件读回当时采用。实施后沿用方案已计轮次，核实本批结果。按 137 选本地检查和 PR 检查，按 003 记录首败、复验和未覆盖项。[共享交互](../specs/m02/012-m02-functional-and-interaction-design.md#m02-ui-expression) · [后台维护](../adr/213-administrator-maintenance-and-effectivity.md#maintenance-actions) · [质量门禁](../governance/137-actions-and-validation.md)
 3. **原址与外部证据。** 自动回归使用合成样本及自有可丢弃环境，完成后核对回收。C 依实际改动在保管的 4380 等原址保留既有工资与卷、升级并复查，其他固定原址由其保管分支办理。本机 PeopleSoft 样本注明保管及恢复点，截图、客户登记和真实凭据留在受限环境。银行、申报与总账可先用合成文件及回执验证字段、恢复和逐笔金额。具名外部接入后另记真实覆盖。开发阶段按项目验收证据推进。[原址更新](../adr/003-implementation-stages.md#acceptance-environment-update) · [固定环境与临时资源](../guides/017-local-bu-development.md#local-runtime-cleanup)
 4. **条件能力与计划关闭。** 工资总额编制、机构渠道格式、自动晋档、净转毛、委外及 CNAO 等分别按第 3 节的责任方和触发条件复核。若该企业/地区未启用，记录源 ID、适用边界、责任方和再次评估的事件。D 逐批由 G01–G20 追到 217 项原 ID 以及补充的 HR 能力，登记已验、待改或有条件暂缓的具体出口。正式产物归术语表和对象合同，UI 共性归 012/514，完成或转交过的事项附原单与受测候选，按 014 办理归档。[登记与归档](../governance/014-document-management.md) · [登记表](../governance/registry.json)
