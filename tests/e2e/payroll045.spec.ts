@@ -1519,6 +1519,9 @@ async function twoMonths327(page: Page, manager: Page, info: TestInfo, width: nu
       e[id] = trial.result.id;
       e['试算-' + id] = e['执行试算'];
       await expect(page).toHaveURL(url => url.searchParams.get('trial') === e[id]);
+      // The trial URL changes before the result is read and focused.
+      // Wait for that keyboard handoff before opening the next task.
+      await expect(page.getByRole('heading', { name: '试算结果', exact: true })).toBeFocused({ timeout: 35_000 });
     }
     await link(page, '拟发清单').press('Enter');
     await page.getByLabel(/^拟发日/).fill(paid);
