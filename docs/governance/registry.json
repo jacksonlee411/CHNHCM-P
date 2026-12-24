@@ -6714,6 +6714,21 @@
             "check": "同包同根实耗对齐与完整分配回放",
             "result": "passed",
             "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "按实测分配实库作业后区划、授权和初次未通过的实库用例",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "浏览器第 23 片桌面恢复工作台权限后菜单点击超时",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "同一差异页恢复权限后经菜单查回两岗，桌面及原生两倍",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
           }
         ],
         "limitations": [

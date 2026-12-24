@@ -5,7 +5,7 @@ import { expect, type Page } from './fixtures';
 import { signIn } from './hire-fixture';
 import { request } from './dated-object-support';
 import { grantPay, postAwardFixture } from './compensation214-support';
-import { addSecondaryPost, deskRow, payrollMenu, seedAward } from './payroll225-support';
+import { addSecondaryPost, deskRow, openDesk, payrollMenu, seedAward } from './payroll225-support';
 import { database } from './community-list-support.mjs';
 import { assertCheckingReplay, bodyScroll, focusForReturn, button, day, heldReplay, interruptReturn, month, sample, saveBeforeOriginal, returnFromSaved, trialCount, write } from './payroll043-support';
 import { adoptedComparison, centComparison, outsideGross } from './payroll-awards043';
@@ -579,6 +579,17 @@ async function mixedHistory(page: Page, admin: Page, x: Awaited<ReturnType<typeo
       } else await expect(link(side)).toHaveCount(0);
     }
     console.info('043 工作台逐岗', id || '列表', history, both, desk.showHistory, desk.terms.length);
+  }
+  // Switching back to the payroll app after regrant opens its first page.
+  // Finish that navigation before opening the desktop section menu again.
+  if (await button(page, '切换应用').isVisible() && !await button(page, '工资核算').isVisible()) {
+    const [list] = await Promise.all([page.waitForResponse(r => {
+      const url = new URL(r.url());
+      return r.request().method() === 'GET' && url.pathname === '/api/v1/payroll/workbench'
+        && !url.searchParams.has('assignment') && url.searchParams.get('passive') !== 'true';
+    }), openDesk(page)]);
+    expect(list.status()).toBe(200);
+    await expect(page).toHaveURL(url => url.pathname === '/payroll/workbench' && !!url.searchParams.get('period'));
   }
   await deskRow(page, x.name, main, month);
   await expect(historyLink).toBeVisible();

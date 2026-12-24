@@ -1601,3 +1601,64 @@ PR #225 首次提交 `3d282cc86`，文件树 `b4c607114`。本地检查及限定
 | [22](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51654179097/job/159670248735) | 1090 | 75.2 | 80.9 | TestRegularRegistration327 84.05、TestPayrollBonusGrantDay321 73.56 |
 | [25](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51654179097/job/159670251044) | 913 | 86.5 | 89.6 | TestRegularPayrollForecastCurrent 44.90、TestPayrollInputExchangeOrder321 40.51 |
 | [26](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51654179097/job/159670251280) | 939 | 73.8 | 76.7 | TestRegularPayrollUnpaidPension 66.95、TestRegularPayrollSingle7400 60.45 |
+
+#### 19.10.2 实库分片复验及恢复工资权限后的导航
+
+第 7.55.1 节由 ci_estimate_plan 评方案、ci_estimate_impl 核实现。补足四舍五入至零秒的实跑与显式跳过的区分，S1、O5、C1。两轮通过。候选 `88146f8fe` 在本地通过 make check，完整预检 `20261224T202026Z-ph9r85j1` 两项升级、十项浏览器用例通过，654.344 秒。远程前置两次升级 26.43、59.17 秒，十项浏览器用例通过。
+
+[第 7 片](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51662101230/job/159699381158) TestGeoAreaBatch327 16.20 秒通过。[第 9 片](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51662101230/job/159699381213) TestGeoArea203Catalog 50.13 秒通过。[第 16 片](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51662101230/job/159699381179) TestGeoAreaAuthorization327 29.30 秒通过。定制、通用计划在 234 份授权、24 份相关、72 份锁定策略下三表均为 478、619、1,201 行，合计 2,298 行。保留第 19.4 节的 10,766 行首败。
+
+[浏览器第 23 片](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51662101230/job/159699381577) 18 项通过、1 项失败。043 差异两侧权限与收回的桌面用例，在混合任职前从原差异页进入工作台，工资工作台菜单项出现后未稳定即移除，等待点击 12 秒超时。遮蔽截图已在工资工作台显示主兼两岗。这一失败是原菜单交互步骤未完成，不能从截图推定随后逐岗授权、撤权及书签已通过。
+
+实库 27/27 与汇总通过。按包、根名和原编号重新核对，891 项中 868 项通过，其中 22 项显示 0.00 秒，23 项显式跳过。另有两项升级在前置通过。按第 19.10.1 节首败顺序，六项原未完成用例在第 27、24、21、24、10、19 片分别通过，耗时 57.66、37.50、35.50、13.41、15.48、18.47 秒。实库最慢作业 1,218 秒降至 1,091 秒，减少 127 秒。前置位置和调度负载有差别，不能把差值全归于权重。浏览器 47/48，汇总失败。以下为含失败的本次运行，未复用前一次作业。
+
+按 137 第 7 节以实际获配执行机的起止时刻核算。[运行 51662101230](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51662101230) 创建至首次获配 4 秒，至已分配作业最晚结束 2781 秒，至所有已知完成点 2781 秒。实际执行共 58,899 秒，逐作业进位 1,025 分钟，未分配 0 项。不代表实际账单。
+
+单项时长为质量 352 秒、前置 383 秒、实库汇总 17 秒、浏览器汇总 12 秒。实库、浏览器及合计峰值并发 14、24、38，重叠 1791 秒，首片开始至末片结束 2001 秒。
+
+实库 27 片时长 P50、P95、最大 936、1,081、1,091 秒。超过 900 秒 17 片，超过 1,200 秒 0 片。下列数值按片号列出相对首片的启动偏移，单位为秒，包含并发调度的影响，不能视作各作业排队时长。
+
+0、0、0、0、0、0、0、0、0、0、0、0、0、1、724、762、804、870、886、911、925、938、946、964、1008、1063、1084。
+
+浏览器 48 片时长 P50、P95、最大 702、877、933 秒。超过 900 秒 2 片，超过 1,200 秒 0 片。下列数值按片号列出相对首片的启动偏移，单位为秒，包含并发调度的影响，不能视作各作业排队时长。
+
+0、0、0、0、0、0、0、0、0、0、0、0、0、0、0、0、0、0、0、0、0、0、0、0、442、475、506、513、538、543、594、642、647、669、676、678、679、705、705、723、734、736、743、751、817、823、923、935。
+
+超目标实库作业逐项核对，均以秒计。准备列从作业获配至首个测试开始，包外列还包含切换测试包、归档和清理。测试名后列实际时长。
+
+| 分片 | 总时长 | 准备 | 包外共计 | 两项最长测试 |
+| --- | ---: | ---: | ---: | --- |
+| [1](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51662101230/job/159699381264) | 961 | 70.4 | 73.5 | TestCompensationUpgradeFromReleasedLedgers 415.97、TestTimelineClientCancellationReleasesLocks 40.97 |
+| [2](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51662101230/job/159699381203) | 1006 | 79.3 | 83.6 | TestPayrollOpeningHandoff 487.92、TestBUExportExpiryTracksOnlyUsedGrants 34.89 |
+| [3](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51662101230/job/159699381155) | 922 | 80.0 | 82.9 | TestCompensationUpgradeFromReleasedLedgersSecondHalf 407.84、TestReview225CalendarsAndEmployment 34.35 |
+| [4](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51662101230/job/159699381174) | 1060 | 83.9 | 87.1 | TestDepartmentFixedContractsD20D39 305.26、TestPayAwardOfferMeasuresAndLegacy 40.82 |
+| [5](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51662101230/job/159699381163) | 936 | 71.3 | 75.3 | TestDepartmentFixedContractsD01D18 182.23、TestRegularPayrollForecastNewPayer 43.70 |
+| [6](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51662101230/job/159699381141) | 944 | 71.5 | 75.8 | TestAssignmentPromotionUsesActualGradeAndOneDailySource 211.95、TestPayrollOriginalConsumers139 38.95 |
+| [7](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51662101230/job/159699381158) | 909 | 74.3 | 79.3 | TestLocation204Acceptance 77.36、TestPayrollAttribution036 46.67 |
+| [8](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51662101230/job/159699381169) | 1081 | 83.8 | 86.8 | TestRegularExecutionChange327 189.75、TestRegularRaiseJuly222 61.16 |
+| [10](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51662101230/job/159699381507) | 1091 | 86.5 | 92.8 | TestSeparateBonusRecovery327 165.02、TestDepartmentPreparationSeparatesFactReadsFromLockBudget 59.79 |
+| [15](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51662101230/job/159699381231) | 977 | 80.0 | 83.9 | TestPayrollMixedOverridePermissions321 105.41、TestRegularPayrollSingle7400 59.79 |
+| [17](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51662101230/job/159699381170) | 990 | 82.0 | 85.0 | TestRegularPayrollForecast 84.98、TestSeparateBonusGap327 59.21 |
+| [18](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51662101230/job/159699381228) | 1037 | 86.2 | 89.6 | TestRegularPayrollTransfer326 99.44、TestTimelineAggregateTimeoutAndBoundedCleanup 70.67 |
+| [20](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51662101230/job/159699381377) | 903 | 63.1 | 66.0 | TestRegularBank327 79.00、TestPayrollHiddenWait327 63.11 |
+| [21](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51662101230/job/159699381243) | 976 | 79.3 | 82.6 | TestSeparateBonusGroups327 92.02、TestDirectedIdentityCandidatePages 66.64 |
+| [22](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51662101230/job/159699381255) | 1031 | 82.8 | 86.2 | TestRegularRegistration327 97.50、TestPayrollHiddenReverse327 69.60 |
+| [24](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51662101230/job/159699381262) | 1037 | 89.8 | 94.5 | TestHRServiceUpgradeKeepsUnregisteredOriginals 79.59、TestPayrollComposite327 70.39 |
+| [25](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51662101230/job/159699384084) | 989 | 84.2 | 89.0 | TestPayrollTrialQuotesAndRecovery 74.44、TestPayrollBonusGrantDay321 72.54 |
+
+超目标的浏览器作业按开始至 Playwright 启动用例的时间计准备秒数。案例时长取单工作进程日志，分钟为近似值。
+
+| 分片 | 总秒数 | 准备秒数 | 两项最长用例 |
+| --- | ---: | ---: | --- |
+| [5](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51662101230/job/159699381579) | 933 | 181.9 | payroll223.spec.ts 第21例 3.4m、payroll223.spec.ts 第20例 59.2s |
+| [16](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51662101230/job/159699381627) | 921 | 189.1 | list-return-notice.spec.ts 第10例 37.6s、list-return-notice.spec.ts 第9例 37.5s |
+
+**诊断与改动。** 第 1 轮 menu_plan 对 `88146f8fe` 的时序修复方案通过，指出原生 200% 的抽屉内必须保留原先的焦点、回车和主动取数。按此收窄至桌面有“切换应用”、还没有“工资核算”分组的条件。第一次本地诊断使用了未列入用例清单的临时名称，未找到测试，零执行。随后在清单中的原文件上只记录点击、页面路径与响应，结束即撤下这段观察。
+
+在独立桌面环境中，原先撤权后停在差异页，导航中没有工资核算。管理员恢复现组和兼岗组后，同一页面第 5,077 毫秒点切换应用，访问权刷新完成后第 5,238 毫秒点工资，5,244 毫秒已进入工作台，5,536 毫秒点工资核算，5,681 毫秒又点工作台，之后才收到第一次工资列表响应。原用例与五项环境前置均通过，未在本地重复触发超时。切换应用默认前往第一项可用的业务入口，[导航组件](../../packages/ui/src/components/AppNavigation.tsx)在当前页改变后会关闭分组菜单。由此确认了重叠导航的条件。远程失败当时没有这份事件序列，无法从截图确定每个回调的次序。
+
+仅改[差异用例](../../tests/e2e/payroll-comparison043.spec.ts)的 mixedHistory。在上述桌面条件下，先从切换应用正常进入工资工作台，核主动列表响应 200、标题与工作台网址已选定工资期，再走原有菜单和查人步骤。保留原生 200% 在抽屉内按回车的原路径。未改产品、共用测试辅助函数、用例清单、时限或重试次数。保留 [Playwright 的正常点击条件](https://playwright.dev/docs/actionability)，不强制操作已消失的菜单。
+
+**定向复验。** D 独立临时库，生产模式构建，标准桌面 1440×900 与原生 200%。差异两侧权限与收回分别 40.8 和 42.7 秒通过。保留前组撤权、现组单侧查回、两组均无权、再授权、两岗逐项核对、单侧历史与工资结果再次失权。五项企业维护前置一并通过，合计 7/7。临时环境由工具回收，远程失败与诊断单列。
+
+首次通用检查指出计划第 7.55.2 节标题层级错误，已与第 7.55.1 节对齐并重新检查。
