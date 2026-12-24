@@ -36,6 +36,9 @@ func (s *Store) Workspace(ctx context.Context, g access.Guard) (map[string]p.Cap
 	// Navigation only. Actual candidates and submitted records are checked
 	// by exact target, person, period and current authority.
 	grants := g.Grants()
+	if err := g.UseError(); err != nil {
+		return nil, accessFailure(err)
+	}
 	for _, write := range grants {
 		var read string
 		switch write.Action {
@@ -83,8 +86,60 @@ func (s *Store) visible(ctx context.Context, g access.Guard, kind string, in p.B
 		return nil, e
 	}
 	tx, _ := dbtx.Require(ctx)
-	rows, e := tx.Query(ctx, `SELECT r.revision::text FROM contribution.source_record r WHERE instance_id=$1 AND category=$2
- AND ($3::text='' OR r.period @> nullif($3,'')::date) AND ($4 OR (`+currentRecord+`)) ORDER BY lower(period),id,r.recorded_at DESC,r.revision`, s.Instance, kind, in.BusinessAt, in.History)
+	grants := g.Grants()
+	if err := g.UseError(); err != nil {
+		return nil, accessFailure(err)
+	}
+	// Restrict revisions to the original grant pairs before loading them.
+	// Deleted records keep their own identity but the body on the
+	// preceding revision, exactly as in record. A proof in turn uses
+	// its adopted enrollment, never a current replacement.
+	var rows pgx.Rows
+	var e error
+	// Use the full unique successor key. Keep the probe correlated
+	// rather than hashing every source revision in the instance.
+	const active = ` AND ($3::text='' OR r.period @> nullif($3,'')::date)
+ AND ($4 OR (r.operation<>'delete' AND NOT EXISTS(SELECT FROM contribution.source_record n
+   WHERE (n.instance_id,n.id,n.previous)=(r.instance_id,r.id,r.revision) OFFSET 0)))
+ ORDER BY lower(r.period),r.id,r.recorded_at DESC,r.revision`
+	const body = `CASE WHEN r.operation='delete' THEN r.previous ELSE r.revision END`
+	if sourceAction(kind) == "setup" {
+		// An account refers to both its sponsor and the employer.
+		// Neither may become visible on a later grant in the same read.
+		rows, e = tx.Query(ctx, `SELECT r.revision::text FROM contribution.source_record r
+ WHERE r.instance_id=$1 AND r.category=$2 AND r.authority_id=ANY($5::uuid[])
+ AND (r.category<>'account' OR EXISTS (SELECT FROM contribution.agency_account a
+   WHERE (a.instance_id,a.revision)=(r.instance_id,`+body+`) AND a.employer_id=ANY($5::uuid[])))`+active, s.Instance, kind, in.BusinessAt, in.History, principalIDs(grants))
+	} else {
+		var accounts, people []string
+		for _, grant := range accountReaders(grants) {
+			if in.Account != "" && in.Account != grant.StatutoryTargetID {
+				continue
+			}
+			accounts = append(accounts, grant.StatutoryTargetID)
+			people = append(people, grant.StatutoryPersonID)
+		}
+		// A current enrollment has its own immutable body. Look up
+		// its head by revision once per eligible row, without probing
+		// proofs or rescanning this category for every selected person.
+		from := `contribution.enrollment a
+ JOIN LATERAL (SELECT r.* FROM contribution.source_record r
+   WHERE (r.instance_id,r.revision)=(a.instance_id,a.revision) OFFSET 0) r ON true`
+		if kind == "proof" {
+			from = `contribution.source_record r
+ JOIN contribution.proof p ON (p.instance_id,p.revision)=(r.instance_id,` + body + `)
+ JOIN contribution.enrollment a ON (a.instance_id,a.revision)=(p.instance_id,p.enrollment_version)`
+		} else if in.History {
+			from = `contribution.source_record r
+ JOIN contribution.enrollment a ON (a.instance_id,a.revision)=(r.instance_id,` + body + `)`
+		}
+		rows, e = tx.Query(ctx, `SELECT r.revision::text FROM `+from+`
+ WHERE a.instance_id=$1 AND r.instance_id=$1 AND r.category=$2 AND ($7::text='' OR a.person_id=nullif($7,'')::uuid)
+ AND ($8::text='' OR a.assignment_id=nullif($8,'')::uuid)
+ AND EXISTS (SELECT FROM unnest($5::uuid[],$6::text[]) g(account,person)
+   WHERE g.account=a.account_id AND (g.person='' OR a.person_id=nullif(g.person,'')::uuid))`+active,
+			s.Instance, kind, in.BusinessAt, in.History, accounts, people, in.Person, in.Assignment)
+	}
 	if e != nil {
 		return nil, e
 	}
@@ -105,7 +160,9 @@ func (s *Store) visible(ctx context.Context, g access.Guard, kind string, in p.B
 		if in.Person != "" && in.Person != r.person || in.Account != "" && in.Account != account {
 			continue
 		}
-		if in.Assignment != "" && (r.Enrollment == nil || r.Enrollment.Assignment != in.Assignment) {
+		// The proof's assignment was checked on its adopted enrollment
+		// in the query. Its own body contains no assignment field.
+		if in.Assignment != "" && r.Proof == nil && (r.Enrollment == nil || r.Enrollment.Assignment != in.Assignment) {
 			continue
 		}
 		v, e := s.sourceView(ctx, g, r)
@@ -143,8 +200,80 @@ func (s *Store) Sources(ctx context.Context, g access.Guard, kind string, in p.B
 	for _, r := range records {
 		list = append(list, r.Source)
 	}
+	if e = accessFailure(g.ValidateUse()); e != nil {
+		return p.Page[p.Source]{}, e
+	}
 	return page(list, in.Page), nil
 }
+func principalIDs(grants []access.Grant) []string {
+	var owners []string
+	for _, grant := range grants {
+		if grant.Action == "contribution.setup.read" && grant.ScopeKind == "contribution_principal" &&
+			grant.StatutoryPersonID == "" && ids(grant.ScopeID, grant.StatutoryTargetID) &&
+			slices.Contains(grant.ReadFields, "contributionSetup") {
+			owners = append(owners, grant.StatutoryTargetID)
+		}
+	}
+	slices.Sort(owners)
+	return slices.Compact(owners)
+}
+
+func accountReaders(grants []access.Grant) []access.Grant {
+	var readers []access.Grant
+	for _, grant := range grants {
+		if grant.Action == "contribution.read" && ids(grant.ScopeID, grant.StatutoryTargetID) &&
+			slices.Contains(grant.ReadFields, "contributionBasis") &&
+			(grant.ScopeKind == "contribution_account" && ids(grant.StatutoryPersonID) ||
+				grant.ScopeKind == "contribution_account_all" && grant.StatutoryPersonID == "") {
+			readers = append(readers, grant)
+		}
+	}
+	return readers
+}
+
+func accountIDs(readers []access.Grant) []string {
+	var accounts []string
+	for _, g := range readers {
+		accounts = append(accounts, g.StatutoryTargetID)
+	}
+	slices.Sort(accounts)
+	return slices.Compact(accounts)
+}
+
+// AssignmentPerson uses one guard projection across all accounts. In
+// particular, a broader replacement must not add candidates to this read.
+func (s *Store) AssignmentPerson(ctx context.Context, g access.Guard, assignment, day string) (string, error) {
+	date, err := time.Parse(time.DateOnly, day)
+	if err != nil || !ids(assignment) || !f.ValidDate(day) {
+		return "", invalid()
+	}
+	s = s.checkIdentities()
+	if _, err = s.enterprise(ctx, g); err != nil {
+		return "", err
+	}
+	grants := g.Grants()
+	if err = g.UseError(); err != nil {
+		return "", accessFailure(err)
+	}
+	readers := accountReaders(grants)
+	for _, id := range accountIDs(readers) {
+		in := p.Browse{Purpose: "assignment", Account: id, Assignment: assignment, BusinessAt: day, Page: 1}
+		result, e := s.choices(ctx, g, in, daySpan(date), readers)
+		if unavailable(e) {
+			continue
+		}
+		if e != nil {
+			return "", e
+		}
+		for _, row := range result.Items {
+			if row.Assignment == assignment {
+				return row.Person, nil
+			}
+		}
+	}
+	return "", accessFailure(g.ValidateUse())
+}
+
 func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Page[p.Choice], error) {
 	s = s.checkIdentities()
 	var zero p.Page[p.Choice]
@@ -155,26 +284,27 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 	if _, e = s.enterprise(ctx, g); e != nil {
 		return zero, e
 	}
-	span := daySpan(day)
+	var grants []access.Grant
+	if in.Purpose != "enrollment" {
+		grants = g.Grants()
+		if e = g.UseError(); e != nil {
+			return zero, accessFailure(e)
+		}
+		if in.Purpose == "person" || in.Purpose == "assignment" {
+			grants = accountReaders(grants)
+		}
+	}
+	return s.choices(ctx, g, in, daySpan(day), grants)
+}
+
+func (s *Store) choices(ctx context.Context, g access.Guard, in p.Browse, span f.Period, grants []access.Grant) (p.Page[p.Choice], error) {
+	var zero p.Page[p.Choice]
+	var e error
 	var list []p.Choice
 	accountPeople := map[string][]string{}
 	switch in.Purpose {
 	case "principal", "employer":
-		var owners []string
-		for _, grant := range g.Grants() {
-			if grant.Action == "contribution.setup.read" && grant.ScopeKind == "contribution_principal" && ids(grant.StatutoryTargetID) {
-				owners = append(owners, grant.StatutoryTargetID)
-			}
-		}
-		slices.Sort(owners)
-		for _, owner := range slices.Compact(owners) {
-			fact := scope{owner: owner, version: owner, period: span}
-			if _, err := s.check(ctx, g, fact, ""); err != nil {
-				if unavailable(err) {
-					continue
-				}
-				return zero, err
-			}
+		for _, owner := range principalIDs(grants) {
 			refs, err := s.principalUses(ctx, g, owner, "contribution", span, "")
 			if err != nil {
 				if inapplicable(err) {
@@ -182,7 +312,7 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 				}
 				return zero, err
 			}
-			fact.version = refs[0].PurposeVersion
+			fact := scope{owner: owner, version: refs[0].PurposeVersion, period: span}
 			if _, err = s.check(ctx, g, fact, ""); err != nil {
 				if unavailable(err) {
 					continue
@@ -218,15 +348,10 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 			}
 		}
 	case "account":
-		// A personal grant may identify its account without reading configuration.
-		var accounts []string
-		for _, grant := range g.Grants() {
-			if grant.Action == "contribution.read" && ids(grant.StatutoryTargetID) {
-				accounts = append(accounts, grant.StatutoryTargetID)
-			}
-		}
-		slices.Sort(accounts)
-		for _, key := range slices.Compact(accounts) {
+		// The account number and its configuration have distinct readers.
+		// Limit both projections to the same first set of grants.
+		owners, readers := principalIDs(grants), accountReaders(grants)
+		for _, key := range accountIDs(readers) {
 			if in.Account != "" && in.Account != key {
 				continue
 			}
@@ -244,7 +369,7 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 			probe.Account = key
 			probe.Search = ""
 			probe.Purpose = "person"
-			people, err := s.personChoices(ctx, g, probe, span)
+			people, err := s.personChoices(ctx, g, probe, span, readers)
 			if unavailable(err) {
 				continue
 			}
@@ -256,10 +381,14 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 			}
 			choice := p.Choice{ID: key, Kind: in.Purpose, Account: key, Revision: account.Revision, SourceVersion: account.Revision, Authority: account.Authority}
 			// Never search private setup labels before authorizing that projection.
-			if err := s.checkSource(ctx, g, account, ""); err == nil {
-				choice.Label, choice.Code = account.Account.Name, account.Account.Code
-			} else if !unavailable(err) {
-				return zero, err
+			_, sponsor := slices.BinarySearch(owners, account.Authority)
+			_, employer := slices.BinarySearch(owners, account.Account.Employer)
+			if sponsor && employer {
+				if err := s.checkSource(ctx, g, account, ""); err == nil {
+					choice.Label, choice.Code = account.Account.Name, account.Account.Code
+				} else if !unavailable(err) {
+					return zero, err
+				}
 			}
 			if matches(in.Search, key, choice.Label, choice.Code) {
 				for _, person := range people {
@@ -269,7 +398,7 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 			}
 		}
 	case "person", "assignment":
-		list, e = s.personChoices(ctx, g, in, span)
+		list, e = s.personChoices(ctx, g, in, span, grants)
 		if e != nil {
 			return zero, e
 		}
@@ -345,7 +474,7 @@ func (s *Store) Choices(ctx context.Context, g access.Guard, in p.Browse) (p.Pag
 	return page(list, in.Page), nil
 }
 
-func (s *Store) personChoices(ctx context.Context, g access.Guard, in p.Browse, span f.Period) ([]p.Choice, error) {
+func (s *Store) personChoices(ctx context.Context, g access.Guard, in p.Browse, span f.Period, grants []access.Grant) ([]p.Choice, error) {
 	candidates, ok := s.Posts.(st.StatutoryCandidates)
 	if !ok || s.People == nil {
 		return nil, verificationFailure{}
@@ -353,7 +482,7 @@ func (s *Store) personChoices(ctx context.Context, g access.Guard, in p.Browse, 
 	if !ids(in.Account) {
 		return nil, invalid()
 	}
-	if !slices.ContainsFunc(g.Grants(), func(grant access.Grant) bool {
+	if !slices.ContainsFunc(grants, func(grant access.Grant) bool {
 		return grant.Action == "contribution.read" && grant.StatutoryTargetID == in.Account &&
 			((grant.ScopeKind == "contribution_account_all" && grant.StatutoryPersonID == "") ||
 				(grant.ScopeKind == "contribution_account" && ids(grant.StatutoryPersonID) && (in.Person == "" || grant.StatutoryPersonID == in.Person)))
@@ -368,7 +497,7 @@ func (s *Store) personChoices(ctx context.Context, g access.Guard, in p.Browse, 
 		return nil, missing()
 	}
 	var people []string
-	for _, grant := range g.Grants() {
+	for _, grant := range grants {
 		if grant.Action != "contribution.read" || grant.StatutoryTargetID != account.ID {
 			continue
 		}

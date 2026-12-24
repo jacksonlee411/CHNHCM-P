@@ -82,6 +82,9 @@ func (g *guard) loadRegularBindings(ctx context.Context) error {
 				if b.person != nil {
 					p.StatutoryPersonID = *b.person
 				}
+				if !app.ValidStatutoryGrant(*p) {
+					continue
+				}
 			}
 		}
 		kept = append(kept, w)

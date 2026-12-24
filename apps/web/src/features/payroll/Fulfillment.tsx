@@ -28,6 +28,7 @@ const bankState: Record<string, string> = {
   UNKNOWN: '结果未知',
   PARTIAL: '部分到账',
   CREDITED: '已全部到账',
+  REVIEW: '渠道已撤回，待核对',
 };
 const observation: Record<string, string> = {
   accepted: '银行受理',

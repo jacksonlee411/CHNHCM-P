@@ -92,14 +92,11 @@ func (g *guard) lockSessionDeadline(ctx context.Context) error {
 	if g.sessionLife.locked {
 		return nil
 	}
-	err := g.tx.QueryRow(ctx, `SELECT least(idle_expires_at,absolute_expires_at) FROM access.session
- WHERE instance_id=$1 AND session_id=$2 AND revoked_at IS NULL FOR UPDATE`, g.p.InstanceID, g.p.SessionID).Scan(&g.sessionLife.until)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return denied()
-	}
+	until, err := settleReplay(ctx, g.tx, g.p.InstanceID, g.p.SessionID, nil)
 	if err != nil {
 		return err
 	}
+	g.sessionLife.until = until
 	g.sessionLife.locked = true
 	return nil
 }
@@ -210,6 +207,10 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 	}
 	var now time.Time
 	if err = tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
+		return nil, err
+	}
+	now, err = refreshExpiredSession(ctx, tx, s.Instance, &session, now)
+	if err != nil {
 		return nil, err
 	}
 	csrf, err := validateSession(session, c, now)
@@ -1143,4 +1144,16 @@ func snapshotTargets(in access.Intent) access.Intent {
 		in.Requirements[i] = snapshotTargets(r)
 	}
 	return in
+}
+
+// ExternalIssuers admits only organization identifiers disjoint from the
+// instance's login identities, including disabled accounts.
+func (s *Store) ExternalIssuers(ctx context.Context, ids []string) (bool, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return false, err
+	}
+	var ok bool
+	err = tx.QueryRow(ctx, "SELECT NOT EXISTS(SELECT FROM access.principal WHERE instance_id=$1 AND principal_id=ANY($2::uuid[]))", s.Instance, ids).Scan(&ok)
+	return ok, err
 }

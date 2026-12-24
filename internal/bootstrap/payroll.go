@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -85,8 +86,38 @@ func (a *API) payrollRoutes(mux *http.ServeMux) {
 			writeError(w, e)
 			return
 		}
-		v, e := a.Runtime.Payroll.AssignGroup(r.Context(), credentials(r), r.PathValue("assignmentId"), r.Header.Get("Idempotency-Key"), in)
-		respond(w, 200, v, e)
+		// The receiver takes the result before the read-only protection is
+		// released. Neither database cleanup nor a slow network write can
+		// postpone that decision. Do not use the HTTP request in the worker.
+		ctx, cred, id, key := r.Context(), credentials(r), r.PathValue("assignmentId"), r.Header.Get("Idempotency-Key")
+		type reply struct {
+			value p.Membership
+			err   error
+		}
+		answer := make(chan reply)
+		go func() {
+			var err error
+			handed := false
+			defer func() {
+				if recover() != nil || err == nil {
+					err = errors.New("membership reply unavailable")
+				}
+				if !handed {
+					answer <- reply{err: err}
+				}
+			}()
+			err = a.Runtime.Payroll.AssignGroup(ctx, cred, id, key, in, func(v p.Membership) bool {
+				select {
+				case answer <- reply{value: v}:
+					handed = true
+					return true
+				default:
+					return false
+				}
+			})
+		}()
+		v := <-answer
+		respond(w, 200, v.value, v.err)
 	})
 	mux.HandleFunc("GET "+term, func(w http.ResponseWriter, r *http.Request) {
 		period := r.URL.Query().Get("period")

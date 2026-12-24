@@ -35,7 +35,7 @@ func (op *Operator) Sources(ctx context.Context, kind string, q p.Browse) (p.Pag
 	if !validBrowse(q) {
 		return empty, pending()
 	}
-	caps, err := op.Workspace(ctx)
+	caps, grants, err := op.workspace(ctx)
 	if err != nil {
 		return empty, err
 	}
@@ -46,12 +46,22 @@ func (op *Operator) Sources(ctx context.Context, kind string, q p.Browse) (p.Pag
 	if err != nil {
 		return empty, err
 	}
+	var targets, people []string
+	for _, grant := range grants {
+		if taxReader(grant, setup(kind)) {
+			targets = append(targets, grant.StatutoryTargetID)
+			people = append(people, grant.StatutoryPersonID)
+		}
+	}
 	rows, err := tx.Query(ctx, `SELECT r.id::text,r.revision::text FROM tax.source_record r
- WHERE r.instance_id=$1 AND r.kind=$2 AND ($3 OR (r.action<>'delete' AND r.period @> $4::date
- AND NOT EXISTS(SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision)))
+ JOIN tax.withholding_scope w ON (w.instance_id,w.id)=(r.instance_id,r.scope_id)
+ WHERE EXISTS (SELECT FROM unnest($8::uuid[], $9::text[]) g(target,person)
+   WHERE g.target=CASE WHEN r.person_id IS NULL THEN w.authority_id ELSE r.scope_id END
+     AND (g.person='' OR r.person_id=nullif(g.person,'')::uuid)) AND r.instance_id=$1 AND r.kind=$2 AND ($3 OR (r.action<>'delete' AND r.period @> $4::date
+ AND NOT EXISTS(SELECT FROM tax.source_record n WHERE (n.instance_id,n.id,n.previous)=(r.instance_id,r.id,r.revision) OFFSET 0)))
  AND ($5='' OR r.scope_id=nullif($5,'')::uuid) AND ($6='' OR r.person_id=nullif($6,'')::uuid)
- AND ($7='' OR EXISTS (SELECT FROM tax.tax_identity i WHERE i.instance_id=r.instance_id AND i.revision=r.revision AND i.assignment_id=nullif($7,'')::uuid))
- ORDER BY r.ordinal DESC`, op.Instance, kind, q.History, q.BusinessAt, q.Account, q.Person, q.Assignment)
+ AND ($7='' OR EXISTS (SELECT FROM tax.tax_identity i WHERE i.instance_id=r.instance_id AND i.revision=CASE WHEN r.action='delete' THEN r.previous ELSE r.revision END AND i.assignment_id=nullif($7,'')::uuid))
+ ORDER BY r.ordinal DESC`, op.Instance, kind, q.History, q.BusinessAt, q.Account, q.Person, q.Assignment, targets, people)
 	if err != nil {
 		return empty, err
 	}
@@ -88,6 +98,9 @@ func (op *Operator) Sources(ctx context.Context, kind string, q p.Browse) (p.Pag
 		if len(visible) > 20*q.Page {
 			break
 		}
+	}
+	if err = op.guard.ValidateUse(); err != nil {
+		return empty, guardFailure(err)
 	}
 	return page(visible, q.Page), nil
 }

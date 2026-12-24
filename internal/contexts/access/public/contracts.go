@@ -105,6 +105,25 @@ type ReadDecisions struct {
 	Values []Decision
 	Index  []int
 }
+
+// ReplayGuard is the additional contract for an active request for the
+// answer to a completed membership change. Only the owning transaction can
+// register an activity. Its successful commit must be observed separately.
+type ReplayGuard interface {
+	BindReplayDay(string) error
+	RecordReplay(context.Context) (ReplayActivity, error)
+}
+type ReplayActivity interface {
+	ObserveCommit(context.Context) error
+	ConfirmReply(context.Context, Guard) error
+}
+
+// TimedUse returns the checked database instant and a conservative upper
+// bound through receipt. A caller cannot supply its own effective time.
+type TimedUse interface {
+	ValidateUseWindow() (at, through time.Time, err error)
+}
+
 type Guard interface {
 	// Bind carries this transaction's decision history to nested business ports.
 	Bind(context.Context) context.Context

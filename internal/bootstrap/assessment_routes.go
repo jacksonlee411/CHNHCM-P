@@ -161,27 +161,14 @@ func (u statutorySession) assessmentPerson(ctx context.Context, kind, assignment
 		}
 		return "", nil
 	}
-	seen := map[string]bool{}
-	for _, grant := range u.g.Grants() {
-		id := grant.StatutoryTargetID
-		if grant.Action != "contribution.read" || !f.ValidID(id) || seen[id] {
-			continue
-		}
-		seen[id] = true
-		page, e := u.social.Choices(ctx, u.g, c.Browse{Purpose: "assignment", Account: id, Assignment: assignment, BusinessAt: day, Page: 1})
-		if assessmentHidden(kind, e) {
-			continue
-		}
-		if e != nil {
-			return "", assignmentDirectoryError(kind, e)
-		}
-		for _, row := range page.Items {
-			if row.Assignment == assignment {
-				return row.Person, nil
-			}
-		}
+	person, err := u.social.AssignmentPerson(ctx, u.g, assignment, day)
+	if assessmentHidden(kind, err) {
+		return "", nil
 	}
-	return "", nil
+	if err != nil {
+		return "", assignmentDirectoryError(kind, err)
+	}
+	return person, nil
 }
 
 // This marker is local to a successful, authorized read. The public fault
@@ -202,22 +189,36 @@ func assessmentResponse(out any, err error) (any, error) {
 	return out, nil
 }
 
+// Preserve the reader's provenance only when the transaction returned
+// that exact refusal. A guard or transaction failure takes precedence.
+type assessmentReadFailure struct{ cause error }
+
+func (e *assessmentReadFailure) Error() string { return "STATUTORY_READ" }
+func (e *assessmentReadFailure) Unwrap() error { return e.cause }
+
 func (api *API) assessmentHandler(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		q, err := regularQuery(r, "month revision")
+		q, err := regularQuery(r, "month revision passive")
+		if q.Has("passive") && !q.Has("revision") {
+			err = badLocation()
+		}
 		if err != nil {
 			writeError(w, err)
 			return
 		}
 		var out any
-		var readErr error
-		err = api.Runtime.withStatutory(r.Context(), credentials(r), kind, r, func(ctx context.Context, u statutorySession) error {
-			u.q = q
+		var refusal *assessmentReadFailure
+		err = api.Runtime.withStatutory(r.Context(), credentials(r), kind, r, q, func(ctx context.Context, u statutorySession) error {
+			var readErr error
 			out, readErr = api.readAssessment(ctx, u, r, kind)
-			return readErr
+			if readErr == nil {
+				return nil
+			}
+			refusal = &assessmentReadFailure{readErr}
+			return refusal
 		})
-		if readErr != nil {
-			writeError(w, readErr)
+		if refusal != nil && err == refusal {
+			writeError(w, refusal.cause)
 			return
 		}
 		out, err = assessmentResponse(out, err)
@@ -252,6 +253,11 @@ func (api *API) readAssessment(ctx context.Context, u statutorySession, r *http.
 		if !assessmentHidden(kind, e) {
 			return nil, assessmentServiceError(kind, e)
 		}
+	}
+	// A passive receipt lookup always refers to a specific regular
+	// revision. A missing one cannot authorize a legacy payroll search.
+	if u.q.Get("passive") == "true" {
+		return nil, statutoryMissing()
 	}
 	reg := api.Runtime.regular
 	if ref == "" {
@@ -294,6 +300,9 @@ func (api *API) readAssessment(ctx context.Context, u statutorySession, r *http.
 		}
 	}
 
+	if err := u.g.ValidateUse(); err != nil {
+		return nil, assessmentFinishError(err)
+	}
 	// Historical payroll originals have a separate, pre-existing read contract.
 	// Recheck the person-month under its writer lock before using that contract.
 	tx, e := dbtx.Require(ctx)

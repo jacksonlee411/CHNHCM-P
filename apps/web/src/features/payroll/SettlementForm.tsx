@@ -94,7 +94,7 @@ export function useSettlementCommand(
       }
     }
   }
-  return { busy, error, notice, run, clearFeedback };
+  return { busy, error, notice, run, clearFeedback, setNotice };
 }
 
 export function SettlementPageFrame({

@@ -5,6 +5,7 @@ import (
 	"context"
 	"math"
 
+	d "chnhcm.local/chnhcm/internal/contexts/tax/domain"
 	p "chnhcm.local/chnhcm/internal/contexts/tax/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
@@ -102,13 +103,22 @@ func (s *RegularStore) forResult(ctx context.Context, result string) (accountSta
 		return l, a, err
 	}
 	var id string
-	err = tx.QueryRow(ctx, `SELECT c.id::text,t.period_id::text,t.ledger_id::text FROM tax.promise c JOIN tax.regular_assessment t USING(instance_id,revision)
- WHERE c.instance_id=$1 AND c.result_id=$2`, s.Instance, result).Scan(&a.commitment, &a.period, &id)
+	var cumulative d.Totals
+	err = tx.QueryRow(ctx, `SELECT `+anchorColumns+`,a.ledger_id::text,a.exempt,a.additional,a.other_amount,a.relief
+ FROM tax.promise c `+anchorAssessment+`
+ WHERE c.instance_id=$1 AND c.result_id=$2`, s.Instance, result).Scan(append(a.fields(), &id, &cumulative.Exempt, &cumulative.Additional, &cumulative.Other, &cumulative.Relief)...)
 	if err != nil {
 		return l, a, originalError(err)
 	}
-	a.result = result
 	l, err = s.lockLedger(ctx, id, 0)
+	if err == nil && a.base == l.Version {
+		prior := d.Totals{Exempt: l.Exempt, Additional: l.Additional, Other: l.Other, Relief: l.Relief}
+		var ok bool
+		a.deductionDelta, ok = cumulative.Increase(prior)
+		if !ok {
+			return l, a, pending()
+		}
+	}
 	return l, a, err
 }
 
@@ -125,7 +135,7 @@ func (s *RegularStore) CheckAdoption(ctx context.Context, result string) error {
 func (s *RegularStore) adoptionState(ctx context.Context, l accountState, a anchor, selected *paymentCheck) error {
 	for _, v := range l.Confirmed {
 		if v.result == a.result {
-			if v.commitment != a.commitment || v.period != a.period {
+			if v.commitment != a.commitment || v.period != a.period || v.entry.Assessment != a.entry.Assessment {
 				return pending()
 			}
 			return s.verifyChain(ctx, l, nil, true, selected)
@@ -138,11 +148,7 @@ func (s *RegularStore) adoptionState(ctx context.Context, l accountState, a anch
 	if c.Status != "pending" || !l.Pending {
 		return pending()
 	}
-	ref, err := s.OriginalAssessment(ctx, c.Revision)
-	if err != nil {
-		return err
-	}
-	if ref.Version != l.Version {
+	if c.Revision != a.entry.Assessment || c.Result != a.result || a.base != l.Version {
 		return pending()
 	}
 	return s.verifyChain(ctx, l, &a, true, selected)
@@ -165,8 +171,10 @@ func (s *RegularStore) Reverse(ctx context.Context, result, successor string) er
 	if c.Status != "pending" {
 		return pending()
 	}
-	// The verified observation already holds the payment lock and
-	// matches person, period and result. Do not ask the provider twice.
+	if c.Revision != a.entry.Assessment || c.Result != a.result || a.base != l.Version {
+		return pending()
+	}
+	// Reuse the verified observation under the same payment lock.
 	check := paymentCheck{commitment: a.commitment, occupied: true, reversing: true}
 	if err = s.verifyChain(ctx, l, &a, false, &check); err != nil {
 		return err
@@ -206,12 +214,13 @@ func (s *RegularStore) reassess(ctx context.Context, a p.AssessmentRef) (assessm
 	// request lock here would invert the order used for first evaluation.
 	in := p.EvaluateRequest{Proposal: a.Proposal, Revision: a.ProposalRevision, ExpectedVersion: a.Version}
 	var original, submitted, receipt []byte
-	err = tx.QueryRow(ctx, `SELECT r.ledger_id::text,r.opening_revision::text,r.basis_digest,a.digest,c.digest
+	check := deductionCheck{revision: a.ID}
+	err = tx.QueryRow(ctx, `SELECT r.ledger_id::text,r.opening_revision::text,r.basis_digest,a.digest,c.digest,r.deduction_digest,r.exempt,r.additional,r.other_amount,r.relief
  FROM tax.regular_assessment r
  JOIN tax.assessment a USING(instance_id,revision)
  JOIN tax.command_receipt c ON (c.instance_id,c.subject_id,c.request_id)=(a.instance_id,a.subject_id,a.request_id)
  WHERE r.instance_id=$1 AND r.revision=$2 AND c.action='evaluate' AND c.kind='assessment'
- AND c.original_id=r.revision AND c.revision=r.revision`, s.Instance, a.ID).Scan(&in.Ledger, &in.OpeningRevision, &original, &submitted, &receipt)
+ AND c.original_id=r.revision AND c.revision=r.revision`, s.Instance, a.ID).Scan(&in.Ledger, &in.OpeningRevision, &original, &submitted, &receipt, &check.digest, &check.cumulative.Exempt, &check.cumulative.Additional, &check.cumulative.Other, &check.cumulative.Relief)
 	if err != nil {
 		return assessmentBasis{}, originalError(err)
 	}
@@ -224,7 +233,7 @@ func (s *RegularStore) reassess(ctx context.Context, a p.AssessmentRef) (assessm
 	if !bytes.Equal(expected, submitted) || !bytes.Equal(expected, receipt) {
 		return assessmentBasis{}, pending()
 	}
-	b, err := s.resolve(ctx, in)
+	b, err := s.resolve(ctx, in, &check)
 	if err != nil {
 		return assessmentBasis{}, err
 	}
@@ -251,6 +260,9 @@ func (s *RegularStore) reassess(ctx context.Context, a p.AssessmentRef) (assessm
 	}
 	if !bytes.Equal(original, digest) || a.Tax != b.Output.Tax || a.MonthTax != b.PriorTax+a.Tax {
 		return assessmentBasis{}, adoptionChanged()
+	}
+	if !check.matches(b) {
+		return assessmentBasis{}, pending()
 	}
 	return b, nil
 }

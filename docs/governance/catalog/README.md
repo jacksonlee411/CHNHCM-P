@@ -159,7 +159,7 @@
 
 证据位置标明本仓能读到什么。仅有摘要时，公开结论取自登记，逐项核对原报告和附件需要原仓权限。标有公开 CI 的记录可从报告打开运行结果。
 
-[业务验收（148）](#evidence-acceptance) · [问题复验（103）](#evidence-retest) · [方案评审（161）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（54）](#evidence-technical) · [环境与交付交接（27）](#evidence-handoff) · [治理检查（35）](#evidence-governance)
+[业务验收（148）](#evidence-acceptance) · [问题复验（103）](#evidence-retest) · [方案评审（161）](#evidence-review) · [实施评审与问题排查（16）](#evidence-assessment) · [技术验证（54）](#evidence-technical) · [环境与交付交接（27）](#evidence-handoff) · [治理检查（36）](#evidence-governance)
 
 <a id="evidence-acceptance"></a>
 
@@ -718,6 +718,7 @@
 
 | 关联编号 | 记录 | 日期与稿态 | 本次结论及限制 | 证据位置 |
 | --- | --- | --- | --- | --- |
+| 003、005、014、148、319、320、321、326、327、412 | [CHNHCM-003 业务风险、防范代价与两轮评审核查](../../verification/003-soc-review.md) | 2026-12-24 定稿 | 方案与实施后合计两轮独评通过。首轮两处规则冲突已解决，第二轮无新增必改项。仅核评审制度及入口。 | 本仓报告 |
 | 327、003、005、137、321、326、324、325 | [D 统一实施与交付核查](../../verification/327-unified-delivery.md) | 2026-12-23 草稿 | 第一阶段已合入。26 项完成静态盘点。部门路径按状态全选在主线复现，对照改动未交付。第三批按七个范围另核。 | 本仓报告 |
 | 321、005、003、034、035、324、325 | [CHNHCM-321 跨分支交付和工资权限接入核查](../../verification/321-branch-access-review.md) | 2026-12-20 定稿 | 方案首轮一项普通问题修订后经独立复核关闭。方案及实施后各三轮，整版通过。仅核治理交付。 | 本仓报告 |
 | 014 | [CHNHCM-014 进度报告、业务规格和派工说明的中文用语核查](../../verification/014-business-language.md) | 2026-12-19 定稿 | 方案和文档修订各通过三轮独立评审。各分支以自然的中文说明业务，另列技术细节。 | 本仓报告 |

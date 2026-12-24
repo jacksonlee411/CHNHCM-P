@@ -53,4 +53,4 @@
 
 运行前记录首个基线及独立预期。运行中保留原始请求日志、可复核回执、当前及旧结果读取和只读实库对照。原单公开合成数据的汇总、受测版本、业务日、时刻及证据位置。运行凭据留在仓外。实际发现首败时记同条件下的最小重现及其影响，保留首次证据，修复后沿同路径重跑并列出未完成场景。结果结清后查输入、采用、结果和未决提交，按相同用户角色再走一次正常读取。停自有测试服务，按原单记录环境的保留或回收、实际时段及证据。
 
-方案和实施后分别按 003 从首轮独立评审，逐轮记录受评版本、影响、整改及复核。最终证据回 #162，交 C 整批联验并由 D 核排窗、范围及适用门禁。正式候选核最终 head、base、依据的合并树及适用测试。接口、实际样本档和并行阶梯按获采纳的方案、C/F 的可运行入口和 D 的排窗固定。[独立评审](../../adr/003-implementation-stages.md#independent-review-rounds) · [137 门禁](../../governance/137-actions-and-validation.md) · [#157 联验](https://github.com/jacksonlee411/CHNHCM-P/issues/157)
+方案和实施后按 003 合并计轮，记录受评版本、SOC 处置和验证结果。最终证据回 #162，交 C 整批联验并由 D 核排窗、范围及适用门禁。正式候选核最终 head、base、依据的合并树及适用测试。接口、实际样本档和并行阶梯按获采纳的方案、C/F 的可运行入口和 D 的排窗固定。[独立评审](../../adr/003-implementation-stages.md#independent-review-rounds) · [137 门禁](../../governance/137-actions-and-validation.md) · [#157 联验](https://github.com/jacksonlee411/CHNHCM-P/issues/157)

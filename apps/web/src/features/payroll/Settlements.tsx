@@ -1,3 +1,4 @@
+import { BonusStatementButton } from './BonusStatementButton';
 import { candidateSource } from './forecastModel';
 import { sameSource } from './forecastVisit';
 import { ForecastLink } from './ForecastLink';
@@ -6,6 +7,7 @@ import { PrepareDesk } from './PrepareDesk';
 import { useRegularWorkspace } from './regularReads';
 import { usePriorRequest } from './PriorRequest';
 import { SavedWage } from './SavedWage';
+import { useBonusAction } from './useBonusAction';
 import { useSealAction } from './useSealAction';
 import { ProposalDesk } from './ProposalDesk';
 import { RegularTotals } from './RegularTotals';
@@ -19,7 +21,7 @@ import { Link, useLocation, useNavigationType, useSearchParams } from 'react-rou
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import { ObjectDetailField, ObjectDetailSection, ObjectForm, recordedTime } from '@chnhcm/ui';
 import { rememberDetailOpener, useDetailOpener, usePageTitle } from '../../shared/navigation';
-import { useRead } from '../../shared/useRead';
+import { usePayrollRead } from './regularReads';
 import {
   SettlementPageFrame,
   useSettlementCommand,
@@ -66,7 +68,6 @@ export function WageOperations({ session }: { session: Operator }) {
 }
 const desk = '/api/v1/payroll/assignments/{assignmentId}/settlement';
 const operations = {
-  prepare: '/api/v1/payroll/assignments/{assignmentId}/settlement/prepare',
   confirm: '/api/v1/payroll/assignments/{assignmentId}/settlement/confirm',
   cancel: '/api/v1/payroll/assignments/{assignmentId}/settlement/cancel',
 } as const;
@@ -120,14 +121,17 @@ function SettlementAmounts({ v, selection }: { v: Models['WageSettlement']; sele
                 {line.displayAmount && <> · 本行 {line.displayAmount} 元</>}
                 {line.amount && line.frequency && <> · 核定 {line.amount} 元/{line.frequency === 'DAY' ? '天' : line.frequency === 'YEAR' ? '年' : '月'}</>}
                 {line.awardId && line.revision && (
-                  <Link
-                    id={['wage-base', v.id, t.id, number].join('-')}
-                    to={basePayOriginalPath(t.personId, t.assignmentId, line.awardId, line.revision)}
-                    state={{ payrollSource: true, returnLabel: '返回工资封存与更正' }}
-                    onClick={rememberSource}
-                  >
-                    查看基本工资核定原件
-                  </Link>
+                  <>
+                    {' · '}
+                    <Link
+                      id={['wage-base', v.id, t.id, number].join('-')}
+                      to={basePayOriginalPath(t.personId, t.assignmentId, line.awardId, line.revision)}
+                      state={{ payrollSource: true, returnLabel: '返回工资封存与更正' }}
+                      onClick={rememberSource}
+                    >
+                      查看基本工资核定原件
+                    </Link>
+                  </>
                 )}
               </Typography>
             );
@@ -169,20 +173,22 @@ function SettlementAmounts({ v, selection }: { v: Models['WageSettlement']; sele
             {yuan(e.cents)}，本次变动 {yuan(e.deltaCents)}
           </ObjectDetailField>
         ))}
-        {v.trials.map((t) => (
-          <Link
-            key={t.id}
-            id={'wage-trial-' + v.id + '-' + t.id}
-            onClick={rememberSource}
-            state={{ fromSettlement: true }}
-            to={
-              '/payroll/workbench?' +
-              new URLSearchParams({ period: t.periodId, assignment: t.assignmentId, trial: t.id })
-            }
-          >
-            查看{t.calendarName}工资行原件
-          </Link>
-        ))}
+        <Stack direction="row" spacing={2} useFlexGap flexWrap="wrap">
+          {v.trials.map((t) => (
+            <Link
+              key={t.id}
+              id={'wage-trial-' + v.id + '-' + t.id}
+              onClick={rememberSource}
+              state={{ fromSettlement: true }}
+              to={
+                '/payroll/workbench?' +
+                new URLSearchParams({ period: t.periodId, assignment: t.assignmentId, trial: t.id })
+              }
+            >
+              查看{t.calendarName}工资行原件
+            </Link>
+          ))}
+        </Stack>
         {(['tax', 'contribution'] as const).map(task => {
           const source = readableBasis(v[task]);
           if (!source) return null;
@@ -238,10 +244,12 @@ function Settlements({ session }: { session: Operator }) {
     [params, setParams] = useSearchParams();
   const location = useLocation();
   const workspace = useRegularWorkspace(session, 'payroll', true);
-  const view = useRead(
+  const navigation = useNavigationType();
+  const view = usePayrollRead(
     workspace.key ? JSON.stringify([assignmentId, periodId, month, location.key, workspace.key]) : undefined,
-    () => api.GET(desk, { params: { path: { assignmentId }, query: { periodId } } }).then(unwrap),
-    'fresh',
+    passive => api.GET(desk, { params: { path: { assignmentId }, query: { periodId, passive: passive || undefined } } }).then(unwrap),
+    location.key,
+    navigation === 'REPLACE' && location.state?.passiveSettlement === true,
   );
   const cmd = useSettlementCommand(session, view.invalidate, view);
   const visit = useOriginalVisit(session);
@@ -250,7 +258,7 @@ function Settlements({ session }: { session: Operator }) {
   // Only the local selector replaces this history entry within the same
   // visit. Carry the other selection in memory, never in history state.
   const shown = useRef<{ key: string; candidate?: string | null; result?: string | null }>({ key: location.key });
-  const replacing = useNavigationType() === 'REPLACE' && location.state?.settlementFrom === shown.current.key;
+  const replacing = navigation === 'REPLACE' && location.state?.settlementFrom === shown.current.key;
   const sameVisit = shown.current.key === location.key;
   const previous = sameVisit || replacing ? shown.current : undefined;
   const requested = origin?.candidateId ?? params.get('candidate') ?? undefined;
@@ -264,6 +272,10 @@ function Settlements({ session }: { session: Operator }) {
     exact.regular.proposalId !== origin.proposalId || exact.regular.proposalRevision !== origin.proposalRevision ||
     origin.month !== deskMonth) ? undefined : exact;
   const result = selectDeskRow(view.data?.results, resultId, previous?.result, periodId, deskMonth);
+  // Payment and costing validate the assignment on the sealed original.
+  // The desk entry assignment may no longer carry the award after correction.
+  const issuedAssignment = result?.trials.find(t => t.assignmentId === assignmentId)?.assignmentId
+    ?? result?.trials.find(t => t.assignmentId)?.assignmentId;
   const monthMismatch = !!(view.data && month && deskMonth !== month);
   const wrongOriginalMonth = monthMismatch && !!(requested || resultId);
   const missing = !!view.data && ((!returning && !!selected && !candidate) || (!!resultId && !result));
@@ -300,20 +312,35 @@ function Settlements({ session }: { session: Operator }) {
       result: revoked ? null : presented && result ? result.id : previous?.result,
     };
   }, [location.key, revoked, presented, candidate, result, priorCandidate, previous?.result]);
-  const controls = { recovery: lookup.callbacks, session, scope: { assignmentId, periodId }, denied, visible: visible && !monthMismatch, canRecover, refresh: view.invalidate };
+  function acceptedBonus(action: string, id: string) {
+    cmd.clearFeedback();
+    if (action === 'prepare') { selectCandidate(id, undefined, true); cmd.setNotice('已形成待确认的工资候选'); }
+    if (action === 'confirm') { selectCandidate('', id, true); cmd.setNotice('工资已正式封存'); }
+    if (action === 'cancel') { selectCandidate('', undefined, true); cmd.setNotice('候选已取消'); }
+  }
+  const controls = { acceptedBonus, recovery: lookup.callbacks, session, scope: { assignmentId, periodId }, denied, visible: visible && !monthMismatch, canRecover, refresh: view.invalidate };
+  const bonus = { ...controls, row: candidate?.bonusOnly ? candidate : undefined, selected: candidate?.id ?? selected ?? '' };
+  const confirmBonus = useBonusAction({ ...bonus, action: 'confirm', message: '确认封存',
+    allowed: seal && candidate?.canConfirm === true });
+  const cancelBonus = useBonusAction({ ...bonus, action: 'cancel', message: '取消候选',
+    allowed: seal && candidate?.canCancel === true });
+  const prepareBonus = useBonusAction({ ...controls, action: 'prepare', message: '准备奖金单发',
+    allowed: v?.canPrepareBonus === true });
   const confirm = useSealAction({ ...controls, action: 'confirm', message: '确认封存', row: candidate,
     allowed: seal && candidate?.canConfirm === true });
   const cancel = useSealAction({ ...controls, action: 'cancel', message: '取消候选', row: candidate,
     allowed: seal && candidate?.canCancel === true });
   const reverse = useSealAction({ ...controls, action: 'reverse', message: '反向处理', row: result,
     allowed: rights?.['payroll.reverse']?.allowed === true && result?.regular?.capabilities?.reverse?.allowed === true });
-  const pendingCommand = confirm.pending || cancel.pending || reverse.pending;
+  const pendingCommand = confirm.pending || cancel.pending || reverse.pending ||
+    prepareBonus.busy || confirmBonus.busy || cancelBonus.busy ||
+    (!!candidate?.bonusOnly && (confirmBonus.pending || cancelBonus.pending));
   const blocked = cmd.busy || pendingCommand;
-  function selectionState(changedSettlement: 'candidate' | 'result') {
-    return { ...location.state, settlementFrom: location.key, changedSettlement,
+  function selectionState(changedSettlement: 'candidate' | 'result', passiveSettlement = false) {
+    return { ...location.state, settlementFrom: location.key, changedSettlement, passiveSettlement,
       settlementMonthKey: location.state?.settlementMonthKey ?? month };
   }
-  function selectCandidate(id: string, confirmedResult?: string) {
+  function selectCandidate(id: string, confirmedResult?: string, passive = false) {
     visit.clear();
     setParams(current => {
       const next = new URLSearchParams(current);
@@ -322,7 +349,7 @@ function Settlements({ session }: { session: Operator }) {
       else next.delete('candidate');
       if (confirmedResult) next.set('result', confirmedResult);
       return next;
-    }, { replace: true, state: selectionState('candidate') });
+    }, { replace: true, state: selectionState('candidate', passive) });
   }
   // Any deliberate move during a slow read ends automatic return for this visit,
   // including when the chosen element has subsequently lost focus.
@@ -357,21 +384,28 @@ function Settlements({ session }: { session: Operator }) {
       document.getElementById('settlement-title'));
   }, [returning, visible, error, workspace.key]);
   useDetailOpener(!returning && !moved.current && (!!v || !!error), v ? 'settlement-title' : 'settlement-read-error');
-  function change(action: keyof typeof operations, candidateId = '', bonusOnly = false) {
-    const body = { periodId, ...(bonusOnly ? {bonusOnly} : {}), ...(candidateId ? { candidateId } : {}) };
+  function change(action: 'confirm' | 'cancel', candidateId: string) {
+    const body = { periodId, candidateId };
     void cmd.run(
       action + JSON.stringify(body),
       header => api.POST(operations[action], { params: { path: { assignmentId }, header }, body }).then(unwrap),
       { prepare: '已形成待确认的工资候选', confirm: '工资已正式封存', cancel: '候选已取消' }[action],
       result => {
-        if (action === 'prepare') selectCandidate(result.id);
-        else if (action === 'confirm') selectCandidate('', result.id);
+        if (action === 'confirm') selectCandidate('', result.id);
         else if (selected === candidateId) selectCandidate('');
       },
     );
   }
+  // A receipt lookup keeps its controller mounted while the original
+  // replaces the desk, even after a cancelled candidate leaves the list.
+  const bonusRequests = <div hidden={lookup.active} style={lookup.active ? undefined : {display: 'contents'}}>
+    {prepareBonus.notice}
+    {confirmBonus.notice}
+    {cancelBonus.notice}
+  </div>;
   if (lookup.active) return <SettlementPageFrame title="工资封存与更正" ready
     feedback={{ busy: false, notice: '', error: '' }} pending={pendingCommand} actions={null}>
+    {bonusRequests}
     {lookup.panel(receipt => <SavedWage receipt={receipt} />)}
   </SettlementPageFrame>;
   const base = { assignment: assignmentId, period: periodId, month: v?.month ?? '' };
@@ -397,7 +431,7 @@ function Settlements({ session }: { session: Operator }) {
             <Button onClick={() => {
               moved.current = false;
               refocus.current = 'result-choice';
-              view.invalidate();
+              view.reread();
               workspace.invalidate();
             }}>重新读取</Button>}
           {readable && closed && !pendingCommand && <Button onClick={() => selectCandidate('')}>返回本期工资</Button>}
@@ -411,14 +445,20 @@ function Settlements({ session }: { session: Operator }) {
               </Button>
             )}
           {v?.canSeal === true && visible && seal && link('prepare', '准备正式封存')}
-          {v?.canPrepareBonus === true && (
-            <Button disabled={blocked} onClick={() => change('prepare', '', true)}>
-              准备奖金单发
-            </Button>
+          {v?.canCheckBonus === true && (
+            <BonusStatementButton
+              disabled={blocked}
+              read={async () => unwrap(await api.POST('/api/v1/payroll/assignments/{assignmentId}/settlement/bonus-statement', {
+                params: { path: { assignmentId }, header: { 'X-CSRF-Token': session.csrf } },
+                body: { periodId },
+              }))}
+            />
           )}
+          {prepareBonus.button(blocked)}
         </>
       }
     >
+      {bonusRequests}
       {confirm.notice}
       {cancel.notice}
       {reverse.notice}
@@ -447,11 +487,13 @@ function Settlements({ session }: { session: Operator }) {
                 <SettlementAmounts key={candidate.id} v={candidate} selection="candidate" />
                 {canForecast && forecast && !blocked && <ForecastLink session={session} visit={visit} ticket={{ source: forecast }} />}
               </div>}
-              {candidate?.regular && <Stack direction="row" flexWrap="wrap">
+              {(candidate?.regular || candidate?.bonusOnly) && <Stack direction="row" flexWrap="wrap">
+                {confirmBonus.button(blocked)}
+                {cancelBonus.button(blocked)}
                 {confirm.button(blocked)}
                 {cancel.button(blocked)}
               </Stack>}
-              {candidate && !candidate.regular && (candidate.canConfirm === true || candidate.canCancel === true) && (
+              {candidate && !candidate.regular && !candidate.bonusOnly && (candidate.canConfirm === true || candidate.canCancel === true) && (
                 <Stack direction="row" flexWrap="wrap">
                   {candidate.canConfirm === true && (
                     <Button disabled={blocked} onClick={() => change('confirm', candidate.id)}>
@@ -532,8 +574,8 @@ function Settlements({ session }: { session: Operator }) {
                     </ObjectDetailField>
                   ))}
                 <Stack direction="row" spacing={2}>
-                  {v.canPay === true && link('payment', '付款与到账', { result: result.id })}
-                  {v.canPost === true && link('cost', '成本与过账', { result: result.id })}
+                  {v.canPay === true && issuedAssignment && link('payment', '付款与到账', { result: result.id, assignment: issuedAssignment })}
+                  {v.canPost === true && issuedAssignment && link('cost', '成本与过账', { result: result.id, assignment: issuedAssignment })}
                 </Stack>
               </>
             )}

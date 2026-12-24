@@ -28,28 +28,59 @@ func bonusMapping(records []p.Mapping, day string) (*p.Mapping, string) {
 	return mapping, ""
 }
 
-func (s *Store) payableBonus(ctx context.Context, u *unit, g c.BonusGrant) (bool, error) {
-	if !g.Withdrawn {
-		return true, nil
+// A withdrawal that preceded consumption is absent from the payable set.
+// Resolve all withdrawn grants before deriving the assignment scope.
+func (s *Store) consumedWithdrawals(ctx context.Context, u *unit, grants []c.BonusGrant) (map[string]bool, error) {
+	var withdrawn []string
+	for _, g := range grants {
+		if g.Withdrawn {
+			withdrawn = append(withdrawn, g.ID)
+		}
 	}
-	var consumed bool
-	err := u.tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM payroll.bonus_consumption WHERE instance_id=$1 AND grant_id=$2)", s.Instance, g.ID).Scan(&consumed)
-	return consumed, err
+	if len(withdrawn) == 0 {
+		return nil, nil
+	}
+	if sel := u.selection; sel != nil && sel.withdrawals != nil && !slices.ContainsFunc(withdrawn, func(id string) bool { _, ok := sel.withdrawals[id]; return !ok }) {
+		return sel.withdrawals, nil
+	}
+	rows, err := u.tx.Query(ctx, "SELECT grant_id::text FROM payroll.bonus_consumption WHERE instance_id=$1 AND grant_id=ANY($2::uuid[])", s.Instance, withdrawn)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	consumed := make(map[string]bool, len(withdrawn))
+	for _, id := range withdrawn {
+		consumed[id] = false
+	}
+	for _, id := range ids {
+		consumed[id] = true
+	}
+	return consumed, nil
+}
+
+func (s *Store) consumableBonuses(ctx context.Context, u *unit, grants []c.BonusGrant) ([]c.BonusGrant, error) {
+	consumed, err := s.consumedWithdrawals(ctx, u, grants)
+	if err != nil || consumed == nil {
+		return grants, err
+	}
+	return slices.DeleteFunc(slices.Clone(grants), func(g c.BonusGrant) bool { return g.Withdrawn && !consumed[g.ID] }), nil
 }
 
 // Each source revision has an immutable adoption. Formal consumption is keyed by the original grant.
 func (s *Store) bonusLines(ctx context.Context, u *unit, grants []c.BonusGrant, members []memberWindow) (out []p.Line, e error) {
+	mappings := map[string][]p.Mapping{}
 	for _, g := range grants {
-		include, err := s.payableBonus(ctx, u, g)
-		if err != nil {
-			return nil, err
-		}
-		if !include {
-			continue
-		}
-		records, err := s.mappingRecords(ctx, u, g.Component, "ONE_TIME_BONUS", false)
-		if err != nil {
-			return nil, err
+		var err error
+		records, ok := mappings[g.Component]
+		if !ok {
+			records, err = s.mappingRecords(ctx, u, g.Component, "ONE_TIME_BONUS", false)
+			if err != nil {
+				return nil, err
+			}
+			mappings[g.Component] = records
 		}
 		mapping, issue := bonusMapping(records, g.Effective)
 		if issue != "" {
@@ -65,18 +96,20 @@ func (s *Store) bonusLines(ctx context.Context, u *unit, grants []c.BonusGrant, 
 		period := f.Period{From: g.Effective, Until: day.AddDate(0, 0, 1).Format(time.DateOnly)}
 		// Viewing a candidate can compare an existing adoption. Only a wage
 		// command records a new grant revision as adopted.
-		if u.action != "read" {
-			if _, e = u.tx.Exec(ctx, insertBonus, s.Instance, g.ID, f.NewID(), g); e != nil {
+		var adoption string
+		if u.bonusCheck == nil {
+			if u.action != "read" {
+				if _, e = u.tx.Exec(ctx, insertBonus, s.Instance, g.ID, f.NewID(), g); e != nil {
+					return nil, e
+				}
+			}
+			e = u.tx.QueryRow(ctx, "SELECT id::text FROM payroll.bonus_adoption WHERE instance_id=$1 AND grant_id=$2 AND source_revision=$3 AND payroll.adopted_bonus_value(instance_id,id)=$4::jsonb", s.Instance, g.ID, revision, g).Scan(&adoption)
+			if errors.Is(e, pgx.ErrNoRows) && u.action == "read" {
+				return nil, conflict("奖金授予已变化，请重新计算")
+			}
+			if e != nil {
 				return nil, e
 			}
-		}
-		var adoption string
-		e = u.tx.QueryRow(ctx, "SELECT id::text FROM payroll.bonus_adoption WHERE instance_id=$1 AND grant_id=$2 AND source_revision=$3 AND payroll.adopted_bonus_value(instance_id,id)=$4::jsonb", s.Instance, g.ID, revision, g).Scan(&adoption)
-		if errors.Is(e, pgx.ErrNoRows) && u.action == "read" {
-			return nil, conflict("奖金授予已变化，请重新计算")
-		}
-		if e != nil {
-			return nil, e
 		}
 		shares := new(big.Rat)
 		for _, m := range members {
@@ -186,17 +219,28 @@ func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, per
 	out.TrialRef = p.TrialRef{ID: f.NewID(), Status: "READY", Month: month}
 	out.Submission = f.NewID()
 	seen := bonusRevisions(out.Lines)
+	// Membership, calendars, processing and duty depend on the assignment
+	// and award day. Keep grant order stable within each business day.
+	byDate := map[string][]c.BonusGrant{}
+	days := bonusDays(out)
 	for _, grant := range grants {
 		_, retained := seen[grant.ID]
 		if grant.Assignment != id || retained {
 			continue
 		}
+		if len(byDate[grant.Effective]) == 0 {
+			days = append(days, grant.Effective)
+		}
+		byDate[grant.Effective] = append(byDate[grant.Effective], grant)
+	}
+	slices.Sort(days)
+	for _, effective := range slices.Compact(days) {
 		term, rights, e := s.assignmentRights(ctx, u, id, u.action != "read")
 		if e != nil {
 			return out, false, e
 		}
-		day, _ := time.Parse(time.DateOnly, grant.Effective)
-		span := f.Period{From: grant.Effective, Until: day.AddDate(0, 0, 1).Format(time.DateOnly)}
+		day, _ := time.Parse(time.DateOnly, effective)
+		span := f.Period{From: effective, Until: day.AddDate(0, 0, 1).Format(time.DateOnly)}
 		if u.action == "read" {
 			allowed, err := s.periodPermit(ctx, u, "read", id, span)
 			if err != nil {
@@ -213,23 +257,14 @@ func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, per
 		if len(active) == 0 {
 			return out, false, conflict("授予日没有有效发薪任职")
 		}
-		members, e := s.memberWindows(ctx, u, id, period, span)
+		members, e := s.bonusDayMembers(ctx, u, out, effective)
 		if e != nil {
 			return out, false, e
 		}
-		for j := range members {
-			m := &members[j]
-			m.basis.Legal, e = s.payerForAssignment(ctx, u, term, m.basis.Group.Employer, m.span)
-			if e != nil {
-				return out, false, e
-			}
-			def, e := s.resolveDefinition(ctx, u, m.basis.Group.Definition, endOfMonth(month))
-			if e != nil {
-				return out, false, e
-			}
-			m.basis.Processing = &def
+		if e = s.checkCarriedBonuses(ctx, u, out, effective, members, true); e != nil {
+			return out, false, e
 		}
-		lines, e := s.bonusLines(ctx, u, []c.BonusGrant{grant}, members)
+		lines, e := s.bonusLines(ctx, u, byDate[effective], members)
 		if e != nil {
 			return out, false, e
 		}
@@ -240,7 +275,9 @@ func (s *Store) separateBonusTrial(ctx context.Context, u *unit, id, person, per
 		if e = s.authorizeResult(ctx, u, rights.CanRead("history"), out); e != nil {
 			return out, false, e
 		}
-		out.AssignmentSource = term.Source
+		if !slices.ContainsFunc(out.Lines, func(line p.Line) bool { return line.Bonus == nil }) {
+			out.AssignmentSource = term.Source
+		}
 		added = true
 	}
 	if len(out.Lines) == 0 {
@@ -289,13 +326,18 @@ func (s *Store) PayableBonusCurrent(ctx context.Context, v p.Settlement) (bool, 
 	if len(expected) == 0 {
 		return true, nil
 	}
-	grants, err := s.Feed.BonusGrants(ctx, "", monthPeriod(v.Month))
+	grants, err := s.PersonBonuses(ctx, v.Person, monthPeriod(v.Month))
 	if err != nil {
 		return false, err
 	}
 	for _, g := range grants {
-		if revision, used := expected[g.ID]; used && g.Person == v.Person && g.Revision == revision {
+		if revision, used := expected[g.ID]; used {
+			if g.Person != v.Person || g.Revision != revision {
+				return false, nil
+			}
 			delete(expected, g.ID)
+		} else if v.BonusOnly && !g.Withdrawn {
+			return false, nil
 		}
 	}
 	return len(expected) == 0, nil

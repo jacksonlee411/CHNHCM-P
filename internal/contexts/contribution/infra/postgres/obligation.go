@@ -27,22 +27,39 @@ func scanOriginal(row pgx.Row, v *p.Obligation, extra ...any) error {
 }
 
 func (s *Store) Current(ctx context.Context, person, month string) (*p.Obligation, error) {
+	v, _, err := s.currentWithUses(ctx, person, month, nil)
+	return v, err
+}
+
+func (s *Store) currentWithUses(ctx context.Context, person, month string, priorOK *bool) (*p.Obligation, int, error) {
 	tx, e := dbtx.Require(ctx)
 	if e != nil {
-		return nil, e
+		return nil, 0, e
 	}
 	if e = dbtx.Lock(ctx, "contribution/"+s.Instance+"/"+person+"/"+month); e != nil {
-		return nil, e
+		return nil, 0, e
 	}
 	var out p.Obligation
-	e = scanOriginal(tx.QueryRow(ctx, "SELECT "+originalColumns+" FROM contribution.obligation b WHERE instance_id=$1 AND person_id=$2 AND month=$3 ORDER BY ordinal DESC LIMIT 1", s.Instance, person, month+"-01"), &out)
+	var uses int
+	fields := []any{&uses}
+	columns := originalColumns + ", b.authority_use_count"
+	// A legacy decision might have been cancelled without sealing wages.
+	// Check the preceding month-local revision under the same lock.
+	if priorOK != nil {
+		columns += `, b.previous_revision IS NOT DISTINCT FROM
+         (SELECT prev.revision FROM contribution.obligation prev
+          WHERE prev.instance_id=$1 AND prev.person_id=$2 AND prev.month=$3
+            AND prev.ordinal<b.ordinal ORDER BY prev.ordinal DESC LIMIT 1)`
+		fields = append(fields, priorOK)
+	}
+	e = scanOriginal(tx.QueryRow(ctx, "SELECT "+columns+" FROM contribution.obligation b WHERE instance_id=$1 AND person_id=$2 AND month=$3 ORDER BY ordinal DESC LIMIT 1", s.Instance, person, month+"-01"), &out, fields...)
 	if e == pgx.ErrNoRows {
-		return nil, nil
+		return nil, 0, nil
 	}
 	if e != nil {
-		return nil, dependencyFailure(e)
+		return nil, 0, dependencyFailure(e)
 	}
-	return &out, nil
+	return &out, uses, nil
 }
 func (s *Store) Original(ctx context.Context, person, month, revision string) (*p.Obligation, error) {
 	tx, e := dbtx.Require(ctx)

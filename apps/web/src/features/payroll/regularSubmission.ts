@@ -26,10 +26,11 @@ type Ports<C> = {
 export function regularChannel(
   domain: PayDomain,
   owner: Owner,
-  { kind, action }: ReceiptTarget,
+  { kind, action, separateScope }: ReceiptTarget,
   platform?: Parameters<typeof submissionChannel>[2],
 ) {
-  const scope = JSON.stringify(['regular-pay', domain, kind, action, owner.instanceId, owner.subjectId]);
+  const identity = JSON.stringify(['regular-pay', domain, kind, action, owner.instanceId, owner.subjectId]);
+  const scope = separateScope ? identity + '/bonus/' + separateScope : identity;
   return submissionChannel<string, Accepted>(scope, scope, platform);
 }
 

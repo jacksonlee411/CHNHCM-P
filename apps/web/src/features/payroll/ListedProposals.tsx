@@ -57,17 +57,23 @@ export function ListedProposals({ session, visit, scope, ready, failure, denied 
 export function SavedForecast({ session, visit, scope, value, receipt }: Props & {
   value: Models['IncomeProposal']; receipt: Models['CommandReceipt'];
 }) {
+  const [requested, request] = useState(false);
   const old = visit.point?.ticket;
   const day = value.plannedPaymentDate;
   const page = old && old.source.proposalId === value.id && old.day === day ? old.page ?? 1 : 1;
-  const rows = useRead(scope.assignmentId === value.assignmentId && value.periodId === scope.periodId ?
+  const rows = useRead(requested && scope.assignmentId === value.assignmentId && value.periodId === scope.periodId ?
     JSON.stringify([scope, day, page, value.id, value.revision]) : undefined, () => listed(scope, day, page), 'fresh');
   const row = rows.data?.items.find(r => r.id === value.id && r.revision === value.revision &&
     r.personId === value.personId && r.plannedOrder === value.plannedOrder);
   useLayoutEffect(() => {
     if (visit.point?.receipt?.requestId !== receipt.requestId) return;
-    if (rows.error || rows.data) visit.restore(document.getElementById(rows.error ? 'saved-query-error' : 'settlement-title'));
+    if (!requested || rows.error || rows.data) visit.restore(document.getElementById(rows.error ? 'saved-query-error' : 'settlement-title'));
   }, [rows.data, rows.error]);
+  if (!requested) return <Button data-forecast="" ref={node => {
+    if (node && old?.source.proposalId === value.id && old.day === day &&
+      visit.point?.receipt?.requestId === receipt.requestId) visit.restore(node);
+  }} onClick={() => request(true)}>查找本清单的累计预测</Button>;
+  if (rows.data && !row) return <Typography role="status">当前页没有可用的预测，请从已存清单中查找。</Typography>;
   if (rows.error && (visit.point?.receipt?.requestId === receipt.requestId || ![401, 403, 404].includes(rows.status ?? 0))) return <Alert id="saved-query-error" tabIndex={-1}
     severity="warning" action={<Button onClick={rows.invalidate}>重新查询</Button>}>暂时无法核对已存清单。</Alert>;
   return row ? <ForecastLink session={session} visit={visit} ticket={proposalTicket(scope, row, page)} receipt={receipt} /> : null;

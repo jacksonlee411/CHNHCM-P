@@ -212,3 +212,24 @@ func TestPayrollSelection326(t *testing.T) {
 	t.Log("05 20 加 1，两轮无漏重")
 	m.checkLast326(all[len(all)-1])
 }
+
+func (x *payrollCase) departments326() []string {
+	b := x.b
+	policies := b.call("GET", "/api/v1/assignment-policies", nil, "", 200)
+	b.call("POST", "/api/v1/assignment-policies", planBody{"expectedVersion": policies["version"], "row": planBody{"id": f.NewID(), "category": "Employee", "purpose": "transfer", "mode": "JobOnly", "from": "2024-01-01"}}, f.NewID(), 200)
+	deps := []string{x.sample.dep}
+	for _, code := range []string{"DISTRICT326", "TEAM326"} {
+		row := departmentCreateBody(code, x.sample.bu)
+		row["effectiveDate"], row["parentDepartmentId"] = "2024-01-01", deps[len(deps)-1]
+		deps = append(deps, b.call("POST", "/api/v1/departments", row, f.NewID(), 201)["departmentId"].(string))
+	}
+
+	return deps
+}
+func (x *payrollCase) moveTo326(staff []*payrollCase, department, day string) {
+	for _, y := range staff {
+		path := "/api/v1/assignments/" + y.id
+		head := x.b.call("GET", path+"?businessAt="+day, nil, "", 200)["sourceVersion"]
+		x.b.call("POST", path+"/transfers", planBody{"expectedSourceVersion": head, "businessDate": day, "department": department, "job": x.sample.job, "notice": "部门调动"}, f.NewID(), 200)
+	}
+}

@@ -176,7 +176,7 @@ func (api *API) fulfillmentRoutes(mux *http.ServeMux) {
 					if err != nil {
 						return err
 					}
-					if action == "prepare" {
+					if action == "prepare" && !v.BonusOnly {
 						fresh, e := api.Runtime.Payroll.PayableBonusCurrent(ctx, v)
 						if e != nil {
 							return e

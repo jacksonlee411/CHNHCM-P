@@ -33,9 +33,32 @@ type periodCandidate struct {
 // One transaction processes one regular wage scope. Do not discover more
 // people or take more employment locks after reading protected costs.
 type candidateSelection struct {
+	// These facts may only be reused by the desk that selected them.
+	// Include negative consumption results for checked withdrawals.
+	withdrawals           map[string]bool
+	byPost                map[string][]c.BonusGrant
 	period, month, person string
 	posts                 map[string]periodCandidate
 	positive              map[string]string
+	bonuses               []c.BonusGrant
+}
+
+// deskGrants also records a negative lookup. A historical trial can
+// outlive its last current item without making that post a contributor.
+func (sel *candidateSelection) deskGrants(id string, v *p.Trial) ([]c.BonusGrant, bool) {
+	if sel == nil || sel.byPost == nil || sel.month != v.Month || id != v.Assignment || v.Person == "" || sel.person != "" && sel.person != v.Person {
+		return nil, false
+	}
+	if post, found := sel.posts[id]; found && post.person != v.Person {
+		return nil, false
+	}
+	grants := sel.byPost[id]
+	for _, g := range grants {
+		if g.Person != v.Person || g.Assignment != id {
+			return nil, false
+		}
+	}
+	return grants, true
 }
 
 func (s *Store) recheckCostAssignments(ctx context.Context, u *unit) error {
@@ -91,7 +114,15 @@ func (s *Store) includeTrialOwners(ctx context.Context, u *unit, period, person 
 
 // The workbench and wage commands use this set before projecting any results.
 // An unreadable contributing post still prevents showing a partial person total.
-func (s *Store) periodCandidates(ctx context.Context, u *unit, calendar p.PayPeriod, person string, lockTerms bool) (map[string]periodCandidate, error) {
+func (s *Store) periodCandidates(ctx context.Context, u *unit, calendar p.PayPeriod, person string, lockTerms bool, originals ...p.Trial) (map[string]periodCandidate, error) {
+	return s.selectPeriodCandidates(ctx, u, calendar, c.DeliverySelection{Person: person}, lockTerms, originals...)
+}
+
+func (s *Store) selectPeriodCandidates(ctx context.Context, u *unit, calendar p.PayPeriod, selection c.DeliverySelection, lockTerms bool, originals ...p.Trial) (map[string]periodCandidate, error) {
+	if !selection.Valid() || selection.Assignment != "" {
+		return nil, conflict("请明确工资人员范围")
+	}
+	person := selection.Person
 	if sel := u.selection; sel != nil {
 		if sel.period != calendar.ID || sel.person != person || sel.month != calendar.Month {
 			return nil, conflict("本期办理范围已变化，请重新读取")
@@ -99,23 +130,27 @@ func (s *Store) periodCandidates(ctx context.Context, u *unit, calendar p.PayPer
 		return sel.posts, nil
 	}
 	period := monthPeriod(calendar.Month)
-	deliveries, err := s.Feed.PeriodDeliveries(ctx, period, "")
+	deliveries, err := s.Feed.PeriodDeliveries(ctx, period, selection)
+	if err != nil {
+		return nil, err
+	}
+	var grants []c.BonusGrant
+	for _, input := range deliveries {
+		if person != "" && input.Delivery.Person != person {
+			return nil, conflict("工资任职归属不一致，请重新核对")
+		}
+		if input.Bonus != nil {
+			grants = append(grants, *input.Bonus)
+		}
+	}
+	consumed, err := s.consumedWithdrawals(ctx, u, grants)
 	if err != nil {
 		return nil, err
 	}
 	posts := map[string]periodCandidate{}
 	for _, input := range deliveries {
-		if person != "" && input.Delivery.Person != person {
+		if g := input.Bonus; g != nil && g.Withdrawn && !consumed[g.ID] {
 			continue
-		}
-		if input.Bonus != nil {
-			include, err := s.payableBonus(ctx, u, *input.Bonus)
-			if err != nil {
-				return nil, err
-			}
-			if !include {
-				continue
-			}
 		}
 		id := input.Delivery.Assignment
 		if err := addCandidateOwner(posts, id, input.Delivery.Person); err != nil {
@@ -145,7 +180,17 @@ func (s *Store) periodCandidates(ctx context.Context, u *unit, calendar p.PayPer
 	}
 	assignments := slices.Sorted(maps.Keys(posts))
 	if lockTerms {
-		if err := s.lockPayAssignments(ctx, assignments...); err != nil {
+		// A correction can drop a previously paid assignment. It still
+		// participates in the authorization of the delta, but not in
+		// the new wage. Acquire both sets in one order across periods.
+		toLock := assignments
+		if len(originals) != 0 {
+			toLock = slices.Clone(assignments)
+			for _, old := range originals {
+				toLock = append(toLock, old.Assignment)
+			}
+		}
+		if err := s.lockPayAssignments(ctx, toLock...); err != nil {
 			return nil, err
 		}
 	}
@@ -213,6 +258,16 @@ func (s *Store) periodCandidates(ctx context.Context, u *unit, calendar p.PayPer
 		posts[id] = post
 	}
 	sel := &candidateSelection{period: calendar.ID, month: calendar.Month, person: person, posts: posts, positive: possibleBenefits}
+	if u.action == "read" || u.action == "refresh" {
+		if person != "" {
+			sel.bonuses = grants
+		}
+		sel.withdrawals = consumed
+		sel.byPost = make(map[string][]c.BonusGrant)
+		for _, g := range grants {
+			sel.byPost[g.Assignment] = append(sel.byPost[g.Assignment], g)
+		}
+	}
 	// Absence and attendance share the same M07/M08 assignment-month slot.
 	for _, id := range assignments {
 		post := posts[id]

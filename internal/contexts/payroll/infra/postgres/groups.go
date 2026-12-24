@@ -26,7 +26,7 @@ func field(name, msg string) error {
 }
 
 // check the caller's current authority before replaying a committed command.
-func setupWrite[T any](ctx context.Context, s *Store, cred f.Credentials, key, op, assignment string, input any, write func(context.Context, *unit, string) (T, string, error)) (out T, err error) {
+func setupWrite[T any](ctx context.Context, s *Store, cred f.Credentials, key, op, assignment string, input any, write func(context.Context, *unit, string) (T, string, error), deliver ...func(p.Membership) bool) (out T, err error) {
 	if !f.ValidID(key) {
 		return out, invalid("请使用有效申请号")
 	}
@@ -51,26 +51,43 @@ func setupWrite[T any](ctx context.Context, s *Store, cred f.Credentials, key, o
 		if !ok {
 			return forbidden()
 		}
+		var term st.PayAssignment
 		if assignment != "" {
-			if _, e = s.Assignments.PayAssignment(ctx, u.enterprise, u.subject, assignment, u.today, u.today, false); e != nil {
+			if term, e = s.Assignments.PayAssignment(ctx, u.enterprise, u.subject, assignment, u.today, u.today, false); e != nil {
 				return e
 			}
 			if _, e = u.tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", "base-pay/term/"+s.Instance+"/"+assignment); e != nil {
 				return e
 			}
 		}
-		var prevOp, prevTarget string
-		var hash []byte
-		e = u.tx.QueryRow(ctx, `SELECT operation,target::text,digest,payroll.setup_result(instance_id,subject_id,request_id) FROM payroll.setup_receipt
- WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3`, s.Instance, u.subject, key).Scan(&prevOp, &prevTarget, &hash, &out)
-		if e == nil {
-			if op != prevOp || assignment != "" && assignment != prevTarget || !bytes.Equal(hash, digest[:]) {
-				return conflict("该申请号已用于其他办理")
+		if op == "membership" {
+			in, typed := any(input).(p.MembershipInput)
+			if !typed || len(deliver) != 1 || deliver[0] == nil {
+				return replayUnavailable()
 			}
-			return nil
-		}
-		if !errors.Is(e, pgx.ErrNoRows) {
-			return e
+			reply, found, err := s.membershipReply(ctx, u, key, digest[:], term, in)
+			if err != nil {
+				return err
+			}
+			if found {
+				u.replay = &membershipReplay{original: reply, term: term, deliver: deliver[0]}
+				return nil
+			}
+		} else {
+			var prevOp, prevTarget string
+			var hash []byte
+			e = u.tx.QueryRow(ctx, `SELECT operation,target::text,digest,
+ CASE WHEN operation=$4 THEN payroll.setup_result(instance_id,subject_id,request_id) ELSE '{}'::jsonb END
+ FROM payroll.setup_receipt WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3`, s.Instance, u.subject, key, op).Scan(&prevOp, &prevTarget, &hash, &out)
+			if e == nil {
+				if op != prevOp || assignment != "" && assignment != prevTarget || !bytes.Equal(hash, digest[:]) {
+					return conflict("该申请号已用于其他办理")
+				}
+				return nil
+			}
+			if !errors.Is(e, pgx.ErrNoRows) {
+				return e
+			}
 		}
 		revision := f.NewID()
 		var target string
@@ -549,8 +566,13 @@ func shareTotal(shares []p.Share) (*big.Rat, error) {
 	return total, nil
 }
 
-func (s *Store) AssignGroup(ctx context.Context, cred f.Credentials, id, key string, in p.MembershipInput) (p.Membership, error) {
-	return setupWrite(ctx, s, cred, key, "membership", id, in, func(ctx context.Context, u *unit, revision string) (v p.Membership, target string, err error) {
+func (s *Store) AssignGroup(ctx context.Context, cred f.Credentials, id, key string, in p.MembershipInput, accept func(p.Membership) bool) error {
+	if accept == nil {
+		return replayUnavailable()
+	}
+	handed := false
+	deliver := func(v p.Membership) bool { handed = accept(v); return handed }
+	value, err := setupWrite(ctx, s, cred, key, "membership", id, in, func(ctx context.Context, u *unit, revision string) (v p.Membership, target string, err error) {
 		if !f.ValidDate(in.From) {
 			return v, "", field("from", "请选择归组生效日期")
 		}
@@ -631,7 +653,11 @@ func (s *Store) AssignGroup(ctx context.Context, cred f.Credentials, id, key str
 			e = s.markAffected(ctx, u, id, span)
 		}
 		return v, id, e
-	})
+	}, deliver)
+	if err == nil && !handed && !deliver(value) {
+		return replayUnavailable()
+	}
+	return err
 }
 
 // Eligibility changes do not change the appointment or transfer behind the allocation.

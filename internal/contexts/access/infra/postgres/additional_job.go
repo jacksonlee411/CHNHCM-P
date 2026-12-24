@@ -92,30 +92,72 @@ func (s *Store) additionalAllowed(ctx context.Context, tx pgx.Tx, actor, action 
 	if candidate || g.p.InstanceID != s.Instance || t.person == "" || t.employer == "" || t.department == "" {
 		return false, nil
 	}
-	fields = slices.Clone(fields)
-	live := func(now time.Time) bool {
-		for _, w := range g.special {
-			p := w.permission
-			if p.Action == action && p.ScopeKind == access.AdditionalJobScope && !now.Before(w.from) && (w.until.IsZero() || now.Before(w.until)) &&
-				g.hireTargets[p.ScopeID] == t && domain.ContainsAll(p.ReadFields, fields) {
-				return true
-			}
-		}
-		return false
-	}
 	at, err := g.observe()
 	if err != nil {
 		return false, err
 	}
-	if !live(at) {
+	retain := g.additionalUse(action, t, fields, at)
+	if retain == nil {
 		return false, nil
 	}
+	g.queryChecks = append(g.queryChecks, retain)
+	return true, nil
+}
+
+// Only matching windows can affect continuity of this exact duty.
+func (g *guard) additionalUse(action string, t hireTarget, fields []string, at time.Time) func(time.Time) bool {
+	var matches []timedGrant
 	var changes []time.Time
 	for _, w := range g.special {
-		if w.permission.Action == action {
+		p := w.permission
+		if p.Action == action && p.ScopeKind == access.AdditionalJobScope && g.hireTargets[p.ScopeID] == t && domain.ContainsAll(p.ReadFields, fields) {
+			matches = append(matches, w)
 			changes = append(changes, w.from, w.until)
 		}
 	}
-	g.queryChecks = append(g.queryChecks, domain.RetainUse(at, changes, live))
-	return true, nil
+	live := func(now time.Time) bool {
+		return slices.ContainsFunc(matches, func(w timedGrant) bool {
+			return !now.Before(w.from) && (w.until.IsZero() || now.Before(w.until))
+		})
+	}
+	if !live(at) {
+		return nil
+	}
+	return domain.RetainUse(at, changes, live)
+}
+
+// AdditionalJobTargets keeps the caller's order. A target is usable only
+// when both exact duties are live at the same database instant.
+func (s *Store) AdditionalJobTargets(ctx context.Context, tx pgx.Tx, actor, person, employer string, ids []string) ([]string, error) {
+	g, err := queryGuard(ctx, tx, actor)
+	if err != nil {
+		return nil, err
+	}
+	if g.p.InstanceID != s.Instance || person == "" || employer == "" || len(ids) > 64 {
+		return nil, denied()
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	at, err := g.observe()
+	if err != nil {
+		return nil, err
+	}
+	var selected []string
+	for _, id := range ids {
+		if id == "" {
+			return nil, denied()
+		}
+		t := hireTarget{person, employer, id}
+		write := g.additionalUse(access.AdditionalJob, t, nil, at)
+		if write == nil {
+			continue
+		}
+		read := g.additionalUse(access.AdditionalJobTarget, t, nil, at)
+		if read != nil {
+			g.queryChecks = append(g.queryChecks, write, read)
+			selected = append(selected, id)
+		}
+	}
+	return selected, nil
 }

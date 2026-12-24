@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"time"
 
@@ -20,12 +21,34 @@ var _ st.StatutorySources = (*Store)(nil)
 func (s *Store) StatutoryPeriods(ctx context.Context, person string, period f.Period) ([]st.StatutoryPeriod, error) {
 	b, _ := ctx.Value(populationKey{}).(*payPopulation)
 	tx, _ := dbtx.From(ctx)
-	if b != nil && (b.store != s || b.parent != tx || b.span != period || !b.individual) {
+	if b != nil && (b.store != s || b.parent != tx || b.span != period || !b.individual || b.person != "" && b.person != person) {
 		b = nil
 	}
-	rows, err := s.statutoryPopulation(ctx, []string{person}, period, b)
+	// Publish only a complete census. A missing head or a gap on
+	// the last assignment must not leave the first assignment reusable.
+	var staged *payPopulation
+	if b != nil {
+		for _, id := range b.owned[person] {
+			delete(b.placement, id)
+			delete(b.segments, id)
+			delete(b.identities, id)
+		}
+		delete(b.owned, person)
+		staged = s.payBasis(ctx, period, b.today)
+	}
+	rows, err := s.statutoryPopulation(ctx, []string{person}, period, staged)
 	if err != nil {
 		return nil, err
+	}
+	if b != nil && rows[0].Err == nil {
+		ids := make([]string, 0, len(staged.identities))
+		for id := range staged.identities {
+			ids = append(ids, id)
+		}
+		b.owned[person] = ids
+		maps.Copy(b.identities, staged.identities)
+		maps.Copy(b.segments, staged.segments)
+		maps.Copy(b.placement, staged.placement)
 	}
 	return rows[0].Periods, rows[0].Err
 }
@@ -40,7 +63,9 @@ type payPopulation struct {
 	segments   map[string][]payPlacement
 	jobs       map[[2]string]d.Timeline
 	span       f.Period
+	owned      map[string][]string
 	individual bool
+	person     string
 }
 type payPlacement struct {
 	f.Period
@@ -66,9 +91,11 @@ func (s *Store) payBasis(ctx context.Context, period f.Period, today string) *pa
 
 // Each call still locks and queries one person's complete census. Only
 // this request's subsequent PayAssignment calls may reuse the evidence.
-func (s *Store) IndividualPayReads(ctx context.Context, period f.Period, today string) context.Context {
+func (s *Store) IndividualPayReads(ctx context.Context, period f.Period, today, person string) context.Context {
 	b := s.payBasis(ctx, period, today)
 	b.individual = true
+	b.owned = make(map[string][]string)
+	b.person = person
 	return context.WithValue(ctx, populationKey{}, b)
 }
 
@@ -123,11 +150,6 @@ func (s *Store) statutoryPopulation(ctx context.Context, people []string, period
 				return err
 			}
 			byPerson[person] = append(byPerson[person], id)
-			if basis != nil && basis.individual {
-				delete(basis.placement, id)
-				delete(basis.segments, id)
-				delete(basis.identities, id)
-			}
 		}
 		return rows.Err()
 	})

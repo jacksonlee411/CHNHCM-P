@@ -35,6 +35,9 @@ func setupAssignmentWithHireRule(t *testing.T, name string, rule bootstrap.First
 }
 
 func prepareAssignment(t *testing.T, name string, rule bootstrap.FirstHireRuleInput, h *legal206) assignmentFixture {
+	return prepareHireAssignment(t, name, rule, h, false)
+}
+func prepareHireAssignment(t *testing.T, name string, rule bootstrap.FirstHireRuleInput, h *legal206, assignBU bool) assignmentFixture {
 	t.Helper()
 	type M = map[string]any
 	entry := rule.From
@@ -55,7 +58,11 @@ func prepareAssignment(t *testing.T, name string, rule bootstrap.FirstHireRuleIn
 	for _, code := range []string{"A42", "B42", "C42", "D42"} {
 		locations = append(locations, loc.create(code, "MO", "", "2026-01-01")["id"].(string))
 	}
-	hire := b.call("POST", "/api/v1/hires", M{"person": person, "employer": entity, "department": dep, "job": job, "arrival": entry, "location": locations[0], "notice": "合成首任通知"}, f.NewID(), 200)
+	input := M{"person": person, "employer": entity, "department": dep, "job": job, "arrival": entry, "location": locations[0], "notice": "合成首任通知"}
+	if assignBU {
+		input["bu"] = bu
+	}
+	hire := b.call("POST", "/api/v1/hires", input, f.NewID(), 200)
 	return assignmentFixture{h, init, entity, bu, dep, job, person, locations, hire}
 }
 

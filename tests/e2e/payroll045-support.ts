@@ -4,12 +4,11 @@ import { request } from './dated-object-support';
 import { seed, signIn } from './hire-fixture';
 import { grantPay, postAwardFixture } from './compensation214-support';
 import { seed308 } from './staffing308-support';
-import { seedAward } from './payroll225-support';
+import { addSecondaryPost, seedAward } from './payroll225-support';
 import { settlementOperators, type IssuedGrant } from './payroll226-operators';
 const month = '2025-07';
 const day = month + '-01';
 const year = Number(month.slice(0, 4));
-const until = '2025-08-01';
 
 async function call(page: Page, path: string, input?: object, key?: string) {
   const response = await request(page, input ? 'POST' : 'GET', '/api/v1/' + path, input, key ?? (input ? randomUUID() : undefined));
@@ -22,7 +21,7 @@ export async function use045(page: Page, login: string) {
   await signIn(page, login);
 }
 
-async function regularPost(page: Page, name: string, tag: string) {
+async function regularPost(page: Page, name: string, tag: string, dual: boolean) {
   await signIn(page);
   const arrival = '2024-01-01';
   const code = 'P' + tag;
@@ -52,36 +51,93 @@ async function regularPost(page: Page, name: string, tag: string) {
   });
   const who = await call(page, 'session');
   grantPay(who.instanceId, who.subjectId, assignment, ['read', 'history', 'first', 'use']);
-  await seedAward(page, assignment, plan.objectId, day, '8000');
+  const side = dual ? await addSecondaryPost(page, { ...sample, assignment }, day, grade.id) : undefined;
+  await seedAward(page, assignment, plan.objectId, day, dual ? '12000' : '8000');
+  if (side) await seedAward(page, side, plan.objectId, day, '8000');
   await postAwardFixture(page, 'payroll/mappings', {
     componentId: basic.id, purpose: 'BASE_PAY', item: 'BASIC', from: arrival, frequency: 'MONTH', factor: 1, expectedRevision: ''
   });
-  return { ...sample, assignment };
+  return { ...sample, assignment, side };
 }
 // The manager and actor must be separate browser contexts in the same temporary instance.
 // All new tax and contribution facts go through the public commands of the assigned duty.
 
-export async function regular045(manager: Page, actor: Page, name: string) {
+export async function regular045(manager: Page, actor: Page, name: string, dual = false) {
+  const until = dual ? '2025-09-01' : '2025-08-01';
   const tag = randomUUID().slice(0, 7);
-  const post = await regularPost(manager, name, tag);
+  const post = await regularPost(manager, name, tag, dual);
   const { id: personId, assignment: assignmentId, employerId: authorityId } = post;
-  const group = await call(manager, 'payroll/groups', { code: 'R' + tag, name: '常规工资 ' + tag, employerId: authorityId, from: day, basis: 'CALENDAR', payDay: 25 });
+  const definitionId = dual ? (await call(manager, 'payroll/definitions', {
+    code: 'P' + tag, name: '本例月薪' + tag, frequency: 'MONTH', currency: 'CNY', runType: 'REGULAR', from: '1900-01-01',
+  })).id : undefined;
+  const group = await call(manager, 'payroll/groups', { definitionId, code: 'R' + tag, name: '常规工资 ' + tag, employerId: authorityId, from: day, basis: 'CALENDAR', payDay: 25 });
   const path = 'payroll/assignments/' + assignmentId;
   await call(manager, path + '/membership', { from: day, basis: '合成聘任通知', shares: [{ groupId: group.id, percent: '100' }] });
   const calendar = await call(manager, 'payroll/member-calendars', { groupId: group.id, month, payDate: '' });
   await call(manager, path + '/recover', {});
+  const groups = [group], calendars = [calendar];
+  const element = randomUUID();
+  if (post.side) {
+    const sidePath = 'payroll/assignments/' + post.side;
+    const sideGroup = await call(manager, 'payroll/groups', { definitionId, code: 'S' + tag, name: '兼岗工资 ' + tag,
+      employerId: authorityId, from: day, basis: 'CALENDAR', payDay: 25 });
+    groups.push(sideGroup);
+    await call(manager, sidePath + '/membership', { from: day, basis: '兼岗聘任', shares: [{ groupId: sideGroup.id, percent: '100' }] });
+    for (const period of [month, '2025-08']) {
+      for (const g of groups) {
+        if (period !== month || g !== group) calendars.push(await call(manager, 'payroll/member-calendars',
+          { groupId: g.id, month: period, payDate: '' }));
+      }
+    }
+    await call(manager, sidePath + '/recover', {});
+  }
   // Keep the exact management receipts in memory for targeted revocation.
   const grants: Record<'payroll' | 'bank' | 'cost' | 'social' | 'tax' | 'income', IssuedGrant[]> = {
     payroll: [], bank: [], cost: [], social: [], tax: [], income: [],
   };
+  const publisher: IssuedGrant[] = [];
   const duties = await settlementOperators(
-    manager, post, tag, ['payroll', 'bank', 'cost'], async (_key, work) => work(),
+    manager, post, tag, dual ? ['payroll', 'bank', 'cost', 'publisher'] : ['payroll', 'bank', 'cost'], async (_key, work) => work(),
     (duty, item) => {
       if (duty === 'payroll' || duty === 'bank' || duty === 'cost') grants[duty].push(item);
-    },
+      if (duty === 'publisher') publisher.push(item);
+    }, dual,
   );
   const { instanceId } = await call(manager, 'session');
   const admin = async (body: object) => (await call(manager, 'access/commands', { ...body, instanceId, requestId: randomUUID() })).target as string;
+  async function authorizeRules() {
+    const subject = grants.payroll[0].subject;
+    const issue = async (action: string, readFields: string[], writeFields: string[], scope: typeof group) => {
+      const role = await admin({
+        operation: 'role.add', version: { kind: 'role', name: action + '-' + randomUUID(), effectiveOn: '1900-01-01', actions: [action] },
+        newScope: { kind: 'scope', name: '本组计薪归属', targetKind: 'payroll_attribution', targetId: instanceId },
+        newFields: { kind: 'fields', name: '本组计薪字段', readFields, writeFields },
+      });
+      await admin({ operation: 'grant.issue', subject, source: 'duty', role, configId: role,
+        attribution: { payer: { id: authorityId }, definition: { id: scope.definitionId }, groups: [{ id: scope.id }] } });
+    };
+    for (const g of groups) {
+      await issue('payroll.accumulator.read', ['amount'], [], g);
+      await issue('payroll.rule.read', ['payrollRule'], [], g);
+      await issue('payroll.rule.maintain', [], ['payrollRule'], g);
+    }
+    await issue('payroll.input.read', ['inputTarget', 'inputOperation', 'inputAmount'], [], group);
+    await issue('payroll.input.submit', [], ['inputOperation', 'inputAmount'], group);
+    await use045(actor, duties.payroll!);
+    await call(actor, 'payroll/rules', { action: 'create', definitionId: group.definitionId, from: '2025-08-01',
+      elements: [{ id: element, code: 'ADD08', name: '八月独立定额', method: 'FIXED', proration: 'NONE', amount: '2000', months: [12] }] });
+  }
+  if (dual) {
+    const publish = grants.payroll.find(g => g.actions.includes('payroll.publish'))!;
+    expect(publish.actions).toEqual(['payroll.publish']);
+    const subject = publisher[0].subject;
+    expect(subject).not.toBe(publish.subject);
+    await admin({ operation: 'grant.revoke', subject: publish.subject, id: publish.grant, revision: 1 });
+    const grant = await admin({ operation: 'grant.issue', source: 'duty', subject, ...publish.binding });
+    grants.payroll.splice(grants.payroll.indexOf(publish), 1);
+    publisher.push({ ...publish, subject, grant });
+    await authorizeRules();
+  }
   async function create(code: 'tax' | 'social' | 'income', label: string, login = code + '045-' + tag) {
     const subject = await admin({ operation: 'account.create', owner: instanceId, login, displayName: label, password: 'admin1234567' });
     return { code, login, subject };
@@ -149,10 +205,11 @@ export async function regular045(manager: Page, actor: Page, name: string) {
         }
       });
       enrollmentRevisions.push(enrollment.revision);
-      if (employeeBps)
+      if (employeeBps) for (const paid of dual ? [month, '2025-08'] : [month])
         await socialFact('proofs', {
+          from: paid + '-01', until: paid === month ? '2025-08-01' : '2025-09-01',
           proof: {
-            enrollmentId: enrollment.id, enrollmentVersion: enrollment.revision, origin: 'synthetic', eventId: randomUUID(), lineId: kind, sourceVersion: randomUUID(), status: 'paid', businessDay: month + '-23', amountCents: employeeBps * 100
+            enrollmentId: enrollment.id, enrollmentVersion: enrollment.revision, origin: 'synthetic', eventId: randomUUID(), lineId: kind, sourceVersion: randomUUID(), status: 'paid', businessDay: paid + '-23', amountCents: employeeBps * 100
           }
         });
     }
@@ -194,11 +251,17 @@ export async function regular045(manager: Page, actor: Page, name: string) {
       category: 'none', item: 'none', beneficiary: personId, proofId: 'NONE', proofRevision: '1', shareBps: 10000, monthlyCents: 0
     }
   });
-  const opening = await taxFact('opening-balances', { scopeId, personId, opening: { origin: 'FIRST-' + tag, noPrior: true, months: [] } });
+  const opening = await taxFact('opening-balances', { scopeId, personId, opening: dual ? {
+    origin: 'TAX06-' + tag, noPrior: false, throughMonth: '2025-06',
+    months: Array.from({ length: 6 }, (_, i) => ({
+      month: '2025-0' + (i + 1), sourceLine: String(i + 1), employed: true, incomeCents: 800000, exemptCents: 0,
+      expensesCents: 500000, specialCents: 155000, additionalCents: 0, otherCents: 0, reliefCents: 0, withheldCents: 4350,
+    })),
+  } : { origin: 'FIRST-' + tag, noPrior: true, months: [] } });
   await use045(actor, social.login);
   return {
     post, personId, authorityId, assignmentId, periodId: calendar.periodId, group, month, plannedPaymentDate: month + '-25', enrollmentRevisions, accounts, scopeId, ledgerId: opening.ledgerId, openingRevision: opening.revision,
-    grants, identityCorrector,
+    grants, identityCorrector, calendars, groups, element, instanceId, publisher, publisherLogin: duties.publisher,
     logins: {
       payroll: duties.payroll!, bank: duties.bank!, cost: duties.cost!, tax: tax.login, social: social.login, income: income.login
     }

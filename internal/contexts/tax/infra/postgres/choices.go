@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	p "chnhcm.local/chnhcm/internal/contexts/tax/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
@@ -19,7 +20,7 @@ func (op *Operator) Choices(ctx context.Context, q p.Browse) (p.Page[p.Choice], 
 	if !validBrowse(q) || !slices.Contains([]string{"principal", "withholding", "registration", "person", "assignment", "ledger", "commitment", "proposal", "assessment"}, q.Purpose) {
 		return empty, pending()
 	}
-	caps, err := op.Workspace(ctx)
+	caps, grants, err := op.workspace(ctx)
 	if err != nil {
 		return empty, err
 	}
@@ -29,64 +30,122 @@ func (op *Operator) Choices(ctx context.Context, q p.Browse) (p.Page[p.Choice], 
 		if !caps["tax.setup.read"].Allowed || op.directory.Principals == nil {
 			return empty, denied()
 		}
-		var ids []string
-		for _, grant := range op.guard.Grants() {
-			if grant.Action == "tax.setup.read" && f.ValidID(grant.StatutoryTargetID) {
-				ids = append(ids, grant.StatutoryTargetID)
-			}
-		}
-		slices.Sort(ids)
-		owners, err := op.directory.Principals(ctx, "tax_principal", slices.Compact(ids), day)
+		list, err = op.principalChoices(ctx, day, grants)
 		if err != nil {
-			return empty, VerificationFailure(err)
-		}
-		for _, o := range owners {
-			uses, e := op.principalUses(ctx, o.ID, day, "")
-			if org.IsStatutoryPurposeInapplicable(e) {
-				continue
-			}
-			if e != nil {
-				return empty, e
-			}
-			ref := uses[0].PurposeVersion
-			v := p.Source{Kind: "registration", SourceValue: p.SourceValue{Authority: o.ID, Period: day}}
-			if e = op.permit(ctx, v, ref, ""); unavailable(e) {
-				continue
-			} else if e != nil {
-				return empty, e
-			}
-			create := op.permit(ctx, v, ref, "tax.setup")
-			if create != nil && !unavailable(create) {
-				return empty, create
-			}
-			list = append(list, p.Choice{Kind: q.Purpose, ID: o.ID, Authority: o.ID, Label: o.Name, Code: o.Code, SourceVersion: ref, Capabilities: map[string]p.Capability{"create": {Allowed: create == nil}}})
+			return empty, err
 		}
 	} else {
 		if !caps["tax.read"].Allowed {
 			return empty, denied()
 		}
-		var scopes []string
-		for _, grant := range op.guard.Grants() {
-			id := grant.StatutoryTargetID
-			if grant.Action == "tax.read" && f.ValidID(id) && (q.Account == "" || q.Account == id) {
-				scopes = append(scopes, id)
+		scopes := make(map[string]map[string]bool)
+		var ids []string
+		for _, grant := range grants {
+			id, person := grant.StatutoryTargetID, grant.StatutoryPersonID
+			if !taxReader(grant, false) || q.Account != "" && id != q.Account ||
+				q.Person != "" && person != "" && person != q.Person {
+				continue
 			}
+			if scopes[id] == nil {
+				scopes[id] = map[string]bool{}
+				ids = append(ids, id)
+			}
+			scopes[id][person] = true
 		}
-		slices.Sort(scopes)
-		for _, scope := range slices.Compact(scopes) {
-			selected, e := op.scopeChoices(ctx, q, scope)
+		slices.Sort(ids)
+		for _, scope := range ids {
+			selected, e := op.scopeChoices(ctx, q, scope, scopes[scope])
 			if e != nil {
 				return empty, e
 			}
 			list = append(list, selected...)
 		}
 	}
+	if err := op.guard.ValidateUse(); err != nil {
+		return empty, guardFailure(err)
+	}
 	list = slices.DeleteFunc(list, func(v p.Choice) bool { return !matches(q.Search, v.Label, v.Code, v.ID) })
 	slices.SortFunc(list, func(a, b p.Choice) int { return strings.Compare(a.Label+a.ID, b.Label+b.ID) })
 	return page(list, q.Page), nil
 }
 
-func (op *Operator) scopeChoices(ctx context.Context, q p.Browse, scope string) ([]p.Choice, error) {
+// The initial guard projection bounds both source lists and choices.
+// An all-person replacement may keep a read valid, never add a new row.
+func taxReader(g a.Grant, configuration bool) bool {
+	if !f.ValidID(g.ScopeID) || !f.ValidID(g.StatutoryTargetID) {
+		return false
+	}
+	if configuration {
+		return g.Action == "tax.setup.read" && g.ScopeKind == "tax_principal" &&
+			g.StatutoryPersonID == "" && slices.Contains(g.ReadFields, "taxSetup")
+	}
+	return g.Action == "tax.read" && slices.Contains(g.ReadFields, "taxBasis") &&
+		(g.ScopeKind == "tax_withholding" && f.ValidID(g.StatutoryPersonID) ||
+			g.ScopeKind == "tax_withholding_all" && g.StatutoryPersonID == "")
+}
+
+func (op *Operator) principalChoices(ctx context.Context, day f.Period, grants []a.Grant) ([]p.Choice, error) {
+	var ids []string
+	for _, grant := range grants {
+		if taxReader(grant, true) {
+			ids = append(ids, grant.StatutoryTargetID)
+		}
+	}
+	slices.Sort(ids)
+	var allowed []string
+	choices := make(map[string]p.Choice)
+	for _, id := range slices.Compact(ids) {
+		uses, err := op.principalUses(ctx, id, day, "")
+		if cause := op.guard.UseError(); cause != nil {
+			return nil, guardFailure(cause)
+		}
+		if org.IsStatutoryPurposeInapplicable(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		ref := uses[0].PurposeVersion
+		v := p.Source{Kind: "registration", SourceValue: p.SourceValue{Authority: id, Period: day}}
+		if err = op.permit(ctx, v, ref, ""); unavailable(err) {
+			continue
+		} else if err != nil {
+			return nil, err
+		}
+		create := op.permit(ctx, v, ref, "tax.setup")
+		if create != nil && !unavailable(create) {
+			return nil, create
+		}
+		choices[id] = p.Choice{Kind: "principal", ID: id, Authority: id, SourceVersion: ref, Capabilities: map[string]p.Capability{"create": {Allowed: create == nil}}}
+		allowed = append(allowed, id)
+	}
+	if len(allowed) == 0 {
+		return nil, nil // nil at the M02 directory means the entire instance.
+	}
+	if err := op.guard.ValidateUse(); err != nil {
+		return nil, guardFailure(err)
+	}
+	owners, err := op.directory.Principals(ctx, "tax_principal", allowed, day)
+	if err != nil {
+		return nil, VerificationFailure(err)
+	}
+	if len(owners) != len(choices) {
+		return nil, VerificationFailure(errors.New("incomplete tax principal directory"))
+	}
+	list := make([]p.Choice, 0, len(owners))
+	for _, o := range owners {
+		v, ok := choices[o.ID]
+		if !ok || o.Kind != "tax_principal" || strings.TrimSpace(o.Name) == "" || strings.TrimSpace(o.Code) == "" {
+			return nil, VerificationFailure(errors.New("invalid tax principal directory"))
+		}
+		delete(choices, o.ID)
+		v.Label, v.Code = o.Name, o.Code
+		list = append(list, v)
+	}
+	return list, nil
+}
+
+func (op *Operator) scopeChoices(ctx context.Context, q p.Browse, scope string, allowed map[string]bool) ([]p.Choice, error) {
 	tx, err := dbtx.Require(ctx)
 	if err != nil {
 		return nil, err
@@ -117,6 +176,9 @@ func (op *Operator) scopeChoices(ctx context.Context, q p.Browse, scope string) 
 		}
 		var visible []p.Choice
 		for _, v := range entries {
+			if !allowed[""] && !allowed[v.Person] {
+				continue
+			}
 			err = op.allowAssessment(ctx, v.Revision, "")
 			if unavailable(err) {
 				continue
@@ -150,7 +212,7 @@ func (op *Operator) scopeChoices(ctx context.Context, q p.Browse, scope string) 
 	var list []p.Choice
 	scopeCaps := map[string]p.Capability{}
 	for _, person := range people {
-		if q.Person != "" && person != q.Person {
+		if !allowed[""] && !allowed[person] || q.Person != "" && person != q.Person {
 			continue
 		}
 		// Check the person on the actual registration before invoking M04

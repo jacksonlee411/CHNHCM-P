@@ -58,9 +58,17 @@ func (promise Promise) CheckRecord(record WithholdingRecord) error {
 func (promise Promise) CheckPayment(pay Payment) error {
 	if promise.Person == "" || promise.Authority == "" || promise.Result == "" || promise.Period == "" ||
 		!f.ValidDate(promise.PlannedDate) || !pay.Complete || pay.Event == "" || pay.Request == "" || pay.Revision == "" ||
-		pay.Person != promise.Person || pay.Result != promise.Result || pay.Period != promise.Period || pay.PaidOn != promise.PlannedDate ||
-		promise.Gross <= 0 || promise.Personal < 0 || promise.Personal > promise.Gross || promise.Tax < 0 || promise.Net <= 0 ||
-		promise.Gross-promise.Personal-promise.Tax != promise.Net || len(promise.Transfers) != len(pay.Lines) {
+		pay.Person != promise.Person || pay.Result != promise.Result || pay.Period != promise.Period || pay.PaidOn != promise.PlannedDate {
+		return unavailable()
+	}
+	return promise.CheckTransferLines(pay.Lines)
+}
+
+// CheckTransferLines compares a bank statement with the original promise.
+// It does not establish that any payment has been observed or cleared.
+func (promise Promise) CheckTransferLines(lines []ClearedLine) error {
+	if promise.Gross <= 0 || promise.Personal < 0 || promise.Personal > promise.Gross || promise.Tax < 0 || promise.Net <= 0 ||
+		promise.Gross-promise.Personal-promise.Tax != promise.Net || len(promise.Transfers) != len(lines) {
 		return unavailable()
 	}
 	type key struct{ assignment, payer string }
@@ -76,14 +84,14 @@ func (promise Promise) CheckPayment(pay Payment) error {
 	if total != promise.Net {
 		return unavailable()
 	}
-	lines, refs := map[string]bool{}, map[string]bool{}
-	for _, l := range pay.Lines {
+	ids, refs := map[string]bool{}, map[string]bool{}
+	for _, l := range lines {
 		k := key{l.Assignment, l.Payer}
-		if l.Line == "" || l.Reference == "" || l.Cents <= 0 || left[k] != l.Cents || lines[l.Line] || refs[l.Reference] {
+		if l.Line == "" || l.Reference == "" || l.Cents <= 0 || left[k] != l.Cents || ids[l.Line] || refs[l.Reference] {
 			return unavailable()
 		}
 		delete(left, k)
-		lines[l.Line] = true
+		ids[l.Line] = true
 		refs[l.Reference] = true
 	}
 	return nil

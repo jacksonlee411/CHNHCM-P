@@ -127,6 +127,13 @@ func (s *Store) adoptionState(ctx context.Context, result string, adopted *p.All
 			return false, err
 		}
 	}
+	if head.Revision != b.Revision {
+		// A complete later assessment does not prove the employee evidence
+		// retained for the original payroll deduction.
+		if _, err = s.samePerson(ctx, b, now.personVersion); err != nil {
+			return false, err
+		}
+	}
 	if len(posts.original) > 0 {
 		if err = s.verifyOriginalTransfer(ctx, original.Quote, posts.original); err != nil {
 			return false, err

@@ -34,8 +34,7 @@ func ReadPayrollOriginalForTest(rt *Runtime, cred f.Credentials, kind, assignmen
 		})
 	}
 	var out any
-	err = rt.withStatutory(req.Context(), cred, kind, req, func(ctx context.Context, u statutorySession) error {
-		u.q = req.URL.Query()
+	err = rt.withStatutory(req.Context(), cred, kind, req, req.URL.Query(), func(ctx context.Context, u statutorySession) error {
 		var e error
 		out, e = api.readAssessment(ctx, u, req, kind)
 		return e

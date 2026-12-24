@@ -14382,6 +14382,23 @@ paths:
         default:
           description: 办理失败
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/compensation/bonus-cycles/{id}/statement:
+    post:
+      operationId: checkBonusRevision
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/BonusCommand'}}}
+      responses:
+        '200':
+          description: 拟更正或撤回后的单发核对清单
+          content: {application/json: {schema: {$ref: '#/components/schemas/BonusStatementResult'}}}
+        default:
+          description: 办理失败
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/compensation/bonus-cycles/{id}/preview:
     post:
       operationId: previewBonusBasis
@@ -16116,6 +16133,7 @@ paths:
       - {in: query, name: payerId, schema: {type: string, format: uuid}}
       - {in: query, name: proposalId, schema: {type: string, format: uuid}}
       - {in: query, name: proposalRevision, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 仅 trial、additional、proposal、assessment 支持被动重核，不延长会话。}
       responses:
         '200':
           description: 按当前授权可见的结果
@@ -16266,6 +16284,7 @@ paths:
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: 当前获权原件
@@ -16315,6 +16334,7 @@ paths:
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: 当前获权原件
@@ -16364,6 +16384,7 @@ paths:
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: 当前获权原件
@@ -16413,6 +16434,7 @@ paths:
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: 当前获权原件
@@ -16495,6 +16517,7 @@ paths:
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: 当前获权原件
@@ -16544,6 +16567,7 @@ paths:
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: 当前获权原件
@@ -16593,6 +16617,7 @@ paths:
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: 当前获权原件
@@ -16642,6 +16667,7 @@ paths:
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: 当前获权原件
@@ -16691,6 +16717,7 @@ paths:
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: 当前获权原件
@@ -16750,6 +16777,7 @@ paths:
       security: [{session: []}]
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: 当前获权原件
@@ -16783,6 +16811,7 @@ paths:
       - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: 当前获权原件
@@ -16847,6 +16876,7 @@ paths:
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: revision, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: 当前获权原件
@@ -16893,6 +16923,7 @@ paths:
       security: [{session: []}]
       parameters:
       - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: 当前获权原件
@@ -16931,6 +16962,7 @@ paths:
       - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: month, required: true, schema: {type: string}}
       - {in: query, name: revision, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 仅指定修订时可用，被动核对原件，不延长会话。}
       responses:
         '200':
           description: Authorized result
@@ -16967,6 +16999,7 @@ paths:
       - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: month, required: true, schema: {type: string}}
       - {in: query, name: revision, schema: {type: string, format: uuid}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 仅指定修订时可用，被动核对原件，不延长会话。}
       responses:
         '200':
           description: Authorized result
@@ -16999,10 +17032,28 @@ paths:
       parameters:
       - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
       - {in: query, name: periodId, required: true, schema: {type: string}}
+      - {in: query, name: passive, schema: {type: boolean}, description: 被动核对原件，不延长会话。}
       responses:
         '200':
           description: Authorized result
           content: {application/json: {schema: {$ref: '#/components/schemas/SettlementView'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/assignments/{assignmentId}/settlement/bonus-statement:
+    post:
+      operationId: checkBonusSettlement
+      security: [{session: []}]
+      parameters:
+      - {in: path, name: assignmentId, required: true, schema: {type: string, format: uuid}}
+      - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/BonusPeriod'}}}
+      responses:
+        '200':
+          description: 单发核对清单
+          content: {application/json: {schema: {$ref: '#/components/schemas/BonusStatementResult'}}}
         default:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
@@ -18775,6 +18826,7 @@ components:
       properties:
         month: {type: string}
         canSeal: {type: boolean, description: 准备本次常规候选的当前权限}
+        canCheckBonus: {type: boolean, description: 核对单发工资依据的当前权限}
         canPrepareBonus: {type: boolean, description: 准备本次奖金单发候选的当前权限}
         canPublish: {type: boolean, description: 当前正式封存头可首次发布工资单}
         canPay: {type: boolean}
@@ -21536,6 +21588,108 @@ components:
         day: {type: string, format: date}
         recordNumber: {type: integer}
         fact: {$ref: '#/components/schemas/HRServiceFact'}
+    BonusEarning:
+      type: object
+      additionalProperties: false
+      required: [assignment, membershipSource, from, until, group, calendar, membership, payer, payerUses, mapping, share, item, component, award, revision, exact, grant, line, cycle, carriedFrom, rosterVersion, version, cents, withdrawn]
+      properties:
+        assignment: {type: string}
+        membershipSource: {type: string}
+        from: {type: string}
+        until: {type: string}
+        group: {type: string}
+        calendar: {type: string}
+        membership: {type: string}
+        payer: {type: string}
+        payerUses:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [from, entityVersion, entityRevision, purposeVersion, declaration, bindings]
+            properties:
+              from: {type: string}
+              until: {type: string}
+              entityVersion: {type: string}
+              entityRevision: {type: string}
+              purposeVersion: {type: string}
+              declaration: {type: string}
+              bindings: {type: array, items: {type: string}}
+        mapping: {type: string}
+        share: {type: string}
+        item: {type: string}
+        component: {type: string}
+        award: {type: string}
+        revision: {type: string}
+        exact: {type: string}
+        grant: {type: string}
+        line: {type: string}
+        cycle: {type: string}
+        carriedFrom: {type: string}
+        rosterVersion: {type: integer}
+        version: {type: integer}
+        cents: {type: integer}
+        withdrawn: {type: boolean}
+    BonusSegment:
+      type: object
+      additionalProperties: false
+      required: [recordNumber, assignment, source, from, until, bu, location]
+      properties:
+        recordNumber: {type: integer}
+        assignment: {type: string}
+        source: {type: string}
+        from: {type: string}
+        until: {type: string}
+        bu: {type: string}
+        location: {type: string}
+        taxUses: {type: array, items: {type: string}}
+        contributionUses: {type: array, items: {type: string}}
+    BonusResponsibility:
+      type: object
+      additionalProperties: false
+      required: [appointment, authority, assignment, region]
+      properties:
+        appointment: {type: string}
+        authority: {type: string}
+        assignment: {type: string}
+        region: {type: string}
+        uses: {type: array, items: {type: string}}
+    BonusStatement:
+      type: object
+      additionalProperties: false
+      required: [instance, person, period, month, previous, adoptedTax, adoptedContribution, taxHead, contributionHead, taxOriginal, contributionOriginal, withholding, contribution, grossCents]
+      properties:
+        instance: {type: string}
+        person: {type: string}
+        period: {type: string}
+        month: {type: string}
+        previous: {type: string}
+        adoptedTax: {type: string}
+        adoptedContribution: {type: string}
+        taxHead: {type: string}
+        contributionHead: {type: string}
+        taxOriginal: {type: string}
+        contributionOriginal: {type: string}
+        withholding: {$ref: '#/components/schemas/BonusResponsibility'}
+        contribution: {$ref: '#/components/schemas/BonusResponsibility'}
+        before: {type: array, items: {$ref: '#/components/schemas/BonusEarning'}}
+        after: {type: array, items: {$ref: '#/components/schemas/BonusEarning'}}
+        previousSegments: {type: array, items: {$ref: '#/components/schemas/BonusSegment'}}
+        segments: {type: array, items: {$ref: '#/components/schemas/BonusSegment'}}
+        grossCents: {type: integer}
+    BonusPeriod:
+      type: object
+      additionalProperties: false
+      required: [periodId]
+      properties:
+        periodId: {type: string, format: uuid}
+    BonusStatementResult:
+      type: object
+      additionalProperties: false
+      required: [facts, digest]
+      properties:
+        facts: {$ref: '#/components/schemas/BonusStatement'}
+        digest: {type: string, pattern: '^[a-f0-9]{64}$'}
     BonusBasis:
       type: object
       additionalProperties: false

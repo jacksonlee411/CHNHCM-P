@@ -1,3 +1,4 @@
+import { focusTab, nativeTab } from './payroll043-support';
 import { legal408, location408 } from "./catalog408-journeys";
 import { desktopViewports } from './desktop-viewports.mjs';
 import { openPersonnel, openRegister } from './app-navigation';
@@ -890,7 +891,9 @@ async function concurrentJourney(page: Page, sample: Awaited<ReturnType<typeof s
   await choose('部门', sample.department);
   await choose('职务', sample.job);
   await page.getByLabel(/任用依据/).fill('兼任部门评审员');
+  await expect(button('保存')).toBeEnabled();
   await button('保存').focus();
+  await expect(button('保存')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('.object-detail-identity').filter({hasText:'1 号兼岗'})).toBeVisible();
   await expect(page.getByRole('tab', { name: '个人资料' })).toHaveCount(0);
@@ -1759,23 +1762,39 @@ for(const [width,height] of desktopViewports) {
 }
 test('M04 占编岗位晋升与调动 原生200%',async()=>{await native200(countedPromotionJourney)});
 
-async function withCountedPolicies(page:Page,run:()=>Promise<void>,purposes=['hire','transfer']){
-  const policy='/api/v1/assignment-policies', from='2027-04-01';
-  const altered:{id:string; prior?:string;revision:string}[]=[];
+type SetTrialMode = (purpose: string, mode: 'PositionCounted' | 'JobOnly') => Promise<void>;
+
+async function withCountedPolicies(page: Page, run: (setMode: SetTrialMode) => Promise<void>,
+  purposes = ['hire', 'transfer'], from = '2027-04-01', until?: string) {
+  const policy = '/api/v1/assignment-policies';
+  const altered: { id: string; prior?: string; revision: string }[] = [];
+  const setMode: SetTrialMode = async (purpose, mode) => {
+    const current = await request(page, 'GET', policy);
+    expect(current.status, current.body.message).toBe(200);
+    const rules = current.body.rows.filter((r: { category: string; purpose: string }) =>
+      r.category === 'Employee' && r.purpose === purpose);
+    const old = rules.find((r: { from: string; until?: string }) => r.from <= from && (!r.until || from < r.until));
+    const next = rules.map((r: { from: string }) => r.from).filter((day: string) => day > from).sort()[0];
+    const rule = old ?? { id: randomUUID(), purpose, category: 'Employee', from, until: until ?? next };
+    if (rule.mode === mode) return;
+    // The same rule can change twice during a tab switch. Keep its original
+    // state for cleanup, and restore only the last revision this test wrote.
+    const owned = altered.find(change => change.id === rule.id);
+    if (owned) expect(rule.revision).toBe(owned.revision);
+    const applied = await request(page, 'POST', policy,
+      { expectedVersion: current.body.version, row: { ...rule, mode } }, randomUUID());
+    expect(applied.status, applied.body.message).toBe(200);
+    const read = await request(page, 'GET', policy);
+    expect(read.status, read.body.message).toBe(200);
+    expect(read.body.version).toBe(applied.body.version);
+    const installed = read.body.rows.find((v: { id: string }) => v.id === rule.id);
+    expect(installed).toMatchObject({ mode, revision: expect.any(String) });
+    if (owned) owned.revision = installed.revision;
+    else altered.push({ id: rule.id, prior: old?.mode, revision: installed.revision });
+  };
   try {
-    for(const purpose of purposes){
-      const current=await request(page,'GET',policy);
-      const rules=current.body.rows.filter((r:{category:string;purpose:string})=>r.category==='Employee'&&r.purpose===purpose);
-      const old=rules.find((r:{from:string;until?:string})=>r.from<=from&&(!r.until||from<r.until));
-      const next=rules.map((r:{from:string})=>r.from).filter((day:string)=>day>from).sort()[0];
-      const rule=old??{id:randomUUID(),purpose,category:'Employee',from,until:next};
-      if(rule.mode==='PositionCounted')continue;
-      const applied=await request(page,'POST',policy,{expectedVersion:current.body.version,row:{...rule,mode:'PositionCounted'}},randomUUID());
-      expect(applied.status,applied.body.message).toBe(200);
-      const read=await request(page,'GET',policy);
-      altered.push({id:rule.id,prior:old?.mode,revision:read.body.rows.find((v:{id:string})=>v.id===rule.id).revision});
-    }
-    await run();
+    for (const purpose of purposes) await setMode(purpose, 'PositionCounted');
+    await run(setMode);
   } finally {
     for(const prev of altered.reverse()){
       const current=await request(page,'GET',policy);
@@ -1914,16 +1933,17 @@ async function returnDuringDutyRead(page: Page, day: string, evidenceVersion: st
 }
 
 async function dutyJourney(page:Page,sample:Awaited<ReturnType<typeof seed>>, holdReturnRead = false){
-  const entry='2026-04-01', first='2026-04-05', last='2026-04-07', after='2026-04-08';
+  // A later hire in this database can span April even when it starts in a prior year.
+  const entry='2026-04-01';
+  await withCountedPolicies(page, () => recordDuty(page, sample, entry, holdReturnRead),
+    ['hire', 'transfer'], entry, '2026-05-01');
+}
+
+async function recordDuty(page: Page, sample: Awaited<ReturnType<typeof seed>>, entry: string, holdReturnRead: boolean) {
+  const first='2026-04-05', last='2026-04-07', after='2026-04-08';
   const send=async(path:string,body:object,status=200)=>{
     const r=await request(page,'POST','/api/v1/'+path,body,randomUUID());expect(r.status,r.body.message).toBe(status);return r.body;
   };
-  for(const purpose of ['hire','transfer']){
-    const rules=(await request(page,'GET','/api/v1/assignment-policies')).body;
-    const prior=rules.rows.find((r:{category:string;purpose:string;from:string})=>r.category==='Employee'&&r.purpose===purpose&&r.from===entry);
-    if(prior){expect(prior.mode).toBe('PositionCounted');continue}
-    await send('assignment-policies',{expectedVersion:rules.version,row:{id:randomUUID(),purpose,category:'Employee',mode:'PositionCounted',from:entry,until:'2026-05-01'}});
-  }
   const family=await seed308(page,'jobfamily');
   const store=await seedPosition(page,'position',family.id),home=await seedPosition(page,'position',family.id);
   for(const [p,n] of [[store,3],[home,1]] as const){
@@ -2754,7 +2774,8 @@ async function secondaryPositionJourney(page:Page,sample:Awaited<ReturnType<type
   };
   const initial = await readSettings();
   const originals: {action:string; revision:string; assignment:string; position:string; recordNumber:number}[] = [];
-  await withCountedPolicies(page, async () => {
+  await withCountedPolicies(page, async setMode => {
+    await setMode('secondary', 'JobOnly');
     const family=await seed308(page,'jobfamily');
     const main=await seedPosition(page,'position',family.id),second=await seedPosition(page,'position',family.id);
     for(const p of [main,second]) {
@@ -2764,35 +2785,60 @@ async function secondaryPositionJourney(page:Page,sample:Awaited<ReturnType<type
     const hire=await request(page,'POST','/api/v1/hires',{person:sample.id,employer:sample.employerId,position:main.id,arrival:first,notice:'主岗聘任'},randomUUID());
     expect(hire.status,hire.body.message).toBe(200);
     await openAdditionalAssignment(page, sample, hire.body.assignment);
-    const positions=page.getByRole('combobox',{name:/^岗位/});
-    await positions.fill(second.name);await page.getByRole('option',{name:second.name,exact:true}).click();
-    await expect(page.getByText(second.department,{exact:true})).toBeVisible();await expect(page.getByText(second.job.name,{exact:true})).toBeVisible();
-    const end=page.getByRole('textbox',{name:/^最后任职日/});await end.fill('2027-04-30');await end.press('Tab');
-    await page.getByLabel(/任用依据/).fill('兼任第二岗位至四月底');
-    const save=page.getByRole('button',{name:'保存',exact:true});await expect(save).toBeEnabled();await save.focus();await expect(save).toBeFocused();
-    const [response] = await Promise.all([
-      page.waitForResponse(r => r.request().method() === 'POST' &&
-        new URL(r.url()).pathname === '/api/v1/assignments/' + hire.body.assignment + '/additional-assignments'),
-      page.keyboard.press('Enter'),
-    ]);
-    expect(response.status()).toBe(200);
-    const secondary = await response.json();
-    await expect(page.locator('.object-detail-identity').filter({hasText:'1 号兼岗'})).toBeVisible();
-    await expect(page.getByText(second.name+' · 占编',{exact:true})).toBeVisible();
-    for (const [day, secondarySeats] of [[first, 1], ['2027-04-30', 1], ['2027-05-01', 0]] as const) {
-      for (const [position, occupied] of [[main, 1], [second, secondarySeats]] as const) {
-        const usage = await request(page, 'GET', '/api/v1/positions/' + position.id + '/replenishment?businessAt=' + day);
-        expect(usage.status, usage.body.message).toBe(200);
-        expect(usage.body.occupied).toBe(occupied);
-      }
+    await expect(page.locator('#secondary-department')).toBeVisible();
+    const notice=page.getByLabel(/任用依据/);
+    for (const [label, value] of [['部门',sample.department],['职务',sample.job]] as const) {
+      await page.getByRole('combobox',{name:new RegExp('^'+label)}).fill(value);
+      await page.getByRole('option',{name:value,exact:true}).click();
     }
-    await page.getByRole('button',{name:'新增兼岗 · '+first,exact:true}).click();
-    await expect(page.getByText([second.department,second.job.name,second.name].join(' · '),{exact:true})).toBeVisible();
-    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
-    for (const [receipt, position, recordNumber] of [[hire.body, main, 0], [secondary, second, 1]] as const) {
-      originals.push({action:receipt.action, revision:receipt.revision, assignment:receipt.assignment, position:position.id, recordNumber});
+    await notice.fill('兼任第二岗位至四月底');
+    const save=page.getByRole('button',{name:'保存',exact:true});
+    await expect(save).toBeEnabled();
+    // Headless Chromium can keep both tabs focused. The native browser
+    // exercises the actual tab switch. Both reload real policies and choices.
+    const tab=page.viewportSize()===null ? await nativeTab(page) : undefined;
+    try {
+      if (tab) await focusTab(tab,page);
+      await test.step('兼岗改为按岗位占编，返回原页办理并核对两岗占编', async () => {
+        await setMode('secondary', 'PositionCounted');
+        if (tab) await focusTab(page,tab);
+        else await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        await expect(page.locator('#secondary-department,#secondary-job')).toHaveCount(0);
+        await expect(save).toBeDisabled();
+        const positions=page.getByRole('combobox',{name:/^岗位/});
+        await positions.fill(second.name);await page.getByRole('option',{name:second.name,exact:true}).click();
+        await expect(page.getByText(second.department,{exact:true})).toBeVisible();await expect(page.getByText(second.job.name,{exact:true})).toBeVisible();
+        await expect(notice).toHaveValue('兼任第二岗位至四月底');
+        await expect(save).toBeEnabled();
+        const end=page.getByRole('textbox',{name:/^最后任职日/});await end.fill('2027-04-30');await end.press('Tab');
+        await expect(save).toBeEnabled();await save.focus();await expect(save).toBeFocused();
+        const [response] = await Promise.all([
+          page.waitForResponse(r => r.request().method() === 'POST' &&
+            new URL(r.url()).pathname === '/api/v1/assignments/' + hire.body.assignment + '/additional-assignments', { timeout: 15000 }),
+          save.press('Enter'),
+        ]);
+        expect(response.status()).toBe(200);
+        const secondary = await response.json();
+        await expect(page.locator('.object-detail-identity').filter({hasText:'1 号兼岗'})).toBeVisible();
+        await expect(page.getByText(second.name+' · 占编',{exact:true})).toBeVisible();
+        for (const [day, secondarySeats] of [[first, 1], ['2027-04-30', 1], ['2027-05-01', 0]] as const) {
+          for (const [position, occupied] of [[main, 1], [second, secondarySeats]] as const) {
+            const usage = await request(page, 'GET', '/api/v1/positions/' + position.id + '/replenishment?businessAt=' + day);
+            expect(usage.status, usage.body.message).toBe(200);
+            expect(usage.body.occupied).toBe(occupied);
+          }
+        }
+        await page.getByRole('button',{name:'新增兼岗 · '+first,exact:true}).click();
+        await expect(page.getByText([second.department,second.job.name,second.name].join(' · '),{exact:true})).toBeVisible();
+        await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+        for (const [receipt, position, recordNumber] of [[hire.body, main, 0], [secondary, second, 1]] as const) {
+          originals.push({action:receipt.action, revision:receipt.revision, assignment:receipt.assignment, position:position.id, recordNumber});
+        }
+      });
+    } finally {
+      await tab?.close();
     }
-  }, purposes);
+  }, ['hire']);
   const restored = await readSettings();
   expect(restored).toEqual(initial);
   for (const {action, revision, assignment, position, recordNumber} of originals) {

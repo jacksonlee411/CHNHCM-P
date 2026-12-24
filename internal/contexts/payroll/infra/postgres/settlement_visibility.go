@@ -17,7 +17,7 @@ func (s *Store) legacyBasisVisible(ctx context.Context, u *unit, person, month, 
 	}
 	if action == "tax.assess" {
 		// The legacy port rejects regular assessments, including offsets.
-		if _, err := s.Tax.Original(ctx, person, month, b.Revision); err != nil {
+		if _, err := s.legacyTaxOriginal(ctx, u, person, month, b.Revision); err != nil {
 			return false, err
 		}
 	}
@@ -60,8 +60,41 @@ func restrictBasis(b p.StatutoryBasis, canRead bool) p.StatutoryBasis {
 	return b
 }
 
+// sortedBalances also carries keys from older versions. Show a zero
+// balance only for an actual current earning or a change in this version.
+// The original is immutable and remains available under its own scope.
+func projectBonusBalances(v *p.Settlement) {
+	zero := func(b p.ItemBalance) bool { return b.Cents == 0 && b.Delta == 0 }
+	if !slices.ContainsFunc(v.Earnings, zero) && !slices.ContainsFunc(v.Net, zero) {
+		return
+	}
+	type key struct{ assignment, payer, item string }
+	earned, net := map[key]bool{}, map[key]bool{}
+	for _, trial := range v.Trials {
+		ids := trialEarningMappings(trial)
+		for _, line := range trial.Lines {
+			if !includedInGross(line) || line.Member == nil {
+				continue
+			}
+			_, item := ids.identify(line)
+			earned[key{trial.Assignment, line.Member.Group.Employer, item}] = true
+			net[key{trial.Assignment, line.Member.Group.Employer, "NET"}] = true
+		}
+	}
+	filter := func(lines []p.ItemBalance, current map[key]bool) []p.ItemBalance {
+		return slices.DeleteFunc(slices.Clone(lines), func(b p.ItemBalance) bool {
+			return zero(b) && !current[key{b.Assignment, b.Payer, b.Item}]
+		})
+	}
+	v.Earnings = filter(v.Earnings, earned)
+	v.Net = filter(v.Net, net)
+}
+
 // Call only on response copies, after comparisons, storage and adoption.
 func (s *Store) projectSettlement(ctx context.Context, u *unit, v *p.Settlement) error {
+	if v.BonusOnly {
+		projectBonusBalances(v)
+	}
 	if regular, err := s.regularProjection(ctx, u, v); err != nil {
 		return err
 	} else if regular {

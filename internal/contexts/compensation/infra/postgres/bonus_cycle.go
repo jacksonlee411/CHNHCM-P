@@ -157,6 +157,15 @@ func (s *Store) BonusSheet(ctx context.Context, cred f.Credentials, id string, p
 				v.Available = &balance
 			}
 		}
+		if slices.Contains(v.Actions, "grant") && s.CanCheckBonus != nil {
+			allowed, err := s.CanCheckBonus(ctx, u.guard, u.enterprise.ID)
+			if err != nil {
+				return err
+			}
+			if allowed {
+				v.Actions = append(v.Actions, "statement")
+			}
+		}
 		rows, err := u.tx.Query(ctx, bonusLineSelect+" ORDER BY l.id", s.Instance, id)
 		if err != nil {
 			return err
@@ -339,9 +348,44 @@ func (s *Store) BonusAction(ctx context.Context, cred f.Credentials, id, key str
 			return err
 		}
 		var err error
-		out, err = dbtx.RecordedCommand(ctx, pgx.Identifier{"compensation", "bonus_receipt"}, s.Instance, u.guard.Principal().ID, key, id, in,
+		if in.Action == "CORRECT" || in.Action == "WITHDRAW" {
+			if err = u.requireBonus(ctx, duty); err != nil {
+				return err
+			}
+			if err = u.requireBonus(ctx, "performance"); err != nil {
+				return err
+			}
+		}
+		replayed := false
+		checkOriginal := func(v c.BonusReceipt) error {
+			replayed = true
+			original, ok := bonusDuty[v.Action]
+			if !ok {
+				return unavailable()
+			}
+			if err := u.requireBonus(ctx, original); err != nil {
+				return err
+			}
+			if original != "budget" && v.Action != "CLOSE" {
+				if err := u.requireBonus(ctx, "performance"); err != nil {
+					return err
+				}
+			}
+			var size int
+			if e := s.readBonusReceipt(ctx, u, v, &size); e != nil {
+				return e
+			}
+			if v.Action == "CORRECT" || v.Action == "WITHDRAW" {
+				if s.RecheckBonus == nil || !f.ValidID(v.Revision) {
+					return unavailable()
+				}
+				return s.RecheckBonus(ctx, u.guard, u.credentials, u.enterprise.ID, u.today, v.Revision, size)
+			}
+			return nil
+		}
+		out, err = dbtx.RecordedAuthorizedCommand(ctx, pgx.Identifier{"compensation", "bonus_receipt"}, s.Instance, u.guard.Principal().ID, key, id, in,
 			"SELECT digest,compensation.bonus_command_result(r) FROM compensation.bonus_receipt r WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3",
-			"SELECT compensation.insert_bonus_command_result($1,$2,$3,$4,$5)", func() (c.BonusReceipt, error) {
+			"SELECT compensation.insert_bonus_command_result($1,$2,$3,$4,$5)", checkOriginal, func() (c.BonusReceipt, error) {
 				if err := u.requireBonus(ctx, duty); err != nil {
 					return out, err
 				}
@@ -389,7 +433,10 @@ func (s *Store) BonusAction(ctx context.Context, cred f.Credentials, id, key str
 		if err != nil {
 			return err
 		}
-		return s.readBonusReceipt(ctx, u, out)
+		if replayed {
+			return nil
+		}
+		return s.readBonusReceipt(ctx, u, out, nil)
 	})
 	if e != nil {
 		return c.BonusReceipt{}, e
@@ -549,7 +596,7 @@ func (s *Store) allocateBonus(ctx context.Context, u *unit, cycle c.BonusCycle, 
 	}
 	out.Line, out.Version = line.ID, line.Version
 	if in.Action == "CORRECT" || in.Action == "WITHDRAW" {
-		return s.reviseBonusGrant(ctx, u, cycle, line, in)
+		return s.reviseBonusGrant(ctx, u, cycle, line, in, nil)
 	}
 	if in.Action == "GRANT" && line.State == "GRANTED" && line.Version == in.ExpectedRoster && line.CurrentGrant != nil {
 		grant := line.CurrentGrant
@@ -640,7 +687,7 @@ func (s *Store) allocateBonus(ctx context.Context, u *unit, cycle c.BonusCycle, 
 	_, err = u.tx.Exec(ctx, "INSERT INTO compensation.bonus_outbox VALUES($1,$2)", s.Instance, g.ID)
 	return out, err
 }
-func (s *Store) readBonusReceipt(ctx context.Context, u *unit, v c.BonusReceipt) error {
+func (s *Store) readBonusReceipt(ctx context.Context, u *unit, v c.BonusReceipt, scopeSize *int) error {
 	cycle, err := s.bonusCycle(ctx, u, v.Cycle)
 	if err != nil {
 		return err
@@ -666,10 +713,30 @@ func (s *Store) readBonusReceipt(ctx context.Context, u *unit, v c.BonusReceipt)
 	historical := line.CurrentGrant.Revision != v.Revision
 	selected := basis.Selected
 	if v.Revision != "" {
-		err = u.tx.QueryRow(ctx, "SELECT assignment_id::text FROM compensation.bonus_grant_revision WHERE instance_id=$1 AND id=$2 AND grant_id=$3", s.Instance, v.Revision, v.Grant).Scan(&selected)
+		var before string
+		var count int
+		err = u.tx.QueryRow(ctx, `SELECT coalesce(d.bonus_scope_size,0),v.assignment_id::text,CASE WHEN v.version=2 THEN g.assignment_id::text ELSE p.assignment_id::text END
+ FROM compensation.bonus_grant_revision v JOIN compensation.bonus_grant g ON (g.instance_id,g.id)=(v.instance_id,v.grant_id)
+ JOIN compensation.bonus_revision_outbox d ON (d.instance_id,d.revision_id)=(v.instance_id,v.id)
+ LEFT JOIN compensation.bonus_grant_revision p ON (p.instance_id,p.grant_id,p.version)=(v.instance_id,v.grant_id,v.version-1)
+ WHERE v.instance_id=$1 AND v.id=$2 AND v.grant_id=$3`, s.Instance, v.Revision, v.Grant).Scan(&count, &selected, &before)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return unavailable()
+		}
+		if scopeSize != nil {
+			*scopeSize = count
+		}
 		if err != nil {
 			return err
 		}
+		_, rights, err := s.awardTerm(ctx, u, before, cycle.Effective, false)
+		if err != nil {
+			return err
+		}
+		if !rights.CanRead("history") {
+			return unavailable()
+		}
+		historical = true
 	}
 	_, rights, err := s.awardTerm(ctx, u, selected, cycle.Effective, false)
 	if err != nil {
@@ -684,7 +751,7 @@ func (s *Store) BonusReceipt(ctx context.Context, cred f.Credentials, key string
 	if !f.ValidID(key) {
 		return v, unavailable()
 	}
-	e = s.readSalary(ctx, cred, func(ctx context.Context, u *unit) error {
+	e = s.readSalaryWithActivity(ctx, cred, false, func(ctx context.Context, u *unit) error {
 		if err := u.requireBonus(ctx, "read"); err != nil {
 			return err
 		}
@@ -695,7 +762,7 @@ func (s *Store) BonusReceipt(ctx context.Context, cred f.Credentials, key string
 		if err != nil {
 			return err
 		}
-		return s.readBonusReceipt(ctx, u, v)
+		return s.readBonusReceipt(ctx, u, v, nil)
 	})
 	if e != nil {
 		return c.BonusReceipt{}, e
@@ -718,4 +785,36 @@ func (s *Store) BonusGrants(ctx context.Context, assignment string, period f.Per
 		return nil, e
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[c.BonusGrant])
+}
+
+// PersonBonuses is the feed for a single payroll series. Inspect the actual
+// latest version first. A missing publication must not select an older grant.
+func (s *Store) PersonBonuses(ctx context.Context, person string, span f.Period) ([]c.BonusGrant, error) {
+	if !f.ValidID(person) {
+		return nil, unavailable()
+	}
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))", bonusMonthLock(s.Instance, span.From)); err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT coalesce(r.fact,compensation.bonus_original_grant(g)),o.grant_id IS NOT NULL AND (r.id IS NULL OR d.revision_id IS NOT NULL)
+ FROM compensation.bonus_grant g
+ LEFT JOIN compensation.bonus_outbox o ON (o.instance_id,o.grant_id)=(g.instance_id,g.id)
+ LEFT JOIN LATERAL (SELECT v.id,compensation.bonus_revised_grant(v) AS fact FROM compensation.bonus_grant_revision v
+ WHERE v.instance_id=g.instance_id AND v.grant_id=g.id ORDER BY v.version DESC LIMIT 1) r ON true
+ LEFT JOIN compensation.bonus_revision_outbox d ON (d.instance_id,d.revision_id)=(g.instance_id,r.id)
+ WHERE g.instance_id=$1 AND g.person_id=$2 AND g.effective_date>=$3 AND g.effective_date<$4 ORDER BY g.id`, s.Instance, person, span.From, span.Until)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (v c.BonusGrant, err error) {
+		var ok bool
+		if err = row.Scan(&v, &ok); err == nil && (!ok || v.Person != person || !span.Includes(v.Effective)) {
+			err = d.Conflict()
+		}
+		return
+	})
 }

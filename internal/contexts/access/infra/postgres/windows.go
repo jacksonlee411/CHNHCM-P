@@ -130,6 +130,8 @@ func (g *guard) ValidateUse() error {
  FROM access.session WHERE instance_id=$1 AND session_id=$2 AND revoked_at IS NULL`, g.p.InstanceID, g.p.SessionID).Scan(&at, &g.sessionLife.until)
 		if errors.Is(err, pgx.ErrNoRows) {
 			err = denied()
+		} else if err == nil && !at.Before(g.sessionLife.until) {
+			at, g.sessionLife.until, err = syncExpiredSession(g.requestContext, g.tx, g.p.InstanceID, g.p.SessionID, at)
 		}
 		if err != nil {
 			g.useFailure = err
@@ -229,6 +231,18 @@ func (g *guard) Grants() []access.Grant {
 	return out
 }
 
+func coversRetainedGrant(live, old access.Grant) bool {
+	if live.Action != old.Action {
+		return false
+	}
+	if app.IsStatutoryAction(old.Action) {
+		return app.CoversStatutoryGrant(live, old)
+	}
+	return old.ScopeKind == live.ScopeKind && old.ScopeID == live.ScopeID &&
+		app.CoversHRService(live.HRService, old.HRService) && app.CoversPayrollScope(live.Attribution, old.Attribution) &&
+		domain.ContainsAll(live.ReadFields, old.ReadFields) && domain.ContainsAll(live.WriteFields, old.WriteFields)
+}
+
 // A caller that compiles predicates from an entire projection may have used any
 // field in it. An equivalent surviving grant continues to cover the projection.
 func (g *guard) retainProjection(used []access.Grant) {
@@ -239,7 +253,7 @@ func (g *guard) retainProjection(used []access.Grant) {
 		for _, old := range used {
 			covered := false
 			for _, live := range current.grants {
-				if app.CoversHRService(live.HRService, old.HRService) && app.CoversPayrollScope(live.Attribution, old.Attribution) && old.Action == live.Action && old.ScopeKind == live.ScopeKind && old.ScopeID == live.ScopeID && domain.ContainsAll(live.ReadFields, old.ReadFields) && domain.ContainsAll(live.WriteFields, old.WriteFields) {
+				if coversRetainedGrant(live, old) {
 					covered = true
 					break
 				}
@@ -257,4 +271,41 @@ func sameReadSet(a, b access.ReadSet) bool {
 		return a.All && b.All
 	}
 	return slices.Equal(a.BUs, b.BUs) && slices.Equal(a.Departments, b.Departments)
+}
+
+// The input is the last fully checked state. Re-evaluate retained uses on
+// independent copies, including intermediate handovers. A lapse remains a
+// failure even if a later grant restores access, so the predicate on the
+// whole interval is monotone.
+func (g *guard) projectionCopy() *guard {
+	v := *g
+	v.scheduledActions = nil
+	v.dependents = nil
+	if g.sessionLife != nil {
+		life := *g.sessionLife
+		v.sessionLife = &life
+	}
+	for _, child := range g.dependents {
+		v.dependents = append(v.dependents, child.projectionCopy())
+	}
+	return &v
+}
+
+// Preserve the actual sample for the next clock regression check. A slow
+// reply may cross a boundary, but its upper bound is not a new clock sample.
+func (g *guard) ValidateUseWindow() (time.Time, time.Time, error) {
+	if g.tx == nil {
+		return time.Time{}, time.Time{}, denied()
+	}
+	start := time.Now()
+	if err := g.ValidateUse(); err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	at := g.lastObserved
+	through := at.Add(time.Since(start) + time.Microsecond)
+	if err := g.projectionCopy().validateUseAt(through); err != nil {
+		g.useFailure = err
+		return time.Time{}, time.Time{}, err
+	}
+	return at, through, g.requestContext.Err()
 }

@@ -37,12 +37,27 @@ func (u *unit) currentFacts(ctx context.Context, kind history.Kind, wanted map[s
 	query := fmt.Sprintf(`SELECT b.%s::text,b.enterprise_id::text,b.code,b.first_record_id::text,b.head_source_id::text,b.head_no,b.head_chunk,h.dictionary_id,b.current_shape,organization.project_ids(h.ids,b.current_refs)::text[],b.current_envelope
  FROM organization.%s b JOIN organization.%s_history h ON (h.instance_id,h.object_id,h.chunk_no)=(b.instance_id,b.%s,b.head_chunk)
  WHERE b.instance_id=$1 AND ($2 OR b.%s=ANY($3::text[]::uuid[])) ORDER BY b.%s`, key, table, prefix, key, key, key)
+	args := []any{pgx.QueryExecModeCacheDescribe, u.instance, wanted == nil, ids}
+	if kind == history.Department && len(ids) == 1 {
+		// A singleton is a point lookup on both primary keys. In small
+		// catalogs the general join may discard every unrelated chunk
+		// only after reading it. Check both keys beyond the ordered seeks.
+		query = `SELECT b.department_id::text,b.enterprise_id::text,b.code,b.first_record_id::text,b.head_source_id::text,b.head_no,b.head_chunk,h.dictionary_id,b.current_shape,organization.project_ids(h.ids,b.current_refs)::text[],b.current_envelope
+ FROM (SELECT * FROM organization.department WHERE instance_id=$1 AND department_id >= $2 ORDER BY department_id LIMIT 1) b
+ CROSS JOIN LATERAL (
+   SELECT object_id,chunk_no,dictionary_id,ids FROM organization.department_history h
+   WHERE h.instance_id=b.instance_id AND (h.object_id,h.chunk_no)>=(b.department_id,b.head_chunk)
+   ORDER BY h.object_id,h.chunk_no LIMIT 1
+ ) h
+ WHERE b.department_id=$2 AND (h.object_id,h.chunk_no)=(b.department_id,b.head_chunk)`
+		args = []any{pgx.QueryExecModeCacheDescribe, u.instance, ids[0]}
+	}
 	sqlDone := foundation.BeginStage(ctx, "facts.sql_scan")
 	// The complete-instance and explicit-identity cases must not share a generic
 	// plan: its unknown boolean/array can turn a narrow locked read into a scan
 	// of every current history chunk. Preserve all facts and the reread under
 	// locks, while planning the query for this request's actual closure.
-	rows, e := u.tx.Query(ctx, query, pgx.QueryExecModeCacheDescribe, u.instance, wanted == nil, ids)
+	rows, e := u.tx.Query(ctx, query, args...)
 	if e != nil {
 		return out, e
 	}

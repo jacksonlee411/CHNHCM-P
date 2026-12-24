@@ -21,11 +21,11 @@ func sameSet(a, b []string) bool {
 	return slices.Equal(a, b) && len(slices.Compact(a)) == len(b)
 }
 func (s *Store) Quote(ctx context.Context, in p.QuoteRequest) (p.QuoteResult, error) {
-	v, err := s.quote(ctx, in)
+	v, err := s.quote(ctx, in, nil)
 	return v, adoptionFailure(err)
 }
 
-func (s *Store) quote(ctx context.Context, in p.QuoteRequest) (p.QuoteResult, error) {
+func (s *Store) quote(ctx context.Context, in p.QuoteRequest, personVersion *string) (p.QuoteResult, error) {
 	s = s.checkIdentities()
 	var zero p.QuoteResult
 	if in.Purpose != "payroll" && in.Purpose != "tax" || !ids(in.Person) || in.Expected != "" && !ids(in.Expected) || len(in.Assignments) == 0 || !ids(in.Assignments...) {
@@ -95,6 +95,9 @@ func (s *Store) quote(ctx context.Context, in p.QuoteRequest) (p.QuoteResult, er
 	}
 	if e = s.retained(ctx, head.Person, a.personVersion); e != nil {
 		return zero, e
+	}
+	if personVersion != nil {
+		*personVersion = a.personVersion
 	}
 	if in.Purpose == "tax" {
 		return taxEvidence(q)

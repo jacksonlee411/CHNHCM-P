@@ -11,6 +11,7 @@ import (
 	d "chnhcm.local/chnhcm/internal/contexts/payroll/domain"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -249,26 +250,42 @@ ORDER BY direct DESC,assignment,start_day,end_day`, s.Instance, next.Definition,
 	if err != nil {
 		return err
 	}
-	// CollectRows has closed the result. The source uses this transaction
-	// and retains the current publication lock even for a negative answer.
-	for _, ref := range refs {
-		if !ref.direct {
-			if s.PayPeriods == nil {
-				return unavailableRuleSource()
-			}
-			active, err := s.PayPeriods.HasActivePayDay(ctx, ref.assignment, ref.span)
-			if err != nil {
-				var fault *f.Fault
-				if errors.As(err, &fault) && fault.Status == 409 && fault.Code == "ASSIGNMENT_CHANGED" {
-					return conflict("规则引用正在变化，请重新核对后再试")
-				}
-				return unavailableRuleSource()
-			}
-			if !active {
-				continue
+	if len(refs) == 0 {
+		return nil
+	}
+	// Direct references sort first and need no assignment lookup.
+	const used = "待移除项目仍有当前日历排除或一次输入引用"
+	if refs[0].direct {
+		return conflict(used)
+	}
+	if s.PayPeriods == nil {
+		return unavailableRuleSource()
+	}
+	// NOWAIT can abort a statement while the caller still needs the
+	// transaction to recheck authority before returning a conflict.
+	// Use one savepoint for all STOP spans. Releasing it retains the
+	// publication locks, including negative matches, until outer commit.
+	var active bool
+	err = pgx.BeginFunc(ctx, u.tx, func(tx pgx.Tx) error {
+		matchCtx := dbtx.With(ctx, tx)
+		for _, ref := range refs {
+			var e error
+			active, e = s.PayPeriods.HasActivePayDay(matchCtx, ref.assignment, ref.span)
+			if e != nil || active {
+				return e
 			}
 		}
-		return conflict("待移除项目仍有当前日历排除或一次输入引用")
+		return nil
+	})
+	if err != nil {
+		var fault *f.Fault
+		if errors.As(err, &fault) && fault.Status == 409 && fault.Code == "ASSIGNMENT_CHANGED" {
+			return conflict("规则引用正在变化，请重新核对后再试")
+		}
+		return unavailableRuleSource()
+	}
+	if active {
+		return conflict(used)
 	}
 	return nil
 }

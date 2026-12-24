@@ -2,7 +2,10 @@ package postgres
 
 import (
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
+	c "chnhcm.local/chnhcm/internal/contexts/compensation/public"
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
+	"sync"
 
 	tax "chnhcm.local/chnhcm/internal/contexts/tax/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
@@ -14,6 +17,15 @@ import (
 	"time"
 )
 
+// Only a verified original on this transaction's unfiltered head
+// can be reused. The access decision is still made for each projection.
+func (s *Store) legacyTaxOriginal(ctx context.Context, u *unit, person, month, revision string) (*tax.Assessment, error) {
+	if old := u.exitLegacy; old != nil && old.Person == person && old.Month == month && old.Revision == revision {
+		return old, nil
+	}
+	return s.Tax.Original(ctx, person, month, revision)
+}
+
 // Older snapshots identify both original revisions but omit their confirmation times.
 func (s *Store) statutoryTimes(ctx context.Context, u *unit, v *p.Settlement) error {
 	link, err := s.regularLink(ctx, u, v.Candidate)
@@ -24,7 +36,7 @@ func (s *Store) statutoryTimes(ctx context.Context, u *unit, v *p.Settlement) er
 		return nil
 	}
 	if v.Tax.RecordedAt == "" {
-		original, err := s.Tax.Original(ctx, v.Person, v.Month, v.Tax.Revision)
+		original, err := s.legacyTaxOriginal(ctx, u, v.Person, v.Month, v.Tax.Revision)
 		if err != nil {
 			return err
 		}
@@ -68,6 +80,9 @@ func (s *Store) settlementSourcesChanged(ctx context.Context, u *unit, v p.Settl
 	link, err := s.regularLink(ctx, u, v.Candidate)
 	if err != nil {
 		return false, err
+	}
+	if v.BonusOnly && v.ID != v.Candidate {
+		return false, s.checkBonusExecution(ctx, u, v)
 	}
 	if link.proposal != "" && v.ID != v.Candidate {
 		return membershipChanged, s.checkExecution(ctx, u, v)
@@ -133,7 +148,7 @@ func (s *Store) settlementSourcesChanged(ctx context.Context, u *unit, v p.Settl
 
 // Separate bonus candidates preserve earlier regular wages. Project only the
 // changed bonuses and their retained original, as confirmation itself does.
-func (s *Store) candidateNeedsRecalculation(ctx context.Context, u *unit, v, head p.Settlement) (bool, error) {
+func (s *Store) candidateNeedsRecalculation(ctx context.Context, u *unit, v p.Settlement, currentBonus func() (p.Settlement, error)) (bool, error) {
 	ready, err := s.candidateTrialsReady(ctx, u, v, false)
 	if err != nil || !ready {
 		return !ready, err
@@ -141,7 +156,7 @@ func (s *Store) candidateNeedsRecalculation(ctx context.Context, u *unit, v, hea
 	if !v.BonusOnly {
 		return s.settlementSourcesChanged(ctx, u, v)
 	}
-	checked, err := s.snapshot(ctx, u, v.Person, v.Month, v.Period, head, false, true)
+	checked, err := currentBonus()
 	if err != nil {
 		return false, err
 	}
@@ -223,11 +238,11 @@ func (s *Store) precedingSlip(ctx context.Context, u *unit, v p.Settlement, issu
 	return id, nil
 }
 
-func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, period string) (out p.SettlementView, err error) {
+func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, period string, passive bool) (out p.SettlementView, err error) {
 	if !f.ValidID(period) {
 		return out, invalid("请选择工资期")
 	}
-	err = s.within(ctx, cred, "read", func(ctx context.Context, u *unit) error {
+	err = s.withSession(ctx, cred, "read", passive, func(ctx context.Context, u *unit) error {
 		term, rights, e := s.assignmentRights(ctx, u, id, false)
 		if e != nil {
 			return e
@@ -243,11 +258,15 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 		if e != nil {
 			return e
 		}
-		if _, e = s.periodCandidates(ctx, u, p.PayPeriod{ID: period, Month: out.Month}, term.Person, false); e != nil {
-			return e
-		}
-		if !visible {
-			trials, e := s.periodTrials(ctx, u, id, p.PayPeriod{ID: period, Month: out.Month}, false, false)
+		if visible {
+			if reader, ok := s.Assignments.(st.IndividualPayReader); ok {
+				ctx = reader.IndividualPayReads(ctx, monthPeriod(out.Month), u.today, term.Person)
+			}
+			if _, e = s.periodCandidates(ctx, u, p.PayPeriod{ID: period, Month: out.Month}, term.Person, false); e != nil {
+				return e
+			}
+		} else {
+			trials, e := s.periodTrials(ctx, u, id, p.PayPeriod{ID: period, Month: out.Month}, trialList{originalsOnly: true})
 			if e != nil {
 				return e
 			}
@@ -265,11 +284,39 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 		if e != nil {
 			return e
 		}
-		out.CanSeal, e = s.canPrepareSettlement(ctx, u, term.Person, p.PayPeriod{ID: period, Month: out.Month}, head, false)
-		if e != nil {
-			return e
+		// PersonBonuses holds the M09 month lock for this transaction. Share
+		// only the published facts for this one person and month. Keep the
+		// preparation probe separate from the actual pending comparison.
+		desk := *s
+		fetch := s.PersonBonuses
+		span := monthPeriod(out.Month)
+		desk.PersonBonuses = func(inner context.Context, person string, period f.Period) ([]c.BonusGrant, error) {
+			if !visible || person != term.Person || period != span {
+				return fetch(inner, person, period)
+			}
+			return u.selection.bonuses, nil
 		}
-		out.CanPrepareBonus, e = s.canPrepareSettlement(ctx, u, term.Person, p.PayPeriod{ID: period, Month: out.Month}, head, true)
+		s := &desk
+		u.reviewHistory = map[string]p.Settlement{}
+		u.deskOriginals = map[[2]string]separateOriginals{}
+		currentBonus := sync.OnceValues(func() (p.Settlement, error) {
+			return s.snapshot(ctx, u, term.Person, out.Month, period, head, false, true)
+		})
+		if visible {
+			out.CanSeal, e = s.canPrepareSettlement(ctx, u, term.Person, p.PayPeriod{ID: period, Month: out.Month}, head, false)
+			if e != nil {
+				return e
+			}
+		}
+		if visible && s.BonusEdition != 0 {
+			out.CanCheckBonus, e = s.canPrepareSettlement(ctx, u, term.Person, p.PayPeriod{ID: period, Month: out.Month}, head, true)
+			if e == nil && out.CanCheckBonus {
+				probe := *u
+				probe.bonusCheck = &bonusCheck{}
+				_, issue := s.snapshot(ctx, &probe, term.Person, out.Month, period, head, false, true)
+				out.CanPrepareBonus, e = settlementActionAvailable(issue)
+			}
+		}
 		if e != nil {
 			return e
 		}
@@ -300,6 +347,11 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 				return e
 			}
 			if v.State == "PENDING" {
+				// Candidates and their predecessor are separate READ COMMITTED
+				// statements. Never compare a successor with an earlier head.
+				if visible && v.Previous != head.ID {
+					return conflict("工资封存记录已变化，请重新读取")
+				}
 				link, err := s.regularLink(ctx, u, v.ID)
 				if err != nil {
 					return err
@@ -311,10 +363,14 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 					reader = s.forecastReader(v.Trials...)
 				}
 				var sourcesVisible bool
-				v.NeedsRecalculation, sourcesVisible, e = visibleSourceChange(reader.candidateNeedsRecalculation(ctx, u, v, head))
-				if e != nil {
-					return e
+				if visible {
+					v.NeedsRecalculation, sourcesVisible, e = visibleSourceChange(reader.candidateNeedsRecalculation(ctx, u, v, currentBonus))
+					if e != nil {
+						return e
+					}
 				}
+				// Cancellation is governed by the original candidate, including
+				// its original filing post, even after current scope changes.
 				v.CanCancel, e = settlementActionAvailable(s.authorizeSettlementCommand(ctx, u, v, "cancel"))
 				if e != nil {
 					return e
@@ -328,17 +384,25 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 						return err
 					}
 					v.CanCancel = v.CanCancel && plan.Assignment == id
-					e = reader.forecastEntry(ctx, u, v, plan)
-					forecast = e == nil
-					if IsResultHidden(e) || unavailablePlan(e) {
-						e = nil
-					}
-					if e != nil {
-						return e
+					if visible {
+						e = reader.forecastEntry(ctx, u, v, plan)
+						forecast = e == nil
+						if IsResultHidden(e) || unavailablePlan(e) {
+							e = nil
+						}
+						if e != nil {
+							return e
+						}
 					}
 				}
 				if v.CanCancel && sourcesVisible && !v.NeedsRecalculation && head.ID == v.Previous && (link.proposal != "" || v.BonusOnly) {
-					v.CanConfirm, e = settlementActionAvailable(s.authorizeSettlementTrials(ctx, u, head.Trials, link.proposal == ""))
+					if v.BonusOnly {
+						if out.CanCheckBonus {
+							v.CanConfirm, e = settlementActionAvailable(s.authorizeSettlementCommand(ctx, u, v, "confirm"))
+						}
+					} else {
+						v.CanConfirm, e = settlementActionAvailable(s.authorizeSettlementTrials(ctx, u, head.Trials, link.proposal == ""))
+					}
 					if e != nil {
 						return e
 					}
@@ -383,12 +447,15 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 				return err
 			}
 			if !shown {
+				// Both fulfillment desks require every confirmed original in
+				// the period. Do not offer either route for a partial history.
+				out.CanPay, out.CanPost = false, false
 				continue
 			}
 			if row.slipID != "" && (row.slip == nil || row.slip.ID != row.slipID || row.slip.Replaces != row.prior) {
 				return conflict("工资单原件不完整")
 			}
-			if row.slip != nil || i == 0 {
+			if row.slip != nil || visible && i == 0 {
 				canUse, err := optionalHistory(ctx, u, func(ctx context.Context, u *unit) error {
 					if row.slip == nil {
 						if e := s.requireSettlementScope(ctx, u, "publish", row.result); e != nil {
@@ -408,7 +475,7 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 					row.slip = nil
 				}
 			}
-			if i == 0 {
+			if visible && i == 0 {
 				var visible bool
 				out.NeedsReview, visible, e = visibleSourceChange(s.settlementSourcesChanged(ctx, u, row.result))
 				if e != nil {
@@ -417,6 +484,12 @@ func (s *Store) SettlementView(ctx context.Context, cred f.Credentials, id, peri
 				if !visible || out.NeedsReview {
 					row.result.CanPublish = false
 					out.CanPublish = false
+				}
+			}
+			if !visible && i == 0 {
+				out.NeedsReview, e = s.reviewAfterExit(ctx, u, row.result, head, term.Person, period, out.Month)
+				if e != nil {
+					return e
 				}
 			}
 			if e = s.statutoryTimes(ctx, u, &row.result); e != nil {
@@ -515,6 +588,49 @@ func (s *Store) PublishPayslip(ctx context.Context, cred f.Credentials, id, key 
 }
 
 // WithResult projects an authorized, sealed source into a downstream command.
+// Collection and cost posting can refer to any earlier paid or posted
+// assignment in this person-period. Lock the series first, then check the
+// full original scope once for each distinct trial, including later heads.
+func (s *Store) authorizeFulfillmentHistory(ctx context.Context, u *unit, v p.Settlement) error {
+	rows, err := u.tx.Query(ctx, "SELECT payroll.sealed_original_result(instance_id,id) FROM payroll.sealed_result WHERE instance_id=$1 AND person_id=$2 AND period_id=$3 AND id<>$4 AND id IS DISTINCT FROM nullif($5,'')::uuid ORDER BY ordinal", s.Instance, v.Person, v.Period, v.ID, v.Previous)
+	if err != nil {
+		return err
+	}
+	originals, err := pgx.CollectRows(rows, pgx.RowTo[p.Settlement])
+	if err != nil {
+		return err
+	}
+	// authorizedResult has already validated the immediate predecessor.
+	// Reuse only its immutable trials. Recheck access under the series lock.
+	if v.Previous != "" {
+		prior, ok := u.reviewHistory[v.Previous]
+		if !ok || prior.ID != v.Previous {
+			return conflict("工资差额前件不完整")
+		}
+		originals = append(originals, prior)
+	}
+	seen := map[string]bool{}
+	for _, t := range v.Trials {
+		seen[t.ID] = true
+	}
+	var trials []p.Trial
+	for _, r := range originals {
+		if len(r.Trials) == 0 || r.Person != v.Person || r.Period != v.Period {
+			return conflict("工资历史原件不完整")
+		}
+		for _, t := range r.Trials {
+			if t.ID == "" {
+				return conflict("工资历史试算原件不完整")
+			}
+			if !seen[t.ID] {
+				seen[t.ID] = true
+				trials = append(trials, t)
+			}
+		}
+	}
+	return s.authorizeSettlementTrials(ctx, u, trials, false)
+}
+
 // Submission of new payment and cost instructions requires the current head.
 // Reconciliation of an already sent instruction always uses its original ID.
 func (s *Store) WithResult(ctx context.Context, cred f.Credentials, id, action string, use p.ResultUse, fn func(context.Context, string, p.Settlement, bool, func() error) error) error {
@@ -530,8 +646,12 @@ func (s *Store) WithResult(ctx context.Context, cred f.Credentials, id, action s
 		return forbidden()
 	}
 	return s.within(ctx, cred, mode, func(ctx context.Context, u *unit) error {
+		u.reviewHistory = map[string]p.Settlement{}
 		v, e := s.authorizedResult(ctx, u, id, action)
 		if e != nil {
+			return e
+		}
+		if e = s.authorizeFulfillmentHistory(ctx, u, v); e != nil {
 			return e
 		}
 		current := true
@@ -544,7 +664,7 @@ func (s *Store) WithResult(ctx context.Context, cred f.Credentials, id, action s
 		}
 		// Pass the guard through the authenticated receipt lookup. Only a new
 		// instruction checks current evidence, under the same transaction.
-		return fn(ctx, u.subject, v, current, func() error { return s.checkExecution(ctx, u, v) })
+		return fn(ctx, u.subject, v, current, func() error { return s.checkNewInstruction(ctx, u, v, action) })
 	})
 }
 

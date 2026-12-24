@@ -417,27 +417,6 @@ func TestAccessCapacity326(t *testing.T) {
 	}
 }
 
-func (x *payrollCase) departments326() []string {
-	b := x.b
-	policies := b.call("GET", "/api/v1/assignment-policies", nil, "", 200)
-	b.call("POST", "/api/v1/assignment-policies", planBody{"expectedVersion": policies["version"], "row": planBody{"id": f.NewID(), "category": "Employee", "purpose": "transfer", "mode": "JobOnly", "from": "2024-01-01"}}, f.NewID(), 200)
-	deps := []string{x.sample.dep}
-	for _, code := range []string{"DISTRICT326", "TEAM326"} {
-		row := departmentCreateBody(code, x.sample.bu)
-		row["effectiveDate"], row["parentDepartmentId"] = "2024-01-01", deps[len(deps)-1]
-		deps = append(deps, b.call("POST", "/api/v1/departments", row, f.NewID(), 201)["departmentId"].(string))
-	}
-
-	return deps
-}
-func (x *payrollCase) moveTo326(staff []*payrollCase, department, day string) {
-	for _, y := range staff {
-		path := "/api/v1/assignments/" + y.id
-		head := x.b.call("GET", path+"?businessAt="+day, nil, "", 200)["sourceVersion"]
-		x.b.call("POST", path+"/transfers", planBody{"expectedSourceVersion": head, "businessDate": day, "department": department, "job": x.sample.job, "notice": "部门调动"}, f.NewID(), 200)
-	}
-}
-
 // The first admitted and last excluded employees each move every month
 // for a year before the selected month.
 func (x *payrollCase) moveHistory326(staff []*payrollCase) {
@@ -606,6 +585,7 @@ func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant st
 				if variant == "layers" {
 					observer.mu.Lock()
 					visited := observer.timings["department"].statements
+					heads := observer.timings["departmentHead"].statements
 					observer.mu.Unlock()
 					depth := 2
 					if round == 1 || round == 2 {
@@ -613,8 +593,8 @@ func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant st
 					}
 					// Each retained or rolled-back candidate has its own
 					// subtransaction. Root-only staff need one head.
-					if expected := count + (depth-1)*want; visited != expected {
-						t.Fatalf("实查部门版本 %d，应为 %d", visited, expected)
+					if expected := count + (depth-1)*want; visited != expected || heads != expected {
+						t.Fatalf("实查部门头 %d、分段 %d，应各为 %d", heads, visited, expected)
 					}
 				}
 				extra := observer.save.Load() - int64(count)

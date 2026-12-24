@@ -43,7 +43,31 @@ def build_fixed_web(dist, web_env):
             raise
 
 
-def configuration(create=False):
+def empty_payroll_start(args, conn, database):
+    """Check the original registration under the lifecycle lock, before writing it."""
+    info = runtime.registered_profile()
+    config = read_private(CONFIG, {})
+    requested = getattr(args, "empty_payroll", False)
+    mark = "empty_payroll"
+    if not requested and mark not in info and mark not in config:
+        return False
+    if (runtime.PROFILE == "default" or os.environ.get("CHNHCM_LOCAL_PROFILE") != runtime.PROFILE
+            or info.get("temporary") is not True or not runtime.PORTS.is_file()
+            or runtime.ports() != conn["ports"]
+            or set(conn["ports"].values()).intersection(runtime.DEFAULT_PORTS.values())):
+        raise RuntimeError("Select this checkout's named temporary profile with explicit independent ports")
+    if args.first_hire or args.sensitive_profile or any(k in config for k in (
+            "first_hire", "sensitive_profile", "hire_history_from")):
+        raise RuntimeError("Empty payroll startup cannot include development fixtures")
+    if mark in info or mark in config:
+        if info.get(mark) is not True or config.get(mark) is not True:
+            raise RuntimeError("Incomplete empty payroll registration")
+    elif not args.temporary or CONFIG.exists() or database is not None or runtime.processes():
+        raise RuntimeError("Empty payroll startup requires a new temporary profile")
+    return True
+
+
+def configuration(create=False, empty_payroll=False):
     if CONFIG.exists():
         return read_private(CONFIG)
     if not create:
@@ -52,6 +76,8 @@ def configuration(create=False):
                   api_password=secrets.token_urlsafe(32),
                   login="admin", password=DEVELOPMENT_LOGIN_PASSWORD,
                   reader_login="reader", reader_password=DEVELOPMENT_LOGIN_PASSWORD)
+    if empty_payroll:
+        config["empty_payroll"] = True
     write_private(CONFIG, config)
     return config
 
@@ -178,7 +204,7 @@ def destroy_temporary():
             raise RuntimeError("Temporary resources remain; profile metadata retained for retry")
     if BIN.exists():
         shutil.rmtree(BIN)
-    for path in (CONFIG, runtime.PORTS, runtime.PROFILE_INFO):
+    for path in (CONFIG, runtime.PORTS, runtime.PROFILE_INFO, runtime.STATE / "synthetic-bonus-register.json"):
         path.unlink(missing_ok=True)
     print("Removed this temporary profile's containers, network, volume and private configuration; sanitized logs retained.")
 
@@ -310,7 +336,62 @@ def first_business(command, conn):
     print(command + " completed" + receipt)
 
 
+def local_channel(args):
+    # Neither the API nor its caller supplies a database address, key, amount
+    # or business date. Read an archived original from this profile only.
+    if (os.environ.get("CHNHCM_LOCAL_PROFILE") != runtime.PROFILE
+            or not runtime.temporary_profile() or args.channel != "LOCAL_TEST"):
+        raise RuntimeError("仅限明确选择的本树临时 LOCAL_TEST 实例")
+    db = runtime.database_container()
+    if not db or not db["running"]:
+        raise RuntimeError("临时实例的数据库未运行")
+    conn = runtime.connection()
+    runtime.verify_api(conn)
+    config = configuration()
+    root = runtime.STATE / "channel"
+    if (not root.is_dir() or root.is_symlink() or root.stat().st_mode & 0o077
+            or root.stat().st_uid != os.getuid()):
+        raise RuntimeError("请核对独立出具方的私有原件目录")
+    digest = args.original
+    if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+        raise RuntimeError("请选择本实例的渠道原件")
+    original = root / (digest + ".json")
+    if original.is_symlink() or not original.is_file():
+        raise RuntimeError("本地渠道原件不可用")
+    raw = original.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != digest:
+        raise RuntimeError("本地渠道原件已变更")
+    try:
+        issuer = str(uuid.UUID(json.loads(raw)["Statement"]["Issuer"]))
+    except (ValueError, TypeError, KeyError, AttributeError) as err:
+        raise RuntimeError("本地渠道来源无法核实") from err
+    # Resolve only an issuer already registered by the test administrator.
+    # Never replace an older trust record when a later run starts.
+    entries = [p for p in root.glob("offices_*.json") if issuer in p.stem.split("_")[1:]]
+    if len(entries) != 1:
+        raise RuntimeError("本地出具方登记缺失或不唯一")
+    directory = entries[0]
+    for path in (original, directory):
+        if (path.is_symlink() or not path.is_file() or path.stat().st_mode & 0o077
+                or path.stat().st_uid != os.getuid()):
+            raise RuntimeError("本地渠道原件或签发人登记不可用")
+    key = "CHNHCM_ADMIN_DATABASE_URL"
+    env = {key: environment(config, conn)[key], "CHNHCM_INSTANCE_ID": config["instance"],
+           "CHNHCM_CHANNEL_DIRECTORY": str(directory), "CHNHCM_CHANNEL": args.channel,
+           "CHNHCM_TEMPORARY": "true"}
+    worker = BIN / "local-channel"
+    # Only an explicit, local administrative request builds the writer.
+    subprocess.run(["go", "build", "-tags=localchannel", "-o", str(worker), "./cmd/worker"],
+                   cwd=ROOT, check=True)
+    result = subprocess.run([str(worker)], cwd=ROOT, input=raw, env=env, capture_output=True)
+    if result.returncode:
+        raise RuntimeError("本地渠道拒绝受理，请核对签发机构、承诺和实付原件")
+    print("渠道原件已核对", digest)
+
+
 def execute(args):
+    if args.command == "local-channel":
+        return local_channel(args)
     if args.command == "list":
         print(json.dumps(runtime.profile_inventory(), ensure_ascii=False, indent=2))
         return
@@ -358,9 +439,13 @@ def execute(args):
     if args.command in ("up", "migrate"):
         # Inspect ownership and collisions before credentials, signals or DB writes.
         runtime.preflight(conn, database)
+    empty = False
     if args.command == "up":
-        runtime.register_profile(temporary=True if args.temporary else None, purpose=args.purpose)
-    config = configuration(args.command == "up")
+        empty = empty_payroll_start(args, conn, database)
+        info = runtime.register_profile(temporary=True if args.temporary else None, purpose=args.purpose)
+        if empty and not info.get("empty_payroll"):
+            write_private(runtime.PROFILE_INFO, dict(info, empty_payroll=True))
+    config = configuration(args.command == "up", empty_payroll=empty)
     env = environment(config, conn)
     if args.command == "access-admin":
         # Recovery remains available while either application listener is down.
@@ -379,9 +464,12 @@ def execute(args):
         return
     if args.command == "restart-api":
         runtime.verify_api(conn)
+        if args.keep_build and (not runtime.temporary_profile() or not (BIN / "server").is_file()):
+            raise RuntimeError("Reusing the running build requires this checkout's temporary API profile")
         runtime.stop_processes(["api"])
         owned = processes()
-        run(["go", "build", "-o", str(BIN / "server"), "./cmd/server"], env)
+        if not args.keep_build:
+            run(["go", "build", "-o", str(BIN / "server"), "./cmd/server"], env)
         api_env = {k: v for k, v in env.items() if k not in ["CHNHCM_ADMIN_DATABASE_URL", "CHNHCM_POSTGRES_PASSWORD"]}
         start("api", [str(BIN / "server")], api_env, owned)
         wait_ready(conn["apiOrigin"] + "/readyz")
@@ -433,7 +521,7 @@ def execute(args):
     for login, password, read_only in [(config["login"], config["password"], False),
                                         (config["reader_login"], config["reader_password"], True)]:
         enterprise = config.get("enterprise", dict(EnterpriseCode="LOCAL", EnterpriseName="本地学习企业"))
-        temporary = runtime.temporary_profile()
+        temporary = runtime.temporary_profile() and not empty
         declaration = dict(Instance=config["instance"], **enterprise, Login=login, Password=password,
                            ReadOnly=read_only, DevelopmentFixture=temporary)
         if temporary:
@@ -444,10 +532,16 @@ def execute(args):
             declaration["SensitiveProfileFixture"] = True
         if enable_hire and not read_only:
             declaration.update(HireIdentityFixture=True, EmploymentFixture=True)
-        if config.get("first_hire") and not read_only:
+        if empty and not read_only:
+            # Only in the original deployment declaration. Never use the
+            # separate persistent-only first-hire-rule command here.
+            declaration["FirstHireRule"] = dict(Version="T02-employee-1", From="2024-01-01")
+        elif config.get("first_hire") and not read_only:
             declaration["FirstHireRule"] = dict(Version="T02-employee-1", From="2027-04-01", HistoricalFixtureFrom=config.get("hire_history_from", "2026-01-01"))
         run([str(BIN / "upgrader"), "-mode", "initialize"], env, declaration)
-    for catalog in ("country-catalog", "geoarea-catalog"):
+    if empty:
+        print("空库验收模式已跳过国家及行政区划目录自动导入")
+    for catalog in (() if empty else ("country-catalog", "geoarea-catalog")):
         run([str(BIN / "upgrader"), "-mode", catalog, "-skip-unauthorized-catalog"], env,
             dict(login=config["login"], password=config["password"]))
     write_private(CONFIG, config)
@@ -497,9 +591,12 @@ def main():
     up.add_argument("--sensitive-profile", action="store_true", help="enable synthetic bank and health purposes for the local registrar")
     up.add_argument("--fixed-web", action="store_true", help="serve a profile-owned fixed frontend build with this API")
     up.add_argument("--temporary", action="store_true", help="mark a new named profile as disposable")
+    up.add_argument("--empty-payroll", action="store_true", help="start a new named temporary payroll instance without fixtures or automatic catalogs")
     up.add_argument("--purpose", help="short local environment purpose")
     for command in ("down", "status", "credentials-path", "migrate", "connection", "restart-api", "login-passwords", "access-admin", *BUSINESS_COMMANDS):
-        commands.add_parser(command)
+        subparser = commands.add_parser(command)
+        if command == "restart-api":
+            subparser.add_argument("--keep-build", action="store_true", help="reload deployment configuration on a temporary profile with the same API binary")
     configure = commands.add_parser("configure")
     configure.add_argument("--temporary", action="store_true")
     configure.add_argument("--purpose")
@@ -508,6 +605,9 @@ def main():
     verify = commands.add_parser("verify")
     verify.add_argument("--origin", help="exact expected Web origin; checked before contacting services")
     verify.add_argument("--api-only", action="store_true")
+    channel = commands.add_parser("local-channel", help="核对临时实例的独立签发原件")
+    channel.add_argument("--channel", choices=["LOCAL_TEST"], required=True)
+    channel.add_argument("--original", required=True)
     commands.add_parser("list", help="list CHNHCM profiles without reading credentials")
     commands.add_parser("set-default", help="use the selected persistent profile as this checkout's default")
     commands.add_parser("destroy", help="remove only the selected explicitly temporary profile")
@@ -518,7 +618,7 @@ def main():
     args = parser.parse_args()
     if args.command == "smoke":
         smoke(args)
-    elif args.command in ("configure", "set-default", "resume-fixed", "up", "down", "destroy", "migrate", "restart-api", "login-passwords", "access-admin", *BUSINESS_COMMANDS):
+    elif args.command in ("local-channel", "configure", "set-default", "resume-fixed", "up", "down", "destroy", "migrate", "restart-api", "login-passwords", "access-admin", *BUSINESS_COMMANDS):
         with runtime.lifecycle_lock():
             execute(args)
     else:

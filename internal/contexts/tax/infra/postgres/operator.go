@@ -58,6 +58,7 @@ func (d Directory) Bind(ctx context.Context, g a.Guard, base RegularStore) (*Ope
 	base.authorizeReceipt = op.checkReceipt
 	base.Principal = op.principalUses
 	base.Employment = op.employment
+	base.Posts = d.Posts
 	base.WageUse = op.wageUse
 	return op, nil
 }
@@ -100,19 +101,27 @@ func (op *Operator) RequireAssessmentEntry(ctx context.Context) error {
 }
 
 func (op *Operator) Workspace(ctx context.Context) (map[string]p.Capability, error) {
+	caps, _, err := op.workspace(ctx)
+	return caps, err
+}
+
+func (op *Operator) workspace(ctx context.Context) (map[string]p.Capability, []a.Grant, error) {
 	caps := map[string]p.Capability{}
 	for _, read := range []string{"tax.read", "tax.setup.read"} {
 		ok, err := a.StatutoryEntry(ctx, op.guard, op.enterprise, read)
 		if err != nil {
-			return nil, VerificationFailure(err)
+			return nil, nil, guardFailure(err)
 		}
 		caps[read] = p.Capability{Allowed: ok}
 	}
 	if !caps["tax.read"].Allowed && !caps["tax.setup.read"].Allowed {
-		return nil, denied()
+		return nil, nil, denied()
 	}
 	// Navigation does not grant access to any object.
 	grants := op.guard.Grants()
+	if err := op.guard.UseError(); err != nil {
+		return nil, nil, guardFailure(err)
+	}
 	for _, write := range grants {
 		read := "tax.read"
 		switch write.Action {
@@ -128,7 +137,7 @@ func (op *Operator) Workspace(ctx context.Context) (map[string]p.Capability, err
 			caps[write.Action] = p.Capability{Allowed: true}
 		}
 	}
-	return caps, nil
+	return caps, grants, nil
 }
 
 func setup(kind string) bool { return kind == "registration" || kind == "policy" }

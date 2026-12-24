@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"slices"
@@ -52,7 +53,7 @@ func regularQuery(r *http.Request, parameters string) (url.Values, error) {
 			if e != nil || n < 1 || strconv.FormatInt(n, 10) != v[0] || k == "page" && n > 1000000 {
 				return nil, badLocation()
 			}
-		case "history", "includePayrollCollections":
+		case "history", "includePayrollCollections", "passive":
 			if v[0] != "true" && v[0] != "false" {
 				return nil, badLocation()
 			}
@@ -76,7 +77,7 @@ type statutoryAction func(context.Context, statutorySession, *http.Request) (any
 
 // Both HTTP and the passive catalogue probe use the same guard and
 // instance-bound services. The caller selects how to finish the session.
-func (rt *Runtime) withStatutory(parent context.Context, cred f.Credentials, domain string, r *http.Request, fn func(context.Context, statutorySession) error) error {
+func (rt *Runtime) withStatutory(parent context.Context, cred f.Credentials, domain string, r *http.Request, q url.Values, fn func(context.Context, statutorySession) error) error {
 	if domain != "tax" && domain != "contribution" && domain != "taxLinks" {
 		return badLocation()
 	}
@@ -97,7 +98,7 @@ func (rt *Runtime) withStatutory(parent context.Context, cred f.Credentials, dom
 			return e
 		}
 		ctx := dbtx.With(g.Bind(parent), tx)
-		u := statutorySession{g: g}
+		u := statutorySession{g: g, q: q}
 		if r != nil && r.Method == http.MethodPost {
 			u.key, e = regularRequestKey(r)
 			if e != nil {
@@ -114,11 +115,23 @@ func (rt *Runtime) withStatutory(parent context.Context, cred f.Credentials, dom
 		}
 
 		if e = fn(ctx, u); e != nil {
+			if cause := g.UseError(); cause != nil {
+				return cause
+			}
+			// A business refusal after waiting on a source is also a use
+			// of the protected scope. Do not disclose it after expiry.
+			var fault *f.Fault
+			if errors.As(e, &fault) && fault.Status >= 400 && fault.Status < 500 {
+				if cause := g.ValidateUse(); cause != nil {
+					return cause
+				}
+			}
 			return e
 		}
-		// Only the command receipt endpoints bind requestId. A passive lookup
-		// rechecks the existing deadline, without extending the session.
-		if r == nil || (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.PathValue("requestId") != "" {
+		// q was validated against the route's allowlist. Only exact
+		// original readers opt into passive mode. Never skip the guard.
+		if r == nil || (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
+			(r.PathValue("requestId") != "" || q.Get("passive") == "true") {
 			return g.ValidateUse()
 		}
 		return g.RecordSessionActivity(ctx)
@@ -139,7 +152,7 @@ func (rt *Runtime) workspaceCapabilities(ctx context.Context, cred f.Credentials
 		return nil, badLocation()
 	}
 	var caps any
-	err := rt.withStatutory(ctx, cred, domain, nil, func(ctx context.Context, u statutorySession) error {
+	err := rt.withStatutory(ctx, cred, domain, nil, nil, func(ctx context.Context, u statutorySession) error {
 		var e error
 		caps, e = u.workspace(ctx)
 		return e
@@ -174,8 +187,7 @@ func (api *API) statutoryHandler(domain, params string, fn statutoryAction) http
 			return
 		}
 		var out any
-		err = api.Runtime.withStatutory(r.Context(), credentials(r), domain, r, func(ctx context.Context, u statutorySession) error {
-			u.q = q
+		err = api.Runtime.withStatutory(r.Context(), credentials(r), domain, r, q, func(ctx context.Context, u statutorySession) error {
 			var e error
 			out, e = fn(ctx, u, r)
 			return e
@@ -238,7 +250,7 @@ func (api *API) statutorySourceRoutes(mux *http.ServeMux) {
 			if kind == "choices" {
 				continue
 			}
-			route("GET", path+"/{id}", "revision", func(ctx context.Context, u statutorySession, r *http.Request) (any, error) {
+			route("GET", path+"/{id}", "revision passive", func(ctx context.Context, u statutorySession, r *http.Request) (any, error) {
 				rev, id := u.q.Get("revision"), r.PathValue("id")
 				if !f.ValidID(rev) || !f.ValidID(id) {
 					return nil, badLocation()
@@ -289,7 +301,11 @@ func (api *API) statutoryLedgerRoutes(mux *http.ServeMux) {
 		return u.tax.ReadLedger(ctx, r.PathValue("id"), v)
 	}))
 	for _, target := range []string{"commitments", "recognitions"} {
-		mux.HandleFunc("GET /api/v1/tax/"+target+"/{id}", api.statutoryHandler("taxLinks", "", func(ctx context.Context, u statutorySession, r *http.Request) (any, error) {
+		params := ""
+		if target == "recognitions" {
+			params = "passive"
+		}
+		mux.HandleFunc("GET /api/v1/tax/"+target+"/{id}", api.statutoryHandler("taxLinks", params, func(ctx context.Context, u statutorySession, r *http.Request) (any, error) {
 			return u.tax.CommitmentAt(ctx, r.PathValue("id"), target == "recognitions", func(ctx context.Context, result string) (bool, error) {
 				return api.Runtime.regular.payroll.PaymentLink(ctx, u.g, result)
 			})

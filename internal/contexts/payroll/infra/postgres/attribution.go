@@ -15,6 +15,21 @@ import (
 // Read just the dated ownership, before examining calendars or monetary inputs.
 // Every live interval must have a continuous membership and a full allocation.
 func (s *Store) attributions(ctx context.Context, u *unit, id string, span f.Period) ([]a.PayrollAttribution, error) {
+	if u.bonusAssignments == nil {
+		return s.readAttributions(ctx, u, id, span)
+	}
+	key := choiceGroupKey{id, span}
+	if facts, ok := u.bonusAssignments[key]; ok {
+		return facts, nil
+	}
+	facts, err := s.readAttributions(ctx, u, id, span)
+	if err == nil {
+		u.bonusAssignments[key] = facts
+	}
+	return facts, err
+}
+
+func (s *Store) readAttributions(ctx context.Context, u *unit, id string, span f.Period) ([]a.PayrollAttribution, error) {
 	term, err := s.Assignments.PayAssignment(ctx, u.enterprise, u.subject, id, u.today, u.today, false)
 	if err != nil {
 		return nil, err
@@ -349,6 +364,9 @@ func (s *Store) originalPermit(ctx context.Context, u *unit, action string, t p.
 }
 
 func (u *unit) permitsOriginalFacts(ctx context.Context, action string, t p.Trial, segments []p.AttributionSegment) (bool, error) {
+	return u.permitsAttributions(ctx, action, t.Assignment, originalAttributions(t, segments))
+}
+func originalAttributions(t p.Trial, segments []p.AttributionSegment) []a.PayrollAttribution {
 	var facts []a.PayrollAttribution
 	for _, part := range segments {
 		facts = append(facts, a.PayrollAttribution{Payer: part.Payer, Definition: part.Definition, Group: part.Group})
@@ -357,12 +375,12 @@ func (u *unit) permitsOriginalFacts(ctx context.Context, action string, t p.Tria
 	// but omit the group of a separately paid bonus.
 	for _, line := range t.Lines {
 		if line.Member == nil {
-			return false, nil
+			return nil
 		}
 		g := line.Member.Group
 		facts = append(facts, a.PayrollAttribution{Payer: g.Employer, Definition: g.Definition, Group: g.ID})
 	}
-	return u.permitsAttributions(ctx, action, t.Assignment, facts)
+	return facts
 }
 func (s *Store) requireOriginal(ctx context.Context, u *unit, t p.Trial, run bool) error {
 	ok, e := s.originalPermit(ctx, u, "read", t)

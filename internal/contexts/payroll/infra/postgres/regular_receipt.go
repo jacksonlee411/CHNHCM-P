@@ -144,8 +144,9 @@ func (s *Store) lockPayrollRequest(ctx context.Context, u *unit, key string, set
 
 func (s *Store) settlementReceipt(ctx context.Context, u *unit, out *p.RegularReceipt, regularOnly bool) error {
 	var v p.Settlement
-	err := u.tx.QueryRow(ctx, `SELECT payroll.settlement_response(instance_id,subject_id,request_id)
- FROM payroll.settlement_receipt WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3 AND slip_response IS NULL`, s.Instance, u.subject, out.Request).Scan(&v)
+	var scopeSize *int
+	err := u.tx.QueryRow(ctx, `SELECT payroll.settlement_response(instance_id,subject_id,request_id),bonus_scope_size
+ FROM payroll.settlement_receipt WHERE instance_id=$1 AND subject_id=$2 AND request_id=$3 AND slip_response IS NULL`, s.Instance, u.subject, out.Request).Scan(&v, &scopeSize)
 	if err != nil {
 		return err
 	}
@@ -170,6 +171,7 @@ func (s *Store) settlementReceipt(ctx context.Context, u *unit, out *p.RegularRe
 			return err
 		}
 	}
+	legacy := v.BonusOnly && scopeSize == nil && (out.Action == "prepare" || out.Action == "confirm") && !reversed
 	if reversed {
 		out.Action = "reverse"
 		if err = s.authorizeSettlement(ctx, u, v, false, false); err != nil {
@@ -178,8 +180,34 @@ func (s *Store) settlementReceipt(ctx context.Context, u *unit, out *p.RegularRe
 		if err = s.requireSettlementScope(ctx, u, "reverse", v); err != nil {
 			return err
 		}
-	} else if err = s.authorizeSettlementCommand(ctx, u, v, out.Action); err != nil {
+	} else if err = s.checkSettlementAction(ctx, u, v, out.Action, legacy); err != nil {
 		return err
+	}
+	if legacy {
+		if err = s.verifyLegacyBonusReceipt(ctx, u, v); err != nil {
+			return err
+		}
+	}
+	if scopeSize != nil {
+		if !v.BonusOnly {
+			return missing()
+		}
+		if err = s.checkWageReview(ctx, u, out.Action, v.ID, *scopeSize); err != nil {
+			return err
+		}
+	}
+	if v.BonusOnly {
+		out.Person, out.Period, out.Month = v.Person, v.Period, v.Month
+		// A receipt is for the entire person-period. Locate it via an
+		// authorized bonus assignment in the actual original, even if a
+		// different assignment was used to open the desk.
+		for _, trial := range v.Trials {
+			if len(bonusDays(trial)) > 0 {
+				out.Assignment = trial.Assignment
+				return nil
+			}
+		}
+		return missing()
 	}
 	if !regularOnly {
 		return nil

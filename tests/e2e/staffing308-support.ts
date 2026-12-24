@@ -115,6 +115,8 @@ export async function namedMenu308(page: Page, label: string, category: string, 
       await click308(page, page.getByRole('button', { name: '切换应用', exact: true }));
       await click308(page, page.getByRole('menuitem', { name: '设置', exact: true }));
       await expect(page).toHaveURL(url => url.pathname === settingsHomePath);
+      // The URL changes before the previous section unmounts and closes its menu.
+      await expect(page.getByRole('heading', { level: 1, name: '业务单元', exact: true })).toBeVisible();
     }
     await click308(page, page.getByRole('button', { name: category, exact: true }));
     await click308(page, page.getByRole('menuitem', { name: label, exact: true }));

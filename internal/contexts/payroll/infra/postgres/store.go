@@ -23,8 +23,18 @@ import (
 )
 
 type Store struct {
+	BonusEdition       int64
+	ExternalIssuers    func(context.Context, []string) (bool, error)
+	PaymentIssued      func(context.Context, string, string, string) (bool, error)
+	BonusAuthority     p.BonusAuthority
+	BonusTax           tax.SeparateService
+	BonusContributions contrib.SeparateService
+	PersonBonuses      func(context.Context, string, f.Period) ([]c.BonusGrant, error)
+	BonusPurpose       func(context.Context, a.Guard, string, org.PurposeCheck) ([]org.LegalAdoption, error)
+
 	PayrollPosts interface {
 		st.OriginalPayrollSources
+		st.BonusDaySources
 		st.StatutorySources
 	}
 	PayrollPurpose func(context.Context, a.Guard, string, org.PurposeCheck) ([]org.LegalAdoption, error)
@@ -59,7 +69,24 @@ type Store struct {
 	CandidateDirectory   func(context.Context, f.Credentials) (person.CandidateName, error)
 	People               func(context.Context, f.Credentials, []string, string) ([]person.Summary, string, error)
 }
+
+// Read-only statement evidence. A new head always selects a different
+// revision pair. Permissions and time-dependent decisions are never stored.
+type separateOriginals struct {
+	tax          f.PairedOriginal
+	contribution contrib.SeparateSource
+}
+
 type unit struct {
+	replay           *membershipReplay
+	exitLegacy       *tax.Assessment
+	deskOriginals    map[[2]string]separateOriginals
+	reviewHistory    map[string]p.Settlement
+	bonusCheck       *bonusCheck
+	bonusPeriodIDs   []string
+	bonusAssignments map[choiceGroupKey][]a.PayrollAttribution
+	verifyBonus      func(context.Context) error
+
 	choiceGroups               map[choiceGroupKey][]groupWindow
 	allowanceCatalogs          map[f.Period]*allowanceCatalog
 	restrictedAllowances       map[allowanceDecisionKey]bool
@@ -152,12 +179,14 @@ func (s *Store) withinReceipt(ctx context.Context, cred f.Credentials, action st
 func (s *Store) withSession(ctx context.Context, cred f.Credentials, action string, passive bool, fn func(context.Context, *unit) error) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+	parent := ctx
+	var replay *membershipReplay
+	run := func(tx pgx.Tx) error {
 		g, e := s.Guard(ctx, tx, cred)
 		if e != nil {
 			return e
 		}
-		ctx = dbtx.With(g.Bind(ctx), tx)
+		ctx := dbtx.With(g.Bind(ctx), tx)
 		ent, e := s.Enterprise.StaffingEnterprise(ctx, false)
 		if e != nil {
 			return e
@@ -178,6 +207,8 @@ func (s *Store) withSession(ctx context.Context, cred f.Credentials, action stri
 			}
 		}
 		switch action {
+		case "membership":
+			actions = []string{"assign"}
 		case "choices", "receipt":
 			actions = []string{"read"}
 		case "workspace":
@@ -222,17 +253,55 @@ func (s *Store) withSession(ctx context.Context, cred f.Credentials, action stri
 			return e
 		}
 		if e = fn(ctx, u); e != nil {
+			var fault *f.Fault
+			if errors.As(e, &fault) && fault.Status >= 400 && fault.Status < 500 {
+				if cause := g.ValidateUse(); cause != nil {
+					return cause
+				}
+			}
 			if cause := g.UseError(); cause != nil {
 				return cause
 			}
 			return e
 		}
-		// A passive permission check must not extend an idle session.
-		if passive {
-			return g.ValidateUse()
+		if u.replay != nil {
+			if action != "membership" || passive {
+				return forbidden()
+			}
+			replay = u.replay
+			return replay.protect(parent, s, u)
 		}
-		return g.RecordSessionActivity(ctx)
-	})
+		// The session row may itself be locked. Check the authority register
+		// after this wait and before committing any dependent business facts.
+		if passive {
+			e = g.ValidateUse()
+		} else {
+			e = g.RecordSessionActivity(ctx)
+		}
+		if e == nil && u.verifyBonus != nil {
+			e = u.verifyBonus(ctx)
+		}
+		return e
+	}
+	if action != "membership" || passive {
+		return pgx.BeginFunc(ctx, s.Pool, run)
+	}
+	// Retain the same physical connection for the independent post-commit
+	// observation. The overlapping read holds at most one other connection.
+	conn, err := s.Pool.Acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Release()
+	defer func() {
+		if replay != nil {
+			replay.close()
+		}
+	}()
+	if err = pgx.BeginFunc(ctx, conn, run); err != nil || replay == nil {
+		return err
+	}
+	return replay.observeAndDeliver(ctx, conn)
 }
 func (u *unit) permits(ctx context.Context, action, assignment, group string) (bool, error) {
 	d, err := u.guard.Decide(ctx, a.Intent{Action: "payroll." + action, Kind: "payroll-target", EnterpriseID: u.enterprise, PayrollAssignment: assignment, PayrollGroup: group})

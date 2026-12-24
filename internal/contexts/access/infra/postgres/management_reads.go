@@ -109,6 +109,7 @@ func (m *manager) grantRowsAt(subjects []string, kind, version string, asOf *tim
 		var applicableDay string
 		var now time.Time
 		e := row.Scan(&g.ID, &g.Subject, &g.Role, &g.Scope, &g.Fields, &g.Revision, &g.Source, &g.Purpose, &g.From, &g.Until, &op, &g.BoundTarget, &g.Denied, &g.PayScope, &g.Attribution, &g.HRService, &g.TargetLabel, &startsOnIssue, &now, &applicableDay)
+		m.protectOriginalPath(g.PayScope)
 		r, s, f := m.binding(g.Role, g.Scope, g.Fields)
 		switch {
 		case op == "revoke":
@@ -143,6 +144,7 @@ func (m *manager) mandates(subject string) ([]access.Mandate, error) {
 		var now time.Time
 		l := &v.Limit
 		e := r.Scan(&v.ID, &l.Owner, &l.Rights, &l.Role, &l.Scope, &l.Fields, &l.MaxProxyDays, &l.Until, &l.PayScope, &l.Attribution, &l.HRService, &v.Revoked, &v.IssuedAt, &now)
+		m.protectOriginalPath(l.PayScope)
 		v.State = m.mandateState(v, now)
 		return v, e
 	})

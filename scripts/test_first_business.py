@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 import unittest
 from unittest.mock import patch
 import uuid
@@ -142,3 +143,102 @@ class FirstBusinessTest(unittest.TestCase):
                                                          Version="T02-employee-1", From="2026-12-15")))
         subprocess.run.assert_called_once()
         self.assertNotRegex(str(caught.exception), "synthetic|test-admin|unknown field|postgres://")
+
+class EmptyPayrollTest(unittest.TestCase):
+    def setUp(self):
+        outer = tempfile.TemporaryDirectory()
+        self.addCleanup(outer.cleanup)
+        self.root = Path(outer.name)
+        name = "test-empty-payroll"
+        for obj, fields in (
+            (runtime, dict(PROFILE=name, PROFILE_INFO=self.root / "profile.json", PORTS=self.root / "ports.json",
+                           CONFIG=self.root / "runtime.json", PROCESSES=self.root / "processes.json")),
+            (bu, dict(CONFIG=self.root / "runtime.json", BIN=self.root / "bin")),
+        ):
+            for key, value in fields.items():
+                p = patch.object(obj, key, value)
+                p.start()
+                self.addCleanup(p.stop)
+        for item in (patch.dict(os.environ, {"CHNHCM_LOCAL_PROFILE": name}, clear=True),
+                     patch.object(runtime, "docker_read", return_value=""),
+                     patch.object(runtime, "preflight"), patch.object(runtime, "verify_api"),
+                     patch.object(runtime, "lifecycle_lock"), patch.object(bu, "run"),
+                     patch.object(bu, "stop_processes"), patch.object(bu, "compose"),
+                     patch.object(bu, "start_existing_database", return_value=False),
+                     patch.object(bu, "wait_ready"), patch.object(bu, "start")):
+            item.start()
+            self.addCleanup(item.stop)
+        self.info = runtime.register_profile(temporary=True)
+        runtime.write_private(runtime.PORTS, dict(web=41204, api=41205, database=41206))
+
+    def up(self, *args):
+        with patch("sys.argv", ["local-bu.py", "up", "--no-web", *args]), patch("sys.stdout", io.StringIO()) as log:
+            bu.main()
+            return log.getvalue()
+
+    def denied(self, *args):
+        bu.stop_processes.reset_mock()
+        bu.run.reset_mock()
+        prior = runtime.read_private(runtime.PROFILE_INFO, {})
+        with self.assertRaises(RuntimeError):
+            self.up(*args)
+        bu.stop_processes.assert_not_called()
+        bu.run.assert_not_called()
+        self.assertEqual(prior, runtime.read_private(runtime.PROFILE_INFO, {}))
+
+    def test_origin_and_restarts(self):
+        for args in (("--temporary", "--empty-payroll"), (), ("--empty-payroll",)):
+            bu.run.reset_mock()
+            self.assertIn("空库验收模式已跳过国家及行政区划目录自动导入", self.up(*args))
+            init = [c.args[2] for c in bu.run.call_args_list if c.args[0][-1] == "initialize"]
+            self.assertEqual(len(init), 2)
+            self.assertEqual([v["ReadOnly"] for v in init], [False, True])
+            for v in init:
+                self.assertIs(v["DevelopmentFixture"], False)
+                self.assertFalse(any("Fixture" in k and k != "DevelopmentFixture" for k in v))
+            self.assertEqual(init[0]["FirstHireRule"], dict(Version="T02-employee-1", From="2024-01-01"))
+            self.assertNotIn("FirstHireRule", init[1])
+            # Automatic import must not even be attempted, regardless of current permissions.
+            self.assertFalse(any(set(c.args[0]) & {"country-catalog", "geoarea-catalog"} for c in bu.run.call_args_list))
+        self.denied("--first-hire")
+        self.denied("--sensitive-profile")
+        runtime.write_private(runtime.PROFILE_INFO, self.info)
+        self.denied()
+        runtime.write_private(runtime.PROFILE_INFO, dict(self.info, empty_payroll=True, temporary=False))
+        self.denied()
+
+    def test_prior_state_and_identity(self):
+        flags = ("--temporary", "--empty-payroll")
+        self.denied("--empty-payroll")
+        self.denied(*flags, "--first-hire")
+        self.denied(*flags, "--sensitive-profile")
+        with patch.dict(os.environ, {}, clear=True):
+            self.denied(*flags)
+        with patch.object(runtime, "database_container", return_value={"running": False}):
+            self.denied(*flags)
+        with patch.object(runtime, "docker_read", side_effect=["", "orphan_database"]):
+            self.denied(*flags)
+        for info in ({}, dict(self.info, temporary=False), dict(self.info, worktree="elsewhere"),
+                     dict(self.info, project="wrong"), dict(self.info, empty_payroll=True)):
+            runtime.write_private(runtime.PROFILE_INFO, info)
+            self.denied(*flags)
+        # A crash between registration and private configuration is not a new profile.
+        self.denied()
+        runtime.write_private(runtime.PROFILE_INFO, self.info)
+        with patch.object(runtime, "PROFILE", "default"), patch.dict(os.environ, {"CHNHCM_LOCAL_PROFILE": "default"}):
+            runtime.write_private(runtime.PROFILE_INFO, dict(self.info, profile="default"))
+            self.denied(*flags)
+        runtime.write_private(runtime.PROFILE_INFO, self.info)
+        runtime.write_private(bu.CONFIG, {})
+        self.denied(*flags)
+        bu.CONFIG.unlink()
+        runtime.PORTS.unlink()
+        self.denied(*flags)
+        runtime.write_private(runtime.PORTS, runtime.DEFAULT_PORTS)
+        self.denied(*flags)
+
+    def test_ordinary_temporary_cannot_change_mode(self):
+        self.up("--temporary")
+        self.assertNotIn("empty_payroll", runtime.registered_profile())
+        self.assertTrue(any("country-catalog" in c.args[0] for c in bu.run.call_args_list))
+        self.denied("--temporary", "--empty-payroll")

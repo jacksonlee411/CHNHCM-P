@@ -14,6 +14,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { useDraftExit } from '../../shared/dated/useDraftExit';
 import { OriginalExclusions, useCalendarExclusions } from './CalendarExclusions';
 import { CalendarReceipts } from './CalendarReceipts';
+import { MembershipVisit, membershipNames, validMembershipID, type MembershipFlow } from './MembershipReceipts';
 import { interruptedRead, usePayrollRequests } from './usePayrollRequests';
 import { usePageTitle } from '../../shared/navigation';
 import { message, useRead } from '../../shared/useRead';
@@ -52,6 +53,19 @@ function membershipShares(member?: Membership): MembershipInput['shares'] {
   })) || [{ groupId: '', percent: '100', eligibility: 'INHERIT' }];
 }
 
+// Compare the form's effective values with the supplied same-day row.
+// A blank basis in this form carries its displayed original. Changes to
+// another date or to eligibility are independent submissions.
+function matchesMember(input: MembershipInput, member?: Membership) {
+  if (!member || input.from !== member.from || (input.basis && input.basis !== member.basis)) return false;
+  const rows = membershipShares(member);
+  if (new Set(input.shares.map(s => s.groupId)).size !== input.shares.length ||
+      new Set(rows.map(s => s.groupId)).size !== rows.length) return false;
+  return input.shares.length === rows.length && rows.every(old => input.shares.some(next =>
+    next.groupId === old.groupId && Number(next.percent) === Number(old.percent) &&
+    (next.eligibility || 'INHERIT') === old.eligibility));
+}
+
 function firstPer<T>(rows: T[], key: (v: T) => string | undefined) {
   const seen = new Set<string | undefined>();
   return rows.filter((row) => {
@@ -63,6 +77,18 @@ function firstPer<T>(rows: T[], key: (v: T) => string | undefined) {
 }
 
 export function GroupSetup({ session }: { session: Models['Principal'] }) {
+  const location = useLocation();
+  const assignment = new URLSearchParams(location.search).get('assignment');
+  if (location.pathname === setupItems[2].path && assignment) {
+    return <MembershipVisit session={session} assignment={assignment}
+      key={JSON.stringify([session.instanceId, session.subjectId, location.key, assignment])}>
+      {flow => <SetupEditor session={session} flow={flow} />}
+    </MembershipVisit>;
+  }
+  return <SetupEditor session={session} />;
+}
+
+function SetupEditor({ session, flow }: { session: Models['Principal']; flow?: MembershipFlow }) {
   const location = useLocation(),
     navigate = useNavigate(),
     [params, setParams] = useSearchParams();
@@ -112,6 +138,30 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
       alive.current = false;
     };
   }, []);
+  // A late membership result belongs to the original visit. Retain its
+  // number only and let the operator check current rights explicitly.
+  const sending = useRef(false);
+  useLayoutEffect(() => {
+    const expired = () => {
+      if (!flow || !sending.current) return;
+      writeGeneration.current++;
+      sending.current = false;
+      flow.review();
+    };
+    const hidden = () => { if (document.visibilityState !== 'visible') expired(); };
+    const restored = (event: PageTransitionEvent) => { if (event.persisted) expired(); };
+    window.addEventListener('pageshow', restored);
+    window.addEventListener('blur', expired);
+    window.addEventListener('pagehide', expired);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      writeGeneration.current++;
+      window.removeEventListener('pageshow', restored);
+      window.removeEventListener('blur', expired);
+      window.removeEventListener('pagehide', expired);
+      document.removeEventListener('visibilitychange', hidden);
+    };
+  }, [assignment, location.key]);
   const reset = () => {
     validationTarget.current = undefined;
     setDraft(undefined);
@@ -215,7 +265,10 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
   const calendarSource = calendarDraft && calendarHeads.find(c =>
     c.groupId === calendarDraft.groupId && c.month === calendarDraft.month);
   const staleCalendar = !!(calendarDraft && data && calendarSource?.revision !== calendarDraft.expectedVersion);
-  const blocked = !!uncertain || staleCalendar || exclusions.blocked;
+  const unchangedMember = draft?.kind === 'member' && (
+    matchesMember(draft.input, data?.memberships.find(m => m.from === draft.input.from)) ||
+    !!flow?.requests.pending.length && draftValues(draft) === draftValues(baseline.current));
+  const blocked = !!uncertain || staleCalendar || exclusions.blocked || unchangedMember;
   const reloadCalendar = () => exit.request(() => {
     reset();
     setSelected(calendarSource?.id ?? '');
@@ -295,6 +348,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
           kind: 'member',
           input: {
             expectedVersion: data.memberships[0]?.revision,
+            correct: type === 'edit' || undefined,
             from,
             basis: type === 'edit' && member ? member.basis : '',
             shares: membershipShares(membershipSource.current),
@@ -322,13 +376,30 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
     edit({ kind: 'member', input });
   };
   const save = async (v: Draft, key: string) => {
-    if (busy) return;
+    if (busy || sending.current) return;
+    let guard: ReturnType<typeof sessionGuard>;
+    try {
+      guard = sessionGuard();
+    } catch {
+      setError('未提交。请检查浏览器存储。');
+      return;
+    }
+    const same = () => {
+      try { return guard(); } catch { return false; }
+    };
+    if (v.kind === 'member') {
+      if (unchangedMember) return;
+      if (!flow || !flow.requests.saveLocator(key)) {
+        setError('未提交。无法保存归组申请号，请检查浏览器存储。');
+        return;
+      }
+      sending.current = true;
+    }
     if (v.kind === 'calendar' && !receipts.saveLocator(key, v.input.delete ? v.input.expectedVersion : undefined)) {
       setError('未提交。请先查回待确认的请求，或检查浏览器存储。');
       return;
     }
     const params = { header: { 'X-CSRF-Token': session.csrf, 'Idempotency-Key': key } };
-    const same = sessionGuard();
     submitted.current = false;
     const attempt = ++writeGeneration.current;
     const retry = uncertain?.key === key || receipts.pending.includes(key);
@@ -361,7 +432,18 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
             body: v.input,
           }),
         );
-        from = r.from;
+        if (!alive.current || attempt !== writeGeneration.current || !flow) return;
+        if (!same() || !data || r.assignmentId !== assignment || !validMembershipID(r.revision) ||
+            data.memberships.some(row => row.revision === r.revision) || !matchesMember(v.input, r)) {
+          flow.review();
+          return;
+        }
+        flow.requests.clearLocator(key);
+        submitted.current = true;
+        reset();
+        if (location.state?.payrollReturn) navigate(-1);
+        else flow.review({ request: key, member: r, names: membershipNames(data, r) });
+        return;
       }
       if (!alive.current || !same()) return;
       submitted.current = true;
@@ -372,7 +454,11 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
       setup.invalidate();
       if (location.state?.payrollReturn) navigate(-1);
     } catch (e) {
-      if (!alive.current || !same() || attempt !== writeGeneration.current) return;
+      if (!alive.current || attempt !== writeGeneration.current) return;
+      if (!same()) {
+        if (v.kind === 'member') flow?.review();
+        return;
+      }
       if (v.kind === 'calendar') {
         if (!(e instanceof ApiError) || e.status < 400 || e.status >= 500 || e.status === 408) {
           setUncertain({ key, input: v.input });
@@ -389,6 +475,14 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
         exclusions.read.invalidate();
         return;
       }
+      if (v.kind === 'member' && flow) {
+        if (!(e instanceof ApiError) || ![400, 401, 403, 404, 409, 422].includes(e.status)) {
+          flow.review();
+          return;
+        }
+        flow.requests.clearLocator(key);
+        requestKey.current = crypto.randomUUID();
+      }
       setError(message(e));
       if (e instanceof ApiError) {
         if (e.status === 403 || e.status === 404) {
@@ -398,6 +492,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
         if (e.field) requestAnimationFrame(() => document.getElementById(e.field!)?.focus());
       }
     } finally {
+      sending.current = false;
       if (alive.current && same()) setBusy(false);
     }
   };
@@ -486,6 +581,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
         </Alert>}
         {data && error && <Alert ref={saveError} tabIndex={-1} severity="error">{error}</Alert>}
         {data && notice && <Typography role="status">{notice}</Typography>}
+        {flow && !draft && <Button onClick={() => flow.review()}>按申请号查回归组</Button>}
         {index === 1 && data && (!draft || !!uncertain) && <>
           <CalendarReceipts requests={receipts} busy={busy} active={uncertain?.key}
             missed={key => {
@@ -571,6 +667,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                   </fieldset>
                 )}
                 {draft.kind === 'member' && (
+                  <fieldset disabled={busy} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
                   <MembershipFields
                     choices={data.eligibilityChoices}
                     prior={memberAt(draft.input.from)}
@@ -578,6 +675,7 @@ export function GroupSetup({ session }: { session: Models['Principal'] }) {
                     groups={groups}
                     update={updateMembership}
                   />
+                  </fieldset>
                 )}
               </form>
             ) : (

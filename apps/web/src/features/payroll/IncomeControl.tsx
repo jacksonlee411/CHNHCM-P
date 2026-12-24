@@ -6,7 +6,7 @@ import { useContext, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Button } from '@mui/material';
 import { ObjectDetailField, ObjectDetailSection, UnsavedChangesDialog } from '@chnhcm/ui';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
-import { useRead } from '../../shared/useRead';
+import { useReceiptOriginal, usePayrollRead } from './regularReads';
 import { useDraftExit } from '../../shared/dated/useDraftExit';
 import { useRegularCommand } from './useRegularCommand';
 import { yuan } from './settlementAmount';
@@ -19,9 +19,11 @@ export function IncomeControl({ session, id, paused }: Props) {
   const evidence = useContext(EvidenceContext);
   const restore = useEvidenceFocus();
   const [recognition, select] = useState<RecognitionTarget | undefined>(evidence?.point?.recognition);
-  const view = useRead(paused ? undefined : JSON.stringify([id, recognition]), async () => {
+  const automatic = useRef<RecognitionTarget | undefined>(undefined);
+  const visit = JSON.stringify([id, recognition]);
+  const view = usePayrollRead(paused ? undefined : visit, async passive => {
     const data = recognition
-      ? unwrap(await api.GET('/api/v1/tax/recognitions/{id}', { params: { path: { id: recognition.id } } }))
+      ? unwrap(await api.GET('/api/v1/tax/recognitions/{id}', { params: { path: { id: recognition.id }, query: { passive: passive || undefined } } }))
       : unwrap(await api.GET('/api/v1/tax/commitments/{id}', { params: { path: { id } } }));
     if (data.commitmentId !== id || !data.memberId || !data.revision ||
         (recognition && !matchesRecognition(data, recognition)) ||
@@ -29,7 +31,7 @@ export function IncomeControl({ session, id, paused }: Props) {
       throw Error('未能核对所得成员与原确认记录，请重新选择。');
     }
     return data;
-  }, 'fresh');
+  }, visit, !!recognition && automatic.current === recognition);
   const data = view.data;
   const problem = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -56,7 +58,7 @@ export function IncomeControl({ session, id, paused }: Props) {
   }, [data, recognition, view.error]);
   function reread() {
     change(recognition);
-    view.invalidate();
+    view.reread();
   }
   const returnControl = <Button ref={back} onClick={() => change()}>返回控制记录</Button>;
   const [bound, bind] = useState<Pick<Control, 'memberId' | 'revision' | 'commitmentId' | 'resultId'>>();
@@ -103,7 +105,11 @@ export function IncomeControl({ session, id, paused }: Props) {
       </ObjectDetailSection>)}
     </ObjectDetailSection>}
     {!recognition && source && <Recognition key={source.memberId + source.revision} data={source} current={data} session={session} invalidate={view.invalidate}
-      saved={(target, intent) => intent ? change(target, intent) : select(target)} />}
+      saved={(target, intent) => {
+        automatic.current = target;
+        if (intent) change(target, intent);
+        else select(target);
+      }} />}
   </>;
 }
 
@@ -150,7 +156,7 @@ function Recognition({ data, current, session, invalidate, saved }: {
     {permitted && !pending && <Button variant="contained" onClick={() => void run(() => command.submit(body))}>确认所得</Button>}
     {command.pending.map(ref => <Alert key={ref.submissionId} severity="warning"
       action={<Button disabled={command.busy} onClick={() => void run(() => command.check(ref))}>查看保存结果</Button>}>
-      原请求 {ref.submissionId} 的确认结果待查。
+      所得确认结果待查。
     </Alert>)}
     {command.recovered && <RecoveredRecognition receipt={command.recovered} />}
     {permitted && command.retry && <Button disabled={command.busy} onClick={() => void run(command.resend)}>按原请求重送</Button>}
@@ -160,14 +166,14 @@ function Recognition({ data, current, session, invalidate, saved }: {
 
 function RecoveredRecognition({ receipt }: { receipt: Models['CommandReceipt'] }) {
   const { id, revision } = receipt.original;
-  const view = useRead(JSON.stringify(receipt), async () => {
-    const row = unwrap(await api.GET('/api/v1/tax/recognitions/{id}', { params: { path: { id } } }));
+  const view = useReceiptOriginal('tax', receipt, undefined, async () => {
+    const row = unwrap(await api.GET('/api/v1/tax/recognitions/{id}', { params: { path: { id }, query: { passive: true } } }));
     if (!matchesRecognition(row, { id, revision, resultId: receipt.resultId }))
       throw Error('无法核对原所得确认。');
     return row;
-  }, 'fresh');
+  });
   if (view.error) return <Alert severity="warning" action={<Button onClick={view.invalidate}>重读原件</Button>}>
-    已收到回执，当前无法核对所得确认。
+    当前无法核对原请求和所得确认。
   </Alert>;
   return view.data && <ObjectDetailSection title="原请求对应的所得确认">
     <ObjectDetailField label="所得确认号">{view.data.recognitionId}</ObjectDetailField>

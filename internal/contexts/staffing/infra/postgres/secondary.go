@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	app "chnhcm.local/chnhcm/internal/contexts/staffing/application"
 	h "chnhcm.local/chnhcm/internal/contexts/staffing/application/hireprep"
@@ -22,7 +23,7 @@ func secondaryPermission(parallel bool) string {
 // The person lock also protects primary appointment, withdrawal and all positive
 // numbers ever issued to this person, including inactive or inaccessible records.
 func (st *Store) AddSecondary(ctx context.Context, c f.Credentials, id, key string, in h.Secondary) (h.Receipt, error) {
-	return st.employmentCommand(ctx, c, key, []any{"AddSecondary", id, in}, func(u *unit) (employmentResult, error) {
+	return st.employmentCommand(ctx, c, key, secondaryRequest{id, in}, func(u *unit) (employmentResult, error) {
 		if err := in.Validate(); err != nil {
 			return employmentResult{}, err
 		}
@@ -41,8 +42,8 @@ func (st *Store) AddSecondary(ctx context.Context, c f.Credentials, id, key stri
 		if e != nil {
 			return employmentResult{}, e
 		}
-		permit := secondaryPermission(in.Parallel)
-		if e = u.requireEmployment(ctx, permit, a.Person, a.Employer, a.Department); e != nil {
+		permit, policy, e := u.secondaryAccess(ctx, a, term, in.Parallel, in.Position)
+		if e != nil {
 			return employmentResult{}, e
 		}
 		if a.Cancelled || !a.Includes(in.From) || a.SourceVersion != in.Expected {
@@ -61,18 +62,22 @@ func (st *Store) AddSecondary(ctx context.Context, c f.Credentials, id, key stri
 				return employmentResult{}, f.Fail(403, "SECONDARY_DENIED", "所选岗位不在兼岗授权范围内")
 			}
 		} else {
-			if e = u.requireEmployment(ctx, permit, a.Person, employer, in.Department); e != nil {
+			if e = u.requireSecondaryTarget(ctx, permit, a.Person, employer, in.Department); e != nil {
 				return employmentResult{}, e
 			}
-			if e = u.requireEmployment(ctx, "read", a.Person, employer, in.Department); e != nil {
-				return employmentResult{}, e
-			}
-
 		}
-
-		match, e := u.originalSecondary(ctx, a, in, employer, kind, term)
-		if e != nil || match.reused {
-			return match, e
+		dedicated := permit == access.AdditionalJob
+		if dedicated {
+			if in.Grade == "" {
+				return employmentResult{}, gradeUnavailable()
+			}
+		} else if match, err := u.originalSecondary(ctx, a, in, employer, kind, term, permit); err != nil || match.reused {
+			if err == nil {
+				if e := u.checkSecondaryPolicy(ctx, policy); e != nil {
+					return employmentResult{}, e
+				}
+			}
+			return match, err
 		}
 
 		var covered bool
@@ -122,36 +127,32 @@ func (st *Store) AddSecondary(ctx context.Context, c f.Credentials, id, key stri
 		if e != nil {
 			return employmentResult{}, e
 		}
-		segments, e := st.CheckAssignment(sourceCtx, c, staff.AssignmentCheck{Period: term, Enterprise: ent.ID, Category: "Employee", Purpose: "secondary", Department: in.Department, Job: in.Job, Position: in.Position})
+		segments, e := st.CheckAssignment(sourceCtx, c, staff.AssignmentCheck{Expected: policy, Period: term, Enterprise: ent.ID, Category: "Employee", Purpose: "secondary", Department: in.Department, Job: in.Job, Position: in.Position})
 		if e != nil {
 			return employmentResult{}, e
 		}
 		if len(segments) == 0 {
 			return employmentResult{}, f.Fail(409, "SECONDARY_PERIOD", "所选期间缺少可用任职安排")
 		}
-		var adoptedGrade *h.GradeRef
-		for i, seg := range segments {
-			dept, job := in.Department, in.Job
+		for _, seg := range segments {
+			dept := in.Department
 			if seg.DepartmentID != "" {
-				dept, job = seg.DepartmentID, seg.JobID
+				dept = seg.DepartmentID
 			}
-			if e = u.requireEmployment(ctx, permit, a.Person, employer, dept); e != nil {
+			if e = u.requireSecondaryTarget(ctx, permit, a.Person, employer, dept); e != nil {
 				return employmentResult{}, e
 			}
-			if e = u.requireEmployment(ctx, "read", a.Person, employer, dept); e != nil {
-				return employmentResult{}, e
-			}
-			if e = u.checkPlacementGrade(ctx, seg, in.Grade); e != nil {
-				return employmentResult{}, e
-			}
-			if in.Grade != "" {
-				grade, e := u.gradeForJob(ctx, job, in.Grade, seg.Period)
-				if e != nil {
-					return employmentResult{}, e
-				}
-				if i == 0 {
-					adoptedGrade = grade
-				}
+		}
+		placements, e := u.secondaryPlacements(ctx, segments, in, dedicated)
+		if e != nil {
+			return employmentResult{}, e
+		}
+		adoptedGrade := placements[0].grade
+		if dedicated {
+			match, e := u.originalSecondary(ctx, a, in, employer, kind, term, permit)
+			if e != nil || match.reused {
+				match.additional = true
+				return match, e
 			}
 		}
 		if segments[0].DepartmentID != "" {
@@ -172,7 +173,7 @@ func (st *Store) AddSecondary(ctx context.Context, c f.Credentials, id, key stri
 		item := employmentEntry{id: f.NewID(), revision: f.NewID(), kind: kind, employment: employment, assignment: f.NewID(), date: term.From, notice: strings.TrimSpace(in.Notice),
 			adoption: map[string]any{"secondary": h.SecondaryEvidence{Grade: adoptedGrade, RelationshipPrimary: in.Parallel, Legal: legal, Segments: segments}}}
 		input := h.Hire{Person: a.Person, Department: in.Department, Job: in.Job, BU: in.BU, Location: in.Location}
-		if e = u.openAssignment(ctx, item, input, number, term, uniformHirePlacements(segments, adoptedGrade), adoptedLocation); e != nil {
+		if e = u.openAssignment(ctx, item, input, number, term, placements, adoptedLocation); e != nil {
 			return employmentResult{}, e
 		}
 		if in.Parallel {
@@ -185,13 +186,13 @@ func (st *Store) AddSecondary(ctx context.Context, c f.Credentials, id, key stri
 				return employmentResult{}, f.Fail(409, "SECONDARY_PRIMARY", "没有适用的关系主任职用途")
 			}
 		}
-		return employmentResult{action: item.id, revision: item.revision}, nil
+		return employmentResult{action: item.id, revision: item.revision, additional: dedicated}, nil
 	})
 }
 
 // Compare the original appointment and its immutable adoption while holding the
 // person's numbering lock. A later transfer or end preserves this identity.
-func (u *unit) originalSecondary(ctx context.Context, anchor h.Action, in h.Secondary, employer, kind string, term f.Period) (employmentResult, error) {
+func (u *unit) originalSecondary(ctx context.Context, anchor h.Action, in h.Secondary, employer, kind string, term f.Period, permit string) (employmentResult, error) {
 	rows, err := u.tx.Query(ctx, `SELECT act.id,act.revision,t.department_id,t.job_id,NOT EXISTS (
 	    SELECT FROM jsonb_array_elements(r.published_secondary->'segments') seg WHERE coalesce(seg->>'position','')='')
 	FROM staffing.assignment t
@@ -244,35 +245,23 @@ func (u *unit) originalSecondary(ctx context.Context, anchor h.Action, in h.Seco
 		if e != nil {
 			return employmentResult{}, e
 		}
-		disclosure, e := u.actionDisclosure(ctx, a, false)
-		if e != nil {
+		if permit != access.AdditionalJob {
+			disclosure, err := u.actionDisclosure(ctx, a, false)
+			if err != nil {
+				return employmentResult{}, err
+			}
+			if !disclosure.to {
+				return employmentResult{}, f.Fail(409, "SECONDARY_EXISTING", "请由获权经办人核对既有兼任安排")
+			}
+		}
+		if e = u.checkSecondaryAdoption(ctx, anchor, a, matches[0].revision, in, term, permit); e != nil {
 			return employmentResult{}, e
 		}
-		if disclosure.to {
-			rows, e := u.tx.Query(ctx, `SELECT DISTINCT coalesce(nullif(seg->>'departmentId',''),t.department_id::text)
-			  FROM staffing.employment_revision_details r JOIN staffing.assignment t ON (t.instance_id,t.id)=(r.instance_id,r.assignment_id)
-			  CROSS JOIN LATERAL jsonb_array_elements(r.published_secondary->'segments') seg
-			  WHERE r.instance_id=$1 AND r.action_id=$2 AND r.revision=$3`, u.store.Instance, a.ID, matches[0].revision)
-			if e != nil {
-				return employmentResult{}, e
-			}
-			departments, e := pgx.CollectRows(rows, pgx.RowTo[string])
-			if e != nil {
-				return employmentResult{}, e
-			}
-			for _, dept := range departments {
-				for _, perm := range []string{"read", secondaryPermission(in.Parallel)} {
-					if e = u.requireEmployment(ctx, perm, a.Person, a.Employer, dept); e != nil {
-						return employmentResult{}, e
-					}
-				}
-			}
-			match := matches[0]
-			if match.allByPosition && positionTargetsConflict(in.Department, in.Job, match.department, match.job) {
-				return employmentResult{}, f.Fail(409, "POSITION_TARGET_CHANGED", "岗位归属与拟任安排不符")
-			}
-			return match.employmentResult, nil
+		match := matches[0]
+		if match.allByPosition && positionTargetsConflict(in.Department, in.Job, match.department, match.job) {
+			return employmentResult{}, f.Fail(409, "POSITION_TARGET_CHANGED", "岗位归属与拟任安排不符")
 		}
+		return match.employmentResult, nil
 	}
 	return employmentResult{}, f.Fail(409, "SECONDARY_EXISTING", "请由获权经办人核对既有兼任安排")
 }
@@ -286,8 +275,8 @@ func (st *Store) SecondaryOptions(ctx context.Context, c f.Credentials, id strin
 	if field == "" || field == "gradeId" && !f.ValidID(in.Job) || (field == "employer" && !in.Parallel) || in.Page < 1 || in.Page > 1000000 || utf8.RuneCountInString(in.Search) > 400 || in.Department != "" && !f.ValidID(in.Department) || in.Employer != "" && !f.ValidID(in.Employer) {
 		return nil, f.Fail(400, "SECONDARY_INPUT", "请核对候选查询")
 	}
-	out = []org.EligibleEntity{}
 	err = st.within(ctx, c, false, true, func(u *unit) error {
+		out = []org.EligibleEntity{}
 		a, e := u.assignmentAt(ctx, id, term.From, "")
 		if e != nil {
 			return e
@@ -295,8 +284,8 @@ func (st *Store) SecondaryOptions(ctx context.Context, c f.Credentials, id strin
 		if a.Cancelled || !a.Includes(term.From) {
 			return f.Fail(409, "SECONDARY_PERIOD", "所属任职在开始日无效")
 		}
-		permission := secondaryPermission(in.Parallel)
-		if e = u.requireEmployment(ctx, permission, a.Person, a.Employer, a.Department); e != nil {
+		permission, _, e := u.secondaryAccess(ctx, a, term, in.Parallel, in.Position)
+		if e != nil {
 			return e
 		}
 		if field == "employer" {
@@ -306,12 +295,23 @@ func (st *Store) SecondaryOptions(ctx context.Context, c f.Credentials, id strin
 		if in.Parallel {
 			employer = in.Employer
 		}
-		allowed, e := u.employmentAllowed(ctx, permission, a.Person, employer, in.Department, true)
-		if e != nil {
-			return e
-		}
-		if !allowed {
-			return f.Fail(403, "SECONDARY_DENIED", "当前安排不在授权范围内")
+		if permission == access.AdditionalJob {
+			if in.Employer != "" || field == "positionId" {
+				return secondaryDenied()
+			}
+			if field != "departmentId" {
+				if e = u.requireSecondaryTarget(ctx, permission, a.Person, employer, in.Department); e != nil {
+					return e
+				}
+			}
+		} else {
+			allowed, e := u.employmentAllowed(ctx, permission, a.Person, employer, in.Department, true)
+			if e != nil {
+				return e
+			}
+			if !allowed {
+				return f.Fail(403, "SECONDARY_DENIED", "当前安排不在授权范围内")
+			}
 		}
 		query := h.TargetSearch{Person: a.Person, Department: in.Department, Job: in.Job, Employer: employer, Page: in.Page, Search: in.Search}
 		if field == "positionId" {
@@ -319,7 +319,10 @@ func (st *Store) SecondaryOptions(ctx context.Context, c f.Credentials, id strin
 		}
 		return u.arrangementTargets(ctx, term, query, field, permission, &out)
 	})
-	return
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (st *Store) SecondaryArrangement(ctx context.Context, c f.Credentials, id string, in h.SecondaryArrangementQuery) (out h.ArrangementMode, err error) {
@@ -335,15 +338,70 @@ func (st *Store) SecondaryArrangement(ctx context.Context, c f.Credentials, id s
 		if a.Cancelled || !a.Includes(term.From) {
 			return f.Fail(409, "SECONDARY_PERIOD", "所属任职在开始日无效")
 		}
-		permission := secondaryPermission(in.Parallel)
-		if e = u.requireEmployment(ctx, permission, a.Person, a.Employer, a.Department); e != nil {
+		permission, _, e := u.secondaryAccess(ctx, a, term, in.Parallel, in.Position)
+		if e != nil {
 			return e
 		}
 		employer := a.Employer
 		if in.Parallel {
 			employer = in.Employer
 		}
+		if permission == access.AdditionalJob {
+			if in.Employer != "" {
+				return secondaryDenied()
+			}
+			out.JobRequired, out.GradeRequired = true, true
+			return nil
+		}
 		return u.arrangementMode(ctx, term, a.Person, employer, in.Position, permission, "secondary", nil, &out)
 	})
-	return
+	if err != nil {
+		return h.ArrangementMode{}, err
+	}
+	return out, nil
+}
+
+// Job and policy changes already split the arrangement. Intersect those
+// intervals with the grade's own revisions before publishing the assignment.
+func (u *unit) secondaryPlacements(ctx context.Context, segments []staff.AssignmentSegment, in h.Secondary, dedicated bool) ([]hirePlacement, error) {
+	for _, seg := range segments {
+		if err := u.checkPlacementGrade(ctx, seg, in.Grade); err != nil {
+			return nil, err
+		}
+	}
+	if in.Grade == "" {
+		return uniformHirePlacements(segments, nil), nil
+	}
+	if !dedicated {
+		var original *h.GradeRef
+		for i, seg := range segments {
+			job := in.Job
+			if seg.DepartmentID != "" {
+				job = seg.JobID
+			}
+			g, err := u.gradeForJob(ctx, job, in.Grade, seg.Period)
+			if err != nil {
+				return nil, err
+			}
+			if i == 0 {
+				original = g
+			}
+		}
+		return uniformHirePlacements(segments, original), nil
+	}
+	plan := hirePlan{job: in.Job}
+	plan.Adoption = &h.Adoption{Segments: segments}
+	rules, err := u.offerGradeRules(ctx, plan, true)
+	if err != nil {
+		return nil, err
+	}
+	grades, err := u.PositionSources(ctx, "gradeId", []string{in.Grade}, true)
+	if err != nil {
+		return nil, err
+	}
+	if len(grades) != 1 {
+		return nil, gradeUnavailable()
+	}
+	placements, _, err := u.offerGradePlacements(ctx, rules, grades[0])
+	return placements, err
 }

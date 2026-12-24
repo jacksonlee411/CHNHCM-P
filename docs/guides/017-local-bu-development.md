@@ -76,6 +76,8 @@ CHNHCM_LOCAL_PROFILE=m01-profile-current-d python3 /home/jason/projects/CHNHCM-P
 
 ### 2.2 X1 Carbon 薪酬库复启与查档
 
+第三批更新由 D 在原独立树办理，C 固定树的旧档继续留存。先查 [#197 交接记录](https://github.com/jacksonlee411/CHNHCM-P/issues/197)。下表及第一段命令记载第二批交接时的状态。原库升级后，需按交接记录中同一 profile 的新构建和清单摘要复启，不能将第二批构建接到已升级的库。旧书签仍按第二段办理。
+
 第 2 批联验只将新库 Web 从 47221 改到 4380。两库均停机留卷，各树的默认选择未改。C 按[原址交接记录](../verification/321-batch2-4380-handoff.md)保管两套原卷、匹配构建和备份，在用户验收结束或下次更新时复查。
 
 | 用途与 profile | Web / API / DB | 构建 / 迁移 | 原数据库容器 ID 前缀 |

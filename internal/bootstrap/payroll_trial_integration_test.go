@@ -115,12 +115,13 @@ func (x *payrollCase) recover() planBody {
 func (x *payrollCase) run(period, key string) planBody {
 	return x.b.call("POST", x.term+"/trials", planBody{"periodId": period}, key, 200)
 }
-func (x *payrollCase) restart() {
+func (x *payrollCase) restart() { x.restartTracing(nil) }
+func (x *payrollCase) restartTracing(tracer pgx.QueryTracer) {
 	f := x.f
 	dsn := f.runtime.Pool.Config().ConnConfig.ConnString()
 	f.server.Close()
 	f.runtime.Close()
-	r, e := bootstrap.Open(f.ctx, dsn, f.instance)
+	r, e := bootstrap.OpenForDiagnostics(f.ctx, dsn, f.instance, tracer)
 	must(x.t, e)
 	x.t.Cleanup(r.Close)
 	server := httptest.NewUnstartedServer(nil)

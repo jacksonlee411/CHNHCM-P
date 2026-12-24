@@ -30,6 +30,7 @@ import (
 // rollbacks, concurrency and upgrade storage use a fresh real database.
 type contributionGuard struct {
 	access.Guard
+	readers            []access.Grant
 	user               access.Principal
 	hidden, noEmployer string
 	blockedRevision    string
@@ -37,6 +38,8 @@ type contributionGuard struct {
 	injected           error
 }
 
+func (g *contributionGuard) Grants() []access.Grant      { return g.readers }
+func (g *contributionGuard) UseError() error             { return nil }
 func (g *contributionGuard) Principal() access.Principal { return g.user }
 func (g *contributionGuard) ValidateUse() error          { return nil }
 func (g *contributionGuard) Decide(_ context.Context, in access.Intent) (access.Decision, error) {
@@ -286,6 +289,7 @@ func (c *contributionCase) setup(revised bool) {
 			}
 			c.accounts[scheme] = c.save("account", p.SourceValue{Period: period, Authority: c.entity, Account: &p.AccountInput{Employer: c.entity, Region: "SH", Scheme: scheme, Code: "SH-" + scheme, Name: "上海合成账户", Unit: &rate}}, p.Source{})
 		}
+		c.g.readers = sourceGuard135{c.g, c.accounts["social"].ID, c.entity, c.accounts["housing"].ID}.Grants()
 	}
 	for _, item := range []struct {
 		kind               string
@@ -1382,8 +1386,61 @@ func TestContributionHistory135(t *testing.T) {
 	c.refused(deleteSource("enrollment", v.regs[0]))
 	c.run(deleteSource("proof", proof))
 	c.run(deleteSource("enrollment", v.regs[0]))
-	c.refused(deleteSource("enrollment", u.regs[0]))
+	used := u.regs[0]
+	beforeDelete := c.counts()
+	headers := c.h.f.scalar("SELECT count(*) FROM contribution.source_record")
+	remove := p.SourceCommand{RequestID: f.NewID(), Action: "delete", ID: used.ID, Expected: used.Revision}
+	for range 2 {
+		err := c.tx(func(ctx context.Context) error { _, e := c.s.Maintain(ctx, c.g, "enrollment", remove); return e })
+		var fault *f.Fault
+		if !errors.As(err, &fault) || fault.Status != 409 || fault.Code != "CONTRIBUTION_CHANGED" || beforeDelete != c.counts() ||
+			headers != c.h.f.scalar("SELECT count(*) FROM contribution.source_record") || c.h.f.scalar("SELECT count(*) FROM contribution.command_receipt WHERE request_id=$1", remove.RequestID) != 0 {
+			t.Fatal("已采用养老删除误办", err)
+		}
+	}
+	t.Log("已采用养老登记删除及原号重送均拒，来源和业务回执零增")
+	c.checkRestored327(v)
 	c.run(func(ctx context.Context) error {
+		for kind, old := range map[string]p.Source{"proof": proof, "enrollment": v.regs[0]} {
+			for _, include := range []bool{false, true} {
+				q := p.Browse{Page: 1, History: include, Person: v.person, Account: v.regs[0].Enrollment.Account, Assignment: v.regs[0].Enrollment.Assignment, Search: old.ID}
+				tx, e := dbtx.Require(ctx)
+				if e != nil {
+					return e
+				}
+				measure := &listRead327{Tx: tx}
+				list, e := c.s.Sources(dbtx.With(ctx, measure), c.g, kind, q)
+				if e != nil {
+					return e
+				}
+				measure.history(t, ctx, kind, include, len(list.Items))
+				if !include {
+					if len(list.Items) != 0 {
+						t.Fatal("删除后仍在当前列表", kind)
+					}
+					continue
+				}
+				if len(list.Items) != 2 || list.Items[0].Action != "delete" || list.Items[0].Previous != old.Revision || list.Items[0].Revision == old.Revision || list.Items[1].Revision != old.Revision {
+					t.Fatal("删除历史和原版不符", kind)
+				}
+				q.Assignment = u.main
+				other, err := c.s.Sources(dbtx.With(ctx, measure), c.g, kind, q)
+				if err != nil {
+					return err
+				}
+				measure.history(t, ctx, kind, include, len(other.Items))
+				if len(other.Items) != 0 {
+					t.Fatal("异岗读到删除记录", kind)
+				}
+				version, err := c.s.Source(ctx, c.g, kind, old.ID, list.Items[0].Revision)
+				if err != nil {
+					return err
+				}
+				if version.Action != "delete" || version.Previous != old.Revision {
+					t.Fatal("删除记录定位错误", kind)
+				}
+			}
+		}
 		history, e := c.s.Sources(ctx, c.g, "proof", p.Browse{Page: 1, History: true})
 		if e != nil {
 			return e
@@ -1521,4 +1578,191 @@ func TestContributionHistory135(t *testing.T) {
 		}
 		return e
 	})
+}
+
+// The non-designated post queues first, so its rejection cannot be
+// explained by the other request having collected the obligation already.
+func TestContributionTwoPosts327(t *testing.T) {
+	c := newContributionCase(t)
+	c.setup(false)
+	v, month := c.people[0], "2025-07"
+	if len(v.jobs) != 2 {
+		t.Fatal("缺少兼岗")
+	}
+	c.determine(v, month, "")
+	initial := c.quote(v, month)
+	for _, l := range initial.Lines {
+		if l.Kind != "injury" {
+			c.evidence(v, month, l.Kind, 0, p.Source{})
+		}
+	}
+	q := c.quote(v, month)
+	if q.Obligation.Assignment != v.jobs[0] || q.Obligation.AmountCents != 155000 {
+		t.Fatal("指定承担岗或个人应缴不符")
+	}
+	first, second := apply135(q), apply135(q)
+	first.Assignment = v.jobs[1]
+	if first.Proposal == second.Proposal || first.Result == second.Result || first.PayLine == second.PayLine || first.ProposalVersion == second.ProposalVersion {
+		t.Fatal("两笔请求必须各自独立")
+	}
+	db := c.h.f
+	barrier, e := db.admin.Begin(db.ctx)
+	must(t, e)
+	type reply struct {
+		result p.AllocationResult
+		err    error
+	}
+	work := func(in p.ApplyRequest) (uint32, <-chan reply) {
+		tx, e := db.runtime.Pool.Begin(db.ctx)
+		must(t, e)
+		pid := tx.Conn().PgConn().PID()
+		done := make(chan reply, 1)
+		go func() {
+			defer close(done)
+			defer tx.Rollback(db.ctx)
+			result, err := c.s.ReserveAndApply(dbtx.With(db.ctx, tx), in)
+			if err == nil {
+				err = tx.Commit(db.ctx)
+			}
+			done <- reply{result, err}
+		}()
+		return pid, done
+	}
+	var a, b <-chan reply
+	defer func() {
+		_ = barrier.Rollback(db.ctx)
+		if a != nil {
+			<-a
+		}
+		if b != nil {
+			<-b
+		}
+	}()
+	key := "contribution/" + db.instance + "/" + v.person + "/" + month
+	must(t, dbtx.Lock(dbtx.With(db.ctx, barrier), key))
+	waits := func(pid, holder uint32) {
+		t.Helper()
+		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
+			if db.scalar("SELECT count(*) FROM pg_stat_activity WHERE pid=$1::int AND $2::int=ANY(pg_blocking_pids(pid))", pid, holder) == 1 {
+				return
+			}
+			time.Sleep(time.Millisecond * 10)
+		}
+		t.Fatalf("未观察到实际等待 %d 等 %d", pid, holder)
+	}
+	var one, two uint32
+	one, a = work(first)
+	waits(one, barrier.Conn().PgConn().PID())
+	two, b = work(second)
+	waits(two, one)
+	must(t, barrier.Rollback(db.ctx))
+	loser, winner := <-a, <-b
+	var fault *f.Fault
+	if !errors.As(loser.err, &fault) || fault.Status != 409 || !reflect.ValueOf(loser.result).IsZero() {
+		t.Fatal("非承担岗争扣未被拒绝", loser.err)
+	}
+	must(t, winner.err)
+	if winner.result.Result != second.Result || winner.result.DeltaCents != 155000 || len(winner.result.Lines) != 4 {
+		t.Fatal("原承担岗未按原义务扣收")
+	}
+	for _, name := range []string{"deduction", "settlement_outbox", "regular_adoption"} {
+		if db.scalar("SELECT count(*) FROM contribution."+name+" WHERE instance_id=$1 AND result_id=$2", db.instance, first.Result) != 0 ||
+			db.scalar("SELECT count(*) FROM contribution."+name+" WHERE instance_id=$1 AND result_id=$2", db.instance, second.Result) != 1 {
+			t.Fatal("重复或遗漏", name)
+		}
+	}
+	if db.scalar("SELECT count(*) FROM contribution.regular_adoption WHERE instance_id=$1 AND assignment_id=$2 AND revision=$3 AND proposal_id=$4 AND pay_line=$5 AND result_id=$6", db.instance, second.Assignment, q.Obligation.Revision, second.Proposal, second.PayLine, second.Result) != 1 ||
+		db.scalar("SELECT count(*) FROM contribution.collection WHERE instance_id=$1 AND movement_id=$2", db.instance, first.Result) != 0 ||
+		db.scalar("SELECT count(*) FROM contribution.collection WHERE instance_id=$1 AND movement_id=$2 AND source_line=$3", db.instance, second.Result, second.PayLine) != 4 ||
+		db.scalar("SELECT count(*) FROM contribution.adoption_line WHERE instance_id=$1 AND result_id=$2 AND allocation_id IS NOT NULL", db.instance, second.Result) != 4 ||
+		db.scalar("SELECT count(*) FROM contribution.adoption_line WHERE instance_id=$1 AND result_id=$2 AND allocation_id IS NULL", db.instance, second.Result) != 1 {
+		t.Fatal("参缴采用或收款行不唯一")
+	}
+	t.Logf("同一义务 %s，兼岗事务 %d 先排队被拒，原岗事务 %d 扣 1550 元，4 项明细，唯一采用与事件", q.Obligation.Revision, one, two)
+}
+
+// Keep the subsequent partial-period history case on its original data.
+func (c *contributionCase) checkRestored327(v *contributor) {
+	t := c.t
+	t.Helper()
+	counts := c.counts()
+	headers := c.h.f.scalar("SELECT count(*) FROM contribution.source_record")
+	for _, scheme := range []string{"social", "housing"} {
+		old := c.accounts[scheme]
+		value := old.SourceValue
+		detail := *value.Account
+		unit := 21
+		if scheme == "housing" {
+			unit = 501
+		}
+		detail.Unit = &unit
+		value.Account = &detail
+		cmd := p.SourceCommand{RequestID: f.NewID(), Action: "correct", ID: old.ID, Expected: old.Revision, SourceValue: value}
+		err := c.tx(func(ctx context.Context) error { _, e := c.s.Maintain(ctx, c.g, "account", cmd); return e })
+		var fault *f.Fault
+		if !errors.As(err, &fault) || fault.Status != 400 || fault.Code != "CONTRIBUTION_INPUT" || c.counts() != counts || c.h.f.scalar("SELECT count(*) FROM contribution.source_record") != headers {
+			t.Fatal(scheme, unit, "超界未拒或写入", err)
+		}
+		t.Log("单位账户参数拒绝", scheme, unit, fault.Code)
+	}
+	in := p.DetermineRequest{Assignment: v.main, Month: "2025-07", RequestID: f.NewID()}
+	for _, r := range v.regs {
+		in.Enrollments = append(in.Enrollments, r.Revision)
+	}
+	old := v.regs[0]
+	if old.Enrollment.Kind != "pension" {
+		t.Fatal("非养老样本")
+	}
+	err := c.tx(func(ctx context.Context) error { _, e := c.s.Determine(ctx, c.g, in); return e })
+	var fault *f.Fault
+	if !errors.As(err, &fault) || fault.Status != 409 || fault.Code != "CONTRIBUTION_CHANGED" || c.counts() != counts {
+		t.Fatal("撤去养老仍核定或写入", err)
+	}
+	stop := errors.New("discard restored enrollment branch")
+	err = c.tx(func(ctx context.Context) error {
+		value := old.SourceValue
+		detail := *value.Enrollment
+		detail.IncomeSource = ""
+		value.Enrollment = &detail
+		restored, e := c.s.Maintain(ctx, c.g, "enrollment", p.SourceCommand{RequestID: f.NewID(), Action: "create", SourceValue: value})
+		if e != nil {
+			return e
+		}
+		if restored.ID == old.ID || restored.Revision == old.Revision || restored.Enrollment.IncomeSource != restored.Revision {
+			t.Fatal("新登记串用已撤销原件")
+		}
+		in.Enrollments[0] = restored.Revision
+		got, e := c.s.Determine(ctx, c.g, in)
+		if e != nil {
+			return e
+		}
+		receipt, e := c.s.CommandReceipt(ctx, c.g, in.RequestID)
+		if e != nil {
+			return e
+		}
+		again, e := c.s.Determine(ctx, c.g, in)
+		if e != nil {
+			return e
+		}
+		if receipt.RequestID != in.RequestID || receipt.Original.ID != v.main || receipt.Original.Revision != got.Revision || receipt.Month != in.Month || !reflect.DeepEqual(again, got) {
+			t.Fatal("恢复后查回或重送有误")
+		}
+		if len(got.Items) != 5 {
+			t.Fatal("恢复后项目数", len(got.Items))
+		}
+		for _, row := range got.Items {
+			if row.Kind != "pension" {
+				continue
+			}
+			if row.EnrollmentVersion != restored.Revision || row.PolicyVersion != c.policies["pension"].Revision || row.AccountVersion != c.accounts["social"].Revision || row.BaseCents == nil || *row.BaseCents != 740000 || row.EmployeeCents != 59200 || row.EmployerCents == nil || *row.EmployerCents != 118400 {
+				t.Fatal("恢复未沿用上层依据")
+			}
+			t.Log("养老删除拒绝，原请求号重办采用新登记，沿用原账户和原政策", *row.BaseCents, row.EmployeeCents, *row.EmployerCents)
+			return stop
+		}
+		return errors.New("恢复后缺养老")
+	})
+	if !errors.Is(err, stop) || c.counts() != counts {
+		t.Fatal("养老恢复分支", err)
+	}
 }

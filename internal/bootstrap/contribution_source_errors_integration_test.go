@@ -28,7 +28,11 @@ type sourceGuard135 struct {
 }
 
 func (g sourceGuard135) Grants() []a.Grant {
-	return []a.Grant{{Action: "contribution.read", ScopeKind: "contribution_account_all", StatutoryTargetID: g.housing}, {Action: "contribution.read", ScopeKind: "contribution_account_all", StatutoryTargetID: g.account}, {Action: "contribution.setup.read", ScopeKind: "contribution_principal", StatutoryTargetID: g.authority}}
+	return []a.Grant{
+		{Action: "contribution.read", ScopeKind: "contribution_account_all", ScopeID: g.housing, StatutoryTargetID: g.housing, ReadFields: []string{"contributionBasis"}},
+		{Action: "contribution.read", ScopeKind: "contribution_account_all", ScopeID: g.account, StatutoryTargetID: g.account, ReadFields: []string{"contributionBasis"}},
+		{Action: "contribution.setup.read", ScopeKind: "contribution_principal", ScopeID: g.authority, StatutoryTargetID: g.authority, ReadFields: []string{"contributionSetup"}},
+	}
 }
 
 type expiredDirectory135 struct {
@@ -508,6 +512,14 @@ func (c *contributionCase) verifySourceRevision135(saved p.AllocationResult) {
 			}
 			s.People = identity
 			err := c.tx(func(ctx context.Context) error { return s.CheckAdoption(ctx, saved.Result) })
+			if kind == "person" {
+				// A randomly substituted version is not a verified new head.
+				var fault *f.Fault
+				if !errors.As(err, &fault) || fault.Code != "CONTRIBUTION_VERIFICATION" || p.IsAdoptionChanged(err) {
+					t.Fatal("错误人员头未待核", err)
+				}
+				continue
+			}
 			if identity.seen != 3 || p.IsAdoptionChanged(err) != (late == nil) || late != nil && !errors.Is(err, late) {
 				t.Fatal("source version", kind, identity.seen, err)
 			}
@@ -984,7 +996,7 @@ func (c *contributionCase) rosterLimits135() {
 		left, right = right, left
 	}
 	grant := func(id, person string) a.Grant {
-		return a.Grant{Action: "contribution.read", ScopeKind: "contribution_account", StatutoryTargetID: id, StatutoryPersonID: person}
+		return a.Grant{Action: "contribution.read", ScopeKind: "contribution_account", ScopeID: id, ReadFields: []string{"contributionBasis"}, StatutoryTargetID: id, StatutoryPersonID: person}
 	}
 	for _, mode := range []string{"only-right", "both", "neither", "filtered", "unavailable"} {
 		roles := []a.Grant{grant(left, first), grant(right, first)}
@@ -1193,6 +1205,7 @@ func (s orderedRoster135) OriginalStatutoryPeriod(_ context.Context, v st.Statut
 }
 
 type orderedPeople135 struct {
+	person.StatutoryIdentities
 	rows map[string]person.Summary
 	id   string
 	seen int

@@ -125,25 +125,11 @@ func (s *Store) ProtectedIncome(ctx context.Context, id, revision string) (tax.P
 }
 
 // CheckIncomeCollection is called only for a new evaluation or commitment.
-// M11 receives no collection, reservation or employer details.
-func (s *Store) CheckIncomeCollection(ctx context.Context, social contrib.RegularService, plan tax.Plan) error {
-	q, err := social.Quote(ctx, contrib.QuoteRequest{Person: plan.Person, Month: plan.Month, Assignments: plan.Assignments, Expected: plan.ContributionRevision, Purpose: "payroll"})
-	if err != nil {
-		return err
-	}
-	var amount int64
-	if plan.Previous != "" {
-		prior, err := social.Adoption(ctx, plan.Previous)
-		if err != nil {
-			return err
-		}
-		if prior.Result != plan.Previous {
-			return notRegular()
-		}
-		amount = prior.MonthCents
-	}
-	return checkPayrollBalance(q, amount)
+// The contribution owner has checked the person, month and predecessor.
+func (s *Store) CheckIncomeCollection(q contrib.QuoteResult, previous int64) error {
+	return checkPayrollBalance(q, previous)
 }
+
 func buildProtectedIncome(v proposalState, adopted bool) (tax.Plan, error) {
 	out := tax.Plan{ID: v.ID, Revision: v.Revision, Person: v.Person, Period: v.Period, Month: v.Month, PlannedDate: v.PlannedDate, Order: v.Order, Authority: v.Authority,
 		Assignment: v.Assignment, ContributionRevision: v.Contribution, Previous: v.Previous, Personal: v.Personal}
@@ -208,8 +194,8 @@ func (s *Store) proposalRead(ctx context.Context, u *unit, assignment, id, rev s
 	}
 	return v.Proposal, nil
 }
-func (s *Store) OriginalProposal(ctx context.Context, cred f.Credentials, assignment, id, rev string) (out p.Proposal, err error) {
-	err = s.within(ctx, cred, "read", func(ctx context.Context, u *unit) error {
+func (s *Store) OriginalProposal(ctx context.Context, cred f.Credentials, assignment, id, rev string, passive bool) (out p.Proposal, err error) {
+	err = s.withSession(ctx, cred, "read", passive, func(ctx context.Context, u *unit) error {
 		var e error
 		out, e = s.proposalRead(ctx, u, assignment, id, rev)
 		return e
@@ -246,10 +232,18 @@ func (s *Store) proposeBasis(ctx context.Context, u *unit, v *proposalState, hea
 	if s.RegularContributions == nil || v.Previous != head.ID {
 		return b, q, notRegular()
 	}
-	members, err := s.settlementMembers(ctx, u, v.Person, p.PayPeriod{ID: v.Period, Month: v.Month}, true)
+	members, err := s.settlementMembers(ctx, u, v.Person, p.PayPeriod{ID: v.Period, Month: v.Month}, true, head.Trials...)
 	if err != nil {
 		return b, q, err
 	}
+	return s.proposeWithMembers(ctx, u, v, head, confirming, members)
+}
+
+// members is the complete, locked selection from this transaction only.
+func (s *Store) proposeWithMembers(ctx context.Context, u *unit, v *proposalState, head p.Settlement, confirming bool, members []string) (issueBasis, contrib.QuoteResult, error) {
+	var b issueBasis
+	var q contrib.QuoteResult
+	var err error
 	if s.BalancePosts == nil {
 		return b, q, notRegular()
 	}

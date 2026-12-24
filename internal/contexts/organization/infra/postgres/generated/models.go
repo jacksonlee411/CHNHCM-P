@@ -619,16 +619,20 @@ type AccessSecurityEvent struct {
 }
 
 type AccessSession struct {
-	InstanceID        string
-	SessionID         string
-	PrincipalID       string
-	TokenDigest       []byte
-	CsrfValue         []byte
-	CreatedAt         pgtype.Timestamptz
-	LastSeenAt        pgtype.Timestamptz
-	IdleExpiresAt     pgtype.Timestamptz
-	AbsoluteExpiresAt pgtype.Timestamptz
-	RevokedAt         pgtype.Timestamptz
+	InstanceID          string
+	SessionID           string
+	PrincipalID         string
+	TokenDigest         []byte
+	CsrfValue           []byte
+	CreatedAt           pgtype.Timestamptz
+	LastSeenAt          pgtype.Timestamptz
+	IdleExpiresAt       pgtype.Timestamptz
+	AbsoluteExpiresAt   pgtype.Timestamptz
+	RevokedAt           pgtype.Timestamptz
+	ReplayActivity      *string
+	ReplayAuthenticated pgtype.Timestamptz
+	ReplayObserved      pgtype.Timestamptz
+	ReplayUntil         pgtype.Timestamptz
 }
 
 type AccessStatutoryScope struct {
@@ -1396,8 +1400,9 @@ type CompensationBonusReceipt struct {
 }
 
 type CompensationBonusRevisionOutbox struct {
-	InstanceID string
-	RevisionID string
+	InstanceID     string
+	RevisionID     string
+	BonusScopeSize *int32
 }
 
 type CompensationBonusRoster struct {
@@ -1979,6 +1984,25 @@ type ContributionAssignmentUse struct {
 	PurposeVersion      string
 	DeclarationRevision string
 	Bindings            []string
+}
+
+type ContributionBonusSource struct {
+	InstanceID        string
+	Revision          string
+	OriginalID        string
+	SourceVersion     int32
+	PairID            string
+	CounterpartID     string
+	StatementHash     string
+	AppointmentID     string
+	IssuerID          string
+	TrustedFrom       pgtype.Timestamptz
+	TrustedUntil      pgtype.Timestamptz
+	IssuedAt          pgtype.Timestamptz
+	ExpiresAt         pgtype.Timestamptz
+	PublicKey         []byte
+	Signature         []byte
+	EmployerReference string
 }
 
 type ContributionCollection struct {
@@ -3478,6 +3502,56 @@ type PayrollBonusConsumption struct {
 	AdoptedRevision *string
 }
 
+type PayrollBonusRegister struct {
+	InstanceID   string
+	Edition      int64
+	Appointments int32
+	Originals    int32
+	Withdrawals  int32
+	Digest       []byte
+	RecordedAt   pgtype.Timestamptz
+}
+
+type PayrollBonusReviewScope struct {
+	InstanceID        string
+	SourceKind        string
+	SourceID          string
+	Position          int32
+	OriginalResult    *string
+	OriginalCandidate *string
+	AssignmentID      string
+	Proposed          bool
+	PayerID           *string
+	DefinitionID      *string
+	GroupID           *string
+}
+
+type PayrollBonusStatement struct {
+	InstanceID                string
+	PairID                    string
+	CandidateID               string
+	StatementHash             string
+	TaxOriginal               string
+	ContributionOriginal      string
+	PriorTaxOriginal          *string
+	PriorContributionOriginal *string
+}
+
+type PayrollBonusStatementSegment struct {
+	InstanceID       string
+	PairID           string
+	PreviousSide     bool
+	Position         int32
+	AssignmentID     string
+	AssignmentSource string
+	RecordNumber     int32
+	Active           pgtype.Range[pgtype.Date]
+	Bu               string
+	Location         string
+	TaxUses          []string
+	ContributionUses []string
+}
+
 type PayrollCalculationBand struct {
 	InstanceID      string
 	ProgramRevision string
@@ -4320,6 +4394,7 @@ type PayrollSettlementReceipt struct {
 	SealedResponse    *string
 	SlipResponse      *string
 	ResponseState     *string
+	BonusScopeSize    *int32
 }
 
 type PayrollSetupReceipt struct {
@@ -8355,6 +8430,24 @@ type TaxAssignmentUse struct {
 	DeclarationRevision string
 }
 
+type TaxBonusSource struct {
+	InstanceID    string
+	Revision      string
+	OriginalID    string
+	SourceVersion int32
+	PairID        string
+	CounterpartID string
+	StatementHash string
+	AppointmentID string
+	IssuerID      string
+	TrustedFrom   pgtype.Timestamptz
+	TrustedUntil  pgtype.Timestamptz
+	IssuedAt      pgtype.Timestamptz
+	ExpiresAt     pgtype.Timestamptz
+	PublicKey     []byte
+	Signature     []byte
+}
+
 type TaxCommandReceipt struct {
 	InstanceID string
 	SubjectID  string
@@ -8586,6 +8679,8 @@ type TaxRegularAssessment struct {
 	Ceiling              int64
 	RateBps              int64
 	Quick                int64
+	DeductionDigest      []byte
+	DeductionAtUpgrade   bool
 }
 
 type TaxSettlementOutbox struct {

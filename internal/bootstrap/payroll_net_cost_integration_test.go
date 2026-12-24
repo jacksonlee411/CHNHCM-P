@@ -106,8 +106,27 @@ func (fee *payCost321) checkRegularCost(with jointTaxSession, cred, reverser f.C
 	check(fresh, 169000, 990650, 1790650)
 	key := f.NewID()
 	cmd := p.SettlementCommand{Candidate: fresh.ID}
-	sealed, e := action("confirm", key, cmd)
-	must(t, e)
+	x.failInserts326(func() error {
+		rejected, err := action("confirm", key, cmd)
+		if !reflect.DeepEqual(rejected, p.Settlement{}) ||
+			db.scalar("SELECT count(*) FROM payroll.personal_cost_entry WHERE cost_id=$1", replacement.ID) != 0 {
+			t.Fatal("个人费用写入中断后仍有结果或采用")
+		}
+		return err
+	}, pgx.Identifier{"payroll", "personal_cost_entry"})
+	other := f.NewID()
+	var sealed, loser p.Settlement
+	var won, conflict error
+	x.contend327("payroll.settlement_receipt", func() { sealed, won = action("confirm", key, cmd) }, func() { loser, conflict = action("confirm", other, cmd) }, "payroll/settle/"+db.instance+"/"+x.sample.person+"/"+proposal.Period)
+	must(t, won)
+	var fault *f.Fault
+	if !errors.As(conflict, &fault) || fault.Status != 409 || fault.Code != "M10_CONFLICT" || !reflect.DeepEqual(loser, p.Settlement{}) ||
+		db.scalar("SELECT count(*) FROM payroll.settlement_receipt WHERE request_id=$1", other) != 0 ||
+		db.scalar("SELECT count(*) FROM payroll.sealed_result WHERE candidate_id=$1", fresh.ID) != 1 ||
+		db.scalar("SELECT count(*) FROM payroll.personal_cost_entry WHERE cost_id=$1", replacement.ID) != 1 {
+		t.Fatal("同一候选争封未保持个人费用唯一采用", conflict)
+	}
+	t.Log("同一候选异号争封，一胜一冲突，个人费用只采用一笔")
 	check(sealed, 169000, 990650, 1790650)
 	replay, e := action("confirm", key, cmd)
 	must(t, e)

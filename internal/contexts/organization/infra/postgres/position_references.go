@@ -155,7 +155,19 @@ func (s *Store) PositionCandidateIDs(ctx context.Context, enterprise, field, dat
 	var query string
 	switch field {
 	case "departmentId":
-		query = `SELECT r.object_id::text FROM organization.department_read_segment r JOIN organization.department h ON (h.instance_id,h.department_id,h.head_source_id)=(r.instance_id,r.object_id,r.source_id) WHERE h.instance_id=$1 AND h.enterprise_id=$2 AND r.span @> $3::date AND r.q_state='active' AND (strpos(lower(r.q_name),$4)>0 OR strpos(h.normalized_code,$4)>0) ORDER BY r.q_name COLLATE "C",r.object_id OFFSET $5 LIMIT $6`
+		// Seek to the first key at or after the projection's ID, then
+		// require an exact match. Applying equality inside the subquery
+		// can make PostgreSQL scan all small-catalog heads per segment.
+		query = `SELECT r.object_id::text FROM organization.department_read_segment r
+ CROSS JOIN LATERAL (
+   SELECT h.department_id,h.enterprise_id,h.head_source_id,h.normalized_code FROM organization.department h
+   WHERE h.instance_id=r.instance_id AND h.department_id>=r.object_id
+   ORDER BY h.department_id LIMIT 1
+ ) head
+ WHERE r.instance_id=$1 AND head.department_id=r.object_id AND head.enterprise_id=$2 AND head.head_source_id=r.source_id
+ AND r.span @> $3::date AND r.q_state='active'
+ AND (strpos(lower(r.q_name),$4)>0 OR strpos(head.normalized_code,$4)>0)
+ ORDER BY r.q_name COLLATE "C",r.object_id OFFSET $5 LIMIT $6`
 	case "locationId":
 		query = `SELECT r.object_id::text FROM organization.location_read r JOIN organization.location h ON (h.instance_id,h.enterprise_id,h.location_id)=(r.instance_id,r.enterprise_id,r.object_id) WHERE r.instance_id=$1 AND r.enterprise_id=$2 AND r.valid_period @> $3::date AND r.state='active' AND (strpos(lower(r.name),$4)>0 OR strpos(h.normalized_code,$4)>0) ORDER BY r.name COLLATE "C",r.object_id OFFSET $5 LIMIT $6`
 	default:
@@ -184,10 +196,20 @@ func (s *Store) PositionReferences(ctx context.Context, enterprise, field string
 		return nil, errors.New("unknown organization reference")
 	}
 	query := "SELECT " + key + "::text,head_source_id::text FROM organization." + table + " WHERE instance_id=$1 AND enterprise_id=$2 AND " + key + "=ANY($3::uuid[]) ORDER BY " + key
+	args := []any{s.Instance, enterprise, ids}
+	if field == "departmentId" && len(ids) == 1 && !lock {
+		// For one authorized result use an ordered primary-key lookup. An
+		// enterprise/code index may otherwise read every unrelated head.
+		query = `SELECT department_id::text,head_source_id::text FROM (
+ SELECT department_id,enterprise_id,head_source_id FROM organization.department
+ WHERE instance_id=$1 AND department_id >= $3 ORDER BY department_id LIMIT 1
+ ) head WHERE enterprise_id=$2 AND department_id=$3`
+		args[2] = ids[0]
+	}
 	if lock {
 		query += " FOR SHARE"
 	}
-	rows, err := tx.Query(ctx, query, s.Instance, enterprise, ids)
+	rows, err := tx.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

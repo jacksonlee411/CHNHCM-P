@@ -5,7 +5,7 @@ import { Alert, Button } from '@mui/material';
 import { Link } from 'react-router-dom';
 import { api, unwrap, type Models } from '@chnhcm/api-client';
 import { ObjectDetailField, ObjectDetailSection, recordedTime } from '@chnhcm/ui';
-import { useOriginalRead } from './regularReads';
+import { useReceiptOriginal } from './regularReads';
 import { settlementLink } from './SettlementForm';
 import { readProposal, type PeriodScope } from './proposalRequests';
 import { yuan } from './settlementAmount';
@@ -31,20 +31,55 @@ export function ProposalSummary({ value }: { value: Models['IncomeProposal'] }) 
   </ObjectDetailSection>;
 }
 
+// A separate wage has no regular income proposal. Only the authorized
+// receipt can locate a prior visit. Re-read the exact result and its candidate.
+async function readSavedBonus(receipt: Receipt, previous?: string) {
+  const {assignmentId, periodId, personId, month, original, action} = receipt;
+  if (!assignmentId || !periodId || !personId || !month || receipt.proposalId || receipt.proposalRevision ||
+      !['prepare', 'cancel', 'confirm'].includes(action) || original.id !== original.revision ||
+      original.kind !== (action === 'confirm' ? 'result' : 'candidate')) throw Error('无法核对原单发请求。');
+  const desk = unwrap(await api.GET('/api/v1/payroll/assignments/{assignmentId}/settlement', {
+    params: { path: { assignmentId }, query: { periodId, passive: true } },
+  }));
+  const rows = (action === 'confirm' ? desk.results : desk.candidates)?.filter(row => row.id === original.id);
+  const row = rows?.[0];
+  if (!row || rows?.length !== 1 || !row.bonusOnly || row.regular || row.personId !== personId ||
+      row.periodId !== periodId || row.month !== month || desk.month !== month ||
+      (action === 'cancel' && (row.state !== 'CANCELLED' || (previous && row.id !== previous))) ||
+      (action === 'confirm' && (row.state !== 'SEALED' || (previous && row.candidateId !== previous) ||
+        receipt.resultId !== row.id))) throw Error('无法核对原单发工资。');
+  const link = action === 'confirm' || row.state === 'PENDING'
+    ? settlementLink({ assignment: assignmentId, period: periodId, month,
+      [action === 'confirm' ? 'result' : 'candidate']: row.id }, 'results') : undefined;
+  return { link, row: { id: row.id }, proposal: undefined };
+}
+
+// Before clearing a pending number, validate its exact candidate or
+// result. Only its link and ID may travel to the same visible render.
+const checkedBonus = new WeakMap<Receipt, Awaited<ReturnType<typeof readSavedBonus>>>();
+export async function verifyBonusOriginal(receipt: Receipt, previous?: string) {
+  checkedBonus.set(receipt, await readSavedBonus(receipt, previous));
+}
+
 // Direct responses are scoped to the submitting editor. For a request left by
 // an earlier visit, select only what the receipt itself identifies.
 export function SavedWage({ receipt, scope, previous, forecast }: {
   receipt: Receipt; scope?: PeriodScope; previous?: string; forecast?: ForecastOrigin & { scope: ForecastScope };
 }) {
-  const view = useOriginalRead('payroll', JSON.stringify([receipt, scope, previous]), async () => {
+  const view = useReceiptOriginal('payroll', receipt, [scope, previous], async initial => {
     const original = receipt.original;
+    if (!scope && !receipt.proposalId && ['candidate', 'result'].includes(original.kind)) {
+      const checked = checkedBonus.get(receipt);
+      checkedBonus.delete(receipt);
+      return initial && checked ? checked : readSavedBonus(receipt, previous);
+    }
     const assignmentId = receipt.assignmentId ?? scope?.assignmentId;
     const periodId = receipt.periodId ?? scope?.periodId;
     const personId = receipt.personId ?? scope?.personId;
     if (!assignmentId || !periodId) throw Error('当前无法定位原工资期与任职。');
-    if (original.kind === 'proposal') return { proposal: await readProposal({ assignmentId, periodId, personId }, original) };
+    if (original.kind === 'proposal') return { proposal: await readProposal({ assignmentId, periodId, personId }, original, true) };
     const desk = unwrap(await api.GET('/api/v1/payroll/assignments/{assignmentId}/settlement', {
-      params: { path: { assignmentId }, query: { periodId } },
+      params: { path: { assignmentId }, query: { periodId, passive: true } },
     }));
     const candidate = original.kind === 'candidate';
     const rows = (candidate ? desk.candidates : desk.results)?.filter(row => row.id === original.id);
@@ -64,7 +99,7 @@ export function SavedWage({ receipt, scope, previous, forecast }: {
   if (view.error) return <Alert severity="warning" tabIndex={-1}
     ref={node => { if (forecast?.visit.point?.receipt?.requestId === receipt.requestId) forecast?.visit.restore(node); }}
     action={<Button onClick={view.invalidate}>重读原件</Button>}>
-    已保存，当前无法读取对应原件。
+    当前无法核对原请求及对应原件。
   </Alert>;
   if (!view.data) return null;
   if (view.data.proposal) return <div data-forecast-area="" style={{ display: 'contents' }}>

@@ -1,6 +1,7 @@
 import { useLayoutEffect, type RefObject, useRef, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Button, Typography } from '@mui/material';
+import { matchesPending } from './PendingActions';
 import { waitForFocus } from './sourceLocation';
 import type { Models } from '@chnhcm/api-client';
 
@@ -33,7 +34,7 @@ export function usePriorRequest(cycle: string | undefined, invalidate: () => voi
     const restore = () => {
       if (returning.current !== ticket) return true;
       const button = [...page.querySelectorAll<HTMLButtonElement>('[data-prior-request]')]
-        .find(node => node.dataset.priorRequest === ticket.id);
+        .find(node => matchesPending(node, ticket.id));
       if (button?.disabled) return false;
       const target = page.querySelector<HTMLElement>('[data-prior-error]') ?? button ??
         page.querySelector<HTMLElement>('#settlement-read-error') ??
@@ -91,7 +92,6 @@ export function usePriorRequest(cycle: string | undefined, invalidate: () => voi
   function panel(render: (receipt: Receipt) => ReactNode) {
     return check && <>
       <Button autoFocus onClick={close}>关闭上次查回结果</Button>
-      <Typography>原请求 {check.id}</Typography>
       {check.receipt ? render(check.receipt) : <Typography role="status">
         {check.finished ? '尚未取得原请求结果，请关闭后再查。' : '正在核对原请求。'}
       </Typography>}

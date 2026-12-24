@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"maps"
+	"math"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -38,6 +39,8 @@ func queryClass326(sql string) string {
 		return "group"
 	case strings.Contains(sql, "enterprise_id::text FROM organization.enterprise WHERE instance_id"):
 		return "enterprise"
+	case strings.HasPrefix(sql, "SELECT department_id::text, head_source_id::text") && strings.Contains(sql, "department_id BETWEEN $2 AND $2 ORDER BY hp.department_id FOR SHARE"):
+		return "departmentHead"
 	case strings.Contains(sql, "coalesce(d.q_parent::text"):
 		return "department"
 	case strings.Contains(sql, "staffing.job_published_head"):
@@ -200,17 +203,44 @@ func (x *payrollCase) explainRoster326(t *testing.T, m *queryManager, tr *trace3
 }
 
 func visits326(t *testing.T, rows pgx.Rows, table string) float64 {
+	v, _, _ := planAccess326(t, rows, table)
+	return v
+}
+
+func planAccess326(t *testing.T, rows pgx.Rows, table string, readings ...map[string]float64) (visits, tuples float64, loops int) {
+	t.Helper()
+	return measurePlan326(t, rows, table, nil, readings...)
+}
+func measurePlan326(t *testing.T, rows pgx.Rows, table string, probe func(string, int, float64), readings ...map[string]float64) (visits, tuples float64, loops int) {
+	t.Helper()
+	return inspectPlan326(t, rows, table, probe, nil, readings...)
+}
+
+type planScan326 struct {
+	Table, Alias, Kind string
+	Loops              int
+	Visited            int
+}
+
+func inspectPlan326(t *testing.T, rows pgx.Rows, table string, probe func(string, int, float64), scan func(planScan326), readings ...map[string]float64) (visits, tuples float64, loops int) {
 	t.Helper()
 	type node struct {
-		Kind     string  `json:"Node Type"`
-		Index    string  `json:"Index Name"`
-		Filtered float64 `json:"Rows Removed by Filter"`
-		Table    string  `json:"Relation Name"`
-		Loops    int     `json:"Actual Loops"`
-		Rows     float64 `json:"Actual Rows"`
-		Hits     int     `json:"Shared Hit Blocks"`
-		Reads    int     `json:"Shared Read Blocks"`
-		Children []node  `json:"Plans"`
+		Kind         string  `json:"Node Type"`
+		Alias        string  `json:"Alias"`
+		CTE          string  `json:"CTE Name"`
+		Index        string  `json:"Index Name"`
+		Searches     *int    `json:"Index Searches"`
+		Condition    string  `json:"Index Cond"`
+		Estimated    int     `json:"Plan Rows"`
+		Filtered     float64 `json:"Rows Removed by Filter"`
+		JoinFiltered float64 `json:"Rows Removed by Join Filter"`
+		Rechecked    float64 `json:"Rows Removed by Index Recheck"`
+		Table        string  `json:"Relation Name"`
+		Loops        int     `json:"Actual Loops"`
+		Rows         float64 `json:"Actual Rows"`
+		Hits         int     `json:"Shared Hit Blocks"`
+		Reads        int     `json:"Shared Read Blocks"`
+		Children     []node  `json:"Plans"`
 	}
 	type statement struct {
 		Root node    `json:"Plan"`
@@ -222,19 +252,55 @@ func visits326(t *testing.T, rows pgx.Rows, table string) float64 {
 		t.Fatal("计划数", table, len(explain))
 	}
 	t.Logf("plan elapsed_ms=%.3f", explain[0].MS)
-	visits := 0.0
 	var walk func(node)
 	walk = func(v node) {
 		t.Logf("plan %s table=%s rows=%.2f loops=%d hit=%d read=%d", v.Kind, v.Table, v.Rows, v.Loops, v.Hits, v.Reads)
+		if len(readings) > 0 && v.Index != "" {
+			t.Log("索引", v.Index)
+			if scan != nil {
+				t.Log("访问节点、估计行及索引条件", v.Alias, v.Kind, v.Estimated, v.Condition)
+				if v.Searches != nil {
+					t.Log("索引、别名、节点执行轮数、索引检索次数", v.Index, v.Alias, v.Loops, *v.Searches)
+				}
+			}
+		}
+		if len(readings) > 0 && v.JoinFiltered+v.Rechecked+v.Filtered > 0 {
+			t.Logf("plan %s table=%s filter=%.2f recheck=%.2f join_filter=%.2f loops=%d", v.Kind, v.Table, v.Filtered, v.Rechecked, v.JoinFiltered, v.Loops)
+		}
+		if probe != nil && v.CTE != "" {
+			t.Log("中间结果", v.CTE, v.Rows, v.Loops)
+			probe("cte:"+v.CTE, v.Loops, v.Rows)
+		}
+		if probe != nil && v.Table != "" {
+			probe(v.Table, v.Loops, v.Rows)
+		}
+		if v.Table != "" && len(readings) == 1 {
+			before := readings[0][v.Table]
+			// PG18 prints per-loop averages with two decimals. Recover
+			// each integer before adding output, filter and recheck counts.
+			for _, avg := range []float64{v.Rows, v.Filtered, v.Rechecked} {
+				n := float64(v.Loops)
+				lo, hi := math.Ceil((avg-0.005)*n-1e-9), math.Floor((avg+0.005)*n+1e-9)
+				if lo != hi {
+					t.Fatalf("执行计划节点 %s 均值 %.4f 循环 %d 无法唯一还原访问行数", v.Table, avg, v.Loops)
+				}
+				readings[0][v.Table] += hi
+			}
+			if scan != nil && v.Loops > 0 {
+				scan(planScan326{v.Table, v.Alias, v.Kind, v.Loops, int(readings[0][v.Table] - before)})
+			}
+		}
 		if v.Table == table || table == "query_target" && v.Index == "query_target_pkey" {
 			visits += float64(v.Loops) * max(1.0, v.Rows+v.Filtered)
+			tuples += float64(v.Loops) * (v.Rows + v.Filtered)
+			loops += v.Loops
 		}
 		for _, c := range v.Children {
 			walk(c)
 		}
 	}
 	walk(explain[0].Root)
-	return visits
+	return
 }
 
 type commit326 struct{}
@@ -374,5 +440,51 @@ func TestPayrollRecoverExpiry326(t *testing.T) {
 	must(t, reply.err)
 	if reply.status != 403 || reply.body["code"] != "ACCESS_DENIED" || len(reply.body) != 2 || !maps.Equal(x.ledger(""), before) {
 		t.Fatal("应先报核算权已到期，不返回任职资料也不写工资", reply.status, reply.body["code"])
+	}
+}
+
+// An expired temporary duty is not a successful passive read. Use the
+// actual payroll configuration lock and the stored grant's database clock.
+func (x *payrollCase) checkProposalDeadline327(m *managementFixture, enterprise, original string) {
+	t, db := x.t, x.f
+	t.Helper()
+	pass := f.NewID()
+	account := m.create("read-grant327", x.sample.bu, pass)
+	clerk := m.login("read-grant327", pass)
+	r := &queryManager{managementFixture: m, account: account, clerk: clerk, enterprise: enterprise, owner: x.sample.bu}
+	for _, action := range []string{"employment", "basepay.history"} {
+		r.grant(r.role(action, "enterprise", enterprise), x.id, "duty", nil)
+	}
+	role := r.payrollRole("临时拟发查阅", "payroll.read")
+	grant := r.groupDuty(role, nil, x.group)
+	clerk.call("GET", original, nil, "", 200)
+	r.revoke(grant)
+	for _, suffix := range []string{"", "&passive=true"} {
+		func() {
+			ctx := db.ctx
+			var end time.Time
+			must(t, db.admin.QueryRow(ctx, "SELECT clock_timestamp()+interval '5 seconds'").Scan(&end))
+			short := r.groupDuty(role, &end, x.group)
+			before := sessionTimes326(clerk)
+			blocker, e := db.runtime.Pool.Begin(ctx)
+			must(t, e)
+			defer blocker.Rollback(ctx)
+			_, e = blocker.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", "payroll/config/"+db.instance)
+			must(t, e)
+			done := make(chan jointReply, 1)
+			go func() {
+				code, body, err := clerk.response("GET", original+suffix, nil, "")
+				done <- jointReply{code, body, err}
+			}()
+			payBlocked321(x, blocker.Conn().PgConn().PID())
+			waitForStoredGrantExpiry(t, db, blocker, short)
+			must(t, blocker.Commit(ctx))
+			v := <-done
+			must(t, v.err)
+			if v.status != 403 || v.body["code"] != "ACCESS_DENIED" || len(v.body) != 2 || before != sessionTimes326(clerk) {
+				t.Fatal("拟发查阅等锁越过截止仍有内容或活动", v.status, v.body["code"])
+			}
+			t.Log("拟发查阅等待真实业务锁越过截止，无内容和续期", suffix, v.status)
+		}()
 	}
 }

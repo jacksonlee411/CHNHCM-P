@@ -5,9 +5,9 @@
 | 编号与正文 | 本规范的现行条款 | 部分条款的替代去向 |
 | --- | --- | --- |
 | [002 继承 CubeBox 技术方向](../../../adr/002-technology-stack.md) | — | — |
-| [003 全新实施的阶段与完成口径](../../../adr/003-implementation-stages.md) | [手工验收样本](../../../adr/003-implementation-stages.md#acceptance-sample-coverage) · [验收环境更新](../../../adr/003-implementation-stages.md#acceptance-environment-update) | — |
+| [003 全新实施的阶段与完成口径](../../../adr/003-implementation-stages.md) | [独立评审最多两轮](../../../adr/003-implementation-stages.md#independent-review-rounds) · [业务依据和 SOC 评估](../../../adr/003-implementation-stages.md#soc-review) · [等待人为判定](../../../adr/003-implementation-stages.md#review-stop) · [手工验收样本](../../../adr/003-implementation-stages.md#acceptance-sample-coverage) · [验收环境更新](../../../adr/003-implementation-stages.md#acceptance-environment-update) | — |
 | [004 目录、领域及依赖](../../../architecture/004-repository-layout.md) | [具名列、明细表与 JSONB 逐列授权](../../../architecture/004-repository-layout.md#jsonb) | — |
-| [005 固定分支及文档编号](../../005-branches-and-documents.md) | [目录与跨对象标准化分工](../../005-branches-and-documents.md#cross-object-standardization) | — |
+| [005 固定分支及文档编号](../../005-branches-and-documents.md) | [目录与跨对象标准化分工](../../005-branches-and-documents.md#cross-object-standardization) · [D 的授权及例外](../../005-branches-and-documents.md#standing-delegation) | — |
 | [006 三类资产保留与重新验证](../../../assets/006-preservation-contract.md) | — | — |
 | [007 首个切片 M02](../../../architecture/007-m02-entry.md) | — | — |
 | [009 M02 大陆组织角色与工作关系术语](../../../adr/009-mainland-organization-terms.md) | [大陆用人单位、用工单位与付款主体](../../../adr/009-mainland-organization-terms.md#2-决定与用户任务) | — |

@@ -30,6 +30,13 @@ func (s Service) maintain(ctx context.Context, c access.Credentials, cmd org.Geo
 		return org.GeoAreaResult{}, e
 	}
 	reply, e := submission.Run(ctx, func(ctx context.Context, fn func(Unit) error) error { return s.Store.WithinGeoAreaWrite(ctx, c, fn) }, func(u Unit, reply *submission.Reply[org.GeoAreaResult]) error {
+		// Fixed-package creation requires all structure fields, even on
+		// recovery. Lock and inspect the original in this same transaction.
+		if cmd.Action == "CREATE" {
+			if err := requireCatalog(ctx, u); err != nil {
+				return err
+			}
+		}
 		p := u.Access().Principal()
 		terminal.Digest = submission.BindDigest(p.InstanceID, p.ID, terminal.Digest)
 		saved, e := submission.Lookup[org.GeoAreaResult, Terminal](ctx, u, terminal.ID)
@@ -37,6 +44,16 @@ func (s Service) maintain(ctx context.Context, c access.Credentials, cmd org.Geo
 			return e
 		}
 		if saved != nil {
+			if cmd.Action == "CREATE" {
+				if saved.DecodeError != nil {
+					return saved.DecodeError
+				}
+				if saved.Result.Outcome == "not_applied" {
+					reply.Result = saved.Result
+					u.Confirm()
+					return nil
+				}
+			}
 			*reply = submission.Replay(ctx, u, saved, terminal.Digest, submission.ReplayPolicy[org.GeoAreaResult]{Outcome: func(r org.GeoAreaResult) string { return r.Outcome }, Read: func(ctx context.Context, v *Saved) error { return readSaved(ctx, u, v) }, MarkReplayed: func(r *org.GeoAreaResult) { r.Replayed = true }})
 			return nil
 		}
@@ -53,10 +70,10 @@ func (s Service) maintain(ctx context.Context, c access.Credentials, cmd org.Geo
 		if e != nil {
 			return deny(e)
 		}
-		if _, e = require(ctx, u, action(cmd), fields); e != nil {
-			return deny(e)
-		}
 		if cmd.Action != "CREATE" {
+			if _, e = require(ctx, u, action(cmd), fields); e != nil {
+				return deny(e)
+			}
 			if e = published(ctx, u, terminal.ObjectID); e != nil {
 				return deny(e)
 			}

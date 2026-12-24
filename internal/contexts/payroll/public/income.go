@@ -26,7 +26,7 @@ type Proposal struct {
 }
 type Proposals interface {
 	Propose(context.Context, f.Credentials, string, string, ProposalCommand) (Proposal, error)
-	OriginalProposal(context.Context, f.Credentials, string, string, string) (Proposal, error)
+	OriginalProposal(context.Context, f.Credentials, string, string, string, bool) (Proposal, error)
 }
 
 type ReverseCommand struct {

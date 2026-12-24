@@ -267,19 +267,14 @@ func (st *Store) CancelHire(ctx context.Context, c f.Credentials, submission, or
 	})
 }
 
-func (u *unit) hireReceipt(ctx context.Context, key string) (h.Receipt, string, error) {
-	r := h.Receipt{Submission: key}
-	var digest, id, revision, entry string
-	err := u.tx.QueryRow(ctx, `SELECT digest,outcome,coalesce(action_id::text,''),coalesce(revision::text,''),coalesce(nav.assignment_id::text,'') FROM staffing.hire_terminal LEFT JOIN staffing.probation_receipt_assignment nav USING(instance_id,actor,submission_id) WHERE instance_id=$1 AND actor=$2 AND submission_id=$3`, u.store.Instance, u.guard.Principal().ID, key).Scan(&digest, &r.Outcome, &id, &revision, &entry)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return r, "", nil
-	}
-	if err != nil || id == "" {
-		return r, digest, err
+func (u *unit) hireReceipt(ctx context.Context, r h.Receipt, result employmentResult) (h.Receipt, error) {
+	id, revision, entry := result.action, result.revision, result.entry
+	if id == "" {
+		return r, nil
 	}
 	a, err := u.action(ctx, id)
 	if err != nil {
-		return r, digest, err
+		return r, err
 	}
 	if h.RelationAction(a.Kind) {
 		a.Revision = revision
@@ -288,16 +283,19 @@ func (u *unit) hireReceipt(ctx context.Context, key string) (h.Receipt, string, 
 		}
 		scoped, visible, e := u.relationVisibleAssignment(ctx, a, "read")
 		if e != nil {
-			return r, digest, e
+			return r, e
 		}
 		if visible {
 			r.Action, r.Revision, r.Assignment, r.Employment = id, revision, scoped.Assignment, a.Employment
 			r.RecordNumber = &scoped.RecordNumber
 		}
-		return r, digest, nil
+		return r, nil
 	}
 
 	visible, err := u.actionDisclosure(ctx, a, false)
+	if err != nil {
+		return r, err
+	}
 	if visible.from || visible.to {
 		r.Action, r.Employment, r.Assignment = id, a.Employment, a.Assignment
 		r.RecordNumber = &a.RecordNumber
@@ -305,7 +303,7 @@ func (u *unit) hireReceipt(ctx context.Context, key string) (h.Receipt, string, 
 		if a.Kind == "Transfer" {
 			link, e := u.exchangeDisclosure(ctx, a, revision, false)
 			if e != nil {
-				return r, digest, e
+				return r, e
 			}
 			if link != nil && link.Original != nil {
 				r.Related = []h.ActionRef{*link.Original}
@@ -317,21 +315,21 @@ func (u *unit) hireReceipt(ctx context.Context, key string) (h.Receipt, string, 
 			if e == nil {
 				peer, e := u.action(ctx, other.Action)
 				if e != nil {
-					return r, digest, e
+					return r, e
 				}
 				sides, e := u.actionDisclosure(ctx, peer, false)
 				if e != nil {
-					return r, digest, e
+					return r, e
 				}
 				if sides.from || sides.to {
 					r.Related = []h.ActionRef{other}
 				}
 			} else if !errors.Is(e, pgx.ErrNoRows) {
-				return r, digest, e
+				return r, e
 			}
 		}
 	}
-	return r, digest, err
+	return r, nil
 }
 func (st *Store) ResolveHire(ctx context.Context, c f.Credentials, key string) (h.Receipt, error) {
 	return st.employmentCommand(ctx, c, key, nil, nil)
@@ -339,7 +337,7 @@ func (st *Store) ResolveHire(ctx context.Context, c f.Credentials, key string) (
 
 type employmentResult struct {
 	action, revision, entry string
-	reused                  bool
+	reused, additional      bool
 }
 
 func (st *Store) hireCommand(ctx context.Context, c f.Credentials, key string, input any, work func(*unit) (string, error)) (h.Receipt, error) {
@@ -364,27 +362,48 @@ func (st *Store) employmentCommand(ctx context.Context, c f.Credentials, key str
 		if e := lock(ctx, u.tx, false, "staffing.hire.submission", st.Instance, actor, key); e != nil {
 			return e
 		}
-		receipt, original, e := u.hireReceipt(ctx, key)
+		req, secondary := input.(secondaryRequest)
+		payload := input
+		if secondary {
+			payload = req.payload()
+		}
+		digest, e := hireDigest(payload)
 		if e != nil {
 			return e
-		}
-		digest, e := hireDigest(input)
-		if e != nil {
-			return e
-		}
-		if receipt.Outcome != "" {
-			out = receipt
-			if work != nil {
-				if original != digest || out.Outcome == "not_applied" {
-					return f.Fail(409, "HIRE_SUBMISSION_CONFLICT", "原号已封闭或提交内容不同")
-				}
-				if out.Outcome == "rejected" {
-					return f.Fail(409, "HIRE_REJECTED", "原提交已拒绝")
-				}
-			}
-			return nil
 		}
 		var result employmentResult
+		var original, outcome string
+		e = u.tx.QueryRow(ctx, `SELECT digest,outcome,coalesce(action_id::text,''),coalesce(revision::text,''),coalesce(nav.assignment_id::text,'')
+ FROM staffing.hire_terminal LEFT JOIN staffing.probation_receipt_assignment nav USING(instance_id,actor,submission_id)
+ WHERE instance_id=$1 AND actor=$2 AND submission_id=$3`, st.Instance, actor, key).Scan(&original, &outcome, &result.action, &result.revision, &result.entry)
+		if e != nil && !errors.Is(e, pgx.ErrNoRows) {
+			return e
+		}
+		if outcome != "" {
+			if work != nil {
+				dedicated := false
+				if secondary && outcome == "accepted" && original != digest {
+					v, err := req.dedicatedDigest()
+					if err != nil {
+						return err
+					}
+					dedicated = v == original
+				}
+				if original != digest && !dedicated || outcome == "not_applied" {
+					return f.Fail(409, "HIRE_SUBMISSION_CONFLICT", "原号已封闭或提交内容不同")
+				}
+				if outcome == "rejected" {
+					return f.Fail(409, "HIRE_REJECTED", "原提交已拒绝")
+				}
+				if secondary {
+					if e := u.replaySecondary(ctx, req, result.action, result.revision, dedicated); e != nil {
+						return e
+					}
+				}
+			}
+			out, e = u.hireReceipt(ctx, h.Receipt{Submission: key, Outcome: outcome}, result)
+			return e
+		}
 		out = h.Receipt{Submission: key, Outcome: "not_applied"}
 		if work != nil {
 			child, e := u.tx.Begin(ctx)
@@ -402,7 +421,7 @@ func (st *Store) employmentCommand(ctx context.Context, c f.Credentials, key str
 					return rb
 				}
 				var fault *f.Fault
-				if !errors.As(e, &fault) || fault.Status >= 500 {
+				if !employmentBusinessFault(e, &fault) {
 					return e
 				}
 				result = employmentResult{}
@@ -415,6 +434,12 @@ func (st *Store) employmentCommand(ctx context.Context, c f.Credentials, key str
 				out.Outcome = "accepted"
 			}
 		}
+		if result.additional {
+			digest, e = req.dedicatedDigest()
+			if e != nil {
+				return e
+			}
+		}
 		_, e = u.tx.Exec(ctx, "INSERT INTO staffing.hire_terminal(instance_id,actor,submission_id,digest,outcome,action_id,revision) VALUES($1,$2,$3,$4,$5,NULLIF($6,'')::uuid,NULLIF($7,'')::uuid)", st.Instance, actor, key, digest, out.Outcome, result.action, result.revision)
 		if e != nil {
 			return e
@@ -425,13 +450,13 @@ func (st *Store) employmentCommand(ctx context.Context, c f.Credentials, key str
 				return e
 			}
 		}
-		out, _, e = u.hireReceipt(ctx, key)
+		out, e = u.hireReceipt(ctx, out, result)
 		return e
 	})
-	if err == nil {
-		err = failure
+	if err != nil {
+		return h.Receipt{}, err
 	}
-	return
+	return out, failure
 }
 
 func (st *Store) OriginalAction(ctx context.Context, c f.Credentials, id, revision string) (out h.Original, err error) {
@@ -746,4 +771,12 @@ func (u *unit) revisionVisible(ctx context.Context, a h.Action, revision string)
 	}
 	disclosure, e := u.originalDisclosure(ctx, item)
 	return disclosure.from || disclosure.to, e
+}
+
+// Only a business refusal can be hidden or recorded for later replay.
+func employmentBusinessFault(err error, fault **f.Fault) bool {
+	if errors.Is(err, access.ErrReadScopeChanged) || !errors.As(err, fault) {
+		return false
+	}
+	return (*fault).Status >= 400 && (*fault).Status < 500 && (*fault).Status != 401 && (*fault).Code != "AUTH_REQUEST_VALIDATION_FAILED"
 }

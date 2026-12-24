@@ -168,7 +168,11 @@ func (s *Store) DeliveryAt(ctx context.Context, assignment string, version int64
 }
 
 // The current source timeline resolves corrections, inserted awards and withdrawals.
-func (s *Store) PeriodDeliveries(ctx context.Context, span foundation.Period, assignment string) ([]c.PeriodDelivery, error) {
+func (s *Store) PeriodDeliveries(ctx context.Context, span foundation.Period, selection c.DeliverySelection) ([]c.PeriodDelivery, error) {
+	if !selection.Valid() {
+		return nil, unavailable()
+	}
+	assignment := selection.Assignment
 	tx, err := feedTx(ctx)
 	if err != nil {
 		return nil, err
@@ -176,10 +180,24 @@ func (s *Store) PeriodDeliveries(ctx context.Context, span foundation.Period, as
 	if err = s.readAllowancePublication(ctx, tx); err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `SELECT p.start_date::text,coalesce(p.until_date::text,''),compensation.award_delivery_event(d)
- FROM compensation.award_period p JOIN compensation.award_delivery d USING(instance_id,assignment_id,award_id,revision)
- WHERE p.instance_id=$1 AND d.purpose='BASE_PAY' AND p.valid_period && daterange($2,$3,'[)')
- AND ($4='' OR p.assignment_id=nullif($4,'')::uuid) ORDER BY p.assignment_id,p.start_date`, s.Instance, span.From, span.Until, assignment)
+	// Start a roster or assignment at its overlapping periods, not at all
+	// past revisions of each award. The unique published revision supplies
+	// exactly one original per selected period. A person starts at its owner.
+	key := assignment
+	const baseColumns = `SELECT p.start_date::text,coalesce(p.until_date::text,''),compensation.award_delivery_event(d)
+ FROM compensation.award_period p `
+	baseSQL := baseColumns + `CROSS JOIN LATERAL (
+  SELECT d FROM compensation.award_delivery d
+  WHERE (d.instance_id,d.assignment_id,d.award_id,d.revision)=(p.instance_id,p.assignment_id,p.award_id,p.revision)
+   AND d.purpose='BASE_PAY' LIMIT 1
+ ) published
+ WHERE p.instance_id=$1 AND p.valid_period && daterange($2,$3,'[)') AND ($4='' OR p.assignment_id=nullif($4,'')::uuid)`
+	if selection.Person != "" {
+		key = selection.Person
+		baseSQL = baseColumns + `JOIN compensation.award_delivery d USING(instance_id,assignment_id,award_id,revision)
+ WHERE p.instance_id=$1 AND d.purpose='BASE_PAY' AND p.valid_period && daterange($2,$3,'[)') AND d.person_id=$4`
+	}
+	rows, err := tx.Query(ctx, baseSQL+` ORDER BY p.assignment_id,p.start_date`, s.Instance, span.From, span.Until, key)
 	if err != nil {
 		return nil, err
 	}
@@ -190,13 +208,34 @@ func (s *Store) PeriodDeliveries(ctx context.Context, span foundation.Period, as
 	if err != nil {
 		return nil, err
 	}
-	rows, err = tx.Query(ctx, `WITH latest AS (
- SELECT DISTINCT ON(source_id) e FROM compensation.allowance_outbox e WHERE instance_id=$1 ORDER BY source_id,version DESC
-) SELECT compensation.allowance_delivery_header(e),compensation.allowance_part_original(p)
-FROM latest JOIN compensation.allowance_event_part p ON (p.instance_id,p.source_id,p.version)=((e).instance_id,(e).source_id,(e).version)
-WHERE ($4='' OR p.assignment_id::text=$4)
- AND daterange(p.part_from,p.part_until,'[)') && daterange($2::date,$3::date,'[)')
-ORDER BY p.assignment_id,p.part_from,p.source_id,p.part_ordinal`, s.Instance, span.From, span.Until, assignment)
+	latest := `WITH latest AS (
+ SELECT DISTINCT ON(source_id) e,source_id,version FROM compensation.allowance_outbox e WHERE instance_id=$1 ORDER BY source_id,version DESC
+)`
+	filter := ""
+	parts := `AND ($4='' OR p.assignment_id=nullif($4,'')::uuid)`
+	if selection.Person != "" {
+		// Find all sources ever owned by this person. Resolve each real
+		// latest event before checking its owner, then keep all its parts.
+		latest = `WITH latest AS (
+ SELECT last_event.e,owned.source_id,(last_event.e).version FROM (
+  SELECT DISTINCT source_id FROM compensation.allowance_outbox WHERE instance_id=$1 AND person_id=$4
+ ) owned CROSS JOIN LATERAL (
+  SELECT e FROM compensation.allowance_outbox e WHERE e.instance_id=$1 AND e.source_id=owned.source_id ORDER BY version DESC LIMIT 1
+ ) last_event
+)`
+		filter = `WHERE (e).person_id=$4`
+		parts = `AND p.source_id=ANY(ARRAY(SELECT source_id FROM latest))`
+	}
+	// Extract overlapping parts once. A nested loop driven by the latest
+	// events can repeatedly walk all rows of a small instance. Restrict
+	// person reads to their source keys, then match the exact latest version.
+	rows, err = tx.Query(ctx, latest+`, parts AS MATERIALIZED (
+ SELECT p AS part,p.source_id,p.version FROM compensation.allowance_event_part p
+ WHERE p.instance_id=$1 AND daterange(p.part_from,p.part_until,'[)') && daterange($2::date,$3::date,'[)') `+parts+`
+)
+SELECT compensation.allowance_delivery_header(e),compensation.allowance_part_original(part)
+FROM latest JOIN parts USING(source_id,version)
+`+filter+` ORDER BY (part).assignment_id,(part).part_from,(part).source_id,(part).part_ordinal`, s.Instance, span.From, span.Until, key)
 	if err != nil {
 		return nil, err
 	}
@@ -213,7 +252,12 @@ ORDER BY p.assignment_id,p.part_from,p.source_id,p.part_ordinal`, s.Instance, sp
 		return nil, err
 	}
 	all := append(base, allowances...)
-	grants, err := s.BonusGrants(ctx, assignment, span)
+	var grants []c.BonusGrant
+	if selection.Person != "" {
+		grants, err = s.PersonBonuses(ctx, selection.Person, span)
+	} else {
+		grants, err = s.BonusGrants(ctx, assignment, span)
+	}
 	if err != nil {
 		return nil, err
 	}

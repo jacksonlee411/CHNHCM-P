@@ -102,6 +102,7 @@ func TestDepartmentCutoverReviewFromCreationReceipts(t *testing.T) {
 			day, owner string
 			receipt    map[string]any
 		}{{"2026-06-30", child["departmentId"].(string), child}, {"2026-07-01", root["departmentId"].(string), root}} {
+			payDepartmentAtCutover327(t, f, tc.day, child["departmentId"].(string), root["departmentId"].(string), bu)
 			var actual, owner, record, revision string
 			err := upgrader.QueryRow(f.ctx, `SELECT actual_bu::text, specifying_department::text, specifying_record::text, specifying_revision::text
 				FROM organization.department_management_period WHERE instance_id=$1 AND department_id=$2

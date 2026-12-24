@@ -541,6 +541,17 @@ func (u *unit) arrangementTargets(ctx context.Context, term f.Period, in h.Targe
 		if err != nil {
 			return err
 		}
+		last := len(ids) < batch
+		dedicated := field == "departmentId" && permission == access.AdditionalJob
+		if dedicated && len(ids) > 0 {
+			if u.store.AdditionalTargets == nil {
+				return secondaryDenied()
+			}
+			ids, err = u.store.AdditionalTargets(u.guard.Bind(ctx), u.tx, u.guard.Principal().ID, in.Person, in.Employer, ids)
+			if err != nil {
+				return err
+			}
+		}
 		sources, err := u.PositionSources(ctx, field, ids, false)
 		if err != nil {
 			return err
@@ -553,7 +564,7 @@ func (u *unit) arrangementTargets(ctx context.Context, term f.Period, in h.Targe
 			if field == "gradeId" && d.PositionConflict(job.Timeline, term.From, term.Until, id) != "" {
 				continue
 			}
-			if field == "departmentId" {
+			if field == "departmentId" && !dedicated {
 				ok, e := u.employmentAllowed(ctx, permission, in.Person, in.Employer, id, true)
 				if e != nil {
 					return e
@@ -565,6 +576,15 @@ func (u *unit) arrangementTargets(ctx context.Context, term f.Period, in h.Targe
 					}
 				}
 				if !ok {
+					continue
+				}
+			}
+			if field == "jobId" && permission == access.AdditionalJob {
+				visible, e := app.JobGradeVisible(ctx, u, byID[id], term.From)
+				if e != nil {
+					return e
+				}
+				if !visible {
 					continue
 				}
 			}
@@ -584,7 +604,7 @@ func (u *unit) arrangementTargets(ctx context.Context, term f.Period, in h.Targe
 				return nil
 			}
 		}
-		if len(ids) < batch {
+		if last {
 			return nil
 		}
 	}

@@ -36,6 +36,7 @@ const actions: Record<PayDomain, Record<string, string[]>> = {
 };
 
 export type ReceiptTarget = Attribution & {
+  separateScope?: string;
   action: string;
   kind: string;
   id?: string;

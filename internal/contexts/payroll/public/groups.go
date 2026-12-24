@@ -152,5 +152,7 @@ type GroupService interface {
 	SetupReceipt(context.Context, f.Credentials, string) (SetupChange, error)
 	SaveGroup(context.Context, f.Credentials, string, GroupInput) (Group, error)
 	PublishCalendar(context.Context, f.Credentials, string, CalendarInput) (MemberCalendar, error)
-	AssignGroup(context.Context, f.Credentials, string, string, MembershipInput) (Membership, error)
+	// AssignGroup hands the immutable answer to a non-blocking application
+	// receiver once after commit. A replay retains read protection at handoff.
+	AssignGroup(context.Context, f.Credentials, string, string, MembershipInput, func(Membership) bool) error
 }

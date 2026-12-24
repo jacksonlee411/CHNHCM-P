@@ -39,8 +39,8 @@ func TestAccessCatalogContract(t *testing.T) {
 		{"missing test", "TestPayrollTwoCalendarTrial225", "TestMissingPayrollCase"},
 		{"missing call", "`requireTerm`", "`missingCall`"},
 		{"missing payroll authorization", "`requirePeriodRun`", "`assignmentRights`"},
-		{"missing additional target", "| `assignment.additional.target` | `EmploymentAllowed`", "| `assignment.additional.target` | `EmploymentMissing`"},
-		{"missing additional call", "调用 `additionalAllowed`", "调用 `additionalUnknown`"},
+		{"missing additional target", "| `assignment.additional.target` | `assignmentSecondaryOptions`", "| `assignment.additional.target` | `EmploymentMissing`"},
+		{"missing additional call", "调用 `requireSecondaryTarget`", "调用 `additionalUnknown`"},
 		{"missing rule", `id="x03-br-036"`, `id="removed"`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -144,15 +144,24 @@ func checkCatalogContract(doc, api string, catalog []access.CatalogAction) error
 		}
 		key, op := values[0][1], values[1][1]
 		delete(needed, key)
-		isPort := key == access.AdditionalJob || key == access.AdditionalJobTarget
-		if isPort && (op != "EmploymentAllowed" || values[3][1] != op || values[4][1] != "additionalAllowed" || values[6][1] != "TestAdditionalJobAccess139") {
-			return fmt.Errorf("incorrect additional assignment port %s", key)
+		additional := key == access.AdditionalJob || key == access.AdditionalJobTarget
+		if additional {
+			entry, method, guard := "addSecondaryAssignment", "AddSecondary", "secondaryAccess"
+			if key == access.AdditionalJobTarget {
+				entry, method, guard = "assignmentSecondaryOptions", "SecondaryOptions", "requireSecondaryTarget"
+			}
+			if op != entry || values[2][1] != "staffing/infra/postgres/secondary.go" || values[3][1] != method || values[4][1] != guard ||
+				values[5][1] != "additional_job_integration_test.go" || values[6][1] != "TestAdditionalJobFromFirstHire" ||
+				!hasAuthorizationCall("../contexts/access/infra/postgres/employment.go", "EmploymentAllowed", "additionalAllowed") ||
+				!hasAuthorizationCall("additional_job_access_integration_test.go", "TestAdditionalJobAccess139", "") {
+				return fmt.Errorf("missing staffing command, access decision or test for %s", key)
+			}
 		}
 		if !slices.ContainsFunc(strings.Split(byKey[key].API, ","), func(s string) bool { return strings.TrimSpace(s) == op }) ||
-			!isPort && !strings.Contains(api, "operationId: "+op+"\n") {
+			!strings.Contains(api, "operationId: "+op+"\n") {
 			return fmt.Errorf("unregistered operation %s for %s", op, key)
 		}
-		if call == "" && !isPort && (!usesCatalogKey(filepath.Join("../contexts", values[2][1]), values[3][1], values[4][1], key) || !hasActionTest(values[5][1], values[6][1], key)) {
+		if call == "" && !additional && (!usesCatalogKey(filepath.Join("../contexts", values[2][1]), values[3][1], values[4][1], key) || !hasActionTest(values[5][1], values[6][1], key)) {
 			return fmt.Errorf("missing dedicated call and test for %s", key)
 		}
 		if !hasAuthorizationCall(filepath.Join("../contexts", values[2][1]), values[3][1], values[4][1]) ||

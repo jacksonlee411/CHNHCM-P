@@ -88,6 +88,62 @@ func (s *RegularStore) saveReceipt(ctx context.Context, r request, id, revision 
 	return err
 }
 
+const promisedAmounts = `SELECT b.person_id::text,b.authority_id::text,c.result_id::text,t.period_id::text,to_char(t.planned_date,'YYYY-MM-DD'),
+ t.current_gross,t.current_personal,t.current_tax,t.current_net`
+const promisedAssessment = `
+ FROM tax.promise c JOIN tax.regular_assessment t USING(instance_id,revision)
+ JOIN tax.assessment b USING(instance_id,revision)
+ WHERE c.instance_id=$1 AND c.id=$2 AND t.ledger_id=$3 AND c.result_id=$4`
+
+func (s *RegularStore) paymentPromise(ctx context.Context, l accountState, a anchor) (d.Promise, error) {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return d.Promise{}, err
+	}
+	var v d.Promise
+	err = tx.QueryRow(ctx, promisedAmounts+promisedAssessment, s.Instance, a.commitment, l.ID, a.result).Scan(
+		&v.Person, &v.Authority, &v.Result, &v.Period, &v.PlannedDate, &v.Gross, &v.Personal, &v.Tax, &v.Net)
+	if err != nil {
+		return v, originalError(err)
+	}
+	return s.promiseTransfers(ctx, tx, l, a, v)
+}
+
+func (s *RegularStore) promiseTransfers(ctx context.Context, tx pgx.Tx, l accountState, a anchor, v d.Promise) (d.Promise, error) {
+	if v.Person != l.Person || v.Authority != l.Authority || v.Period != a.period || s.Payments == nil {
+		return v, pending()
+	}
+	rows, err := tx.Query(ctx, `SELECT assignment_id::text,payer_id::text,cents FROM tax.promise_payee WHERE instance_id=$1 AND commitment_id=$2 ORDER BY assignment_id,payer_id`, s.Instance, a.commitment)
+	if err != nil {
+		return v, err
+	}
+	v.Transfers, err = pgx.CollectRows(rows, pgx.RowToStructByPos[d.Transfer])
+	if err != nil {
+		return v, err
+	}
+	return v, nil
+}
+
+func observedPayment(ev payment.Evidence) d.Payment {
+	pay := d.Payment{Person: ev.Person, Period: ev.Period, Result: ev.Result, Event: ev.Event, Revision: ev.Revision, Request: ev.Request, PaidOn: ev.PaidOn, Complete: ev.Complete}
+	for _, line := range ev.Lines {
+		pay.Lines = append(pay.Lines, d.ClearedLine{Transfer: d.Transfer{Assignment: line.Assignment, Payer: line.Payer, Cents: line.Cents}, Line: line.Line, Reference: line.Reference})
+	}
+	return pay
+}
+
+func (s *RegularStore) incomeOriginal(ctx context.Context, result string) (d.WithholdingRecord, error) {
+	var rec d.WithholdingRecord
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return rec, err
+	}
+	err = tx.QueryRow(ctx, `SELECT person_id::text,authority_id::text,result_id::text,event_id,line_id,revision,payment_event,
+ to_char(paid_on,'YYYY-MM-DD'),gross,personal,withheld,net FROM tax.income_evidence WHERE instance_id=$1 AND result_id=$2`, s.Instance, result).Scan(
+		&rec.Person, &rec.Authority, &rec.Result, &rec.Event, &rec.Line, &rec.Revision, &rec.PaymentEvent, &rec.PaidOn, &rec.Gross, &rec.Personal, &rec.Tax, &rec.Net)
+	return rec, err
+}
+
 func (s *RegularStore) matchPayment(ctx context.Context, l accountState, a anchor, ev payment.Evidence) (d.Payment, d.WithholdingRecord, error) {
 	var pay d.Payment
 	var rec d.WithholdingRecord
@@ -95,34 +151,12 @@ func (s *RegularStore) matchPayment(ctx context.Context, l accountState, a ancho
 	if err != nil {
 		return pay, rec, err
 	}
-	var v d.Promise
-	err = tx.QueryRow(ctx, `SELECT b.person_id::text,b.authority_id::text,c.result_id::text,t.period_id::text,to_char(t.planned_date,'YYYY-MM-DD'),
- t.current_gross,t.current_personal,t.current_tax,t.current_net
- FROM tax.promise c JOIN tax.regular_assessment t USING(instance_id,revision)
- JOIN tax.assessment b USING(instance_id,revision)
- WHERE c.instance_id=$1 AND c.id=$2 AND t.ledger_id=$3 AND c.result_id=$4`, s.Instance, a.commitment, l.ID, a.result).Scan(
-		&v.Person, &v.Authority, &v.Result, &v.Period, &v.PlannedDate, &v.Gross, &v.Personal, &v.Tax, &v.Net)
-	if err != nil {
-		return pay, rec, originalError(err)
-	}
-	if v.Person != l.Person || v.Authority != l.Authority || v.Period != a.period || s.Payments == nil {
-		return pay, rec, pending()
-	}
-	rows, err := tx.Query(ctx, `SELECT assignment_id::text,payer_id::text,cents FROM tax.promise_payee WHERE instance_id=$1 AND commitment_id=$2 ORDER BY assignment_id,payer_id`, s.Instance, a.commitment)
+	v, err := s.paymentPromise(ctx, l, a)
 	if err != nil {
 		return pay, rec, err
 	}
-	v.Transfers, err = pgx.CollectRows(rows, pgx.RowToStructByPos[d.Transfer])
-	if err != nil {
-		return pay, rec, err
-	}
-	pay = d.Payment{Person: ev.Person, Period: ev.Period, Result: ev.Result, Event: ev.Event, Revision: ev.Revision, Request: ev.Request, PaidOn: ev.PaidOn, Complete: ev.Complete}
-	for _, line := range ev.Lines {
-		pay.Lines = append(pay.Lines, d.ClearedLine{Transfer: d.Transfer{Assignment: line.Assignment, Payer: line.Payer, Cents: line.Cents}, Line: line.Line, Reference: line.Reference})
-	}
-	err = tx.QueryRow(ctx, `SELECT person_id::text,authority_id::text,result_id::text,event_id,line_id,revision,payment_event,
- to_char(paid_on,'YYYY-MM-DD'),gross,personal,withheld,net FROM tax.income_evidence WHERE instance_id=$1 AND result_id=$2`, s.Instance, a.result).Scan(
-		&rec.Person, &rec.Authority, &rec.Result, &rec.Event, &rec.Line, &rec.Revision, &rec.PaymentEvent, &rec.PaidOn, &rec.Gross, &rec.Personal, &rec.Tax, &rec.Net)
+	pay = observedPayment(ev)
+	rec, err = s.incomeOriginal(ctx, a.result)
 	missing := errors.Is(err, pgx.ErrNoRows)
 	if err != nil && (!missing || a.id != "") {
 		return pay, rec, originalError(err)
@@ -198,12 +232,17 @@ func (s *RegularStore) OriginalCommitment(ctx context.Context, id string) (p.Com
 		return v, pending()
 	}
 	err = tx.QueryRow(ctx, `SELECT c.id::text,a.member_id::text,c.result_id::text,c.revision::text,to_char(a.planned_date,'YYYY-MM-DD'),
- coalesce(e.id::text,''),coalesce(to_char(e.income_date,'YYYY-MM-DD'),''),
+ coalesce(r.result_id::text,''),coalesce(e.id::text,''),coalesce(to_char(e.income_date,'YYYY-MM-DD'),''),
  CASE WHEN r.result_id IS NOT NULL THEN 'released' WHEN e.id IS NULL THEN 'pending' ELSE 'confirmed' END
- FROM tax.promise c JOIN tax.regular_assessment a USING(instance_id,revision)
+ FROM tax.promise c
+ JOIN LATERAL (SELECT member_id,planned_date FROM tax.regular_assessment
+  -- Keep the revision as an ordered lookup key. With a plain equality
+  -- on a fresh table PostgreSQL can prefer the member index by instance.
+  WHERE instance_id=c.instance_id AND revision=ANY(ARRAY[c.revision])
+  ORDER BY revision LIMIT 1) a ON true
  LEFT JOIN tax.ledger_entry e ON (e.instance_id,e.commitment_id)=(c.instance_id,c.id)
  LEFT JOIN tax.promise_release r ON (r.instance_id,r.commitment_id)=(c.instance_id,c.id)
- WHERE c.instance_id=$1 AND c.id=$2`, s.Instance, id).Scan(&v.ID, &v.Member, &v.Result, &v.Revision, &v.PlannedDate, &v.Recognition, &v.IncomeDate, &v.Status)
+ WHERE c.instance_id=$1 AND c.id=$2`, s.Instance, id).Scan(&v.ID, &v.Member, &v.Result, &v.Revision, &v.PlannedDate, &v.ReleaseResult, &v.Recognition, &v.IncomeDate, &v.Status)
 	if err != nil {
 		return p.Commitment{}, originalError(err)
 	}
@@ -236,20 +275,16 @@ func (s *RegularStore) RecognizeIncome(ctx context.Context, subject, key, id str
 	if err != nil {
 		return empty, err
 	}
-	a := anchor{result: v.Result, commitment: id}
-	var ledger, origin string
-	var version, order int64
-	err = tx.QueryRow(ctx, `SELECT ledger_id::text,period_id::text,ledger_version,opening_revision::text,planned_order FROM tax.regular_assessment WHERE instance_id=$1 AND revision=$2`, s.Instance, v.Revision).Scan(&ledger, &a.period, &version, &origin, &order)
-	if err != nil {
-		return empty, originalError(err)
-	}
-	l, err := s.lockLedger(ctx, ledger, 0)
+	l, a, err := s.forResult(ctx, v.Result)
 	if err != nil {
 		return empty, err
 	}
 	v, err = s.OriginalCommitment(ctx, id)
 	if err != nil {
 		return empty, err
+	}
+	if a.commitment != id || v.Revision != a.entry.Assessment || v.Revision != in.Expected || v.Result != a.result {
+		return empty, pending()
 	}
 	if v.Status == "confirmed" {
 		if err = s.checkChain(ctx, l, nil); err != nil {
@@ -260,7 +295,7 @@ func (s *RegularStore) RecognizeIncome(ctx context.Context, subject, key, id str
 		}
 		return v, nil
 	}
-	if v.Status != "pending" || !l.Pending || l.Version != version || l.Origin != origin || v.PlannedDate < l.LastDate || v.PlannedDate == l.LastDate && order <= l.LastOrder {
+	if v.Status != "pending" || !l.Pending || l.Version != a.base || l.Origin != a.origin || v.PlannedDate < l.LastDate || v.PlannedDate == l.LastDate && a.entry.Order <= l.LastOrder {
 		return empty, pending()
 	}
 	check := paymentCheck{commitment: a.commitment}
@@ -273,7 +308,7 @@ func (s *RegularStore) RecognizeIncome(ctx context.Context, subject, key, id str
 	pay, rec := check.payment, check.record
 	original := f.NewID()
 	tag, err := tx.Exec(ctx, `INSERT INTO tax.ledger_entry(instance_id,ledger_id,sequence,id,commitment_id,income_date,income_order,event_id,line_id,payment_event,payment_revision,payment_request)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT DO NOTHING`, s.Instance, l.ID, l.Version+1, original, id, pay.PaidOn, order, rec.Event, rec.Line, pay.Event, pay.Revision, pay.Request)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT DO NOTHING`, s.Instance, l.ID, l.Version+1, original, id, pay.PaidOn, a.entry.Order, rec.Event, rec.Line, pay.Event, pay.Revision, pay.Request)
 	if err != nil {
 		return empty, err
 	}

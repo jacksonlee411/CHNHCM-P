@@ -86,11 +86,11 @@ func (s *Store) visibleOpening(ctx context.Context, u *unit, id string) (p.Openi
 	}
 	return v, e
 }
-func (s *Store) OpeningBalance(ctx context.Context, cred f.Credentials, id string) (v p.OpeningBalance, err error) {
+func (s *Store) OpeningBalance(ctx context.Context, cred f.Credentials, id string, passive bool) (v p.OpeningBalance, err error) {
 	if !f.ValidID(id) {
 		return v, missing()
 	}
-	err = s.within(ctx, cred, "read", func(ctx context.Context, u *unit) error { var e error; v, e = s.visibleOpening(ctx, u, id); return e })
+	err = s.withSession(ctx, cred, "read", passive, func(ctx context.Context, u *unit) error { var e error; v, e = s.visibleOpening(ctx, u, id); return e })
 	return readOriginalResult(v, err)
 }
 func (s *Store) OpeningBalances(ctx context.Context, cred f.Credentials, person, payer, month string, history bool, n int) (out p.RegularPage[p.OpeningBalance], err error) {

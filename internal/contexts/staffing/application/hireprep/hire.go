@@ -217,6 +217,7 @@ type ArrangementQuery struct {
 	RehireOf *ActionRef `json:"rehireOf,omitempty"`
 }
 type ArrangementMode struct {
+	GradeRequired    bool                `json:"gradeRequired,omitempty"`
 	Department       *org.EligibleEntity `json:"department,omitempty"`
 	Job              *org.EligibleEntity `json:"job,omitempty"`
 	JobRequired      bool                `json:"jobRequired"`

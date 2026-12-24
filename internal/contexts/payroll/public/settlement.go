@@ -96,6 +96,7 @@ type SettlementView struct {
 	CanContribute   bool         `json:"canContribute"`
 	NeedsReview     bool         `json:"needsReview"`
 	CanSeal         bool         `json:"canSeal"`
+	CanCheckBonus   bool         `json:"canCheckBonus,omitempty"`
 	CanPrepareBonus bool         `json:"canPrepareBonus"`
 	CanPublish      bool         `json:"canPublish"`
 	CanPay          bool         `json:"canPay"`
@@ -131,7 +132,7 @@ type Settlements interface {
 	BonusConsumption(context.Context, string) (BonusConsumption, error)
 	SettlementEvents(ctx context.Context, through string) ([]SettlementEvent, error)
 	WithResult(context.Context, f.Credentials, string, string, ResultUse, func(context.Context, string, Settlement, bool, func() error) error) error
-	SettlementView(context.Context, f.Credentials, string, string) (SettlementView, error)
+	SettlementView(context.Context, f.Credentials, string, string, bool) (SettlementView, error)
 	SettlementAction(context.Context, f.Credentials, string, string, string, SettlementCommand) (Settlement, error)
 	PublishPayslip(context.Context, f.Credentials, string, string) (Payslip, error)
 }

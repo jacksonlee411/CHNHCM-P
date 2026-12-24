@@ -17,15 +17,15 @@ type savedRecord struct {
 	Evidence  h.Original
 }
 
-func (u *unit) historyRows(ctx context.Context, a h.Action) ([]h.Placement, []savedRecord, error) {
+func (u *unit) originalPlacements(ctx context.Context, a h.Action) ([]h.Placement, error) {
 	rows, err := u.tx.Query(ctx, `SELECT lower(s.period)::text,coalesce(upper(s.period)::text,''),s.department_id,s.job_id,s.adopted_targets,
         coalesce(s.location_id::text,''),s.published_place,s.published_grade FROM staffing.assignment_placement_details s
         JOIN staffing.employment_revision_publication p USING(instance_id,assignment_id,version)
         WHERE p.instance_id=$1 AND p.assignment_id=$2 AND p.action_id=$3 AND p.revision=$4 ORDER BY lower(s.period)`, u.store.Instance, a.Assignment, a.ID, a.Revision)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	initial, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (p h.Placement, e error) {
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (p h.Placement, e error) {
 		var id string
 		e = r.Scan(&p.From, &p.Until, &p.Department, &p.Job, &p.Adoption, &id, &p.Location, &p.Grade)
 		if p.Location == nil && id != "" {
@@ -33,10 +33,14 @@ func (u *unit) historyRows(ctx context.Context, a h.Action) ([]h.Placement, []sa
 		}
 		return
 	})
+}
+
+func (u *unit) historyRows(ctx context.Context, a h.Action) ([]h.Placement, []savedRecord, error) {
+	initial, err := u.originalPlacements(ctx, a)
 	if err != nil {
 		return nil, nil, err
 	}
-	rows, err = u.tx.Query(ctx, `SELECT a.id,r.revision,r.business_date::text,a.kind,r.operation,r.notice,r.adopted_facts
+	rows, err := u.tx.Query(ctx, `SELECT a.id,r.revision,r.business_date::text,a.kind,r.operation,r.notice,r.adopted_facts
         FROM staffing.assignment_member m JOIN staffing.employment_action a ON (a.instance_id,a.id)=(m.instance_id,m.action_id)
         JOIN staffing.employment_revision_details r ON (r.instance_id,r.assignment_id,r.action_id,r.revision)=(m.instance_id,m.assignment_id,m.action_id,m.revision)
         WHERE m.instance_id=$1 AND m.assignment_id=$2 AND m.version=$3 AND a.kind IN ('DataChange','Transfer','GradeRecord','Promotion')`, u.store.Instance, a.Assignment, a.SourceVersion)

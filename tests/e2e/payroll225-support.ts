@@ -18,7 +18,7 @@ export async function readySingleCalendar(
   month: string,
   annual: boolean,
   memberFrom = entry,
-): Promise<{ id: string; definitionId: string; employerName: string; definitionName: string; code: string }> {
+): Promise<{ id: string; definitionId: string; employerName: string; definitionName: string; code: string; periodId: string }> {
   await declarePayer(page, sample.employerId);
   const group = await postAwardFixture(page, 'payroll/groups', {
     code: 'T' + randomUUID().slice(0, 8),
@@ -33,8 +33,8 @@ export async function readySingleCalendar(
     basis: '聘任通知',
     shares: [{ groupId: group.id, percent: '100' }],
   });
-  await postAwardFixture(page, 'payroll/member-calendars', { groupId: group.id, month, payDate: '' });
-  return group;
+  const calendar = await postAwardFixture(page, 'payroll/member-calendars', { groupId: group.id, month, payDate: '' });
+  return { ...group, periodId: calendar.periodId };
 }
 
 export async function addSecondaryPost(
@@ -157,6 +157,13 @@ export async function payrollMenu(page: Page, label: string) {
     await page.getByRole('button', { name: section, exact: true }).click();
   }
   if (label === '工资工作台' && new URL(page.url()).pathname !== '/payroll/workbench') {
+    // Keep focus on the selected item while the native zoom drawer expands.
+    await expect(target).toBeVisible();
+    // Let the menu finish opening before its own focus manager runs.
+    // The actionability check does not click the item.
+    await target.click({ trial: true });
+    await target.focus();
+    await expect(target).toBeFocused();
     const [request] = await Promise.all([
       page.waitForRequest(request => {
         const url = new URL(request.url());
@@ -164,7 +171,7 @@ export async function payrollMenu(page: Page, label: string) {
           && request.method() === 'GET' && url.pathname === '/api/v1/payroll/workbench'
           && !url.searchParams.has('assignment') && url.searchParams.get('passive') !== 'true';
       }, { timeout: 30_000 }),
-      target.click(),
+      target.press('Enter'),
     ]);
     expect((await request.response())?.status()).toBe(200);
   } else {

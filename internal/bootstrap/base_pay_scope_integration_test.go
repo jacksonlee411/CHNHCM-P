@@ -5,6 +5,8 @@ package bootstrap_test
 import (
 	"context"
 	"encoding/json"
+	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +20,7 @@ import (
 
 type payScopeScenario struct {
 	*queryManager
+	operationsParent                                            string
 	x                                                           assignmentFixture
 	xu                                                          *queryManager
 	main, secondary, operations, grade, a, b, role, wangGrant   string
@@ -78,7 +81,11 @@ func payScopeForPosts(t *testing.T, enterpriseSources, mayTransfer bool) *paySco
 	grade := staff.create("grade", "P5", "")["id"].(string)
 	p4 := staff.create("grade", "P4", "")["id"].(string)
 	staff.correct("job", staff.detail("job", x.job, ""), planBody{"gradeIds": []string{grade, p4}}, nil, 200)
+	anchor := departmentCreateBody("PARENT031", x.bu)
+	anchor["name"] = "北岸事业处"
+	parent := admin.call("POST", "/api/v1/departments", anchor, foundation.NewID(), 201)["departmentId"].(string)
 	op := departmentCreateBody("OPS031", x.bu)
+	op["parentDepartmentId"] = parent
 	op["name"] = "运营部"
 	dept := admin.call("POST", "/api/v1/departments", op, foundation.NewID(), 201)["departmentId"].(string)
 	policy := admin.call("GET", "/api/v1/assignment-policies", nil, "", 200)
@@ -119,7 +126,7 @@ func payScopeForPosts(t *testing.T, enterpriseSources, mayTransfer bool) *paySco
 	xu.clerk = f.login("xu031", pwd)
 	ep, read := m.role("employment", "enterprise", m.enterprise), m.role("basepay.history", "enterprise", m.enterprise)
 	role := m.dutyRole("基本工资经办员 · 调薪", "adjust")
-	p := &payScopeScenario{queryManager: m, x: x, xu: &xu, main: main, secondary: second, operations: dept, grade: grade, a: plans[0], b: plans[1], role: role, clock: f.runtime.Compensation.(*compdb.Store)}
+	p := &payScopeScenario{operationsParent: parent, queryManager: m, x: x, xu: &xu, main: main, secondary: second, operations: dept, grade: grade, a: plans[0], b: plans[1], role: role, clock: f.runtime.Compensation.(*compdb.Store)}
 	for _, term := range []string{main, second} {
 		f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT $1,$2,$3,unnest(ARRAY['read','first','adjust','use'])", f.instance, admin.subject, term)
 		if enterpriseSources || term == main {
@@ -305,13 +312,89 @@ func (p *payScopeScenario) checkDelegation() {
 			p.t.Fatal("委派候选或计数超界", page)
 		}
 	}
+	const ancestor = "北岸事业处"
+	contains := func(v any) bool { b, e := json.Marshal(v); must(p.t, e); return strings.Contains(string(b), ancestor) }
+	candidates := func(search string, want float64, see bool) {
+		page := limited.call("POST", "/api/v1/access/scope-candidates", access.ScopeSearch{
+			Subject: p.account, Role: p.role, Page: 1, Dimension: "departments", Search: search,
+			Draft: &access.PayScope{Departments: []access.ScopeValue{}, Grades: []access.ScopeValue{}, Plans: []access.ScopeValue{}, PlanMode: "list"},
+		}, "", 200)
+		if page["total"] != want || contains(page) != see {
+			p.t.Fatal("上级引用权、搜索和总数不一致", search, page)
+		}
+	}
+	candidates("", 1, false)
+	candidates(ancestor, 0, false)
+	query131Grant(p.t, p.fixture, limited, "department", p.operationsParent, "department.reference.read", []string{"code"})
+	candidates(ancestor, 0, false)
+	query131Grant(p.t, p.fixture, limited, "department", p.operationsParent, "department.reference.read", []string{"name"})
+	candidates(ancestor, 1, true)
+	p.exec("DELETE FROM access.subject_grant WHERE instance_id=$1 AND principal_id=$2 AND action='department.reference.read'", p.instance, manager)
+	candidates(ancestor, 0, false)
 	for _, s := range []*access.PayScope{scopeOf(p.x.dep, p.grade, p.a), scopeOf(p.operations, p.grade, p.b), scopeOf(p.operations, "", p.a), {Departments: scope.Departments, Grades: scope.Grades, PlanMode: "all", Plans: []access.ScopeValue{}}} {
 		p.cmd(limited, access.ManagementCommand{Operation: "grant.issue", Subject: p.account, Role: p.role, Source: "duty", PayScope: s}, 403)
 	}
 	in := access.ManagementCommand{Operation: "grant.issue", Subject: p.account, Role: p.role, Source: "duty", PayScope: scope}
-	id := p.cmd(limited, in, 200)["target"].(string)
-	p.cmd(limited, access.ManagementCommand{Operation: "grant.revoke", Subject: p.account, ID: id, Revision: 1}, 200)
-	limited.call("GET", payPath(p.secondary), nil, "", 404)
+	in.Request = foundation.NewID()
+	in.Instance = p.instance
+	cred := resultCredentials(p.t, limited)
+	unchanged := func() {
+		if !reflect.DeepEqual(in.PayScope, scopeOf(p.operations, p.grade, p.a)) {
+			p.t.Fatal("取件后原请求出现未提交的内容")
+		}
+	}
+	for i := range 2 {
+		if i > 0 {
+			p.x.h.b.call("POST", "/api/v1/departments", departmentCreateBody("EXTRA031", p.x.bu), foundation.NewID(), 201)
+			in.Request = foundation.NewID()
+		}
+		p.t.Log("受托范围全入口，当前部门数", p.scalar("SELECT count(*) FROM organization.department WHERE instance_id=$1", p.instance))
+		observed, measure := p.scopeTrace327()
+		selected, e := observed.ScopeCandidates(p.ctx, cred, access.ScopeSearch{
+			Subject: p.account, Role: p.role, Page: 1, Dimension: "departments", Draft: &access.PayScope{PlanMode: "list"},
+		})
+		must(p.t, e)
+		if selected.Total != 1 || contains(selected) {
+			p.t.Fatal("计量入口范围不符")
+		}
+		measure("候选", 0, 1)
+		preview, e := observed.PreviewManagement(p.ctx, cred, in)
+		must(p.t, e)
+		unchanged()
+		if contains(preview) {
+			p.t.Fatal("预览带出不可见的上级")
+		}
+		measure("预览", 1, 1)
+		first, e := observed.Manage(p.ctx, cred, in)
+		must(p.t, e)
+		unchanged()
+		measure("授予", 1, 1)
+		second, e := observed.Manage(p.ctx, cred, in)
+		must(p.t, e)
+		if second.Target != first.Target {
+			p.t.Fatal("按号结果变化")
+		}
+		measure("重送", 1, 1)
+		id := p.cmd(limited, in, 200)["target"].(string)
+		if first.Target != id {
+			p.t.Fatal("原号重送新增授权")
+		}
+		unchanged()
+		path := "grants?subject=" + p.account + "&record=" + id
+		current := viewMgmt(p.t, limited, path)
+		if contains(current) || !slices.ContainsFunc(current.Grants, func(g access.ManagedGrant) bool { return g.ID == id }) {
+			p.t.Fatal("按号回显范围不符")
+		}
+		if hidden := viewMgmt(p.t, limited, "grants?subject="+p.account+"&q="+ancestor); hidden.Total != 0 || contains(hidden) {
+			p.t.Fatal("搜索泄露持久化路径")
+		}
+		if !contains(viewMgmt(p.t, p.root, path)) {
+			p.t.Fatal("原件丢失祖先")
+		}
+
+		p.cmd(limited, access.ManagementCommand{Operation: "grant.revoke", Subject: p.account, ID: id, Revision: 1}, 200)
+		limited.call("GET", payPath(p.secondary), nil, "", 404)
+	}
 }
 
 type salaryBarrier struct {

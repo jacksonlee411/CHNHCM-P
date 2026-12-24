@@ -34,6 +34,20 @@ func scopeIndex(rows []access.ScopeValue) map[string]access.ScopeValue {
 	}
 	return out
 }
+
+// Resolving a selection attaches the complete departmental path to its
+// private copy. The caller may retain the original command for replay.
+func copyPayScope(in *access.PayScope) *access.PayScope {
+	if in == nil {
+		return nil
+	}
+	s := *in
+	s.Departments = slices.Clone(in.Departments)
+	s.Grades = slices.Clone(in.Grades)
+	s.Plans = slices.Clone(in.Plans)
+	return &s
+}
+
 func (m *manager) resolvePayScope(s *access.PayScope, until *time.Time, population bool) error {
 	m.protectSelection(until)
 	if s == nil || len(s.Departments) == 0 {
@@ -52,13 +66,19 @@ func (m *manager) resolvePayScope(s *access.PayScope, until *time.Time, populati
 			*values = []access.ScopeValue{}
 			continue
 		}
-		rows, e := m.store.PayDirectories[dim](m.ctx, m.today, true)
-		if e != nil {
-			return e
-		}
-		available := scopeIndex(rows)
-		if dim == "departments" {
-			m.payDepartments = available
+		// A delegated command already locked this same day's directory when
+		// checking the management ceiling. Never reuse a read-only snapshot.
+		available := m.payDepartments
+		if dim != "departments" || !m.protectedPayDepartments {
+			rows, e := m.store.PayDirectories[dim](m.ctx, m.today, true)
+			if e != nil {
+				return e
+			}
+			available = scopeIndex(rows)
+			if dim == "departments" {
+				m.payDepartments = available
+				m.protectedPayDepartments = true
+			}
 		}
 		seen := map[string]bool{}
 		for i, submitted := range *values {
@@ -95,7 +115,11 @@ func (s *Store) ScopeCandidates(ctx context.Context, c access.Credentials, q acc
 		return out, e
 	}
 	defer tx.Rollback(ctx)
-	m, g, e := s.manager(ctx, tx, c, nil)
+	projection := noObjectGrants
+	if q.Dimension == "departments" && !statutory {
+		projection = allObjectGrants
+	}
+	m, g, e := s.manageWithProjection(ctx, tx, c, nil, projection)
 	if e != nil {
 		return out, e
 	}
@@ -169,13 +193,21 @@ func (s *Store) ScopeCandidates(ctx context.Context, c access.Credentials, q acc
 		return out, m.finish(g)
 	}
 	terms.Partial = true
-	rows, e := s.PayDirectories[q.Dimension](m.ctx, m.today, false)
+	var rows []access.ScopeValue
+	if q.Dimension == "departments" && m.protectedPayDepartments {
+		// The owner check already read this protected directory.
+		for _, v := range m.payDepartments {
+			rows = append(rows, v)
+		}
+	} else {
+		rows, e = s.PayDirectories[q.Dimension](m.ctx, m.today, false)
+	}
 	if e != nil {
 		return out, e
 	}
 	if q.Dimension == "departments" {
 		m.payDepartments = scopeIndex(rows)
-	} else if !m.root && len(q.Draft.Departments) > 0 {
+	} else if !m.root && len(q.Draft.Departments) > 0 && m.payDepartments == nil {
 		departments, e := s.PayDirectories["departments"](m.ctx, m.today, false)
 		if e != nil {
 			return out, e
@@ -219,10 +251,20 @@ func (s *Store) ScopeCandidates(ctx context.Context, c access.Credentials, q acc
 			units[v.Unit] = v.UnitName
 		}
 		*values = (*values)[:len(*values)-1]
-		if !ok || q.Unit != "" && q.Unit != v.Unit || !strings.Contains(strings.ToLower(v.Name+" "+v.Code+" "+v.Path), needle) {
+		if !ok || q.Unit != "" && q.Unit != v.Unit {
 			continue
 		}
 		matches = append(matches, v)
+	}
+	if q.Dimension == "departments" {
+		if e = m.referencePaths(g, matches); e != nil {
+			return out, e
+		}
+	}
+	if needle != "" {
+		matches = slices.DeleteFunc(matches, func(v access.ScopeValue) bool {
+			return !strings.Contains(strings.ToLower(v.Name+" "+v.Code+" "+v.Path), needle)
+		})
 	}
 	for id, name := range units {
 		out.Units = append(out.Units, access.Target{Kind: "bu", ID: id, Name: name})
@@ -256,4 +298,70 @@ func (s *Store) ScopeCandidates(ctx context.Context, c access.Credentials, q acc
 	}
 	m.protectSelection(q.Until)
 	return out, m.finish(g)
+}
+
+// A delegation determines which departments can be assigned. Displaying
+// names on their path uses the existing M02 reference decisions separately.
+// Keep the complete administrative forest for subsequent Covers checks.
+func (m *manager) referencePaths(g access.Guard, rows []access.ScopeValue) error {
+	now := time.Now()
+	index := map[string]int{}
+	var reads []access.ReadIntent
+	for _, row := range rows {
+		for _, id := range row.Ancestors {
+			if _, ok := index[id]; ok {
+				continue
+			}
+			v, ok := m.payDepartments[id]
+			if !ok || v.Reference == nil || v.Reference.DepartmentID != id || v.Reference.ScopeFact.BusinessDate != m.today || v.Reference.ScopeFact.ManagementBUID != v.Unit {
+				return changedManagement()
+			}
+			target := *v.Reference
+			target.ScopeFact.EvaluatedAt = now
+			index[id] = len(reads)
+			reads = append(reads, access.ReadIntent{Kind: "reference", Action: "department.reference.read", EnterpriseID: target.EnterpriseID, DepartmentTarget: &target})
+		}
+	}
+	visible := map[string]bool{}
+	if len(reads) > 0 {
+		if now.In(foundation.Shanghai).Format(time.DateOnly) != m.today {
+			return changedManagement()
+		}
+		decisions, err := g.DecideReads(m.ctx, reads)
+		if err != nil {
+			return err
+		}
+		for id, i := range index {
+			d := decisions.Values[decisions.Index[i]]
+			visible[id] = d.Allowed && slices.Contains(d.ReadFields, "name")
+		}
+	}
+	for i := range rows {
+		v := &rows[i]
+		parts := []string{v.Name}
+		for _, id := range v.Ancestors {
+			if !visible[id] {
+				break
+			}
+			parts = append(parts, m.payDepartments[id].Name)
+		}
+		parts = append(parts, v.UnitName)
+		slices.Reverse(parts)
+		v.Path = strings.Join(parts, " / ")
+		v.Ancestors = nil
+		v.Reference = nil
+	}
+	return nil
+}
+
+// A stored path is a historical label, without verifiable ancestor IDs.
+// Never reconstruct it by splitting names or substituting today's tree.
+// Only modify the freshly scanned result, not the captured selection.
+func (m *manager) protectOriginalPath(scope *access.PayScope) {
+	if m.root || scope == nil {
+		return
+	}
+	for i := range scope.Departments {
+		scope.Departments[i].Path = ""
+	}
 }
