@@ -1557,3 +1557,47 @@ D 在新库复跑 TestDepartmentPath133CursorAndCompleteSelection 通过，另 T
 80 项均成功，含全部 27 个实库和 48 个浏览器分片、前置及两层汇总。两类分片 P50、P95、最大分别 901、1,093、1,130 秒和 704、898、951 秒，14、2 片超过 900 秒，无一超过 1,200 秒。2026-12-25 北京时间 03:24 合入 [331b5302a](https://github.com/jacksonlee411/CHNHCM-P/commit/331b5302a)，D 快进同步。合并树等于受测树 `6a717fe92`。
 
 [主线核验](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51652443136) 在该合并提交上通过质量、实库和浏览器汇总，复用同树证据，未重跑 75 个分片。
+
+#### 19.10.1 区划分批的首次集成和实库分片校准
+
+PR #225 首次提交 `3d282cc86`，文件树 `b4c607114`。本地检查及限定预检 `20261224T193535Z-lfmu8utt` 通过。两项升级在限定全根实库分片中执行。浏览器不单列前置。逐片核选中 12 个文件，含片内企业前置的两片各 35 和 41 例通过。
+
+[实库第 8 片](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51654179097/job/159670248592) 全包 79.19 秒、[第 13 片](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51654179097/job/159670248730) 香港原记录和两个停止顺序 19.50 秒、[第 16 片](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51654179097/job/159670248809) 分批失败恢复 10.69 秒。[第 15 片](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51654179097/job/159670248799) 原 234 份授权、24 份相关动作仍锁 72 份策略，两种计划读 478、619、1,201 行。总计 2,298 行。增加至 244 份授权各读 498、639、1,241 行。以上均为独立用例，含准备和回收。
+
+[实库第 24 片](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51654179097/job/159670248745) 在测试容器创建时向 Docker Hub 取镜像，域名解析或连接超时七次，六个测试根未完成。年度奖金生成应付、福利 HTTP、年度基本工资、停用薪酬计划日期、首次日期与部门和业务单元限时保护。该片另有两项显式跳过、27 项通过。未把未启动的业务验证当成业务失败或已通过。保留第一次尝试。另有第 14 片超过硬上限，须修订权重并更换受测版本，两项问题一起复跑。不用同一运行只重试失败片代替。原浏览器与实库配置、时限、工作负载和用例不变。
+
+实库通过 26/27，两个浏览器分片均通过，实库及浏览器汇总失败。[第 7.55.1 节](../plans/327-unified-delivery.md#7551-同一交付的实库分片复验)处理片内预估失准。按包、根名及分配核实 893 项，864 项通过，其中 22 项显示 0.00 秒，另有 23 项显式跳过和 6 项失败。只用同包同根已通过的实耗向上取整。实库正式分片的 173 个权重上调，其中 54 项从无单独权重转为实测。两项独立前置仍按原固定安排。初版统计曾将 0.00 秒当跳过，按独立评审意见拆开成功与跳过，计时数据不变。第 1 轮 ci_estimate_plan 评方案通过，统计问题 S1、O5、C1，已纠正。
+
+按原算法对前次 224 全量 890 项中 867 项成功的耗时回放，23 个显式跳过单列。用相同的成功测试秒数按新旧分组相加，不含准备和回收。P50 由 817.65 增至 830.93 秒，P95 由 1,000.49 降至 884.31 秒，最大由 1,050.11 降至 926.30 秒。用本次限定全根运行的 864 项成功耗时同法回放，P50 由 855.88 增至 858.38 秒，P95 由 1,021.77 降至 905.84 秒，最大由 1,126.22 降至 915.98 秒。失败六项没有用成功值替补。回放只能判断分组对已有用例的影响。按新权重全量分配的预计最长分片为 988 秒，预计单包最长 877 秒。实际时长和通过情况须由新候选复验。
+
+按 137 第 7 节以实际获配执行机的起止时刻核算。[运行 51654179097](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51654179097) 创建至首次获配 4 秒，至已分配作业最晚结束 2481 秒，至所有已知完成点 2481 秒。实际执行共 26,957 秒，逐作业进位 466 分钟，未分配 1 项。不代表实际账单。
+
+单项时长为质量 362 秒、前置未单独运行、实库汇总 13 秒、浏览器汇总 11 秒。实库、浏览器及合计峰值并发 14、2、16，重叠 734 秒，首片开始至末片结束 2082 秒。
+
+实库 27 片时长 P50、P95、最大 939、1,111、1,218 秒。超过 900 秒 15 片，超过 1,200 秒 1 片。下列数值按片号列出相对首片的启动偏移，单位为秒，包含并发调度的影响，不能视作各作业排队时长。
+
+0、0、0、0、0、0、0、0、0、0、0、0、0、0、749、752、767、865、941、956、989、992、1003、1044、1066、1079、1094。
+
+浏览器 2 片时长 P50、P95、最大 667、734、734 秒。超过 900 秒 0 片，超过 1,200 秒 0 片。下列数值按片号列出相对首片的启动偏移，单位为秒，包含并发调度的影响，不能视作各作业排队时长。
+
+0、0。
+
+超目标实库作业逐项核对，均以秒计。准备列从作业获配至首个测试开始，包外列还包含切换测试包、归档和清理。测试名后列实际时长。
+
+| 分片 | 总时长 | 准备 | 包外共计 | 两项最长测试 |
+| --- | ---: | ---: | ---: | --- |
+| [1](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51654179097/job/159670248551) | 1091 | 84.5 | 87.7 | TestCompensationUpgradeFromReleasedLedgers 494.60、TestPayrollComposite327 72.01 |
+| [3](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51654179097/job/159670248553) | 1076 | 81.5 | 84.2 | TestPayrollOpeningHandoff 488.46、TestSeparateBonusGroups327 85.59 |
+| [4](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51654179097/job/159670248578) | 1041 | 73.7 | 77.7 | TestDepartmentFixedContractsD20D39 259.49、TestSeparateBonusRecovery327 153.40 |
+| [5](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51654179097/job/159670248659) | 987 | 83.2 | 86.7 | TestDepartmentFixedContractsD01D18 216.75、TestDepartmentParent131CurrentContextAndCandidateSave 62.00 |
+| [6](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51654179097/job/159670248503) | 954 | 69.2 | 73.0 | TestAssignmentPromotionUsesActualGradeAndOneDailySource 205.28、TestChangeLogPaginationFiltersPrivacyAndBudget 45.11 |
+| [7](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51654179097/job/159670248618) | 1001 | 80.4 | 85.5 | TestRegularExecutionChange327 170.78、TestLocation204Acceptance 77.91 |
+| [8](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51654179097/job/159670248592) | 989 | 85.9 | 89.0 | TestGeoArea203Catalog 79.19、TestSeparateBonusSegments327 74.80 |
+| [9](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51654179097/job/159670248648) | 1064 | 81.5 | 85.7 | TestRegularBank327 85.82、TestPayrollHiddenWait327 69.48 |
+| [10](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51654179097/job/159670248680) | 939 | 78.1 | 83.1 | TestRegularCancelled327 60.47、TestLocationRegionPickerCandidates 56.67 |
+| [14](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51654179097/job/159670248651) | 1218 | 87.8 | 91.7 | TestRegularPayrollJoint 124.44、TestMembershipReplay327 90.10 |
+| [15](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51654179097/job/159670248799) | 1111 | 85.0 | 89.2 | TestRegularPayrollForecast 97.67、TestRegularLockOrder327 49.11 |
+| [19](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51654179097/job/159670248844) | 1065 | 83.6 | 86.9 | TestJointThreeRequestDeterministicTerminalOrders 76.13、TestDirectedIdentityCandidatePages 67.11 |
+| [22](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51654179097/job/159670248735) | 1090 | 75.2 | 80.9 | TestRegularRegistration327 84.05、TestPayrollBonusGrantDay321 73.56 |
+| [25](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51654179097/job/159670251044) | 913 | 86.5 | 89.6 | TestRegularPayrollForecastCurrent 44.90、TestPayrollInputExchangeOrder321 40.51 |
+| [26](https://github.com/jacksonlee411/CHNHCM-P/actions/runs/51654179097/job/159670251280) | 939 | 73.8 | 76.7 | TestRegularPayrollUnpaidPension 66.95、TestRegularPayrollSingle7400 60.45 |

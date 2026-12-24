@@ -6704,6 +6704,16 @@
             "check": "四包来源、完成版次和重送",
             "result": "passed",
             "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "固定包首轮限定实库第 14 片含准备清理 1218 秒，超 137 上限",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "同包同根实耗对齐与完整分配回放",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
           }
         ],
         "limitations": [
