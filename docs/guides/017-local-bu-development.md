@@ -22,7 +22,7 @@
 
 每个 profile 按工作树路径和名称确定 Compose 项目、卷及仓外凭据目录。首次启动先检查三个端口，相同 profile 再启动沿用原端口、数据库和身份。新工作树在未指定环境时使用 `default`，未配置端口时使用 4380/8380/54370。T07 采用下文的独立配置。
 
-X1 Carbon 的薪酬验收入口 [4380](http://127.0.0.1:4380) 由公共仓 C 保管。2026-12-15 起用独立树的 `m10-c-321-b2` 复启。C 固定树的 `default` 保留[三份计划、两份职级薪标及办理历史](../verification/210-compensation-default-port.md)，以及[双任职双日历试算、个人待遇、共享项目对应和主岗查询样本](../verification/225-payroll-product-acceptance.md#fixed-handoff)。两库都登记了 4380，启动前先按[薪酬库复启与查档](#payroll-4380)选原树和 profile。
+X1 Carbon 的薪酬验收入口 [4380](http://127.0.0.1:4380) 沿用公共仓 C 的原树与原卷，2026-12-24 起由 D 负责复查。2026-12-15 起用独立树的 `m10-c-321-b2` 复启。C 固定树的 `default` 保留[三份计划、两份职级薪标及办理历史](../verification/210-compensation-default-port.md)，以及[双任职双日历试算、个人待遇、共享项目对应和主岗查询样本](../verification/225-payroll-product-acceptance.md#fixed-handoff)。两库都登记了 4380，启动前先按[薪酬库复启与查档](#payroll-4380)选原树和 profile。
 
 在原工作树运行 `python3 scripts/local-bu.py connection` 可查看默认 profile 和端口。`CHNHCM_LOCAL_PROFILE` 显式选择该工作树的环境。`set-default` 将已登记的持久环境设为该树默认值，选择保存在仓外。X1 Carbon 的 4486 和 45317 分属两个原树，维护命令见[固定环境清册](#x1-acceptance-environments)。
 
@@ -76,27 +76,27 @@ CHNHCM_LOCAL_PROFILE=m01-profile-current-d python3 /home/jason/projects/CHNHCM-P
 
 ### 2.2 X1 Carbon 薪酬库复启与查档
 
-第三批更新由 D 在原独立树办理，C 固定树的旧档继续留存。先查 [#197 交接记录](https://github.com/jacksonlee411/CHNHCM-P/issues/197)。下表及第一段命令记载第二批交接时的状态。原库升级后，需按交接记录中同一 profile 的新构建和清单摘要复启，不能将第二批构建接到已升级的库。旧书签仍按第二段办理。
+2026-12-24 第三批功能交接后，D 负责两套薪酬库的复查，保留 C 原树、配置、原卷及备份。日常薪酬库在原独立树更新，保留 4380 运行。旧档用原构建，已停机留卷。用户验收结束或下次更新时复查。两库的默认选择未改。交接范围见 [#197](https://github.com/jacksonlee411/CHNHCM-P/issues/197) 及[第三批原址复验](../verification/327-unified-delivery.md#183-4380-旧档)。
 
-第 2 批联验只将新库 Web 从 47221 改到 4380。两库均停机留卷，各树的默认选择未改。C 按[原址交接记录](../verification/321-batch2-4380-handoff.md)保管两套原卷、匹配构建和备份，在用户验收结束或下次更新时复查。
+[第二批交接](../verification/321-batch2-4380-handoff.md)时日常库为 `46e28326`、00133。升级后按下表及第一段命令复启。旧书签仍按第二段办理，不得将第二批构建接到已升级的库。
 
 | 用途与 profile | Web / API / DB | 构建 / 迁移 | 原数据库容器 ID 前缀 |
 | --- | --- | --- | --- |
-| 第 2 批及日常薪酬验收 `m10-c-321-b2` | 4380 / 47069 / 46371 | `46e28326` / 00133 | `2bb2cb59bbf9` |
+| 第三批及日常薪酬验收 `m10-c-321-b2` | 4380 / 47069 / 46371 | `838f49a66` / 00163 | `2bb2cb59bbf9` |
 | 旧书签和原档 `default` | 4380 / 8380 / 54370 | `a3c7c20e` / 00132 | `b6cfe3e60761` |
 
-**每次只选下列一段。** C 先在对应原树用 `python3 -B scripts/local-bu.py list` 查登记，显式指定表中 profile 运行 `connection` 核对项目与三个端口。按[第 3.5 节](#local-runtime-cleanup)核实原容器、原卷和唯一读写归属。确认其余同端口环境已停、目标端口空闲再执行。归属、端口或清单不符时保留现场，按原单核查。
+**仅在需要复启时选用一段。** D 先在对应原树用 `python3 -B scripts/local-bu.py list` 查登记，显式指定表中 profile 运行 `connection` 核对项目与三个端口。按[第 3.5 节](#local-runtime-cleanup)核实原容器、原卷和唯一读写归属。确认其余同端口环境已停、目标端口空闲再执行。归属、端口或清单不符时保留现场，按原单核查。
 
-**第 2 批验收** 使用独立树。复启后用全新浏览器上下文登录，从“工资 → 工资核算 → 工资工作台”选择工资期和人员，按当前权限查当次试算和原件。
+**日常薪酬验收** 使用独立树。复启后用全新浏览器上下文登录，从“工资 → 工资核算 → 工资工作台”选择工资期和人员，按当前权限查当次试算和原件。
 
 ```bash
 cd "$HOME/.local/state/chnhcm-p/wt-dev-c/c158-0214f263/manual-321-b2-c/isolated" &&
 CHNHCM_LOCAL_PROFILE=m10-c-321-b2 python3 -B scripts/local-bu.py resume-fixed \
   --project chnhcm-bu-48a27e801269 --from-web 4380 --web-port 4380 \
-  --manifest-sha256 8ac8fcfcdcc66232516eab37cfcb979ceb0c2d16665804a4dcea41a5e68b5ca6
+  --manifest-sha256 6aef04f65960edad202ae99936ef3265180a060bd1e09d06d63a16f637f6c0ac
 ```
 
-**旧号查档** 由 C 错峰办理。旧书签只在原库按当前权限查回。若新库在用，先协调暂停办理，核实归属后在独立树执行 `CHNHCM_LOCAL_PROFILE=m10-c-321-b2 python3 -B scripts/local-bu.py down`，确认停妥后才从 C 固定树复启原库。
+**旧号查档** 由 D 错峰办理。旧书签只在原库按当前权限查回。若新库在用，先协调暂停办理，核实归属后在独立树执行 `CHNHCM_LOCAL_PROFILE=m10-c-321-b2 python3 -B scripts/local-bu.py down`，确认停妥后才从 C 固定树复启原库。
 
 ```bash
 cd "$HOME/projects/CHNHCM-P-wt-dev-c" &&
