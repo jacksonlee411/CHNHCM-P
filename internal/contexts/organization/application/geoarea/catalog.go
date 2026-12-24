@@ -87,23 +87,15 @@ func (s Service) InitializeCatalog(ctx context.Context, c access.Credentials, p 
 		}
 		seen[m.ID] = true
 	}
-	for _, id := range order {
-		if seen[id] {
-			continue
+	// Keep batch boundaries fixed for the remaining suffix, even when
+	// resuming a package partly loaded by the former single-row writer.
+	pending := slices.DeleteFunc(order, func(id string) bool { return seen[id] })
+	for len(pending) > 0 {
+		n := (len(pending)-1)%catalogBatchSize + 1
+		if err := s.createCatalogBatch(ctx, c, pending[:n], byID); err != nil {
+			return err
 		}
-		cmd := byID[id]
-		// A closed not_applied submission is immutable. Its next deterministic ID
-		// is the same on every process restart and concurrent initializer.
-		for {
-			result, err := s.maintain(ctx, c, cmd)
-			if err != nil {
-				return err
-			}
-			if result.Outcome != "not_applied" {
-				break
-			}
-			cmd.SubmissionID = stableSubmissionID("geoarea.resume:" + cmd.SubmissionID)
-		}
+		pending = pending[n:]
 	}
 	return s.Store.WithinGeoAreaWrite(ctx, c, func(u Unit) error {
 		if e := requireCatalog(ctx, u); e != nil {
@@ -115,6 +107,50 @@ func (s Service) InitializeCatalog(ctx context.Context, c access.Credentials, p 
 		u.Confirm()
 		return nil
 	})
+}
+
+const catalogBatchSize = 10
+
+func (s Service) createCatalogBatch(ctx context.Context, c access.Credentials, ids []string, commands map[string]org.GeoAreaCommand) error {
+	_, err := s.runMaintenance(ctx, c, func(u Unit, stop *submission.Reply[org.GeoAreaResult]) error {
+		for _, id := range ids {
+			cmd := commands[id]
+			for {
+				work, e := prepareMaintenance(ctx, cmd)
+				if e != nil {
+					return e
+				}
+				var row submission.Reply[org.GeoAreaResult]
+				if e = work(u, &row); e != nil {
+					return e
+				}
+				// A stored business rejection commits with its predecessors. A
+				// denial or failed replay without a terminal aborts the whole batch.
+				if row.Result.Outcome == "rejected" {
+					stop.Rejection = row.Rejection
+					if stop.Rejection == nil {
+						code := "M02_SOURCE_CONFLICT"
+						if row.Result.ErrorCode != nil {
+							code = *row.Result.ErrorCode
+						}
+						stop.Rejection = fault(code, "", "区域目录原提交已被拒绝，请核对来源")
+					}
+					return nil
+				}
+				if row.Rejection != nil {
+					return row.Rejection
+				}
+				if row.Result.Outcome != "not_applied" {
+					break
+				}
+				// A closed submission is immutable. Every restart and concurrent
+				// initializer derives the same next submission identity.
+				cmd.SubmissionID = stableSubmissionID("geoarea.resume:" + cmd.SubmissionID)
+			}
+		}
+		return nil
+	})
+	return err
 }
 
 func ImportCommand(instance string, m Mapping, name string) org.GeoAreaCommand {

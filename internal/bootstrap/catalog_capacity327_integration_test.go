@@ -56,8 +56,9 @@ func (w *catalogWrites327) WithinGeoAreaWrite(ctx context.Context, c ac.Credenti
 	at := time.Now()
 	err := w.Store.WithinGeoAreaWrite(ctx, c, fn)
 	w.durations = append(w.durations, time.Since(at))
-	// The first 3,000 objects include one intervening publication (HK).
-	if len(w.durations) == 22 || len(w.durations) == 3001 {
+	// HK commits 1 + 10 + 10 rows and publishes. CN commits
+	// 9 + 297*10 more rows by the 3,000-object checkpoint.
+	if len(w.durations) == 4 || len(w.durations) == 302 {
 		w.snapshot()
 	}
 	return err

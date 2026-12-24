@@ -22,14 +22,31 @@ func (s Service) Maintain(ctx context.Context, c access.Credentials, cmd org.Geo
 	if cmd.Action == "CREATE" {
 		return org.GeoAreaResult{}, fault("M02_FORBIDDEN_INPUT", "action", "固定资料只能通过初始化入口接入")
 	}
-	return s.maintain(ctx, c, cmd)
-}
-func (s Service) maintain(ctx context.Context, c access.Credentials, cmd org.GeoAreaCommand) (org.GeoAreaResult, error) {
-	terminal, fields, e := metadata(cmd)
+	work, e := prepareMaintenance(ctx, cmd)
 	if e != nil {
 		return org.GeoAreaResult{}, e
 	}
-	reply, e := submission.Run(ctx, func(ctx context.Context, fn func(Unit) error) error { return s.Store.WithinGeoAreaWrite(ctx, c, fn) }, func(u Unit, reply *submission.Reply[org.GeoAreaResult]) error {
+	return s.runMaintenance(ctx, c, work)
+}
+
+type maintenance func(Unit, *submission.Reply[org.GeoAreaResult]) error
+
+func (s Service) runMaintenance(ctx context.Context, c access.Credentials, work maintenance) (org.GeoAreaResult, error) {
+	reply, e := submission.Run(ctx, func(ctx context.Context, fn func(Unit) error) error { return s.Store.WithinGeoAreaWrite(ctx, c, fn) }, work)
+	if e != nil {
+		return org.GeoAreaResult{}, e
+	}
+	return reply.Result, reply.Rejection
+}
+
+// Prepare a single object's work. Its result remains provisional until
+// runMaintenance confirms the enclosing transaction.
+func prepareMaintenance(ctx context.Context, cmd org.GeoAreaCommand) (maintenance, error) {
+	terminal, fields, e := metadata(cmd)
+	if e != nil {
+		return nil, e
+	}
+	return func(u Unit, reply *submission.Reply[org.GeoAreaResult]) error {
 		// Fixed-package creation requires all structure fields, even on
 		// recovery. Lock and inspect the original in this same transaction.
 		if cmd.Action == "CREATE" {
@@ -153,11 +170,7 @@ func (s Service) maintain(ctx context.Context, c access.Credentials, cmd org.Geo
 		trimResult(&reply.Result, readFields)
 		u.Confirm()
 		return nil
-	})
-	if e != nil {
-		return org.GeoAreaResult{}, e
-	}
-	return reply.Result, reply.Rejection
+	}, nil
 }
 func assemble(before State, candidate d.Candidate, cmd org.GeoAreaCommand, terminal Terminal, now time.Time, operator access.OperatorSnapshot) Write {
 	t := before.Timeline
