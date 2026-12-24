@@ -45,6 +45,7 @@ func TestPayrollGroupSettlementUpgrade117(t *testing.T) {
 		must(t, err)
 		return a.Credentials{Token: v.Token, CSRF: v.Principal.CSRF, Write: true}
 	}
+	restoreSessionSchema := prepareLegacyGrantDriver(t, pool)
 	admin := login("security117")
 	save := func(c a.ManagementCommand) a.ManagementResult {
 		t.Helper()
@@ -120,6 +121,7 @@ func TestPayrollGroupSettlementUpgrade117(t *testing.T) {
 	}
 	validate(false)
 	before := verifyOriginals()
+	restoreSessionSchema()
 	must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
 	must(t, bootstrap.CheckCurrentStorage(ctx, pool))
 	validate(true)

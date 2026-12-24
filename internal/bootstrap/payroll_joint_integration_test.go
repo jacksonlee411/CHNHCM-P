@@ -2409,6 +2409,18 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 		}
 		if sample == jointSelection {
 			forecastAllowed(forecaster, true)
+			// With current scope, an unavailable roster must fail the whole
+			// desk. Verify this before the original posts leave the month.
+			func() {
+				originalPosts := store.BalancePosts
+				defer func() { store.BalancePosts = originalPosts }()
+				probe := &monthlyPosts{Store: originalPosts.(*staffdb.Store), failure: errors.New("roster fault")}
+				store.BalancePosts = probe
+				desk, err := store.SettlementView(db.ctx, credentials(forecaster), x.id, period, false)
+				if probe.calls != 1 || !errors.Is(err, probe.failure) || !reflect.DeepEqual(desk, p.SettlementView{}) {
+					t.Fatal("failed roster returned a partial current settlement", err, probe.calls)
+				}
+			}()
 			original := []string{proposalQuery, candidateQuery()}
 			unknown := []string{strings.Replace(proposalQuery, proposal.ID, id(), 1), scopeQuery + "&candidateId=" + id()}
 			for i, path := range original {
@@ -2576,12 +2588,9 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 						}
 					}
 				}
-				if cause != nil {
-					desk, err := store.SettlementView(db.ctx, credentials(forecaster), x.id, period, false)
-					if !errors.Is(err, cause) || !reflect.DeepEqual(desk, p.SettlementView{}) {
-						t.Fatal("failed roster returned a partial settlement", err, desk)
-					}
-				} else if exact != 404 || choices == 403 {
+				// Neither original post covers this month now. The authorized
+				// historical candidate remains available without a forecast.
+				if cause == nil && (exact != 404 || choices == 403) {
 					forecastAllowed(forecaster, false)
 				}
 				if before != readCounts() {
@@ -2609,11 +2618,20 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			fm.revoke(originalGrants["basepay.history"])
 			checkEmpty(404, 409, nil)
 			fm.grant(historyRole, side.id, "duty", nil)
+			checkHistoricalCandidate := func(calls *int) {
+				t.Helper()
+				n, before := *calls, readCounts()
+				forecastAllowed(forecaster, false)
+				if *calls != n || before != readCounts() {
+					t.Fatal("history-only candidate queried the current roster or wrote facts")
+				}
+			}
 			orig := store.BalancePosts
 			defer func() { store.BalancePosts = orig }()
 			probe := &monthlyPosts{Store: orig.(*staffdb.Store), failure: errors.New("roster fault")}
 			store.BalancePosts = probe
 			checkEmpty(503, 503, probe.failure)
+			checkHistoricalCandidate(&probe.calls)
 			if probe.calls < 6 {
 				t.Fatal("current roster not checked", probe.calls)
 			}
@@ -2622,6 +2640,7 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 			defer func() { store.Assignments, store.PayAccess = second.PayAssignments, second.BasePayAuthorizer }()
 			store.Assignments, store.PayAccess = second, second
 			checkEmpty(503, 503, second.failure)
+			checkHistoricalCandidate(&second.calls)
 			if second.calls < 7 {
 				t.Fatal("missing M04 rechecks", second.calls)
 			}

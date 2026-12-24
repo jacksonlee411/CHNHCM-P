@@ -1010,8 +1010,11 @@ func checkAssessmentRead327(h *fixture, ctx context.Context, op *taxdb.Operator,
 		page, e := op.Choices(damaged, query)
 		if stage == "撤查阅" {
 			must(t, e)
-			if len(page.Items) != 0 || page.HasMore || probe.hits == 0 {
-				t.Fatal("保留他人读权时本人的候选不应可见", len(page.Items), probe.hits)
+			// Choices can exclude this person from the original grant set
+			// before reading assignment details. The three exact reads above
+			// must still exercise their own missing-source checks.
+			if len(page.Items) != 0 || page.HasMore || probe.hits != 0 {
+				t.Fatal("撤本人查阅权后仍返回候选或读取原任职", len(page.Items), probe.hits)
 			}
 		} else {
 			want("候选", e, "M11_PENDING", reflect.DeepEqual(page, tax.Page[tax.Choice]{}))

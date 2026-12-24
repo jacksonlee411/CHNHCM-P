@@ -553,6 +553,7 @@ func testHRServiceUpgrade319(t *testing.T, first, last string) {
 		t.Fatal("分支迁移改动了基础账本上的原授予")
 	}
 
+	restoreSessionSchema := prepareLegacyGrantDriver(t, pool)
 	access := &postgres.Store{Instance: instance, Pool: pool}
 	catalog := &orgdb.Store{Instance: instance, Pool: pool, Guard: access.Guard}
 	access.EnterpriseID, access.Targets = catalog.ManagementEnterpriseID, catalog.ManagementTargets
@@ -566,6 +567,7 @@ func testHRServiceUpgrade319(t *testing.T, first, last string) {
 		verifyReleaseOriginals = seedPaySourceRelease319(t, catalog, access, credentials)
 	}
 	verifyReleaseOriginals()
+	restoreSessionSchema()
 	must(t, pool.QueryRow(ctx, snapshot, instance).Scan(&before))
 	if r, err := bootstrap.Open(ctx, pool.Config().ConnString(), instance); err == nil {
 		r.Close()
