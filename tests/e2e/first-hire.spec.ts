@@ -1762,24 +1762,39 @@ for(const [width,height] of desktopViewports) {
 }
 test('M04 占编岗位晋升与调动 原生200%',async()=>{await native200(countedPromotionJourney)});
 
-async function withCountedPolicies(page:Page,run:()=>Promise<void>,purposes=['hire','transfer'],
-  from='2027-04-01', until?: string) {
-  const policy='/api/v1/assignment-policies';
-  const altered:{id:string; prior?:string;revision:string}[]=[];
+type SetTrialMode = (purpose: string, mode: 'PositionCounted' | 'JobOnly') => Promise<void>;
+
+async function withCountedPolicies(page: Page, run: (setMode: SetTrialMode) => Promise<void>,
+  purposes = ['hire', 'transfer'], from = '2027-04-01', until?: string) {
+  const policy = '/api/v1/assignment-policies';
+  const altered: { id: string; prior?: string; revision: string }[] = [];
+  const setMode: SetTrialMode = async (purpose, mode) => {
+    const current = await request(page, 'GET', policy);
+    expect(current.status, current.body.message).toBe(200);
+    const rules = current.body.rows.filter((r: { category: string; purpose: string }) =>
+      r.category === 'Employee' && r.purpose === purpose);
+    const old = rules.find((r: { from: string; until?: string }) => r.from <= from && (!r.until || from < r.until));
+    const next = rules.map((r: { from: string }) => r.from).filter((day: string) => day > from).sort()[0];
+    const rule = old ?? { id: randomUUID(), purpose, category: 'Employee', from, until: until ?? next };
+    if (rule.mode === mode) return;
+    // The same rule can change twice during a tab switch. Keep its original
+    // state for cleanup, and restore only the last revision this test wrote.
+    const owned = altered.find(change => change.id === rule.id);
+    if (owned) expect(rule.revision).toBe(owned.revision);
+    const applied = await request(page, 'POST', policy,
+      { expectedVersion: current.body.version, row: { ...rule, mode } }, randomUUID());
+    expect(applied.status, applied.body.message).toBe(200);
+    const read = await request(page, 'GET', policy);
+    expect(read.status, read.body.message).toBe(200);
+    expect(read.body.version).toBe(applied.body.version);
+    const installed = read.body.rows.find((v: { id: string }) => v.id === rule.id);
+    expect(installed).toMatchObject({ mode, revision: expect.any(String) });
+    if (owned) owned.revision = installed.revision;
+    else altered.push({ id: rule.id, prior: old?.mode, revision: installed.revision });
+  };
   try {
-    for(const purpose of purposes){
-      const current=await request(page,'GET',policy);
-      const rules=current.body.rows.filter((r:{category:string;purpose:string})=>r.category==='Employee'&&r.purpose===purpose);
-      const old=rules.find((r:{from:string;until?:string})=>r.from<=from&&(!r.until||from<r.until));
-      const next=rules.map((r:{from:string})=>r.from).filter((day:string)=>day>from).sort()[0];
-      const rule=old??{id:randomUUID(),purpose,category:'Employee',from,until:until ?? next};
-      if(rule.mode==='PositionCounted')continue;
-      const applied=await request(page,'POST',policy,{expectedVersion:current.body.version,row:{...rule,mode:'PositionCounted'}},randomUUID());
-      expect(applied.status,applied.body.message).toBe(200);
-      const read=await request(page,'GET',policy);
-      altered.push({id:rule.id,prior:old?.mode,revision:read.body.rows.find((v:{id:string})=>v.id===rule.id).revision});
-    }
-    await run();
+    for (const purpose of purposes) await setMode(purpose, 'PositionCounted');
+    await run(setMode);
   } finally {
     for(const prev of altered.reverse()){
       const current=await request(page,'GET',policy);
@@ -2759,7 +2774,8 @@ async function secondaryPositionJourney(page:Page,sample:Awaited<ReturnType<type
   };
   const initial = await readSettings();
   const originals: {action:string; revision:string; assignment:string; position:string; recordNumber:number}[] = [];
-  await withCountedPolicies(page, async () => {
+  await withCountedPolicies(page, async setMode => {
+    await setMode('secondary', 'JobOnly');
     const family=await seed308(page,'jobfamily');
     const main=await seedPosition(page,'position',family.id),second=await seedPosition(page,'position',family.id);
     for(const p of [main,second]) {
@@ -2769,6 +2785,7 @@ async function secondaryPositionJourney(page:Page,sample:Awaited<ReturnType<type
     const hire=await request(page,'POST','/api/v1/hires',{person:sample.id,employer:sample.employerId,position:main.id,arrival:first,notice:'主岗聘任'},randomUUID());
     expect(hire.status,hire.body.message).toBe(200);
     await openAdditionalAssignment(page, sample, hire.body.assignment);
+    await expect(page.locator('#secondary-department')).toBeVisible();
     const notice=page.getByLabel(/任用依据/);
     for (const [label, value] of [['部门',sample.department],['职务',sample.job]] as const) {
       await page.getByRole('combobox',{name:new RegExp('^'+label)}).fill(value);
@@ -2782,7 +2799,8 @@ async function secondaryPositionJourney(page:Page,sample:Awaited<ReturnType<type
     const tab=page.viewportSize()===null ? await nativeTab(page) : undefined;
     try {
       if (tab) await focusTab(tab,page);
-      await withCountedPolicies(page,async()=>{
+      await test.step('兼岗改为按岗位占编，返回原页办理并核对两岗占编', async () => {
+        await setMode('secondary', 'PositionCounted');
         if (tab) await focusTab(page,tab);
         else await page.evaluate(() => window.dispatchEvent(new Event('focus')));
         await expect(page.locator('#secondary-department,#secondary-job')).toHaveCount(0);
@@ -2796,7 +2814,7 @@ async function secondaryPositionJourney(page:Page,sample:Awaited<ReturnType<type
         await expect(save).toBeEnabled();await save.focus();await expect(save).toBeFocused();
         const [response] = await Promise.all([
           page.waitForResponse(r => r.request().method() === 'POST' &&
-            new URL(r.url()).pathname === '/api/v1/assignments/' + hire.body.assignment + '/additional-assignments'),
+            new URL(r.url()).pathname === '/api/v1/assignments/' + hire.body.assignment + '/additional-assignments', { timeout: 15000 }),
           save.press('Enter'),
         ]);
         expect(response.status()).toBe(200);
@@ -2816,7 +2834,7 @@ async function secondaryPositionJourney(page:Page,sample:Awaited<ReturnType<type
         for (const [receipt, position, recordNumber] of [[hire.body, main, 0], [secondary, second, 1]] as const) {
           originals.push({action:receipt.action, revision:receipt.revision, assignment:receipt.assignment, position:position.id, recordNumber});
         }
-      }, ['secondary']);
+      });
     } finally {
       await tab?.close();
     }

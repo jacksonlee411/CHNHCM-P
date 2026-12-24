@@ -1118,8 +1118,15 @@ async function sourceMenus326(page: Page, manager: Page, info: TestInfo, width: 
   const day = s.month + '-01';
   const byLabel = (label: string) => page.getByLabel(new RegExp('^' + label));
   async function findDay() {
-    await byLabel('查询日期').fill(day);
-    await button(page, '查询').press('Enter');
+    const results = page.getByRole('region', { name: /^(税收身份|参保与缴存登记)正文$/ });
+    await expect(results).toHaveAttribute('data-page-scroll-ready', 'true');
+    const date = byLabel('查询日期');
+    await date.fill(day);
+    const query = button(page, '查询');
+    await query.focus();
+    await expect(query).toBeFocused();
+    await expect(date).toHaveValue(day);
+    await query.press('Enter');
     await expect(page).toHaveURL(/businessAt=2025-07-01/);
   }
   async function choose(label: string, text: string) {
