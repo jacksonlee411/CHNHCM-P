@@ -1764,7 +1764,10 @@ async function inspectAssessment(page: Page, info: TestInfo, restrict: boolean, 
         if (current === receipts) {
           await page.evaluate(() => window.dispatchEvent(new Event('focus')));
         }
-        await expect.poll(() => receipts).toBe(current + readsPerVisit);
+        // Losing evaluation closes the editor and mounts the lookup on
+        // the desk. Losing read access then refreshes that same panel.
+        const expected = current + (revokeRead ? 1 : readsPerVisit);
+        await expect.poll(() => receipts).toBe(expected);
         await expect(page.getByText(/当前无法核对原办理权限/)).toBeVisible();
         await expect(success).toHaveCount(0);
         await expect(page.getByText(revision, { exact: true })).toHaveCount(0);
