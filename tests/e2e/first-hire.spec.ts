@@ -1762,8 +1762,9 @@ for(const [width,height] of desktopViewports) {
 }
 test('M04 占编岗位晋升与调动 原生200%',async()=>{await native200(countedPromotionJourney)});
 
-async function withCountedPolicies(page:Page,run:()=>Promise<void>,purposes=['hire','transfer']){
-  const policy='/api/v1/assignment-policies', from='2027-04-01';
+async function withCountedPolicies(page:Page,run:()=>Promise<void>,purposes=['hire','transfer'],
+  from='2027-04-01', until?: string) {
+  const policy='/api/v1/assignment-policies';
   const altered:{id:string; prior?:string;revision:string}[]=[];
   try {
     for(const purpose of purposes){
@@ -1771,7 +1772,7 @@ async function withCountedPolicies(page:Page,run:()=>Promise<void>,purposes=['hi
       const rules=current.body.rows.filter((r:{category:string;purpose:string})=>r.category==='Employee'&&r.purpose===purpose);
       const old=rules.find((r:{from:string;until?:string})=>r.from<=from&&(!r.until||from<r.until));
       const next=rules.map((r:{from:string})=>r.from).filter((day:string)=>day>from).sort()[0];
-      const rule=old??{id:randomUUID(),purpose,category:'Employee',from,until:next};
+      const rule=old??{id:randomUUID(),purpose,category:'Employee',from,until:until ?? next};
       if(rule.mode==='PositionCounted')continue;
       const applied=await request(page,'POST',policy,{expectedVersion:current.body.version,row:{...rule,mode:'PositionCounted'}},randomUUID());
       expect(applied.status,applied.body.message).toBe(200);
@@ -1917,16 +1918,17 @@ async function returnDuringDutyRead(page: Page, day: string, evidenceVersion: st
 }
 
 async function dutyJourney(page:Page,sample:Awaited<ReturnType<typeof seed>>, holdReturnRead = false){
-  const entry='2026-04-01', first='2026-04-05', last='2026-04-07', after='2026-04-08';
+  // A later hire in this database can span April even when it starts in a prior year.
+  const entry='2026-04-01';
+  await withCountedPolicies(page, () => recordDuty(page, sample, entry, holdReturnRead),
+    ['hire', 'transfer'], entry, '2026-05-01');
+}
+
+async function recordDuty(page: Page, sample: Awaited<ReturnType<typeof seed>>, entry: string, holdReturnRead: boolean) {
+  const first='2026-04-05', last='2026-04-07', after='2026-04-08';
   const send=async(path:string,body:object,status=200)=>{
     const r=await request(page,'POST','/api/v1/'+path,body,randomUUID());expect(r.status,r.body.message).toBe(status);return r.body;
   };
-  for(const purpose of ['hire','transfer']){
-    const rules=(await request(page,'GET','/api/v1/assignment-policies')).body;
-    const prior=rules.rows.find((r:{category:string;purpose:string;from:string})=>r.category==='Employee'&&r.purpose===purpose&&r.from===entry);
-    if(prior){expect(prior.mode).toBe('PositionCounted');continue}
-    await send('assignment-policies',{expectedVersion:rules.version,row:{id:randomUUID(),purpose,category:'Employee',mode:'PositionCounted',from:entry,until:'2026-05-01'}});
-  }
   const family=await seed308(page,'jobfamily');
   const store=await seedPosition(page,'position',family.id),home=await seedPosition(page,'position',family.id);
   for(const [p,n] of [[store,3],[home,1]] as const){
@@ -2795,7 +2797,7 @@ async function secondaryPositionJourney(page:Page,sample:Awaited<ReturnType<type
         const [response] = await Promise.all([
           page.waitForResponse(r => r.request().method() === 'POST' &&
             new URL(r.url()).pathname === '/api/v1/assignments/' + hire.body.assignment + '/additional-assignments'),
-          page.keyboard.press('Enter'),
+          save.press('Enter'),
         ]);
         expect(response.status()).toBe(200);
         const secondary = await response.json();
