@@ -103,7 +103,6 @@ func TestGeoAreaAuthorization327(t *testing.T) {
 					t.Fatal("失权或坏件时写入或发布")
 				}
 			}
-			extra := 1
 			if skew {
 				n := h.scalar("SELECT count(*) FROM access.bound_permission WHERE principal_id=$1", who)
 				h.exec(`INSERT INTO access.subject_grant(instance_id,grant_id,principal_id,scope_kind,scope_id,action,read_fields,write_fields)
@@ -167,7 +166,9 @@ func TestGeoAreaAuthorization327(t *testing.T) {
 				t.Fatalf("坏原件生成续号 %v", e)
 			}
 			protected()
-			for i, want := range []int{p.Count - 1 + extra + 2, 1} {
+			// One initial read, two batches of ten, one publication.
+			// The closed submission is checked inside the first batch.
+			for i, want := range []int{4, 1} {
 				trace.loads.Store(0)
 				trace.full.Store(0)
 				must(t, svc.InitializeCatalog(h.ctx, c, p, cmds))

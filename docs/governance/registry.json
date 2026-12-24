@@ -6568,7 +6568,7 @@
         "date": "2026-12-25",
         "base_commit": "7ae1dea8017109a1cfc81c9e2542b152f6c165e1",
         "working_tree": "dirty",
-        "change_description": "接续 26 项台账和固定目录，补参缴登记、个税期初、工作台及部门路径全选的复验。",
+        "change_description": "分批装载固定区划，接续未完成包。逐条校验和记录，批末复核会话及授权，到齐后再发布。",
         "environment": "D 固定工作树、本地隔离 PostgreSQL、GitHub 正式作业及文档检查。",
         "scope": "第一阶段交付、第二阶段排查与整改、第三批结案与原址复验、第四阶段名册方案。",
         "purpose": "governance",
@@ -6677,6 +6677,56 @@
           },
           {
             "check": "部门按状态筛选路径后全选及点选的六项对照",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "香港包两种授权分布，续办及发布各四次取权，重送一次取权",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "同批中断、提交失答、已有拒绝不得越过",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "撤权前在办批次、撤权生效后续办和发布",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "香港包并发续办",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "四包来源、完成版次和重送",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "固定包首轮限定实库第 14 片含准备清理 1218 秒，超 137 上限",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "同包同根实耗对齐与完整分配回放",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "按实测分配实库作业后区划、授权和初次未通过的实库用例",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "浏览器第 23 片桌面恢复工作台权限后菜单点击超时",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "同一差异页恢复权限后经菜单查回两岗，桌面及原生两倍",
             "result": "passed",
             "evidence": "docs/verification/327-unified-delivery.md"
           }
@@ -8972,17 +9022,17 @@
             "test_file": "internal/bootstrap/geoarea327_integration_test.go",
             "test": "TestGeoAreaAuthorization327",
             "evidence": "docs/verification/327-unified-delivery.md",
-            "metric": "ReadGrants 调用次数",
+            "metric": "香港包已有一条、另一条原号关闭，按全部有效授权动作分档，续办及发布合计 ReadCatalogGrants 调用次数",
             "samples": [
               {
                 "size": 224,
-                "observed": 23,
-                "limit": 23
+                "observed": 4,
+                "limit": 4
               },
               {
                 "size": 234,
-                "observed": 23,
-                "limit": 23
+                "observed": 4,
+                "limit": 4
               }
             ]
           },
@@ -8992,7 +9042,7 @@
             "test_file": "internal/bootstrap/geoarea327_integration_test.go",
             "test": "TestGeoAreaAuthorization327",
             "evidence": "docs/verification/327-unified-delivery.md",
-            "metric": "ReadGrants 调用次数",
+            "metric": "按全部有效授权动作分档，已发布同摘要包重送 ReadCatalogGrants 调用次数",
             "samples": [
               {
                 "size": 224,
