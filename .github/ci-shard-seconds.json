@@ -57,7 +57,7 @@
     "operation-summary.spec.ts": 50,
     "payroll-comparison043.spec.ts": 736,
     "payroll-coverage043.spec.ts": 912,
-    "payroll-entry040.spec.ts": 3660,
+    "payroll-entry040.spec.ts": 4260,
     "payroll-history.spec.ts": 98,
     "payroll-input043.spec.ts": 2546,
     "payroll-projection043.spec.ts": 277,
@@ -68,9 +68,9 @@
     "payroll-trial043.spec.ts": 494,
     "payroll-units043.spec.ts": 404,
     "payroll-worktime043.spec.ts": 835,
-    "payroll045.spec.ts": 1697,
+    "payroll045.spec.ts": 3629,
     "payroll223.spec.ts": 425,
-    "payroll225.spec.ts": 753,
+    "payroll225.spec.ts": 993,
     "payroll226.spec.ts": 866,
     "payroll228.spec.ts": 138,
     "personnel-address-types.spec.ts": 103,
@@ -274,7 +274,7 @@
     "operation-summary.spec.ts": "7d2b3be9e86e75de1c9b04b93218ff244ca4232098d32dfd5b23133b6b89062c",
     "payroll-comparison043.spec.ts": "a8182b994f62c6af4398b8259b507463524d5568895745d0244bb03c50dadc5e",
     "payroll-coverage043.spec.ts": "0e795a004c873536dbc1bf6ab5f8d9fab587d9546630f348426f1d80f687e2ac",
-    "payroll-entry040.spec.ts": "68e58b808a4398a8408825c206afda35a61fd8994a28ac059418b94f8caa1710",
+    "payroll-entry040.spec.ts": "3c966570458933ddcf974754713cd47e23662492c4a4953336f0812dfda45d71",
     "payroll-history.spec.ts": "18efe7d3b66938403696fed22da252945f54a45f4fe702473c6ed4d9910b28e7",
     "payroll-input043.spec.ts": "0d8605768f36fa00513348c88f7846a3debbc8234b78e64c1cb67098c6d20f4d",
     "payroll-projection043.spec.ts": "35282040e6a72af68e8b73e6901db260f50846ad25a86ec30ae910ec918fb8f6",
@@ -285,9 +285,9 @@
     "payroll-trial043.spec.ts": "2fe65b602f2ebf9547be5b7173a7c8441445272fe141bcad5375452b5982c242",
     "payroll-units043.spec.ts": "fc3992bd287be742af61d60fefbd4d4bf19d05dae4c901642012a238c4ae797d",
     "payroll-worktime043.spec.ts": "72a8bb83dc60922db257bfb9e79cbd710fdfc727d1ff0ca7a9656192fa2f0db3",
-    "payroll045.spec.ts": "c66d658d3e0513df2d5505b79a14ea194fbf74545e0b60654004243ded135632",
+    "payroll045.spec.ts": "2c98014f4332648539825b7a046658c2ca5085d57a9c82a92f6fef0c752c0b5d",
     "payroll223.spec.ts": "e848f744b9fbaea46b940dbd0ac759c38b53f8499ea343eee9a586244a86d08e",
-    "payroll225.spec.ts": "fcd387af63a4329cc63758e9bb65f1592b80b0805900852f0e977b70e20b3e87",
+    "payroll225.spec.ts": "320b4d2045886cdc08642dd7b3dc7a40599a16a34c7516e4e5a493a66273fc7c",
     "payroll226.spec.ts": "fa35737411bfeee5528498fe0e2bbba59074a0f3efafd75cbe747acc0705d803",
     "payroll228.spec.ts": "ae40b224caf57d42fdbaf8247e5696afa0b1b8fd5fc07307898399f9c6918652",
     "personnel-address-types.spec.ts": "db120f48e69b7cfc801711f718c03b930b6925d25e18bae283cdca34c39a20bf",
@@ -455,11 +455,13 @@
     "payroll-entry040.spec.ts": {
       "040 工资菜单查历史税区、迟到回包、原岗返回及撤读": 180,
       "040 模拟两份后新选拟发、同版重评和独立原件": 120,
+      "040 模拟个税及参缴一笔和四笔待查、原号、错月及撤权": 120,
       "040 模拟付款五种命令断联查回、初次明确拒绝和原件重读失败": 120,
       "040 模拟付款双标签存储失败保留草稿、互斥查回与原件错配": 120,
       "040 模拟付款未明后同包重送、迟回隔离与已知异载不解锁": 120,
       "040 模拟付款查无后撤权、重登、切成本与错行查回": 120,
       "040 模拟付款首办已变化、切窗、退出未完成和回执后原件不符": 120,
+      "040 模拟保存参缴证明后按原登记自动定位，不重复记活": 120,
       "040 模拟候选工作区故障，不得显示有效原号和失效旧号下的工资金额": 120,
       "040 模拟单账参缴、养老重核两版快照、单位单撤与公积金隔离": 120,
       "040 模拟参缴两账户、单账旧版、原号回执、证明回程与单撤": 120,
@@ -474,6 +476,8 @@
       "040 模拟工资期初多行换版、单撤任职、临时故障和草稿保留": 120,
       "040 模拟工资期初整批更正、回执重读、历史回程、单撤人期与换人清页": 120,
       "040 模拟所得读投影仅验原行返回、独立撤读和查回失联": 120,
+      "040 模拟扣缴登记保存中切标签回焦同号原载重送": 120,
+      "040 模拟扣缴登记保存中切标签撤权不准重发": 120,
       "040 模拟拟发清单跨岗跨人查回、原件互斥和草稿恢复": 120,
       "040 模拟旧税和参缴旧件跨岗只读、原岗返回与指定错岗拒绝": 120,
       "040 模拟期初跨人查回、关闭迟回、重读恢复和草稿隔离": 120,
@@ -482,7 +486,8 @@
       "040 模拟清单与候选累计预测，逐件授权、缺月、切窗与原行返回": 120,
       "040 模拟独立税务入口按清单明选、原号重读、回程及撤读": 120,
       "040 模拟税务投影仅验编辑隔离、原号重送与旧版手查": 120,
-      "040 模拟税务累计账按原账序核对，拒绝错版、失效和撤读不复原": 120
+      "040 模拟税务累计账按原账序核对，拒绝错版、失效和撤读不复原": 120,
+      "040 模拟评估已查回后单撤办理权和读权": 120
     },
     "payroll-input043.spec.ts": {
       "043 一次输入、原件及工资差异": 124,
@@ -582,7 +587,8 @@
       "045 实口 040 上海单岗菜单首笔净薪": 780,
       "045 实口 040 准备重送迟到与撤读": 390,
       "045 实口 040 目录逐项按权办理及返回": 408,
-      "045 实口 326 税收身份和参缴原件更正": 119
+      "045 实口 326 税收身份和参缴原件更正": 119,
+      "045 实口 327 双岗两月及追加": 1932
     },
     "payroll225.spec.ts": {
       "036 计薪归属授予、跨页取消与单岗试算 1440×900": 174,
@@ -596,6 +602,7 @@
       "321 F 薪资组原行、试算与撤权 1440×900": 89,
       "321 复现 319 两期原行与薪资组撤权返回 1440×900": 120,
       "321 跨岗原号查回保留来路并重新读取精确试算": 26,
+      "327 计薪归属失答查回 1440×900": 240,
       "516 薪资组、工资定义和业务单元还原后退出 桌面": 28
     },
     "payroll226.spec.ts": {
