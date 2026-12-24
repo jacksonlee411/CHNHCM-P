@@ -27,10 +27,10 @@ import (
 type countryUnit struct{ *unit }
 
 func (s *Store) WithinCountry(ctx context.Context, c access.Credentials, fn func(app.Unit) error) error {
-	return s.withUnit(ctx, c, false, func(u *unit) error { return fn(&countryUnit{u}) })
+	return s.withCatalogUnit(ctx, c, false, func(u *unit) error { return fn(&countryUnit{u}) })
 }
 func (s *Store) WithinCountryWrite(ctx context.Context, c access.Credentials, fn func(app.Unit) error) error {
-	return s.withUnit(ctx, c, true, func(u *unit) error { return fn(&countryUnit{u}) })
+	return s.withCatalogUnit(ctx, c, true, func(u *unit) error { return fn(&countryUnit{u}) })
 }
 func (u *countryUnit) LockSubmission(ctx context.Context, id string) error {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)

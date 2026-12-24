@@ -30,10 +30,10 @@ type geoareaUnit struct {
 }
 
 func (s *Store) WithinGeoArea(ctx context.Context, c access.Credentials, fn func(app.Unit) error) error {
-	return s.withUnit(ctx, c, false, func(u *unit) error { return fn(&geoareaUnit{unit: u}) })
+	return s.withCatalogUnit(ctx, c, false, func(u *unit) error { return fn(&geoareaUnit{unit: u}) })
 }
 func (s *Store) WithinGeoAreaWrite(ctx context.Context, c access.Credentials, fn func(app.Unit) error) error {
-	return s.withUnit(ctx, c, true, func(u *unit) error { return fn(&geoareaUnit{unit: u}) })
+	return s.withCatalogUnit(ctx, c, true, func(u *unit) error { return fn(&geoareaUnit{unit: u}) })
 }
 func (u *geoareaUnit) LockSubmission(ctx context.Context, id string) error {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)

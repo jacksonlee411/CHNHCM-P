@@ -129,7 +129,7 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 		return nil, e
 	}
 	a := &accessdb.Store{Pool: p, Instance: instance}
-	o := &orgdb.Store{Pool: p, Instance: instance, Guard: a.Guard}
+	o := &orgdb.Store{Pool: p, Instance: instance, Guard: a.Guard, CatalogGuard: a.CatalogGuard}
 	a.EnterpriseID = o.ManagementEnterpriseID
 	a.HRServiceDirectory = o.HRServiceGrantDirectory
 	st := &staffingdb.Store{Pool: p, Instance: instance, Guard: a.Guard, Organization: o, PositionDirectory: o}

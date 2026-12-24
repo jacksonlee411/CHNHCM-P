@@ -2,6 +2,7 @@ package geoarea
 
 import (
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
+	"chnhcm.local/chnhcm/internal/contexts/organization/application/submission"
 	d "chnhcm.local/chnhcm/internal/contexts/organization/domain/geoarea"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	"chnhcm.local/chnhcm/internal/foundation"
@@ -39,6 +40,7 @@ func requireCatalog(ctx context.Context, u Unit) error {
 }
 
 func (s Service) InitializeCatalog(ctx context.Context, c access.Credentials, p CatalogPublication, commands []org.GeoAreaCommand) error {
+	ctx = submission.WithFixedCatalog(ctx)
 	if p.Count != len(commands) || p.Count != map[string]int{"CN": 3209, "HK": 21, "TW": 390, "MO": 10}[p.CountryCode] || p.Count == 0 {
 		return fault("M02_INVALID_INPUT", "", "区域目录包不完整")
 	}
