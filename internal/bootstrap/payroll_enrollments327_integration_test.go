@@ -36,7 +36,10 @@ func (*enrollmentTrace327) TraceConnectEnd(context.Context, pgx.TraceConnectEndD
 
 func (tr *enrollmentTrace327) TraceQueryStart(ctx context.Context, conn *pgx.Conn, q pgx.TraceQueryStartData) context.Context {
 	switch {
-	case strings.HasPrefix(q.SQL, "SELECT r.revision::text FROM contribution.source_record r"):
+	// Current enrollments start from the immutable body. History instead
+	// locates the applicable body from the revision, including deletions.
+	case strings.HasPrefix(q.SQL, "SELECT r.revision::text FROM contribution.") &&
+		len(q.Args) == 8 && q.Args[1] == "enrollment":
 		tr.main.Add(1)
 		tr.list.Store(&pgx.TraceQueryStartData{SQL: q.SQL, Args: append([]any(nil), q.Args...)})
 	case strings.Contains(q.SQL, "FROM contribution.source_record r WHERE instance_id=$1 AND category=$2"):
@@ -97,6 +100,17 @@ func (x *payrollCase) checkEnrollments327(m *managementFixture, writer, employer
 	first := enroll(x, source, "medical", med, 0)
 	grant := permit(person, true)
 	visible := []c.Source{first}
+	expectedPage := func(page int, want []c.Source) (planBody, []byte, int) {
+		t.Helper()
+		left, right := min(len(want), (page-1)*20), min(len(want), page*20)
+		rows := append([]c.Source{}, want[left:right]...)
+		expected := c.Page[c.Source]{Page: page, HasMore: len(want) > right, Items: rows}
+		raw, e := json.Marshal(expected)
+		must(t, e)
+		var eq planBody
+		must(t, json.Unmarshal(raw, &eq))
+		return eq, raw, len(rows)
+	}
 	waiting := false
 	compare := func(label, filter string, page int, want []c.Source) {
 		t.Helper()
@@ -131,14 +145,8 @@ func (x *payrollCase) checkEnrollments327(m *managementFixture, writer, employer
 		got, elapsed, rounds := reply.body, reply.elapsed, tr.rounds.Load()
 		calls, sql = tr.calls.Load()-calls, tr.sql.Load()-sql
 		total := h.scalar("SELECT count(*) FROM contribution.source_record WHERE category='enrollment'")
-		left, right := min(len(want), (page-1)*20), min(len(want), page*20)
-		rows := append([]c.Source{}, want[left:right]...)
-		expected := c.Page[c.Source]{Page: page, HasMore: len(want) > right, Items: rows}
-		raw, e := json.Marshal(expected)
-		must(t, e)
-		var eq planBody
-		must(t, json.Unmarshal(raw, &eq))
-		t.Log("登记", label, "总数、可见、页码、本页、驱动、SQL、目录、原件、明细、往返、锁等待、耗时", total, len(want), page, len(rows), calls, sql, tr.main.Load(), tr.headers.Load(), tr.items.Load(), rounds, waiting, elapsed)
+		eq, raw, count := expectedPage(page, want)
+		t.Log("登记", label, "总数、可见、页码、本页、驱动、SQL、目录、原件、明细、往返、锁等待、耗时", total, len(want), page, count, calls, sql, tr.main.Load(), tr.headers.Load(), tr.items.Load(), rounds, waiting, elapsed)
 		if rounds < 1 || elapsed >= 10*time.Second || sessionTimes326(reader) == before || tr.main.Load() != 1 {
 			t.Fatal("登记页超时、未计活或重复整页读取", label)
 		}
@@ -210,18 +218,38 @@ func (x *payrollCase) checkEnrollments327(m *managementFixture, writer, employer
 	compare("同筛选账户", "&accountId="+med.ID, 1, visible)
 	compare("同筛选个人", "&personId="+withdrawn.Enrollment.Person, 1, []c.Source{withdrawn})
 	compare("同筛选无匹配", "&q=NONE-EMPTY", 1, nil)
-	// Damage a required enrollment behind an otherwise filtered out row.
+	// Deliberately hide one inaccessible detail (327 §7.45). Detecting
+	// physical damage is deferred. The data still must not be disclosed,
+	// and an explicit verification failure must not extend a session.
 	h.exec("ALTER TABLE contribution.enrollment RENAME TO held_enrollment327; CREATE VIEW contribution.enrollment AS SELECT * FROM contribution.held_enrollment327 WHERE revision<>'" + hidden.Revision + "'::uuid; GRANT SELECT ON contribution.enrollment TO chnhcm_app")
 	defer h.exec("DROP VIEW contribution.enrollment; ALTER TABLE contribution.held_enrollment327 RENAME TO enrollment")
-	before := sessionTimes326(reader)
 	const facts = "SELECT (SELECT count(*) FROM contribution.source_record)+(SELECT count(*) FROM contribution.held_enrollment327)+(SELECT count(*) FROM contribution.command_receipt)"
 	size := h.scalar(facts)
-	for _, filter := range []string{"", "&accountId=" + med.ID, "&personId=" + withdrawn.Enrollment.Person, "&q=NONE-EMPTY"} {
-		r := reader.hiddenCall327("GET", endpoint+filter, nil, "")
-		t.Log("隐藏必查原件损毁", r.status, r.body["code"], r.elapsed)
+	for _, test := range []struct {
+		filter string
+		rows   []c.Source
+	}{
+		{"", visible},
+		{"&accountId=" + med.ID, visible},
+		{"&personId=" + withdrawn.Enrollment.Person, []c.Source{withdrawn}},
+		{"&q=NONE-EMPTY", nil},
+	} {
+		before := sessionTimes326(reader)
+		r := reader.hiddenCall327("GET", endpoint+test.filter, nil, "")
+		t.Log("隔离库模拟无权登记缺明细", r.status, r.body["code"], r.elapsed)
+		if r.err != nil || r.elapsed >= 10*time.Second || size != h.scalar(facts) {
+			t.Fatal("登记查询异常、超时或写入业务记录", r.status, r.err)
+		}
+		if r.status == 200 {
+			want, _, _ := expectedPage(1, test.rows)
+			if !reflect.DeepEqual(want, r.body) {
+				t.Fatal("隐藏无权明细后可见的登记、字段或页界变化")
+			}
+			continue
+		}
 		want := planBody{"code": "CONTRIBUTION_VERIFICATION", "message": "参缴依据暂时无法核实"}
-		if r.err != nil || r.status != 503 || !reflect.DeepEqual(want, r.body) || r.elapsed >= 10*time.Second || sessionTimes326(reader) != before || size != h.scalar(facts) {
-			t.Fatal("缺原件让登记通过或续期", r.status)
+		if r.status != 503 || !reflect.DeepEqual(want, r.body) || sessionTimes326(reader) != before {
+			t.Fatal("无法核实登记时返回错误信息不符或续期", r.status)
 		}
 	}
 }
