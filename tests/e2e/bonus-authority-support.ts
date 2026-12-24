@@ -1,3 +1,4 @@
+import { developmentRemount } from './payroll-receipt-support';
 import { execFileSync } from 'node:child_process';
 import { generateKeyPairSync, randomUUID, sign, type KeyObject } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
@@ -272,9 +273,10 @@ export async function loseBonusReply(page: Page, action: 'prepare' | 'confirm' |
     expect(await result.json()).toMatchObject({ requestId: key, action, original: { id: saved } });
     await expect(page.getByText(new RegExp('已.*' + saved))).toBeVisible();
     expect(submissions).toBe(action === 'prepare' ? 2 : 1);
-    expect(checks).toBe((action === 'prepare' ? 5 : 2) + (suspendHistory ? 1 : 0));
+    const remount = await developmentRemount(page);
+    expect(checks).toBe((action === 'prepare' ? 5 : 2) + (suspendHistory ? 1 : 0) + remount);
     expect(activity()).toBe(prior);
-    expect(urls).toHaveLength(1);
+    expect(urls).toHaveLength(1 + remount);
     console.log('原号查回', action, key, submissions, checks);
     const readBeforeClose = urls.length;
     const [afterClose] = await Promise.all([

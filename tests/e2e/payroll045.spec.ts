@@ -1,3 +1,4 @@
+import { developmentRemount } from './payroll-receipt-support';
 import { execFileSync } from 'node:child_process';
 import { checkReturn as checkCatalogReturn, openRow as openCatalogRow } from './catalog-return';
 import { randomUUID } from 'node:crypto';
@@ -268,7 +269,7 @@ async function prepareOnce(page: Page, manager: Page, s: FirstPay, evidence: Evi
       expect(await read.json()).toMatchObject({ requestId: evidence.prepare, action: 'prepare',
         original: { kind: 'candidate', id: evidence.candidate, revision: evidence.candidate } });
       await expect(page.getByText('已保存候选 · ' + evidence.candidate)).toBeVisible();
-      expect(timeline).toEqual([post, get, get]);
+      expect(timeline).toEqual(await developmentRemount(page) ? [post, get, get, get] : [post, get, get]);
       evidence.verifiedPreparation = JSON.stringify(snapshot!('recovered'));
       evidence.recovery = JSON.stringify(timeline);
       return;
@@ -435,6 +436,7 @@ async function firstPayMenu(page: Page, manager: Page, info: TestInfo, width: nu
   expect(trial.sent.periodId).toBe(periodId);
   evidence.trial = trial.result.id;
   await expect(page).toHaveURL(url => url.searchParams.get('trial') === evidence.trial);
+  await expect(page.getByRole('heading', { name: '试算结果', exact: true })).toBeFocused({ timeout: 35_000 });
   await link(page, '拟发清单').press('Enter');
   await page.getByLabel(/^拟发日/).fill(plannedPaymentDate);
   await page.getByLabel(/^拟发顺序/).fill('1');
@@ -1401,10 +1403,14 @@ async function lostConfirmation327(page: Page, manager: Page, s: Awaited<ReturnT
     // visit. The refresh and the original each read their own desk.
     // A subsequent visit must recheck the action (see revocation below).
     console.log('327 常规确认失答请求顺序',timeline.join('/'));
-    expect(timeline).toEqual(['回执','拟发','工资','工资']);
-    expect(receipts).toEqual([key]);
+    const dev = await developmentRemount(page);
+    const firstReceipts = dev ? [key, key] : [key];
+    expect(timeline).toEqual(dev
+      ? ['回执','拟发','工资','工资','回执','工资']
+      : ['回执','拟发','工资','工资']);
+    expect(receipts).toEqual(firstReceipts);
     expect(proposal).toEqual(['true']);
-    expect(desk).toEqual(['true','true']);
+    expect(desk).toEqual(dev ? ['true','true','true'] : ['true','true']);
     expect(activity()===after).toBe(true);
     console.log('327 常规确认失答，提交、查回、拟发、被动工资单，活动未变',writes,receipts.length,proposal.length,desk.length);
     const receipt = () => page.waitForResponse(r=>r.url().endsWith('/command-receipts/'+key));
@@ -1428,7 +1434,8 @@ async function lostConfirmation327(page: Page, manager: Page, s: Awaited<ReturnT
     await expect(saved).toBeVisible();
     expect(writes).toBe(1);
     expect(activity()===beforeRecheck).toBe(true);
-    expect(receipts).toEqual([key,key,key]);
+    // A focus refresh remounts the panel. The explicit retry only updates it.
+    expect(receipts).toEqual([...firstReceipts, ...firstReceipts, key]);
     console.log('327 同页单撤封存权查不到，恢复重读原号，无重发、无续期',receipts.length);
     return value;
   } finally {

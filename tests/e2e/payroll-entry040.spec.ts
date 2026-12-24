@@ -1,3 +1,4 @@
+import { developmentRemount } from './payroll-receipt-support';
 import type { TestInfo } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -328,7 +329,8 @@ async function sourceRetry(page: Page, switched?: { deny: boolean }) {
   await link(page, '查看保存原件').click();
   await expect(page.getByText('登记乙', { exact: true })).toBeVisible();
   expect(new URL(page.url()).searchParams.get('revision')).toBe(second);
-  expect(lookups).toEqual([posts[0].key, posts[2].key, posts[2].key]);
+  const remount = await developmentRemount(page);
+  expect(lookups).toEqual([posts[0].key, ...Array(2 + remount).fill(posts[2].key)]);
   expect(originals.slice(-2)).toEqual(['true', null]);
   expect(posts).toHaveLength(3);
 }
@@ -659,6 +661,7 @@ test('040 模拟工资投影核跨月多岗拟发、连续建立及错期失效'
   let stale = false;
   const posts: { key: string; body: { periodId: string; plannedPaymentDate: string; trialIds: string[] } }[] = [];
   const originals = new Map<string, unknown>();
+  const receipts = new Map<string, {id: string; revision: string}>();
   await page.route('**/api/v1/payroll/**', async route => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname.slice('/api/v1/payroll/'.length);
     if (path === 'workspace') return route.fulfill({ json: {
@@ -683,9 +686,16 @@ test('040 模拟工资投影核跨月多岗拟发、连续建立及错期失效'
       const data = { ...body, assignmentId: assignment, personId: person, id, revision, grossCents: 2000000,
         personalCents: 155000, recordedAt: '2025-07-31T19:21:43Z' };
       originals.set(id, data);
+      receipts.set(req.headers()['idempotency-key'], { id, revision });
       return route.fulfill({ json: data });
     }
     const id = path.split('/').at(-1)!;
+    if (req.method() === 'GET' && path === 'command-receipts/' + id && receipts.has(id)) {
+      return route.fulfill({ json: {
+        requestId: id, action: 'create', assignmentId: assignment, periodId: period, personId: person,
+        original: { kind: 'proposal', ...receipts.get(id) },
+      } });
+    }
     if (originals.has(id)) return route.fulfill({ json: originals.get(id) });
     return route.fallback();
   });
@@ -958,7 +968,7 @@ async function taxChoice({ page }: { page: Page }, info: TestInfo) {
   expect(writes).toHaveLength(1);
   expect(writes[0].key).not.toEqual(conflict?.key);
   expect(writes[0].body).toEqual({ ledgerId, expectedVersion: 9, openingRevision, proposalId, proposalRevision });
-  expect(lookups).toEqual([writes[0].key]);
+  expect(lookups).toEqual(Array(1 + await developmentRemount(page)).fill(writes[0].key));
   failed = false;
   choiceOpening = openingRevision = randomUUID();
   await button(page, '重读原件').press('Enter');
@@ -1569,17 +1579,18 @@ async function accounts({ page }: { page: Page }, info: TestInfo) {
   await button(page, '重读原件').click();
   await expect(page.getByText(s2, { exact: true })).toBeVisible();
   await expect(page.getByText('713.00 元', { exact: true })).toHaveCount(2);
-  expect([receiptReads, originalReads]).toEqual([3, 3]);
+  const remount = await developmentRemount(page);
+  expect([receiptReads, originalReads]).toEqual([3 + remount, 3 + remount]);
   allowed = false;
   await refresh();
   await expect(page.getByText('当前无法核对原办理权限。')).toBeVisible();
   await expect(page.getByText(s2, { exact: true })).toHaveCount(0);
   await expect(page.getByText(writes[0].key, { exact: false })).toHaveCount(0);
-  expect([receiptReads, originalReads]).toEqual([4, 3]);
+  expect([receiptReads, originalReads]).toEqual([4 + remount, 3 + remount]);
   allowed = true;
   await button(page, '重读原件').click();
   await expect(page.getByText(s2, { exact: true })).toBeVisible();
-  expect([receiptReads, originalReads]).toEqual([5, 4]);
+  expect([receiptReads, originalReads]).toEqual([5 + remount, 4 + remount]);
   employer = false;
   await refresh();
   await expect(page.getByText('713.00 元', { exact: true })).toHaveCount(0);
@@ -1740,7 +1751,8 @@ async function inspectAssessment(page: Page, info: TestInfo, restrict: boolean, 
       const success = page.getByText('原请求已保存。', { exact: true });
       await expect(success).toBeVisible();
       await expect(page.getByText(revision, { exact: true })).toBeVisible();
-      expect(receipts - before).toBe(1);
+      const readsPerVisit = 1 + await developmentRemount(page);
+      expect(receipts - before).toBe(readsPerVisit);
       const reads = originals;
       for (const revokeRead of [false, true]) {
         await second.bringToFront();
@@ -1752,7 +1764,7 @@ async function inspectAssessment(page: Page, info: TestInfo, restrict: boolean, 
         if (current === receipts) {
           await page.evaluate(() => window.dispatchEvent(new Event('focus')));
         }
-        await expect.poll(() => receipts).toBe(current + 1);
+        await expect.poll(() => receipts).toBe(current + readsPerVisit);
         await expect(page.getByText(/当前无法核对原办理权限/)).toBeVisible();
         await expect(success).toHaveCount(0);
         await expect(page.getByText(revision, { exact: true })).toHaveCount(0);
@@ -2256,13 +2268,20 @@ async function paymentOriginals({ page }: { page: Page }, info: TestInfo) {
   const writes: string[] = [];
   let taxRead = true, payRead = true, wrongPeriod = false, multiLine = false;
   const recordedAt = '2025-08-29T04:00:00Z';
+  const trials = new Map(entries.map(entry => [entry.result,
+    (entry.run === 'R08A' ? [assignment] : [assignment, secondAssignment]).map((assignmentId, index) => ({
+      id: randomUUID(), periodId: entry.period, assignmentId, month: entry.month,
+      calendarName: index ? '兼岗' : '主岗', lines: [],
+      gross: entry.run === 'R08A' ? '2000.00' : index ? '8000.00' : '12000.00',
+    })),
+  ]));
   function projected(r: PayRecord) {
     const added = r.run === 'R08A';
     const current = added ? { grossCents: 200000, personalCents: 0, taxCents: 17200, netCents: 182800 }
       : { grossCents: 2000000, personalCents: 155000, taxCents: 40350, netCents: 1804650 };
     const month = added ? { grossCents: 2200000, personalCents: 155000, taxCents: 57550, netCents: 1987450 } : current;
     return {
-      id: r.result, personId, periodId: r.period, month: r.month, recordedAt, state: 'SEALED', trials: [], earnings: [],
+      id: r.result, personId, periodId: r.period, month: r.month, recordedAt, state: 'SEALED', trials: trials.get(r.result)!, earnings: [],
       grossCents: month.grossCents, netCents: month.netCents, grossDeltaCents: current.grossCents, netDeltaCents: current.netCents,
       tax: { amountCents: month.taxCents }, contribution: { amountCents: month.personalCents },
       regular: {
@@ -2412,6 +2431,13 @@ async function paymentOriginals({ page }: { page: Page }, info: TestInfo) {
         return route.abort('failed');
       }
     }
+    if (req.method() === 'GET' && commands[0]?.action === 'confirm' && status.get(confirm) === 'CONFIRMED'
+        && url.pathname === '/api/v1/payroll/command-receipts/' + commands[0].key) {
+      return route.fulfill({ json: {
+        requestId: commands[0].key, action: 'confirm', assignmentId: assignment, personId, periodId: august,
+        original: { kind: 'result', id: result, revision: result },
+      } });
+    }
     if (req.method() === 'GET' && commands[1] && url.pathname === '/api/v1/payroll/command-receipts/' + commands[1].key) {
       reads.push(commands[1].key);
       if (reads.length === 1) return route.fulfill({ status: 503, json: { message: '暂不可查' } });
@@ -2471,7 +2497,7 @@ async function paymentOriginals({ page }: { page: Page }, info: TestInfo) {
   expect(commands.map(c => [c.action, c.periodId, c.candidateId])).toEqual([
     ['confirm', august, confirm], ['cancel', august, cancel],
   ]);
-  expect(reads).toEqual(Array(4).fill(commands[1].key));
+  expect(reads).toEqual(Array(4 + await developmentRemount(page)).fill(commands[1].key));
   expect(owners).toEqual([foreign, assignment, secondAssignment]);
   await expect(button(page, '取消候选')).toHaveCount(0);
   await expect(page.getByLabel('选择候选')).toHaveValue('');
@@ -3100,8 +3126,10 @@ async function settlementReread({ page }: { page: Page }, info: TestInfo) {
   const month = '2025-08', recordedAt = '2025-08-29T04:00:00Z';
   const current = { grossCents: 200000, personalCents: 0, taxCents: 17200, netCents: 182800 };
   const proposalId = randomUUID(), proposalRevision = randomUUID();
+  // Payment follows the assignment on the original trial, even after a desk refresh.
+  const trial = { id: randomUUID(), assignmentId: assignment, periodId, month, calendarName: '八月追加', gross: '2000.00', lines: [] };
   const row = (id: string, canReverse = false) => ({
-    id, periodId, personId, month, recordedAt, state: 'SEALED', trials: [], earnings: [], net: [],
+    id, periodId, personId, month, recordedAt, state: 'SEALED', trials: [trial], earnings: [], net: [],
     grossCents: current.grossCents, netCents: current.netCents, tax: {}, contribution: {},
     regular: { current, month: current, plannedPaymentDate: '2025-08-29', proposalId, proposalRevision,
       capabilities: { reverse: { allowed: canReverse } } },
@@ -3131,14 +3159,27 @@ async function settlementReread({ page }: { page: Page }, info: TestInfo) {
     await route.fulfill({ json });
     done.resolve();
   });
+  const saved = new Map<string, { action: 'confirm' | 'reverse'; id: string }>();
+  await page.route('**/api/v1/payroll/command-receipts/*', route => {
+    const req = route.request();
+    const requestId = new URL(req.url()).pathname.split('/').at(-1)!;
+    const command = saved.get(requestId);
+    if (req.method() !== 'GET' || !command) return route.fulfill({ status: 404, json: {} });
+    return route.fulfill({ json: {
+      requestId, action: command.action, periodId, personId, assignmentId: assignment,
+      original: { kind: 'result', id: command.id, revision: command.id },
+    } });
+  });
   await page.route('**' + path + '/confirm', route => {
     writes.push(route.request().postDataJSON().candidateId);
+    saved.set(route.request().headers()['idempotency-key'], { action: 'confirm', id: sealed });
     closed = true;
     results = [confirmed, row(first)];
     return route.fulfill({ json: confirmed });
   });
   await page.route('**/api/v1/payroll/results/*/reverse', route => {
     writes.push(new URL(route.request().url()).pathname.split('/').at(-2)!);
+    saved.set(route.request().headers()['idempotency-key'], { action: 'reverse', id: reversed });
     results = [reversal, row(sealed), row(first)];
     return route.fulfill({ json: reversal });
   });
@@ -3814,7 +3855,7 @@ async function inspectOpening(page: Page, info: TestInfo, verifyRevocation: bool
     // Initial loss, explicit lookup, delayed lookup and retry, followed
     // by a manual original reread and a focus change. The latter two
     // require fresh action receipts before the exact batch can be read.
-    expect(reads).toEqual(Array(6).fill(posts[0]));
+    expect(reads).toEqual(Array(6 + await developmentRemount(page)).fill(posts[0]));
   } finally { release.resolve(); await tab.close(); }
 }
 
@@ -4242,6 +4283,15 @@ async function continuedAssessment({ page }: { page: Page }, info: TestInfo) {
     if (path === 'ledgers/' + ledgerId) return route.fulfill({
       json: { id: ledgerId, personId, scopeId: accountId, year: '2025', openingRevision, throughSequence: 9 },
     });
+    if (path.startsWith('command-receipts/') && r.method() === 'GET') {
+      const index = writes.findIndex(w => path === 'command-receipts/' + w.key);
+      const result = results[index + 2];
+      if (!evaluate || index < 0 || !result) return missing();
+      return route.fulfill({ json: {
+        requestId: writes[index].key, action: 'evaluate', month: '2025-07', assignmentId,
+        original: { kind: 'assessment', id: result.revision, revision: result.revision },
+      } });
+    }
     if (url.pathname !== oldTaxPath(assignmentId) || q.get('month') !== '2025-07') return missing();
     if (r.method() === 'POST') {
       writes.push({ key: r.headers()['idempotency-key'], body: r.postDataJSON() });
@@ -4522,8 +4572,9 @@ async function pendingAssessments({ page }: { page: Page }, info: TestInfo) {
       const success = page.getByText('原请求已保存。', { exact: true });
       await expect(success).toBeVisible();
       await expect(page.getByText(revision, { exact: true })).toBeVisible();
-      expect(reads).toEqual([id]);
-      expect(bodies).toEqual([revision]);
+      const firstReads = 1 + await developmentRemount(page);
+      expect(reads).toEqual(Array(firstReads).fill(id));
+      expect(bodies).toEqual(Array(firstReads).fill(revision));
       for (mode of ['period', '503', '403', '404']) {
         const before = reads.length;
         await page.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -4532,7 +4583,7 @@ async function pendingAssessments({ page }: { page: Page }, info: TestInfo) {
         await expect(success).toHaveCount(0);
         await expect(page.getByText(revision, { exact: true })).toHaveCount(0);
         await expect(page.getByText(id, { exact: false })).toHaveCount(0);
-        expect(bodies).toEqual([revision]);
+        expect(bodies).toEqual(Array(firstReads).fill(revision));
       }
       mode = '';
       await button(page, '重读原件').press('Enter');
@@ -4541,8 +4592,8 @@ async function pendingAssessments({ page }: { page: Page }, info: TestInfo) {
       await expect(check).toHaveCount(count - 1);
       const left = await page.evaluate(k => JSON.parse(localStorage.getItem(k)!), key);
       expect(left).toEqual(pending.filter(ref => ref.submissionId !== id));
-      expect(reads).toEqual(Array(6).fill(id));
-      expect(bodies).toEqual([revision, revision]);
+      expect(reads).toEqual(Array(firstReads + 5).fill(id));
+      expect(bodies).toEqual(Array(firstReads + 1).fill(revision));
       expect(writes).toEqual([]);
       console.log('查回计量', domain, count, reads.length, bodies.length, writes.length);
     }
