@@ -672,6 +672,27 @@ func (x *payrollCase) bankAccount327(action string) {
 	x.t.Log("M01 合成个人主要账户维护，原号重送及遮罩读取", action)
 }
 
+// Observe the real application transaction at the instant it reads the
+// opening. Never change planner settings to make the measured plan pass.
+type openingPlanTx327 struct {
+	pgx.Tx
+	t    *testing.T
+	seen map[string]float64
+}
+
+func (p *openingPlanTx327) Query(ctx context.Context, q string, args ...any) (pgx.Rows, error) {
+	if strings.HasPrefix(q, "WITH candidates AS MATERIALIZED") && strings.Contains(q, "FROM tax.opening o") {
+		if p.seen != nil {
+			p.t.Fatal("期初汇总执行多次")
+		}
+		rows, e := p.Tx.Query(ctx, "EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) "+q, args...)
+		must(p.t, e)
+		p.seen = map[string]float64{}
+		planAccess326(p.t, rows, "opening", p.seen)
+	}
+	return p.Tx.Query(ctx, q, args...)
+}
+
 func checkOpeningRange327(h *fixture, s *taxdb.RegularStore, permit taxdb.SourceAccess, subject string, origin tax.Source, versions int) {
 	t := h.t
 	t.Helper()
@@ -713,6 +734,12 @@ func checkOpeningRange327(h *fixture, s *taxdb.RegularStore, permit taxdb.Source
 	}
 	// Vary the original month set in the isolated read only. In the second
 	// case the replacement month preserves the exact count and all totals.
+	setting := func() bool {
+		var value bool
+		must(t, tx.QueryRow(ctx, "SELECT current_setting('enable_seqscan')::boolean").Scan(&value))
+		return value
+	}
+	initial := setting()
 	const opening = "FROM tax.opening_month WHERE"
 	for _, omit := range []bool{false, true} {
 		condition := ""
@@ -725,7 +752,7 @@ func checkOpeningRange327(h *fixture, s *taxdb.RegularStore, permit taxdb.Source
 		probe := &filingDamage327{Tx: tx, from: opening, to: source}
 		got, e := s.LedgerAt(dbtx.With(ctx, probe), origin.Ledger, 0)
 		var fault *f.Fault
-		if probe.hits != 1 || !errors.As(e, &fault) || fault.Code != "M11_PENDING" || !reflect.DeepEqual(got, tax.LedgerView{}) {
+		if setting() != initial || probe.hits != 1 || !errors.As(e, &fault) || fault.Code != "M11_PENDING" || !reflect.DeepEqual(got, tax.LedgerView{}) {
 			t.Fatal("期初跨界", versions, omit, probe.hits, e)
 		}
 		t.Log("期初多七月，六月是否缺失，拒读", versions, omit)
@@ -737,13 +764,21 @@ func checkOpeningRange327(h *fixture, s *taxdb.RegularStore, permit taxdb.Source
 			_, e = s.Maintain(ctx, permit, subject, f.NewID(), "opening", tax.SourceCommand{Action: "create", SourceValue: v})
 			must(t, e)
 		}
+		if versions == 3 && others == 12 {
+			h.exec("ANALYZE tax.opening,tax.opening_month")
+		}
 		tr.openings = nil
-		before, e := s.LedgerAt(ctx, origin.Ledger, 0)
+		probe := &openingPlanTx327{Tx: tx, t: t}
+		before, e := s.LedgerAt(dbtx.With(ctx, probe), origin.Ledger, 0)
 		must(t, e)
 		if len(tr.openings) != 1 || before.Opening != origin.Revision || before.Withheld != 26100 {
 			t.Fatal("期初版次或调用数", versions, others, len(tr.openings))
 		}
+		if setting() != initial {
+			t.Fatal("期初查询影响后续计划")
+		}
 		q := tr.openings[0]
+		// Separately replay the exact warm statement to count wire exchanges.
 		calls, sql := tr.trace326.calls.Load(), tr.sql.Load()
 		rounds.Store(0)
 		rows, e := tx.Query(ctx, q.SQL, q.Args...)
@@ -757,10 +792,7 @@ func checkOpeningRange327(h *fixture, s *taxdb.RegularStore, permit taxdb.Source
 		if count != 1 || calls != 1 || sql != 1 || rounds.Load() != 1 {
 			t.Fatal("期初版数、条数、调用、SQL、往返", versions, count, calls, sql, rounds.Load())
 		}
-		rows, e = tx.Query(ctx, "EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) "+q.SQL, q.Args...)
-		must(t, e)
-		seen := map[string]float64{}
-		planAccess326(t, rows, "opening", seen)
+		seen := probe.seen
 		t.Log("期初版数、其他人、行数，调用、SQL、往返各一", versions, others, seen)
 		if seen["opening"] != float64(versions) || seen["source_record"] > float64(2*versions) || seen["source_record"] < float64(versions) || seen["opening_month"] != 6 {
 			t.Error("期初取证超限", versions, others, seen)

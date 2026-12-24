@@ -60,8 +60,19 @@ func monthPeriod(m string) (f.Period, error) {
 func covers(a, b f.Period) bool {
 	return a.From <= b.From && (a.Until == "" || b.Until != "" && a.Until >= b.Until)
 }
+
+// Reuse the immutable enterprise identifier only during one current
+// enrollment listing. Session validity and grant windows are not cached.
+type enrollmentEnterpriseKey struct{}
+type enrollmentEnterprise struct {
+	store       *Store
+	tx          pgx.Tx
+	subject, id string
+}
+
 func (s *Store) enterprise(ctx context.Context, g access.Guard) (string, error) {
-	if _, e := dbtx.Require(ctx); e != nil {
+	tx, e := dbtx.Require(ctx)
+	if e != nil {
 		return "", e
 	}
 	if g == nil || g.Principal().InstanceID != s.Instance || !ids(s.Instance, g.Principal().ID) || s.EnterpriseID == nil {
@@ -69,6 +80,9 @@ func (s *Store) enterprise(ctx context.Context, g access.Guard) (string, error) 
 	}
 	if e := g.ValidateUse(); e != nil {
 		return "", accessFailure(e)
+	}
+	if v, ok := ctx.Value(enrollmentEnterpriseKey{}).(enrollmentEnterprise); ok && v.store == s && v.tx == tx && v.subject == g.Principal().ID {
+		return v.id, nil
 	}
 	id, err := s.EnterpriseID(ctx)
 	return id, dependencyFailure(err)

@@ -53,6 +53,17 @@ func scanPayIdentity(row pgx.Row) (v payIdentity, err error) {
 	return
 }
 
+type deskPayKey struct{}
+type deskPayReads struct {
+	*payPopulation
+	enterprise, subject string
+}
+
+func (s *Store) DeskPayReads(ctx context.Context, enterprise, subject, today string) context.Context {
+	b := s.payBasis(ctx, foundation.Period{}, today)
+	return context.WithValue(ctx, deskPayKey{}, &deskPayReads{b, enterprise, subject})
+}
+
 // Uses the caller's transaction and the same person and job guards as staffing maintenance.
 func (s *Store) PayAssignment(ctx context.Context, enterprise, subject, id, day, currentDay string, writing bool) (out st.PayAssignment, err error) {
 	out, err = s.payAssignment(ctx, enterprise, subject, id, day, currentDay, writing, nil)
@@ -94,6 +105,13 @@ func (s *Store) payAssignment(ctx context.Context, enterprise, subject, id, day,
 	var e error
 	var locked bool
 	b, _ := ctx.Value(populationKey{}).(*payPopulation)
+	// A workbench can publish evidence immediately only on its own
+	// transaction. Savepoints can roll back their new locks independently.
+	desk, _ := ctx.Value(deskPayKey{}).(*deskPayReads)
+	deskRead := !writing && serviceRead == nil && desk != nil && b == nil && desk.store == s && desk.parent == tx && desk.today == currentDay && desk.enterprise == enterprise && desk.subject == subject
+	if deskRead {
+		b = desk.payPopulation
+	}
 	if !writing && serviceRead == nil && b != nil && b.store == s && b.today == currentDay && b.owns(tx) && (!b.individual || b.span.Includes(day)) {
 		a, locked = b.identities[id]
 		if locked && b.person != "" && b.person != a.Person {
@@ -226,7 +244,7 @@ func (s *Store) payAssignment(ctx context.Context, enterprise, subject, id, day,
 	key := [2]string{enterprise, out.Job}
 	var job d.Timeline
 	var reused bool
-	if locked {
+	if locked || deskRead {
 		job, reused = b.jobs[key]
 	}
 	if !reused {
@@ -234,13 +252,18 @@ func (s *Store) payAssignment(ctx context.Context, enterprise, subject, id, day,
 		if e != nil {
 			return out, e
 		}
-		if locked {
+		if locked && !deskRead {
 			if save, ok := tx.(interface{ OnRelease(func()) }); ok && tx != b.parent {
 				save.OnRelease(func() { b.jobs[key] = job })
 			}
 		}
 	}
 	e = applyPublishedJob(&out, job, day)
+	if e == nil && deskRead && currentDepartment != "" && !a.Cancelled && a.Period.Includes(currentDay) {
+		b.identities[id] = a
+		b.placement[id] = currentPlacement{department: currentDepartment, grade: currentGrade}
+		b.jobs[key] = job
+	}
 	return out, e
 }
 

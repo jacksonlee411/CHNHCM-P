@@ -445,13 +445,13 @@
       "status": "active",
       "type": "decision",
       "modules": [],
-      "scope": "建仓、规格、垂直实现、验收及交付能力的阶段口径，含方案与实施后的独立评审、手工验收样本与环境更新、资源收尾与持久数据保留。",
+      "scope": "建仓、规格、垂直实现、验收及交付能力的阶段口径，含方案与实施后的独立评审、手工验收样本与环境更新、资源收尾与持久数据保留。含性能优化评审例外和边缘场景 SOC 待办。",
       "owner": null,
       "format": "numbered",
       "review": {
         "date": "2026-12-24",
-        "reviewer": "独立评审者 soc_review，未参与编写、实施或整改",
-        "scope": "第 4.4 节的业务前提、SOC 评估、两轮上限、人工判定及工资评审衔接。方案及实施合计两轮独评通过。上次审阅见 docs/verification/327-unified-delivery.md。",
+        "reviewer": "独立评审者 rules_review，未参与编写、实施或整改",
+        "scope": "项目调研授权、性能优化评审例外及 SOC 评估待办。方案及实施两轮独评通过。上次审阅见 docs/verification/003-soc-review.md。",
         "result": "accepted",
         "evidence": "docs/verification/003-soc-review.md"
       },
@@ -493,13 +493,13 @@
       "status": "active",
       "type": "governance",
       "modules": [],
-      "scope": "D 统一实施及暂停安排。固定分支的工作树、主线分工和文档号段，以及开放 PR 和跨分支公共变更的协作与交付，含目录与跨对象标准化、同版交接、公共授权与业务域接入的分工和验证。",
+      "scope": "D 统一实施及暂停安排。固定分支的工作树、主线分工和文档号段，以及开放 PR 和跨分支公共变更的协作与交付，含目录与跨对象标准化、同版交接、公共授权与业务域接入的分工和验证。含全项目互联网资料调研常设授权。",
       "owner": null,
       "format": "numbered",
       "review": {
         "date": "2026-12-24",
-        "reviewer": "独立评审者 soc_review，未参与编写、实施或整改",
-        "scope": "第 5、6 节的授权例外、同因排查与人工判定。方案及实施合计两轮独评通过。上次审阅见 docs/verification/327-unified-delivery.md。",
+        "reviewer": "独立评审者 rules_review，未参与编写、实施或整改",
+        "scope": "项目调研授权、性能优化评审例外及 SOC 评估待办。方案及实施两轮独评通过。上次审阅见 docs/verification/003-soc-review.md。",
         "result": "accepted",
         "evidence": "docs/verification/003-soc-review.md"
       },
@@ -863,8 +863,8 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-24",
-        "reviewer": "独立评审者 soc_review，未参与编写、实施或整改",
-        "scope": "第 8.1 节记录同一交付的累计轮次和 SOC 处置。方案及实施合计两轮独评通过。上次审阅见 docs/verification/014-business-language.md。",
+        "reviewer": "独立评审者 rules_review，未参与编写、实施或整改",
+        "scope": "项目调研授权、性能优化评审例外及 SOC 评估待办。方案及实施两轮独评通过。上次审阅见 docs/verification/003-soc-review.md。",
         "result": "accepted",
         "evidence": "docs/verification/003-soc-review.md"
       },
@@ -3102,11 +3102,11 @@
       "scope": "Actions 门禁、影响范围、分片与复用、每次交付成本，以及一次性 runner 试点的责任、观察窗口和收益判定。高风险数据库读取的性能证据和用例核对。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-23",
-        "reviewer": "独立项目评审代理 review327，未参与编写、实施或整改",
-        "scope": "第 15 节数据库性能证据和实测职责。 上次审阅见 docs/verification/137-pr54-full-integration-capacity.md。 本次第一阶段交付实施后整版三轮独评通过。",
+        "date": "2026-12-24",
+        "reviewer": "独立评审者 rules_review，未参与编写、实施或整改",
+        "scope": "项目调研授权、性能优化评审例外及 SOC 评估待办。方案及实施两轮独评通过。上次审阅见 docs/verification/327-unified-delivery.md。",
         "result": "accepted",
-        "evidence": "docs/verification/327-unified-delivery.md"
+        "evidence": "docs/verification/003-soc-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -6495,6 +6495,7 @@
           "CHNHCM-003",
           "CHNHCM-005",
           "CHNHCM-014",
+          "CHNHCM-137",
           "CHNHCM-148",
           "CHNHCM-319",
           "CHNHCM-320",
@@ -6508,11 +6509,11 @@
         "date": "2026-12-24",
         "base_commit": "8de4f01e96406f7ac918563ded62cf2c7594001f",
         "working_tree": "dirty",
-        "change_description": "修订 003 及引用条款、评审技能和模板，保留在办 327 的业务差异和历次证据。",
+        "change_description": "沿用一般业务两轮约定，补项目常设互联网调研授权、性能优化轮次例外与 SOC 评估待办。",
         "environment": "D 固定工作树，独立评审者只读核查，文档及差异检查。",
-        "scope": "全项目评审规则及 321 工资交付的范围计数，未变更业务实现。",
+        "scope": "全项目的调研授权、资料保密、评审及 SOC 记录。纯性能优化与业务调整按影响区分。",
         "purpose": "governance",
-        "conclusion": "方案与实施后合计两轮独评通过。首轮两处规则冲突已解决，第二轮无新增必改项。仅核评审制度及入口。",
+        "conclusion": "普通交付保留两轮上限。纯性能优化不限轮次，边缘场景登记，互联网调研无须逐次申请。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6539,6 +6540,11 @@
             "check": "按模板实际字段复查入口、审阅登记及评审锚点引用",
             "result": "passed",
             "evidence": "docs/verification/003-soc-review.md"
+          },
+          {
+            "check": "调研授权、普通业务、纯性能、混合与边缘场景逐项核对",
+            "result": "passed",
+            "evidence": "docs/verification/003-soc-review.md"
           }
         ],
         "limitations": [
@@ -6559,14 +6565,14 @@
         ],
         "format": "numbered",
         "status": "draft",
-        "date": "2026-12-24",
+        "date": "2026-12-25",
         "base_commit": "7ae1dea8017109a1cfc81c9e2542b152f6c165e1",
         "working_tree": "dirty",
-        "change_description": "接续交付、登记第三批结案和原址复验，补录第二阶段模块台账、目录授权读取及对照。",
+        "change_description": "接续 26 项台账和固定目录，补参缴登记、个税期初、工作台及部门路径全选的复验。",
         "environment": "D 固定工作树、本地隔离 PostgreSQL、GitHub 正式作业及文档检查。",
-        "scope": "六阶段计划、第一阶段交付、第二阶段排查和固定包目录、第三批结案与原址复验。",
+        "scope": "第一阶段交付、第二阶段排查与整改、第三批结案与原址复验、第四阶段名册方案。",
         "purpose": "governance",
-        "conclusion": "第一阶段已合入。第三批功能及原址复验见第 18 节。第二阶段 26 项逐项登记，固定目录复验见第 19 节。第四阶段容量尚未确认。",
+        "conclusion": "第一阶段、第三批已结。第二阶段范围及局限见第 19 节。两千人选人的候选条件和分档计量另案交付。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6643,10 +6649,40 @@
             "check": "首次范围版本集中关联的四组计划与投影复验",
             "result": "passed",
             "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "参缴登记、工作台在取得资格后复用本次已锁资料",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "并行负载下工资工作台超时",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "工作台同库交替两种读法、两个页长及四档规模",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "个税期初扩入其他账户后发生额外扫描",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "个税期初删除和重建、月份及完整原件",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "部门按状态筛选路径后全选及点选的六项对照",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
           }
         ],
         "limitations": [
-          "静态清单不能替代实库性能判定。部门隔离对照未合入。",
+          "静态清单不能替代实库性能判定。原六万部门路径两题仍超过一秒，不能由小样代验。",
           "第三批的旧样本与同额条件限制见第 18 节。工作台、个税期初和两千人原失败保留。"
         ],
         "query_checks": [
@@ -8987,6 +9023,111 @@
                 "size": 234,
                 "observed": 42,
                 "limit": 42
+              }
+            ]
+          },
+          {
+            "entry": "参缴登记列表与末页 / Sources",
+            "source": "internal/contexts/contribution/infra/postgres/source_read.go",
+            "test_file": "internal/bootstrap/payroll_enrollments327_integration_test.go",
+            "test": "TestRegularEnrollment327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "单段医疗登记按授权人数，单页驱动调用及 SQL 条数各自上限",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 23,
+                "limit": 23
+              },
+              {
+                "size": 20,
+                "observed": 137,
+                "limit": 137
+              },
+              {
+                "size": 21,
+                "observed": 143,
+                "limit": 143
+              }
+            ]
+          },
+          {
+            "entry": "工资工作台取任职发布头 / PayAssignment",
+            "source": "internal/contexts/staffing/infra/postgres/pay_assignment.go",
+            "test_file": "internal/bootstrap/payroll_desk327_integration_test.go",
+            "test": "TestPayrollDeskRead327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "同职务单主岗，按在职人数分档，查询任职发布头次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 20,
+                "observed": 20,
+                "limit": 20
+              }
+            ]
+          },
+          {
+            "entry": "工资工作台查已发布职务 / Desk",
+            "source": "internal/contexts/payroll/infra/postgres/desk.go",
+            "test_file": "internal/bootstrap/payroll_desk327_integration_test.go",
+            "test": "TestPayrollDeskRead327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "同职务单主岗，按在职人数分档，查询职务次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 20,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
+            "entry": "工资工作台取归组 / Desk",
+            "source": "internal/contexts/payroll/infra/postgres/attribution.go",
+            "test_file": "internal/bootstrap/payroll_desk327_integration_test.go",
+            "test": "TestPayrollDeskRead327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "单主岗且同期间，按在职人数分档的归组读取次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 20,
+                "observed": 20,
+                "limit": 20
+              }
+            ]
+          },
+          {
+            "entry": "工资工作台取薪资组 / Desk",
+            "source": "internal/contexts/payroll/infra/postgres/attribution.go",
+            "test_file": "internal/bootstrap/payroll_desk327_integration_test.go",
+            "test": "TestPayrollDeskRead327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "单主岗且同期间，一人与二十人分别涉及一个与两个薪资组，按在职人数分档的薪资组读取次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 20,
+                "observed": 2,
+                "limit": 2
               }
             ]
           }

@@ -61,6 +61,12 @@ func TestIncomeReversal327(t *testing.T) {
 }
 
 func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear string, measure bool, sample *appliedTarget327, race string) {
+	runIncomeProbe327(t, h, transfer, legacy, crossYear, measure, sample, race, nil)
+}
+
+type incomeOpeningProbe327 func(*fixture, *taxdb.RegularStore, taxdb.SourceAccess, string, tax.Source)
+
+func runIncomeProbe327(t *testing.T, h *fixture, transfer, legacy bool, crossYear string, measure bool, sample *appliedTarget327, race string, probe incomeOpeningProbe327) {
 	next := f.NewID
 	person, authority, subject, j1, j2 := next(), next(), next(), next(), next()
 	period := f.Period{From: "2025-01-01", Until: "2026-01-01"}
@@ -773,6 +779,10 @@ func runIncomeSample(t *testing.T, h *fixture, transfer, legacy bool, crossYear 
 			t.Log(tc.name, "rejected", rejected, "reselected", accepted, o2.ID, o2.Member)
 			replace("O3")
 			if i == 0 && !transfer && !legacy && !measure && crossYear == "" && race == "" {
+				if probe != nil {
+					probe(h, &s, permit, subject, origin)
+					return
+				}
 				checkOpeningRange327(h, &s, permit, subject, origin, 3)
 			}
 			before = counts()
