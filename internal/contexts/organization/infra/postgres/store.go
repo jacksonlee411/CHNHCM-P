@@ -24,6 +24,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+type guardFactory func(context.Context, pgx.Tx, access.Credentials) (access.Guard, error)
+
 type Store struct {
 	HRServiceUsage org.HRManagementUsage
 	EmploymentUses func(context.Context, string, string) ([]staffing.PurposeUse, error)
@@ -34,7 +36,8 @@ type Store struct {
 	Instance       string
 	Clock          func(context.Context, pgx.Tx) (time.Time, error)
 	RecordedClock  func(context.Context, pgx.Tx) (time.Time, error)
-	Guard          func(context.Context, pgx.Tx, access.Credentials) (access.Guard, error)
+	Guard          guardFactory
+	CatalogGuard   guardFactory
 }
 type unit struct {
 	legacyDepartmentCutover   bool
@@ -68,6 +71,18 @@ func (s *Store) within(ctx context.Context, c access.Credentials, write bool, fn
 	return s.withUnit(ctx, c, write, func(u *unit) error { return fn(u) })
 }
 func (s *Store) withUnit(ctx context.Context, c access.Credentials, write bool, fn func(*unit) error) error {
+	return s.withGuard(ctx, c, write, s.Guard, fn)
+}
+
+func (s *Store) withCatalogUnit(ctx context.Context, c access.Credentials, write bool, fn func(*unit) error) error {
+	guard := s.Guard
+	if submission.IsFixedCatalog(ctx) && s.CatalogGuard != nil {
+		guard = s.CatalogGuard
+	}
+	return s.withGuard(ctx, c, write, guard, fn)
+}
+
+func (s *Store) withGuard(ctx context.Context, c access.Credentials, write bool, guard guardFactory, fn func(*unit) error) error {
 	s.historyCatalog.Enter()
 	defer s.historyCatalog.Leave()
 	return transaction.Run(ctx, s.Pool, write, func(scope *transaction.Scope) error {
@@ -76,7 +91,7 @@ func (s *Store) withUnit(ctx context.Context, c access.Credentials, write bool, 
 			foundation.BeginStage(ctx, fmt.Sprintf("backend.%d", tx.Conn().PgConn().PID()))()
 		}
 		guarded := foundation.BeginStage(ctx, "access.guard")
-		g, err := s.Guard(ctx, tx, c)
+		g, err := guard(ctx, tx, c)
 		guarded()
 		if err != nil {
 			return err

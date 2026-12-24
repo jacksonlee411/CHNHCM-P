@@ -84,6 +84,9 @@ func freshWithProbe(t *testing.T, start string, capturePredecessor bool, probe *
 	must(t, e)
 	password := foundation.NewID() + foundation.NewID()
 	command := []string{"postgres", "-c", "synchronous_commit=on", "-c", "timezone=UTC"}
+	if t.Name() == "TestFixedCatalogCapacity327" && os.Getenv("D327_OBSERVE") == "1" {
+		command = append(command, "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track_planning=on")
+	}
 	c, e := tc.GenericContainer(ctx, tc.GenericContainerRequest{ContainerRequest: tc.ContainerRequest{
 		Image: strings.TrimSpace(string(image)), ExposedPorts: []string{"5432/tcp"},
 		Env:        map[string]string{"POSTGRES_PASSWORD": password, "POSTGRES_DB": "chnhcm", "POSTGRES_INITDB_ARGS": "--encoding=UTF8 --locale=C"},

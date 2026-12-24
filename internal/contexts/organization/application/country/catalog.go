@@ -2,6 +2,7 @@ package country
 
 import (
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
+	"chnhcm.local/chnhcm/internal/contexts/organization/application/submission"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
 	"chnhcm.local/chnhcm/internal/foundation"
 	"context"
@@ -15,6 +16,7 @@ type CatalogPublication struct {
 }
 
 func (s Service) InitializeCatalog(ctx context.Context, c access.Credentials, publication CatalogPublication, commands []org.CountryCommand) error {
+	ctx = submission.WithFixedCatalog(ctx)
 	if publication.Count != 251 || len(commands) != publication.Count {
 		return fault("M02_INVALID_INPUT", "", "国家目录包不完整")
 	}

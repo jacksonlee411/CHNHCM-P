@@ -161,6 +161,7 @@ const (
 	noObjectGrants grantProjection = iota
 	personnelObjectGrants
 	statutoryObjectGrants
+	catalogObjectGrants
 	allObjectGrants
 )
 
@@ -190,6 +191,8 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 	switch projection {
 	case allObjectGrants:
 		rows, err = q.ReadGrants(ctx, generated.ReadGrantsParams{InstanceID: s.Instance, PrincipalID: id})
+	case catalogObjectGrants:
+		rows, err = readCatalogGrants(ctx, tx, s.Instance, id)
 	case statutoryObjectGrants:
 		rows, err = readStatutoryGrants(ctx, tx, s.Instance, id, actions)
 	case personnelObjectGrants:

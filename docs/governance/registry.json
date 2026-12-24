@@ -6559,14 +6559,14 @@
         ],
         "format": "numbered",
         "status": "draft",
-        "date": "2026-12-23",
+        "date": "2026-12-24",
         "base_commit": "7ae1dea8017109a1cfc81c9e2542b152f6c165e1",
         "working_tree": "dirty",
-        "change_description": "交接旧派工，核实主线检查、数据库访问清单、部门选择对照及工资第三批在办事项。",
+        "change_description": "接续交付、登记第三批结案和原址复验，补录第二阶段模块台账、目录授权读取及对照。",
         "environment": "D 固定工作树、本地隔离 PostgreSQL、GitHub 正式作业及文档检查。",
-        "scope": "六阶段计划、第一阶段交付、第二阶段首轮静态排查及第三批结案查证。",
+        "scope": "六阶段计划、第一阶段交付、第二阶段排查和固定包目录、第三批结案与原址复验。",
         "purpose": "governance",
-        "conclusion": "第一阶段已合入。26 项完成静态盘点。部门路径按状态全选在主线复现，对照改动未交付。第三批按七个范围另核。",
+        "conclusion": "第一阶段已合入。第三批功能及原址复验见第 18 节。第二阶段 26 项逐项登记，固定目录复验见第 19 节。第四阶段容量尚未确认。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6621,13 +6621,33 @@
           },
           {
             "check": "第三批最终整版确认及原址复验",
-            "result": "not_run",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "固定目录首版新库加载超时",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "固定目录两档及无关授权偏斜、续办重送及回退",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "固定目录在远程实库第一片因首次授予范围重复扫描超限",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "首次范围版本集中关联的四组计划与投影复验",
+            "result": "passed",
             "evidence": "docs/verification/327-unified-delivery.md"
           }
         ],
         "limitations": [
           "静态清单不能替代实库性能判定。部门隔离对照未合入。",
-          "同版正式作业各用例有独立实例。第三批未结，尚未完成新一轮原址复验、整组核算或两千人验证。"
+          "第三批的旧样本与同额条件限制见第 18 节。工作台、个税期初和两千人原失败保留。"
         ],
         "query_checks": [
           {
@@ -8947,6 +8967,26 @@
                 "size": 234,
                 "observed": 1,
                 "limit": 1
+              }
+            ]
+          },
+          {
+            "entry": "国家地区和行政区划初始化 / X03 目录授权",
+            "source": "internal/contexts/access/infra/postgres/catalog.go",
+            "test_file": "internal/bootstrap/geoarea327_integration_test.go",
+            "test": "TestGeoAreaAuthorization327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "目录授权 14 份时，按全部有效授权动作分档的策略版本行锁数",
+            "samples": [
+              {
+                "size": 224,
+                "observed": 42,
+                "limit": 42
+              },
+              {
+                "size": 234,
+                "observed": 42,
+                "limit": 42
               }
             ]
           }

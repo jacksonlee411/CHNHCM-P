@@ -267,6 +267,9 @@ func inspectPlan326(t *testing.T, rows pgx.Rows, table string, probe func(string
 		if len(readings) > 0 && v.JoinFiltered+v.Rechecked+v.Filtered > 0 {
 			t.Logf("plan %s table=%s filter=%.2f recheck=%.2f join_filter=%.2f loops=%d", v.Kind, v.Table, v.Filtered, v.Rechecked, v.JoinFiltered, v.Loops)
 		}
+		if probe != nil && v.Kind == "LockRows" {
+			probe("node:LockRows", v.Loops, v.Rows)
+		}
 		if probe != nil && v.CTE != "" {
 			t.Log("中间结果", v.CTE, v.Rows, v.Loops)
 			probe("cte:"+v.CTE, v.Loops, v.Rows)

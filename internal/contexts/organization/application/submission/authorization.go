@@ -39,3 +39,15 @@ func AuthorizeHistory(ctx context.Context, guard access.Guard, object, history R
 	fields = slices.DeleteFunc(fields, func(f string) bool { return !slices.Contains(historical.ReadFields, f) })
 	return ReadFields{Object: slices.Clone(read.ReadFields), History: fields}, nil
 }
+
+type fixedCatalogKey struct{}
+
+// WithFixedCatalog marks only the deployment command. It narrows the grants
+// fetched by the store, never the intents the application must check.
+func WithFixedCatalog(ctx context.Context) context.Context {
+	return context.WithValue(ctx, fixedCatalogKey{}, true)
+}
+
+func IsFixedCatalog(ctx context.Context) bool {
+	return ctx.Value(fixedCatalogKey{}) == true
+}
