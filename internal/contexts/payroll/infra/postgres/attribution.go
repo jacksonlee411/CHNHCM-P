@@ -186,15 +186,26 @@ func (s *Store) membershipWindows(ctx context.Context, u *unit, id string, span 
 	if u.choiceGroups != nil && span.Until != "" {
 		return s.choiceMembershipWindows(ctx, u, id, span)
 	}
+	desk := lockedDeskPeriods(ctx, u)
+	key := choiceGroupKey{id, span}
+	if desk != nil {
+		if saved, ok := desk.memberships[key]; ok {
+			return saved, nil
+		}
+	}
 	rows, e := u.tx.Query(ctx, `SELECT payroll.membership_original_value(instance_id,revision),lower(period * daterange($3::date,nullif($4,'')::date,'[)'))::text,coalesce(upper(period * daterange($3::date,nullif($4,'')::date,'[)'))::text,'')
  FROM payroll.membership_period WHERE instance_id=$1 AND assignment_id=$2 AND purpose='REGULAR' AND period && daterange($3::date,nullif($4,'')::date,'[)') ORDER BY lower(period)`, s.Instance, id, span.From, span.Until)
 	if e != nil {
 		return nil, e
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (v membershipWindow, err error) {
+	windows, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (v membershipWindow, err error) {
 		err = r.Scan(&v.m, &v.span.From, &v.span.Until)
 		return
 	})
+	if err == nil && desk != nil && len(windows) > 0 {
+		desk.memberships[key] = windows
+	}
+	return windows, err
 }
 
 type choiceGroupKey struct {
@@ -204,7 +215,12 @@ type choiceGroupKey struct {
 
 func (s *Store) groupWindows(ctx context.Context, u *unit, id string, span f.Period) ([]groupWindow, error) {
 	key := choiceGroupKey{id, span}
-	if value, ok := u.choiceGroups[key]; ok {
+	groups := u.choiceGroups
+	desk := lockedDeskPeriods(ctx, u)
+	if desk != nil {
+		groups = desk.groups
+	}
+	if value, ok := groups[key]; ok {
 		return value, nil
 	}
 	rows, e := u.tx.Query(ctx, `SELECT payroll.group_original_value(instance_id,revision),lower(period * daterange($3::date,nullif($4,'')::date,'[)'))::text,coalesce(upper(period * daterange($3::date,nullif($4,'')::date,'[)'))::text,'')
@@ -216,8 +232,8 @@ func (s *Store) groupWindows(ctx context.Context, u *unit, id string, span f.Per
 		e = r.Scan(&v.group, &v.span.From, &v.span.Until)
 		return
 	})
-	if err == nil && u.choiceGroups != nil {
-		u.choiceGroups[key] = windows
+	if err == nil && groups != nil && (desk == nil || len(windows) > 0) {
+		groups[key] = windows
 	}
 	return windows, err
 }

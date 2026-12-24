@@ -65,7 +65,7 @@ E 另从非空旧库副本选一份曾按原合同正常办理、尚无服务归
 
 各批从正常菜单核对 1440×900、100% 桌面和键盘操作，关键移交、授撤、定薪及报表路径另测原生 200%。新增按日对象验证首次日期、原值更正、取消与返回原行，已有执行者可按当前历史权查回原修订。涉及模型迁移的分支用隔离的非空旧库验证升级、重入和数据对账。A 对部门改造验证受影响的查询、选择和写入。B 在获排的独立容量专项中按批准场景记录分母、首败、P95 和同条件复验。既有容量超标在 125/143 续办，新功能的权限、历史和数据正确性逐项核验。[共享页面](../specs/m02/012-m02-functional-and-interaction-design.md#m02-ui-viewport-matrix) · [按日接入矩阵](../specs/m02/121-dated-object-admission-matrix.md) · [容量与协作](../governance/005-branches-and-documents.md#6-并行开发与跨主机协作)
 
-按 003 独评方案与各批实际交付，同一范围合计最多两轮，按 SOC 处置发现项。实施分支回报基线、实际入口、首败、修版与复验，按影响运行本地检查。D 在各源分支直达 main 的最终 PR 核对标题、quality、integration、browser 及所选分片。C 和其他原环境保管分支按各自原址交回旧书签与本批新样本，临时资源由建立分支收尾。合成资料足以验收本阶段产品行为。本计划的执行状态与产品实测分别登记。[003 独立评审](../adr/003-implementation-stages.md#independent-review-rounds) · [137 检查](../governance/137-actions-and-validation.md) · [017 环境保管](../guides/017-local-bu-development.md)
+按 003 独评方案与各批实际交付，性能优化不限轮次，其他范围合计最多两轮，按 SOC 处置发现项。实施分支回报基线、实际入口、首败、修版与复验，按影响运行本地检查。D 在各源分支直达 main 的最终 PR 核对标题、quality、integration、browser 及所选分片。C 和其他原环境保管分支按各自原址交回旧书签与本批新样本，临时资源由建立分支收尾。合成资料足以验收本阶段产品行为。本计划的执行状态与产品实测分别登记。[003 独立评审](../adr/003-implementation-stages.md#independent-review-rounds) · [137 检查](../governance/137-actions-and-validation.md) · [017 环境保管](../guides/017-local-bu-development.md)
 
 ## 6 启动与原单
 

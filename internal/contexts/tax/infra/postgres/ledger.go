@@ -115,40 +115,66 @@ func (s *RegularStore) lockLedgerOpening(ctx context.Context, id string) (accoun
 		return l, pending()
 	}
 	l.ID = id
-	err = tx.QueryRow(ctx, `SELECT l.person_id::text,l.scope_id::text,w.authority_id::text,l.income_year::text,l.income_class,l.currency
+	var seq bool
+	err = tx.QueryRow(ctx, `SELECT l.person_id::text,l.scope_id::text,w.authority_id::text,l.income_year::text,l.income_class,l.currency,current_setting('enable_seqscan')::boolean
  FROM tax.ledger l JOIN tax.withholding_scope w ON (w.instance_id,w.id)=(l.instance_id,l.scope_id)
- WHERE l.instance_id=$1 AND l.id=$2`, s.Instance, id).Scan(&l.Person, &l.Withholding, &l.Authority, &l.Year, &l.IncomeClass, &l.Currency)
+ WHERE l.instance_id=$1 AND l.id=$2`, s.Instance, id).Scan(&l.Person, &l.Withholding, &l.Authority, &l.Year, &l.IncomeClass, &l.Currency, &seq)
 	if err != nil {
 		return l, originalError(err)
 	}
-	if err = dbtx.Lock(ctx, "tax/source/"+s.Instance+"/"+l.Authority); err != nil {
+	// Keep the same transaction-wide advisory locks and their order.
+	// Do not take the opening snapshot until the last wait has finished.
+	// The three lookups are keyed by ledger or by exact revision. On
+	// small or recently imported ledgers, even a prepared plan can visit
+	// every other person's months. Scope the setting to this lookup.
+	// Always consume all three locks, including when seqscan is already off.
+	_, err = tx.Exec(ctx, `WITH locked AS MATERIALIZED (
+ SELECT pg_advisory_xact_lock(hashtextextended(k,0))
+ FROM unnest($1::text[]) WITH ORDINALITY AS locks(k,pos) ORDER BY pos
+)
+SELECT count(*), CASE WHEN $2 THEN set_config('enable_seqscan','off',true) END FROM locked`, []string{
+		"tax/source/" + s.Instance + "/" + l.Authority,
+		"tax/deductions/" + s.Instance + "/" + l.Person,
+		"tax/ledger/" + s.Instance + "/" + id,
+	}, seq)
+	if err != nil {
 		return l, err
 	}
-	if err = dbtx.Lock(ctx, "tax/deductions/"+s.Instance+"/"+l.Person); err != nil {
-		return l, err
+	err = s.readLedgerOpening(ctx, tx, id, &l)
+	if seq {
+		if _, restore := tx.Exec(ctx, "SET LOCAL enable_seqscan=on"); restore != nil {
+			return l, errors.Join(err, restore)
+		}
 	}
-	if err = dbtx.Lock(ctx, "tax/ledger/"+s.Instance+"/"+id); err != nil {
-		return l, err
-	}
+	return l, err
+}
+
+func (s *RegularStore) readLedgerOpening(ctx context.Context, tx pgx.Tx, id string, l *accountState) error {
 	// A zero opening needs its own verified record. A deleted or ambiguous
 	// opening must not expose an older revision as the current one.
-	// Find direct successors as a set. The source FK also
-	// binds a successor to the same ID, including a deletion. Count all
-	// detail rows as well as those in range before accepting their sums.
+	// The unique (instance, id, previous) key admits at most one
+	// successor. Keep the lookup ordered by previous so a long revision
+	// chain is not rescanned in ordinal order for each prior version.
+	// The source FK binds a successor to the same ID even on deletion.
+	// Resolve heads before reading months. Otherwise a custom plan can
+	// aggregate every superseded opening first. Count all months as
+	// well as those in range before accepting their sums.
 	rows, err := tx.Query(ctx, `WITH candidates AS MATERIALIZED (
  SELECT o.revision,o.no_prior,o.through_month FROM tax.opening o WHERE o.instance_id=$1 AND o.ledger_id=$2
 ), originals AS MATERIALIZED (
- SELECT revision,id FROM tax.source_record
- WHERE instance_id=$1 AND scope_id=$3 AND person_id=$4 AND kind='opening' AND action<>'delete'
- AND revision=ANY(ARRAY(SELECT revision FROM candidates))
-), heads AS (
- SELECT revision FROM originals EXCEPT
- SELECT n.previous FROM tax.source_record n
- WHERE n.instance_id=$1 AND n.id=ANY(ARRAY(SELECT id FROM originals))
- AND n.previous=ANY(ARRAY(SELECT revision FROM originals))
+ SELECT r.revision,r.id,c.no_prior,c.through_month FROM candidates c CROSS JOIN LATERAL (
+  SELECT revision,id,scope_id,person_id,kind,action FROM tax.source_record
+  WHERE instance_id=$1 AND revision=c.revision OFFSET 0
+ ) r WHERE r.scope_id=$3 AND r.person_id=$4 AND r.kind='opening' AND r.action<>'delete'
+), heads AS MATERIALIZED (
+ SELECT o.revision,o.no_prior,o.through_month FROM originals o LEFT JOIN LATERAL (
+  SELECT n.previous FROM tax.source_record n
+  WHERE n.instance_id=$1 AND n.id=o.id AND n.previous=ANY(ARRAY[o.revision])
+  ORDER BY n.previous LIMIT 1
+ ) successor ON true WHERE successor.previous IS NULL
 )
 SELECT c.revision::text,c.no_prior,coalesce(to_char(c.through_month,'YYYY-MM'),''),m.*
- FROM candidates c JOIN heads USING(revision)
+ FROM heads c
  CROSS JOIN LATERAL (
  SELECT count(*),count(*) FILTER(WHERE month >= $5::date AND month<=c.through_month),
   coalesce(sum(income),0),coalesce(sum(exempt),0),coalesce(sum(expenses),0),coalesce(sum(special),0),
@@ -156,7 +182,7 @@ SELECT c.revision::text,c.no_prior,coalesce(to_char(c.through_month,'YYYY-MM'),'
  FROM tax.opening_month WHERE instance_id=$1 AND revision=c.revision
  ) m`, s.Instance, id, l.Withholding, l.Person, l.Year+"-01-01")
 	if err != nil {
-		return l, err
+		return err
 	}
 	var zero bool
 	var count, inRange int
@@ -165,33 +191,33 @@ SELECT c.revision::text,c.no_prior,coalesce(to_char(c.through_month,'YYYY-MM'),'
 		return 0, row.Scan(fields...)
 	})
 	if errors.Is(err, pgx.ErrTooManyRows) {
-		return l, pending()
+		return pending()
 	}
 	if err != nil {
-		return l, originalError(err)
+		return originalError(err)
 	}
 	if zero {
 		if count != 0 {
-			return l, pending()
+			return pending()
 		}
 		l.NoPriorEvidence = l.Origin
 	} else {
 		if !f.ValidDate(l.OpeningThrough+"-01") || l.OpeningThrough[:4] != l.Year {
-			return l, pending()
+			return pending()
 		}
 		months, _ := strconv.Atoi(l.OpeningThrough[5:])
 		if count != months || inRange != months {
-			return l, pending()
+			return pending()
 		}
 		l.OpeningRevision = l.Origin
 
 	}
 	if _, ok := l.Totals.Increase(d.Totals{}); !ok {
-		return l, pending()
+		return pending()
 	}
 	l.opening = l.Totals
 	l.Version = 1
-	return l, nil
+	return nil
 }
 
 func (s *RegularStore) lockLedger(ctx context.Context, id string, through int64) (accountState, error) {

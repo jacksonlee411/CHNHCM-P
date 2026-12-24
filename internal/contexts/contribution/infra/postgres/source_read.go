@@ -52,6 +52,24 @@ func (r record) policy() d.Policy {
 	return d.Policy{Kind: v.Kind, Region: v.Region, Published: v.Published, Period: r.Period, Lower: *v.Lower, Upper: *v.Upper, EmployeeBPS: *v.Employee, EmployerBPS: *v.Employer}
 }
 
+func (r *record) headerDestinations() []any {
+	return []any{&r.ID, &r.Revision, &r.Previous, &r.Action, &r.Subject, &r.Authority, &r.From, &r.Until, &r.RecordedAt}
+}
+
+func (r *record) enrollmentDestinations() []any {
+	v := new(p.EnrollmentInput)
+	r.Enrollment = v
+	return []any{&v.Account, &v.AccountVersion, &v.Person, &r.employment, &v.Assignment, &v.AssignmentSource, &v.Kind, &v.Eligibility, &v.IncomeSource, &v.IncomeYear, &v.Declared}
+}
+
+func (r *record) checkEnrollment(version string) error {
+	if r.Enrollment.IncomeSource != version {
+		return incompleteSource{}
+	}
+	r.person, r.account = r.Enrollment.Person, r.Enrollment.Account
+	return nil
+}
+
 func (s *Store) record(ctx context.Context, kind, id, rev string) (record, error) {
 	var r record
 	if !category(kind) || id == "" && rev == "" || id != "" && !ids(id) || rev != "" && !ids(rev) {
@@ -66,7 +84,7 @@ func (s *Store) record(ctx context.Context, kind, id, rev string) (record, error
  lower(period)::text,coalesce(upper(period)::text,''),to_jsonb(recorded_at)#>>'{}'
  FROM contribution.source_record r WHERE instance_id=$1 AND category=$2
  AND ($3::text='' OR id=nullif($3,'')::uuid)
- AND (revision=nullif($4,'')::uuid OR ($4::text='' AND `+currentRecord+`))`, s.Instance, kind, id, rev).Scan(&r.ID, &r.Revision, &r.Previous, &r.Action, &r.Subject, &r.Authority, &r.From, &r.Until, &r.RecordedAt)
+ AND (revision=nullif($4,'')::uuid OR ($4::text='' AND `+currentRecord+`))`, s.Instance, kind, id, rev).Scan(r.headerDestinations()...)
 	if e == pgx.ErrNoRows {
 		return record{}, missing()
 	}
@@ -100,13 +118,12 @@ func (s *Store) record(ctx context.Context, kind, id, rev string) (record, error
 		v.EmployerPurposeVersion = r.employerUses[0].PurposeVersion
 		e = row(`SELECT employer_id::text,region,scheme,code,name,unit_bps FROM contribution.agency_account WHERE instance_id=$1 AND revision=$2`).Scan(&v.Employer, &v.Region, &v.Scheme, &v.Code, &v.Name, &v.Unit)
 	case "enrollment":
-		v := new(p.EnrollmentInput)
-		r.Enrollment = v
-		e = row(`SELECT account_id::text,account_version::text,person_id::text,employment_id::text,assignment_id::text,assignment_source::text,kind,eligibility,income_source::text,income_year,declared_cents FROM contribution.enrollment WHERE instance_id=$1 AND revision=$2`).Scan(&v.Account, &v.AccountVersion, &v.Person, &r.employment, &v.Assignment, &v.AssignmentSource, &v.Kind, &v.Eligibility, &v.IncomeSource, &v.IncomeYear, &v.Declared)
-		if e == nil && v.IncomeSource != version {
-			return record{}, incompleteSource{}
+		e = row(`SELECT account_id::text,account_version::text,person_id::text,employment_id::text,assignment_id::text,assignment_source::text,kind,eligibility,income_source::text,income_year,declared_cents FROM contribution.enrollment WHERE instance_id=$1 AND revision=$2`).Scan(r.enrollmentDestinations()...)
+		if e == nil {
+			if err := r.checkEnrollment(version); err != nil {
+				return record{}, err
+			}
 		}
-		r.person, r.account = v.Person, v.Account
 	case "proof":
 		v := new(p.ProofInput)
 		r.Proof = v

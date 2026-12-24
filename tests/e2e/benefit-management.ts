@@ -787,9 +787,53 @@ export async function checkBenefitManagement(admin: Page, zoomed: boolean) {
     expect(late.status).toBe(409);
     expect(late.body.code).toBe('BENEFIT_REQUEST_CLOSED');
     await expect(start).toHaveValue('2027-04-01');
-    const enrolled = await submit('enroll');
+    // The refreshed list can expose the cost link while the local
+    // reference is still being retired. Retain the user's next keystroke.
+    const entry = page.getByRole('link', { name: '办理费用' });
+    const applicationKey = keyFor(person.id);
+    let finishingEnrollment: Awaited<ReturnType<typeof holdBenefit>> | undefined;
+    await page.route(
+      '**/enrollments/actions/enroll',
+      async (route) => {
+        const response = await route.fetch();
+        finishingEnrollment = await holdBenefit(page, applicationKey);
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
+    const participationPage = page.locator('.object-page');
+    let enrolled: Awaited<ReturnType<typeof submit>>;
+    try {
+      enrolled = await submit('enroll');
+      await expect(entry).toHaveAttribute('id', 'costs-' + enrolled.data.id);
+      await entry.focus();
+      await expect(entry).toBeFocused();
+      await expect(participationPage).toHaveAttribute('aria-busy', 'true');
+      expect(await pendingBenefit(page, applicationKey)).toMatchObject({ requestId: enrolled.body.requestId });
+    } finally {
+      if (finishingEnrollment) {
+        await finishingEnrollment.evaluate((release) => release());
+        await finishingEnrollment.dispose();
+      }
+    }
     const costKey = keyFor(person.id, enrolled.data.id);
-    await page.getByRole('link', { name: '办理费用' }).press('Enter');
+    await expect(participationPage).toHaveAttribute('aria-busy', 'false');
+    expect(await pendingBenefit(page, applicationKey)).toBeUndefined();
+    await expect(entry).toBeFocused();
+    const [enrollmentList] = await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          r.request().method() === 'GET' &&
+          new URL(r.url()).pathname === '/api/v1/benefits/people/' + person.id + '/enrollments',
+      ),
+      page.keyboard.press('Enter'),
+    ]);
+    expect(enrollmentList.status()).toBe(200);
+    await expect(page).toHaveURL(/view=costs/);
+    const charges = new URL(page.url()).searchParams;
+    expect(charges.get('personId')).toBe(person.id);
+    expect(charges.get('enrollmentId')).toBe(enrolled.data.id);
+    await expect(page.getByRole('textbox', { name: /业务日期/ })).toBeEditable();
     await page.getByRole('textbox', { name: /业务日期/ }).fill('2027-06-12');
     await page.getByRole('combobox', { name: /任职/ }).click();
     const selectPost = (n: number) =>

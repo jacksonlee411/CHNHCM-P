@@ -78,14 +78,18 @@ func matches(search string, fields ...string) bool {
 	return slices.ContainsFunc(fields, func(v string) bool { return strings.Contains(strings.ToLower(v), q) })
 }
 
-func (s *Store) visible(ctx context.Context, g access.Guard, kind string, in p.Browse) ([]record, error) {
+func (s *Store) visible(ctx context.Context, g access.Guard, kind string, in p.Browse, joined bool) ([]record, error) {
 	if !category(kind) || !validBrowse(in) {
 		return nil, invalid()
 	}
-	if _, e := s.enterprise(ctx, g); e != nil {
-		return nil, e
+	enterprise, err := s.enterprise(ctx, g)
+	if err != nil {
+		return nil, err
 	}
 	tx, _ := dbtx.Require(ctx)
+	if joined {
+		ctx = context.WithValue(ctx, enrollmentEnterpriseKey{}, enrollmentEnterprise{s, tx, g.Principal().ID, enterprise})
+	}
 	grants := g.Grants()
 	if err := g.UseError(); err != nil {
 		return nil, accessFailure(err)
@@ -133,7 +137,16 @@ func (s *Store) visible(ctx context.Context, g access.Guard, kind string, in p.B
 			from = `contribution.source_record r
  JOIN contribution.enrollment a ON (a.instance_id,a.revision)=(r.instance_id,` + body + `)`
 		}
-		rows, e = tx.Query(ctx, `SELECT r.revision::text FROM `+from+`
+		projection := "SELECT r.revision::text FROM "
+		if joined {
+			// Both rows belong to this same immutable revision. Current
+			// capabilities still require a separate lookup after authorization.
+			projection = `SELECT /* enrollment list */ r.id::text,r.revision::text,coalesce(r.previous::text,''),r.operation,r.subject_id::text,r.authority_id::text,
+ lower(r.period)::text,coalesce(upper(r.period)::text,''),to_jsonb(r.recorded_at)#>>'{}',
+ a.account_id::text,a.account_version::text,a.person_id::text,a.employment_id::text,a.assignment_id::text,
+ a.assignment_source::text,a.kind,a.eligibility,a.income_source::text,a.income_year,a.declared_cents FROM `
+		}
+		rows, e = tx.Query(ctx, projection+from+`
  WHERE a.instance_id=$1 AND r.instance_id=$1 AND r.category=$2 AND ($7::text='' OR a.person_id=nullif($7,'')::uuid)
  AND ($8::text='' OR a.assignment_id=nullif($8,'')::uuid)
  AND EXISTS (SELECT FROM unnest($5::uuid[],$6::text[]) g(account,person)
@@ -143,13 +156,34 @@ func (s *Store) visible(ctx context.Context, g access.Guard, kind string, in p.B
 	if e != nil {
 		return nil, e
 	}
-	revs, e := pgx.CollectRows(rows, pgx.RowTo[string])
+	var revs []string
+	var registrations []record
+	if joined {
+		registrations, e = pgx.CollectRows(rows, func(row pgx.CollectableRow) (record, error) {
+			r := record{kind: kind}
+			err := row.Scan(append(r.headerDestinations(), r.enrollmentDestinations()...)...)
+			return r, err
+		})
+	} else {
+		revs, e = pgx.CollectRows(rows, pgx.RowTo[string])
+	}
 	if e != nil {
 		return nil, e
 	}
 	var list []record
-	for _, rev := range revs {
-		r, e := s.record(ctx, kind, "", rev)
+	for i := 0; i < len(revs)+len(registrations); i++ {
+		var r record
+		if joined {
+			r = registrations[i]
+			if !ids(r.Revision) {
+				return nil, missing()
+			}
+			// Check each body only at its turn. A later malformed source must
+			// not displace an earlier permission or capability error.
+			e = r.checkEnrollment(r.Revision)
+		} else {
+			r, e = s.record(ctx, kind, "", revs[i])
+		}
 		if e != nil {
 			return nil, e
 		}
@@ -192,7 +226,7 @@ func (s *Store) visible(ctx context.Context, g access.Guard, kind string, in p.B
 }
 
 func (s *Store) Sources(ctx context.Context, g access.Guard, kind string, in p.Browse) (p.Page[p.Source], error) {
-	records, e := s.visible(ctx, g, kind, in)
+	records, e := s.visible(ctx, g, kind, in, kind == "enrollment" && !in.History)
 	if e != nil {
 		return p.Page[p.Source]{}, e
 	}
@@ -406,7 +440,7 @@ func (s *Store) choices(ctx context.Context, g access.Guard, in p.Browse, span f
 		if !ids(in.Account, in.Person) {
 			return zero, invalid()
 		}
-		rows, e := s.visible(ctx, g, "enrollment", in)
+		rows, e := s.visible(ctx, g, "enrollment", in, false)
 		if e != nil {
 			return zero, e
 		}

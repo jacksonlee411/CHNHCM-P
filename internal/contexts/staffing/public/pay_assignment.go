@@ -102,3 +102,9 @@ func ActivePayPeriods(ctx context.Context, posts PayAssignments, enterprise, sub
 	}
 	return active, nil
 }
+
+// DeskPayReader scopes the locked staffing facts to a single read-only
+// payroll workbench request. Every read must still authorize its own use.
+type DeskPayReader interface {
+	DeskPayReads(ctx context.Context, enterprise, subject, today string) context.Context
+}

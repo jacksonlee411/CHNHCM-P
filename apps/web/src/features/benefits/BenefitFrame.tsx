@@ -162,14 +162,17 @@ export function useBenefitCommand(
   const feedback = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (busy || !feedback.current) return;
-    // The receipt link is usable while its local reference is being cleared.
-    // Keep the user's next keystroke on the link when cleanup finishes.
-    if (receipt?.result && feedback.current.contains(document.activeElement)) return;
-    const invalid =
-      field &&
-      feedback.current
-        .closest('.object-page')
-        ?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled)');
+    const page = feedback.current.closest('.object-page');
+    // Both the receipt and the refreshed enrollment's cost link are usable
+    // before local cleanup finishes. Keep the user's next keystroke there.
+    if (receipt?.result) {
+      const active = document.activeElement;
+      if (feedback.current.contains(active)) return;
+      if (active instanceof HTMLAnchorElement && active.id === 'costs-' + receipt.result.id && page?.contains(active)) {
+        return;
+      }
+    }
+    const invalid = field && page?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled)');
     (invalid || feedback.current).focus();
   }, [busy, error, field, receipt?.result]);
   const unknown =

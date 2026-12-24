@@ -17,6 +17,28 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// within holds the shared payroll configuration lock until the request
+// finishes. Keep only complete, read-only period projections on this
+// exact workbench unit. Historical trials have a distinct unit and tx.
+type deskPeriodsKey struct{}
+type deskPeriods struct {
+	owner       *unit
+	tx          pgx.Tx
+	memberships map[choiceGroupKey][]membershipWindow
+	groups      map[choiceGroupKey][]groupWindow
+}
+
+func withDeskPeriods(ctx context.Context, u *unit) context.Context {
+	return context.WithValue(ctx, deskPeriodsKey{}, &deskPeriods{owner: u, tx: u.tx, memberships: make(map[choiceGroupKey][]membershipWindow), groups: make(map[choiceGroupKey][]groupWindow)})
+}
+func lockedDeskPeriods(ctx context.Context, u *unit) *deskPeriods {
+	v, _ := ctx.Value(deskPeriodsKey{}).(*deskPeriods)
+	if v == nil || v.owner != u || v.tx != u.tx {
+		return nil
+	}
+	return v
+}
+
 func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (out p.Desk, err error) {
 	if !slices.Contains([]string{"", "primary", "secondary"}, q.Primary) || q.Page < 1 || q.Page > 1000000 || !slices.Contains([]int{20, 50, 100}, q.Size) ||
 		!slices.Contains([]string{"", "name", "-name", "number", "-number"}, q.Sort) ||
@@ -51,6 +73,10 @@ func (s *Store) Desk(ctx context.Context, cred f.Credentials, q p.DeskQuery) (ou
 		calendar := out.Calendars[ix]
 		out.Period = calendar.ID
 		span := monthPeriod(calendar.Month)
+		if reader, ok := s.Assignments.(st.DeskPayReader); ok {
+			ctx = reader.DeskPayReads(ctx, u.enterprise, u.subject, u.today)
+			ctx = withDeskPeriods(ctx, u)
+		}
 		posts, e := s.deskPosts(ctx, u, calendar, q.Assignment)
 		if e != nil {
 			return e

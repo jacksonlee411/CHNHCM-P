@@ -38,7 +38,7 @@ func (tr *enrollmentTrace327) TraceQueryStart(ctx context.Context, conn *pgx.Con
 	switch {
 	// Current enrollments start from the immutable body. History instead
 	// locates the applicable body from the revision, including deletions.
-	case strings.HasPrefix(q.SQL, "SELECT r.revision::text FROM contribution.") &&
+	case (strings.HasPrefix(q.SQL, "SELECT r.revision::text FROM contribution.") || strings.HasPrefix(q.SQL, "SELECT /* enrollment list */")) &&
 		len(q.Args) == 8 && q.Args[1] == "enrollment":
 		tr.main.Add(1)
 		tr.list.Store(&pgx.TraceQueryStartData{SQL: q.SQL, Args: append([]any(nil), q.Args...)})
@@ -52,6 +52,9 @@ func (tr *enrollmentTrace327) TraceQueryStart(ctx context.Context, conn *pgx.Con
 
 func (x *payrollCase) checkEnrollments327(m *managementFixture, writer, employer, source string, save func(string, c.SourceValue) c.Source, tr *enrollmentTrace327) {
 	t, h := x.t, x.f
+	// The trace includes all connections. Do not count an unrelated
+	// minute-based selection draft sweep during the HTTP request.
+	h.runtime.StopDraftCleanupForCapacity()
 	const day = "2025-07-01"
 	const endpoint = "/api/v1/contribution/enrollments?businessAt=2025-07-01"
 	person := x.sample.person
@@ -150,6 +153,12 @@ func (x *payrollCase) checkEnrollments327(m *managementFixture, writer, employer
 		if rounds < 1 || elapsed >= 10*time.Second || sessionTimes326(reader) == before || tr.main.Load() != 1 {
 			t.Fatal("登记页超时、未计活或重复整页读取", label)
 		}
+		if label == "末页" && (len(want) == 20 || len(want) == 21) {
+			n := int64(len(want))
+			if tr.headers.Load() != n || tr.items.Load() != n || calls > 17+6*n || sql > 17+6*n {
+				t.Error("参缴登记重复读取", n, tr.headers.Load(), tr.items.Load(), calls, sql)
+			}
+		}
 		if !reflect.DeepEqual(got, eq) {
 			t.Fatalf("登记页 %s 预期页界或原件不一致，首行预期与实际 %.680s %.680s", label, raw, fmt.Sprint(got))
 		}
@@ -185,11 +194,36 @@ func (x *payrollCase) checkEnrollments327(m *managementFixture, writer, employer
 			compare("末页", "", 2, visible)
 			waiting = false
 			q := tr.list.Load()
-			rows, e := h.runtime.Pool.Query(h.ctx, "EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) "+q.SQL, q.Args...)
-			must(t, e)
-			access := map[string]float64{}
-			measurePlan326(t, rows, "source_record", nil, access)
-			t.Log("名单查询访问", i+1, access)
+			must(t, pgx.BeginFunc(h.ctx, h.runtime.Pool, func(tx pgx.Tx) error {
+				rows, e := tx.Query(h.ctx, q.SQL, q.Args...)
+				if e != nil {
+					return e
+				}
+				count := 0
+				for rows.Next() {
+					count++
+				}
+				if e = rows.Err(); e != nil {
+					return e
+				}
+				if count != i+1 {
+					t.Fatal("参缴登记联查人数", count, i+1)
+				}
+				for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
+					if _, e = tx.Exec(h.ctx, "SET LOCAL plan_cache_mode="+mode); e != nil {
+						return e
+					}
+					plan := taxPrepared327(t, h.ctx, tx, *q)
+					t.Log("名单查询访问", i+1, mode, plan.total)
+					// Each employee has a single segment, plus two hidden records.
+					for _, table := range []string{"source_record", "enrollment"} {
+						if read := plan.total[table]; read < float64(i+1) || read > float64(2*(i+3)) {
+							t.Error("参缴名单联查访问超限", i+1, table, read)
+						}
+					}
+				}
+				return nil
+			}))
 			compare("按人", "&personId="+person, 1, []c.Source{first})
 			compare("无匹配", "&q=NONE-EMPTY", 1, nil)
 		}
