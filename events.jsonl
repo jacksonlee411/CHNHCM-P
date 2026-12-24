@@ -152,3 +152,4 @@
 {"number":"00161","branch":"wt-dev-d","name":"access_replay_activity","purpose":"CHNHCM-327 已提交计薪归属按号取答，原登录下有条件的活动及实交证明时限","depends_on":["00001","00160"],"status":"reserved","main":"52f8cd58384a35cfa56040411cf73d3d0f2aa3de"}
 {"number":"00162","branch":"wt-dev-d","name":"tax_deduction_adoption","purpose":"CHNHCM-327 常规个税评估留存扣除采用校验值和形成方式，核已享与原声明","depends_on":["00137","00161"],"status":"reserved","main":"52f8cd58384a35cfa56040411cf73d3d0f2aa3de"}
 {"number":"00163","branch":"wt-dev-d","name":"tax_source_order","purpose":"CHNHCM-327 常规个税按同号最早采用顺序定位后继，避免逐版扩读前史","depends_on":["00137","00162"],"status":"reserved","main":"52f8cd58384a35cfa56040411cf73d3d0f2aa3de"}
+{"number":"00160","branch":"wt-dev-d","name":"separate_bonus_authority","purpose":"CHNHCM-327 第三批原单发工资核对、独立扣缴与参缴责任原件、实际采用及直接前版对应","depends_on":["00159"],"status":"merged","main":"838f49a66fb59af2649b6ae35be6d3bbaefa9ddb","blob":"f4603b826ef232523a90691a58b9090a1b2e87f4"}
