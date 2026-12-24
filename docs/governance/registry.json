@@ -6633,6 +6633,16 @@
             "check": "固定目录两档及无关授权偏斜、续办重送及回退",
             "result": "passed",
             "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "固定目录在远程实库第一片因首次授予范围重复扫描超限",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "首次范围版本集中关联的四组计划与投影复验",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
           }
         ],
         "limitations": [

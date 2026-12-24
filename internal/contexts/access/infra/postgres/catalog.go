@@ -34,10 +34,15 @@ WITH bindings AS MATERIALIZED (
  WHERE b.instance_id=$1 AND b.principal_id=$2 AND b.purpose IN ('country','geoarea') AND b.operation<>'revoke'
  AND b.grant_id=ANY(ARRAY(SELECT a.grant_id FROM access.grant_assignment a
        WHERE a.instance_id=$1 AND a.principal_id=$2 AND a.purpose IN ('country','geoarea') AND a.attribution_selection_id IS NULL))
+ -- One issued revision and one (instance, kind, version) key. Keep
+ -- that key's ordering visible even with fresh table statistics.
  AND (SELECT origin.scope_kind NOT IN ('hr_service','compplan','graderate','grade','payroll_source_assignment','benefit_enrollment_person')
        FROM access.policy_version origin WHERE origin.instance_id=$1 AND origin.kind='scope'
-       AND origin.version_id=(SELECT scope_id FROM access.grant_revision issued
-                                 WHERE issued.instance_id=$1 AND issued.grant_id=b.grant_id AND issued.revision=1))
+       AND origin.version_id=ANY(ARRAY[(
+          SELECT scope_id FROM access.grant_revision issued
+          WHERE issued.instance_id=$1 AND issued.grant_id=b.grant_id AND issued.revision=1
+       )])
+       ORDER BY origin.version_id LIMIT 1)
 ), locked AS MATERIALIZED (
  SELECT v.kind,v.version_id,v.actions,v.scope_kind,v.scope_id,v.read_fields,v.write_fields,v.disabled_at
  FROM access.policy_version v WHERE v.instance_id=$1 AND (v.kind,v.version_id) IN (
