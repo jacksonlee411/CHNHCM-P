@@ -139,4 +139,31 @@ func inspectOpeningScale327(h *fixture, s *taxdb.RegularStore, permit taxdb.Sour
 			}
 		}
 	}
+	// Start a fresh transaction each time so that an earlier read cannot
+	// hide a missing lock when the caller already uses the index setting.
+	keys := []string{
+		"tax/source/" + h.instance + "/" + origin.Authority,
+		"tax/deductions/" + h.instance + "/" + origin.Person,
+		"tax/ledger/" + h.instance + "/" + origin.Ledger,
+	}
+	checkLocks := func(held bool) {
+		for i, key := range keys {
+			var available bool
+			must(t, plain.QueryRow(h.ctx, "SELECT pg_try_advisory_xact_lock(hashtextextended($1,0))", key).Scan(&available))
+			if available == held {
+				t.Fatal("期初取证事务锁与预期不符", i, held)
+			}
+		}
+	}
+	for _, mode := range []string{"on", "off"} {
+		must(t, pgx.BeginFunc(h.ctx, conn, func(tx pgx.Tx) error {
+			if _, e := tx.Exec(h.ctx, "SET LOCAL enable_seqscan="+mode); e != nil {
+				return e
+			}
+			read(tx)
+			checkLocks(true)
+			return nil
+		}))
+		checkLocks(false)
+	}
 }

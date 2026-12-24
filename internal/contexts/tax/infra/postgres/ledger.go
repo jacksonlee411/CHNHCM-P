@@ -124,20 +124,20 @@ func (s *RegularStore) lockLedgerOpening(ctx context.Context, id string) (accoun
 	}
 	// Keep the same transaction-wide advisory locks and their order.
 	// Do not take the opening snapshot until the last wait has finished.
-	var batch pgx.Batch
-	batch.Queue(`SELECT pg_advisory_xact_lock(hashtextextended(k,0))
- FROM unnest($1::text[]) WITH ORDINALITY AS locks(k,pos) ORDER BY pos`, []string{
-		"tax/source/" + s.Instance + "/" + l.Authority,
-		"tax/deductions/" + s.Instance + "/" + l.Person,
-		"tax/ledger/" + s.Instance + "/" + id,
-	})
 	// The three lookups are keyed by ledger or by exact revision. On
 	// small or recently imported ledgers, even a prepared plan can visit
 	// every other person's months. Scope the setting to this lookup.
-	if seq {
-		batch.Queue("SET LOCAL enable_seqscan=off")
-	}
-	if err = tx.SendBatch(ctx, &batch).Close(); err != nil {
+	// Always consume all three locks, including when seqscan is already off.
+	_, err = tx.Exec(ctx, `WITH locked AS MATERIALIZED (
+ SELECT pg_advisory_xact_lock(hashtextextended(k,0))
+ FROM unnest($1::text[]) WITH ORDINALITY AS locks(k,pos) ORDER BY pos
+)
+SELECT count(*), CASE WHEN $2 THEN set_config('enable_seqscan','off',true) END FROM locked`, []string{
+		"tax/source/" + s.Instance + "/" + l.Authority,
+		"tax/deductions/" + s.Instance + "/" + l.Person,
+		"tax/ledger/" + s.Instance + "/" + id,
+	}, seq)
+	if err != nil {
 		return l, err
 	}
 	err = s.readLedgerOpening(ctx, tx, id, &l)
