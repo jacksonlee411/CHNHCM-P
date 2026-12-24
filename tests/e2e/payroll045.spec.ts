@@ -43,7 +43,24 @@ async function regularMenu045(page: Page, group: '参缴' | '个税扣缴', labe
       await page.getByRole('menuitem', { name: '工资', exact: true }).click();
     }
     await button(page, group).click();
-    await page.getByRole('menuitem', { name: label, exact: true }).press('Enter');
+    const item = page.getByRole('menuitem', { name: label, exact: true });
+    // Switching applications may have already opened this list. Its title
+    // and loaded rows belong to the previous visit until navigation commits.
+    if ((label === '税收身份' || label === '参保与缴存登记') && await item.getAttribute('aria-current') === 'page') {
+      const list = page.getByRole('region', { name: label + '正文', exact: true });
+      await expect(list).toHaveAttribute('data-page-scroll-ready', 'true');
+      const entry = () => page.evaluate(() => window.history.state?.key);
+      const previous = await entry();
+      const path = '/api/v1' + new URL(page.url()).pathname;
+      const [read] = await Promise.all([
+        page.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname === path),
+        item.press('Enter'),
+      ]);
+      expect(read.status()).toBe(200);
+      await expect.poll(entry).not.toBe(previous);
+    } else {
+      await item.press('Enter');
+    }
   }
   await expect(page.getByRole('heading', { name: label, exact: true })).toBeVisible();
 }
@@ -1121,7 +1138,10 @@ async function sourceMenus326(page: Page, manager: Page, info: TestInfo, width: 
     const results = page.getByRole('region', { name: /^(税收身份|参保与缴存登记)正文$/ });
     await expect(results).toHaveAttribute('data-page-scroll-ready', 'true');
     const date = byLabel('查询日期');
+    await date.click();
+    await expect(date).toBeFocused();
     await date.fill(day);
+    await expect(date).toHaveValue(day);
     const query = button(page, '查询');
     await query.focus();
     await expect(query).toBeFocused();

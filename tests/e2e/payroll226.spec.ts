@@ -2,7 +2,7 @@ import { prepareHistoricalCandidate, restoreAssessment, restorePublication } fro
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { grantPayrollGroup, publishPayrollGroupRole } from './payroll-attribution-workflow';
-import { expect, test, type Page } from './fixtures';
+import { expect, test, type Locator, type Page } from './fixtures';
 import { seed, signIn } from './hire-fixture';
 import { calibrateDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
 import { declarePayer, twoPosts, deskRow, readySingleCalendar, seedAward } from './payroll225-support';
@@ -12,8 +12,8 @@ import { database } from './community-list-support.mjs';
 
 test.use({ actionTimeout: 15000 });
 const nameOf = (page: Page, label: string) => page.getByRole('button', { name: label, exact: true });
-async function openLink(page: Page, label: string) {
-  const link = page.getByRole('link', { name: label, exact: true });
+async function openLink(page: Page, targetLink: string | Locator) {
+  const link = typeof targetLink === 'string' ? page.getByRole('link', { name: targetLink, exact: true }) : targetLink;
   await link.focus();
   await expect(link).toBeFocused();
   const target = new URL((await link.getAttribute('href'))!, page.url()).href;
@@ -895,9 +895,20 @@ for (const zoomed of [false, true]) {
       await expect(choice).toHaveValue(candidateId);
       await expect(trialSource).toBeVisible();
       await expect(trialSource).toBeFocused();
-      await choice.selectOption(candidateId);
+      // Even selecting the same candidate starts a new authorized read.
+      // Wait for the chosen period and its controls before opening the original.
+      const [refreshed] = await Promise.all([
+        actor.waitForResponse(r => {
+          const url = new URL(r.url());
+          return r.request().method() === 'GET' && url.pathname === api && url.searchParams.get('periodId') === periodId;
+        }, { timeout: 15000 }),
+        choice.selectOption(candidateId),
+      ]);
+      expect(refreshed.status()).toBe(200);
+      await expect(choice).toHaveValue(candidateId);
+      await expect(choice).toBeFocused();
       const original = actor.locator('[id^="wage-base-' + candidateId + '-"]').first();
-      await original.press('Enter');
+      await openLink(actor, original);
       await nameOf(actor, '返回工资封存与更正').press('Enter');
       await expect(choice).toHaveValue(candidateId);
       await expect(original).toBeFocused();
