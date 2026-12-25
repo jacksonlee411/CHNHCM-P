@@ -6624,7 +6624,7 @@
         "environment": "D 固定工作树、HR91DMO、公开 PeopleBooks、隔离 PostgreSQL 18.6 与 Chromium。",
         "scope": "整组工资核算与联合验收。",
         "purpose": "review",
-        "conclusion": "五项方案已独评整改。应算名单的实库、菜单主流程和四档验证通过。329 和 330 名单实施独评已用满两轮，两项必改等待人为判定。",
+        "conclusion": "五项方案已独评整改。名单实库、菜单主流程和四档验证通过，第二轮发现两项问题，用户已决定当期修复，沿用两轮。",
         "evidence_access": "repository",
         "results": [
           {
@@ -7051,18 +7051,19 @@
           "CHNHCM-321",
           "CHNHCM-326",
           "CHNHCM-327",
-          "CHNHCM-412"
+          "CHNHCM-412",
+          "CHNHCM-328"
         ],
         "format": "numbered",
         "status": "final",
-        "date": "2026-12-24",
+        "date": "2026-12-25",
         "base_commit": "8de4f01e96406f7ac918563ded62cf2c7594001f",
         "working_tree": "dirty",
-        "change_description": "沿用一般业务两轮约定，补项目常设互联网调研授权、性能优化轮次例外与 SOC 评估待办。",
+        "change_description": "保留历史决定，普通交付上限改五轮，D 按 SOC 和主线影响决定整改或列待办。",
         "environment": "D 固定工作树，独立评审者只读核查，文档及差异检查。",
         "scope": "全项目的调研授权、资料保密、评审及 SOC 记录。纯性能优化与业务调整按影响区分。",
         "purpose": "governance",
-        "conclusion": "普通交付保留两轮上限。纯性能优化不限轮次，边缘场景登记，互联网调研无须逐次申请。",
+        "conclusion": "普通交付累计最多五轮。保持业务和权限语义的性能优化不限轮次。已用轮次和已结范围保留。",
         "evidence_access": "repository",
         "results": [
           {

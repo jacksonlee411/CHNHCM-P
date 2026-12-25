@@ -6,7 +6,7 @@
 
 登记时按主要用途选 `purpose`，将第 6 节结论和关键限制压成一行填入 `conclusion`，再用 `evidence_access` 标明读者在本仓能核对哪些材料。例如“远程首轮有 4 项失败，修复后本地 8 项专项通过，远程全量结果另查对应运行”。涉及私有原件时仅写已公开的范围与结论。各字段取值见[014 验证记录元数据](../governance/014-document-management.md#32-验证记录元数据)。
 
-按[003 独立评审](../adr/003-implementation-stages.md#independent-review-rounds)在第 3 节按同一交付范围累计轮次。性能优化不限轮次，其他范围的方案和实施后合计最多两轮。第 4 节保留首败、整改和复验。
+按[003 独立评审](../adr/003-implementation-stages.md#independent-review-rounds)在第 3 节按同一交付范围累计轮次。性能优化不限轮次，其他范围的方案和实施后合计最多五轮。第 4 节保留首败、整改和复验。
 
 321 薪酬交付按[003 的适用批次](../adr/003-implementation-stages.md#payroll-review-evidence)登记同类排查与证据沿用，按需关联[D 的交接安排](../governance/005-branches-and-documents.md#payroll-review-coordination)。适用[按业务范围评审](../adr/003-implementation-stages.md#payroll-review-scope)时，沿用下表按范围分行填写。
 
@@ -49,7 +49,7 @@
 
 按业务范围计数时列明上次受评版本、累计变化与上下游影响、独立判断或复用依据。记录最终候选、整版确认所在轮次及联合结果。
 
-边缘场景列 SOC 评估待办，附影响、条件、证据、防范、S、O、C、建议、责任和复查点。适用上限且第二轮后仍有本次必改项，记录「等待人为判定」、暂停范围、已做尝试、选项及建议。待明确决定后补记决定人、决定、适用范围和执行结果。
+边缘场景列 SOC 评估待办，附影响、条件、证据、防范、S、O、C、建议、责任和复查点。记录 D 根据 SOC 和主线影响决定整改或列待办的依据及验证结果。达到五轮的普通交付不再加评。
 
 ## 4 失败、修复与复验
 

@@ -37,7 +37,7 @@
 ## 验证与交付
 
 - 非平凡业务按合同设定独立预期，可用合成样本从正常菜单验证角色权限、前置、结果、异常、取消、更正和历史。标明模拟范围及未实现项。目录、mock 或健康接口不足以证明业务完成。
-- 按[003]独评，性能优化不限轮次，其他范围最多两轮，仍有必改项交人判定。边缘场景列 SOC 评估待办。按[137](docs/governance/137-actions-and-validation.md)核性能、修复复验，稳定后推送。按需实测浏览器及 make docs、boundaries、check、integration、smoke，交付前 `git diff --check`。远程 CI 核选测、全量及浏览器分片。
+- 按[003]独评，性能优化不限轮次，其他范围最多五轮。D 按 SOC 和主线影响决定整改或列待办。按[137](docs/governance/137-actions-and-validation.md)核性能、修复复验，稳定后推送。按需实测浏览器及 make docs、boundaries、check、integration、smoke，交付前 `git diff --check`。远程 CI 核选测、全量及浏览器分片。
 - 记基线、范围、首败、复验和遗留。优先展示最新已验证功能，不兼容旧样本。保管分支[更新验收环境并复验](docs/adr/003-implementation-stages.md#acceptance-environment-update)。正式发布、批量推送固定分支、迁卷及破坏性数据操作由 D 按效率和质量授权。合并须最终 PR 的 quality、integration、browser 汇总成功，核实所选远程浏览器分片及获准复用证据。禁止强推。
 - 按[003资源规则](docs/adr/003-implementation-stages.md#development-environment-cleanup)和[017运行指南](docs/guides/017-local-bu-development.md#local-runtime-cleanup)回收自有可丢弃临时资源。持久环境 `local-down` 只停机留数据。保留运行须记录用途、责任和复查点。
 - 本地开发账号为`admin`/`reader`，公开预设密码`admin1234567`；仅限本地开发。数据库随机凭据留仓外，不为登录读取数据库秘密；启动后报告实际profile和端口。

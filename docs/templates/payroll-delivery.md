@@ -72,7 +72,7 @@ D 在原单维护[同一份索引](../governance/005-branches-and-documents.md#p
 评审与技术记录
 业务范围、阶段、累计轮次、独立评审者、受评版及变动、累计影响、反例、沿用的证据及理由
 原要求、测试预期、首次发现及损害、同因排查、SOC 依据与处置、剩余风险、修订及验证、整版确认
-若等待人为判定，列暂停范围、尝试结果、选项及建议。收到决定后补记决定人、决定和执行结果
+D 对主线影响的判断、整改或列待办的理由、代价、复验及遗留风险
 本地预检、PR head / base / 合并树、所选分片、复用或不适用依据、合并及主线结果
 原验收环境、历史记录与恢复证据、交还的版本
 
@@ -82,4 +82,4 @@ D 在原单维护[同一份索引](../governance/005-branches-and-documents.md#p
 容量另列正式授权、独占条件、可见及候选人数、首次和重复、冷热、样本量、中位数、P95、错误及观察开销
 ```
 
-[003](../adr/003-implementation-stages.md#payroll-review-scope) 和 [005](../governance/005-branches-and-documents.md#payroll-review-coordination) 规定各范围如何计轮及交接。性能优化不限轮次，其他范围的方案与实施后合计最多两轮，整版确认纳入适用轮次。边缘场景列 SOC 评估待办。适用上限且第二轮后仍有 SOC 必改项，暂停相关工作等待人为判定。等价组合注明代表例和领域验证。涉及金额、权限、历史或并发后果的变化须追到联合结果。仅按既定条件核实修复或沿用证据不加轮，调整范围保留已用轮次。可复用的远程检查另按 [137](../governance/137-actions-and-validation.md) 判断。
+[003](../adr/003-implementation-stages.md#payroll-review-scope) 和 [005](../governance/005-branches-and-documents.md#payroll-review-coordination) 规定各范围如何计轮及交接。性能优化不限轮次，其他范围的方案与实施后合计最多五轮，整版确认纳入适用轮次。边缘场景列 SOC 评估待办。D 按 SOC 和主线影响决定本次解决或登记待办。等价组合注明代表例和领域验证。涉及金额、权限、历史或并发后果的变化须追到联合结果。仅按既定条件核实修复或沿用证据不加轮，调整范围保留已用轮次。可复用的远程检查另按 [137](../governance/137-actions-and-validation.md) 判断。
