@@ -177,9 +177,12 @@ export function GroupRun({ session }: { session: Session }) {
   const [params, setParams] = useSearchParams();
   const route = useLocation();
   const periodId = params.get('groupPeriod') || params.get('period') || undefined;
-  const groupId = params.get('groupId') || '';
-  const payerId = params.get('payerId') || '';
-  const queried = params.has('census');
+  // Within a period the authorized directory is unchanged. Keep both
+  // controls mounted until the user actually requests a new census.
+  const [draft, setDraft] = useState<{ payer: string; group: string }>();
+  const groupId = draft ? draft.group : params.get('groupId') || '';
+  const payerId = draft ? draft.payer : params.get('payerId') || '';
+  const queried = !draft && params.has('census');
   const revision = params.get('rosterVersion') || undefined;
   const page = Number(params.get('rosterPage') || 1);
   const person = params.get('rosterPerson');
@@ -252,18 +255,20 @@ export function GroupRun({ session }: { session: Session }) {
   const payers = Array.from(new Map(groups.map((g) => [g.payerId, g.payerName])));
   const options = groups.filter((g) => g.payerId === payerId);
   function apply(period: string, payer = '', group = '', read = false) {
+    if (!read && payer) {
+      setDraft({ payer, group });
+      setRetry(undefined);
+      setFailure(undefined);
+      setNotice('');
+      setHistoryOpen(false);
+      return;
+    }
     const next = new URLSearchParams(base);
     if (period) next.set('groupPeriod', period);
     if (payer) next.set('payerId', payer);
     if (group) next.set('groupId', group);
     if (read) next.set('census', '1');
-    const detailReturn = read
-      ? 'group-query'
-      : group
-        ? 'group-choice'
-        : payer
-          ? 'group-payer'
-          : 'group-period';
+    const detailReturn = read ? 'group-query' : 'group-period';
     setParams(next, { replace: !read, state: { detailReturn } });
   }
   async function send(body: Command, key: string = crypto.randomUUID()) {

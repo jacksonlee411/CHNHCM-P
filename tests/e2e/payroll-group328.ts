@@ -125,6 +125,8 @@ export async function rosterMenu328(initial: Page, zoomed: boolean) {
     await choose('#group-payer', sample.employer);
     await choose('#group-choice', sample.name);
     const query = button('清点应算人员');
+    await expect(page.locator('#group-choice')).toHaveText(sample.name);
+    await expect(query).toBeEnabled();
     await expect(page.locator('#group-choice')).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(query).toBeFocused();
