@@ -62,12 +62,22 @@ func (g *guard) observe() (time.Time, error) {
 	} else if at.IsZero() {
 		at = time.Now()
 	}
+	if err := g.observeTime(at); err != nil {
+		return time.Time{}, err
+	}
+	return at, nil
+}
+
+func (g *guard) observeTime(at time.Time) error {
+	if g.useFailure != nil {
+		return g.useFailure
+	}
 	if at.Before(g.now) || at.Before(g.lastObserved) {
 		g.useFailure = errors.New("authorization clock moved backwards")
-		return time.Time{}, g.useFailure
+		return g.useFailure
 	}
 	g.lastObserved = at
-	return at, nil
+	return nil
 }
 
 // A plan or a single-action organization read only consults the named
@@ -116,6 +126,9 @@ func coversDecision(now, used access.Decision) bool {
 	return now.Allowed && domain.ContainsAll(now.ReadFields, used.ReadFields) && domain.ContainsAll(now.WriteFields, used.WriteFields)
 }
 
+const validateSessionSQL = `SELECT clock_timestamp(),least(idle_expires_at,absolute_expires_at)
+ FROM access.session WHERE instance_id=$1 AND session_id=$2 AND revoked_at IS NULL`
+
 // ValidateUse runs after all waits in the original transaction. If a window
 // closed while a caller used a decision, the caller must roll back its writes.
 func (g *guard) ValidateUse() error {
@@ -126,8 +139,7 @@ func (g *guard) ValidateUse() error {
 		// Passive requests do not extend idle time. Read the current limit
 		// in this transaction, including a renewal already visible to it.
 		var at time.Time
-		err := g.tx.QueryRow(g.requestContext, `SELECT clock_timestamp(),least(idle_expires_at,absolute_expires_at)
- FROM access.session WHERE instance_id=$1 AND session_id=$2 AND revoked_at IS NULL`, g.p.InstanceID, g.p.SessionID).Scan(&at, &g.sessionLife.until)
+		err := g.tx.QueryRow(g.requestContext, validateSessionSQL, g.p.InstanceID, g.p.SessionID).Scan(&at, &g.sessionLife.until)
 		if errors.Is(err, pgx.ErrNoRows) {
 			err = denied()
 		} else if err == nil && !at.Before(g.sessionLife.until) {

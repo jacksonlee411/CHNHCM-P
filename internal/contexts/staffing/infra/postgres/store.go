@@ -216,10 +216,13 @@ func lockKey(parts ...string) int64 {
 	sum := sha256.Sum256(b)
 	return int64(binary.BigEndian.Uint64(sum[:8]))
 }
+
+const sharedAdvisoryLockSQL = "SELECT pg_advisory_xact_lock_shared($1)"
+
 func lock(ctx context.Context, tx pgx.Tx, shared bool, parts ...string) error {
 	sql := "SELECT pg_advisory_xact_lock($1)"
 	if shared {
-		sql = "SELECT pg_advisory_xact_lock_shared($1)"
+		sql = sharedAdvisoryLockSQL
 	}
 	_, e := tx.Exec(ctx, sql, lockKey(parts...))
 	return e

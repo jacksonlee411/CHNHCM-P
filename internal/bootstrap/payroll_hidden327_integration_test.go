@@ -57,9 +57,9 @@ type afterRoster327 struct {
 	release   chan struct{}
 }
 
-func (g *afterRoster327) ReadCandidate(ctx context.Context, fn func(context.Context, a.Guard) (bool, error)) error {
+func (g *afterRoster327) ReadRosterCandidate(ctx context.Context, fn func(context.Context, a.Guard) (bool, error)) error {
 	var kept bool
-	err := g.CandidateReader.ReadCandidate(ctx, func(c context.Context, inner a.Guard) (bool, error) {
+	err := g.CandidateReader.(a.RosterCandidateReader).ReadRosterCandidate(ctx, func(c context.Context, inner a.Guard) (bool, error) {
 		ok, e := fn(c, inner)
 		kept = ok
 		return ok, e

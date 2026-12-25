@@ -449,11 +449,11 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-12-24",
-        "reviewer": "独立评审者 rules_review，未参与编写、实施或整改",
-        "scope": "项目调研授权、性能优化评审例外及 SOC 评估待办。方案及实施两轮独评通过。上次审阅见 docs/verification/003-soc-review.md。",
+        "date": "2026-12-25",
+        "reviewer": "独立评审者 capacity_plan、capacity_impl，未参与编写、实施或整改",
+        "scope": "第 4.4 节在项目内主动识别及修正无必要的限制，核实实际后果和授权边界。第 7.61 节方案、实施两轮通过。上次审阅见 docs/verification/003-soc-review.md。",
         "result": "accepted",
-        "evidence": "docs/verification/003-soc-review.md"
+        "evidence": "docs/verification/327-unified-delivery.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -1653,11 +1653,11 @@
       "scope": "按受保护记录规定七类责任范围、取值和事实归属，明确字段、日期、逐份组合、定向授权和接入边界。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-21",
-        "reviewer": "独立项目评审代理 access_review，未参与编写、实施或整改",
-        "scope": "326 第 8 节方案三轮独评。第 5、6 节当前管理归属、业务日期及逐份任职查询结果。实施后结果分列。",
+        "date": "2026-12-25",
+        "reviewer": "独立评审者 person_review、roster_impl_review、lineage_plan、lineage_impl、windows_plan、windows_impl、sparse_plan、sparse_impl，未参与编写、实施或整改",
+        "scope": "工资累计名册的独立试读、保存点、时限、部门路径、等待后重新用权和会话复核。分项独评见第 19.11 至 19.18 节。各项方案及实施通过。上次审阅见 docs/verification/326-access-platform.md。",
         "result": "accepted",
-        "evidence": "docs/verification/326-access-platform.md"
+        "evidence": "docs/verification/327-unified-delivery.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -3102,11 +3102,11 @@
       "scope": "Actions 门禁、影响范围、分片与复用、每次交付成本，以及一次性 runner 试点的责任、观察窗口和收益判定。高风险数据库读取的性能证据和用例核对。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-24",
-        "reviewer": "独立评审者 rules_review，未参与编写、实施或整改",
-        "scope": "项目调研授权、性能优化评审例外及 SOC 评估待办。方案及实施两轮独评通过。上次审阅见 docs/verification/327-unified-delivery.md。",
+        "date": "2026-12-25",
+        "reviewer": "独立评审者 capacity_plan、capacity_impl，未参与编写、实施或整改",
+        "scope": "第 15 节区分实际办理的验收时限及仅作核对的参考实现。对照异常仍单独核验正式请求。第 7.61 节方案、实施两轮通过。上次审阅见 docs/verification/003-soc-review.md。",
         "result": "accepted",
-        "evidence": "docs/verification/003-soc-review.md"
+        "evidence": "docs/verification/327-unified-delivery.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -6465,11 +6465,11 @@
       "scope": "在 321 路线内由 D 统一交付。覆盖开发治理、全平台数据库排查、工资第三批结案、权限与查询优化、第四批整组核算和分档容量验证。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-24",
-        "reviewer": "独立评审者 soc_review，未参与编写、实施或整改",
-        "scope": "第 6 节独评退出条件及第 7 节旧记录的适用范围。方案及实施合计两轮独评通过。上次审阅见 docs/verification/327-unified-delivery.md。",
+        "date": "2026-12-25",
+        "reviewer": "独立评审者 各分项原评审者及 capacity_plan、capacity_impl，未参与编写、实施或整改",
+        "scope": "第 4.3、7.49、7.54 和 7.56 至 7.61 节的名册、权限、任职索引和对照安排。分项独评见第 19.11 至 19.18 节。第 7.61 节方案、实施两轮通过。上次审阅见 docs/verification/003-soc-review.md。",
         "result": "accepted",
-        "evidence": "docs/verification/003-soc-review.md"
+        "evidence": "docs/verification/327-unified-delivery.md"
       },
       "execution_status": "in_progress",
       "superseded_by": [],
@@ -6568,11 +6568,11 @@
         "date": "2026-12-25",
         "base_commit": "7ae1dea8017109a1cfc81c9e2542b152f6c165e1",
         "working_tree": "dirty",
-        "change_description": "分批装载固定区划，接续未完成包。逐条校验和记录，批末复核会话及授权，到齐后再发布。",
+        "change_description": "按授权、任职、归组分摊与试读拆分人员选择成本，对照名单、原件、失败及恢复。主动纠正多余的验收限制，区分个人查询对照与正式计时。",
         "environment": "D 固定工作树、本地隔离 PostgreSQL、GitHub 正式作业及文档检查。",
-        "scope": "第一阶段交付、第二阶段排查与整改、第三批结案与原址复验、第四阶段名册方案。",
+        "scope": "第一阶段交付、第二阶段排查和整改、第三批结案与原址复验、第四阶段权限与工资查询。",
         "purpose": "governance",
-        "conclusion": "第一阶段、第三批已结。第二阶段范围及局限见第 19 节。两千人选人的候选条件和分档计量另案交付。",
+        "conclusion": "第二阶段按第 19 节分列已整改、保留与未覆盖场景。第四阶段按分档、业务条件、响应时限分列结论，不外推至整组核算或五千人。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6727,6 +6727,151 @@
           },
           {
             "check": "同一差异页恢复权限后经菜单查回两岗，桌面及原生两倍",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "旧版两千人逐人取任职时缺累计权限预检超时",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "中间版两千人全员并查和缺累计权逐人预检未完成",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "五百人按人核任职仍过滤其余人员",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "增加按人定位索引、中断再升级和保留原件",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "两千人全员及指定范围的预检、名单、权限、并发、撤权与恢复",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "最初千人缺累计权一轮普通百次 P95 超过两秒目标",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "工资期中追加转组不符合既有业务规则，混排样本造数失败",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "中间版入职成本与其他任务并行，首次人员准备超时",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "相同主岗有无索引双序实测，所有实际办理与任职一致",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "首名缺累计权、成功后复核会话、人员月中更正及其两段授权",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "84 人合用多个测试副本，在第二次创建部门时返回 503",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "84 人多组并存的实库副本共享内存用尽，统计及后续准备失败",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "原千人整轮收到终止信号，未完成",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "默认连接下千人全员预热十次 P95 高于两秒优化目标",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "双主体样本的兼岗薪资组在起授日尚未生效，拒绝授予",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "实际月中更正后两段累计均须获准，反向混排及跨部门授权",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "千人 64 项无关职责导致缺累计权每次取时 2089 条、1001 个保存点",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "两档 64 项额外出勤职责不再逐人重复取时，原工资时段连续性和否决保留",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "同版千人映射端口缺累计权一次百笔 P95 为 2,215.243 毫秒",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "同版默认端口两千人逐人缺累计权预检报 503，各 88 笔未发，共两轮",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "同池两千人逐人专项诊断超时，完成 1331 人试读，专项仅取预检",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "同版本千人两轮百次、两千人默认及直连的整轮复验各自单列，姓名、权限及工资账目核实",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "千人只见末人，缺累计权第二轮普通预热第九笔 10,002.580 毫秒返回 503",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "保存点内职务等锁后的更正、试读锁释放及保留、会话二次等待到期，84 人和千人两类末尾分布同条件复验",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "旧对照使千人末位可见的数据库专项逐人 503，4 笔未发",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "只调整测试后改前产品逐人对照 10.225 秒核完，改前改后各 4 笔数据库专项全部实发并核实",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "新测试下千人缺累计权一次普通百笔 P95 2,145.856 毫秒，仍超过两秒优化目标",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "新测试下千人和两千人原时限、全员与两种缺权分别核完，批读与逐人均逐字段核独立预期",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "84 人对照超过十秒仍正确，对照取消、页界错误分别判整轮失败并独立完成 88 笔测量",
             "result": "passed",
             "evidence": "docs/verification/327-unified-delivery.md"
           }
@@ -9178,6 +9323,226 @@
                 "size": 20,
                 "observed": 2,
                 "limit": 2
+              }
+            ]
+          },
+          {
+            "entry": "工资累计逐人试读 / ReadRosterCandidate",
+            "source": "internal/contexts/access/infra/postgres/roster_candidate.go",
+            "test_file": "internal/bootstrap/payroll_roster326_integration_test.go",
+            "test": "TestPayrollRosterPlan326",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "首人可见其余缺任职，同职务单岗，真实保存点建立次数",
+            "samples": [
+              {
+                "size": 20,
+                "observed": 3,
+                "limit": 3
+              },
+              {
+                "size": 84,
+                "observed": 3,
+                "limit": 3
+              }
+            ]
+          },
+          {
+            "entry": "工资选择按任职获权数查分摊 / choiceMembershipWindows",
+            "source": "internal/contexts/payroll/infra/postgres/attribution.go",
+            "test_file": "internal/bootstrap/payroll_roster326_integration_test.go",
+            "test": "TestPayrollRosterPlan326",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "八十四人名册中可看任职的人数，按人核分摊语句数",
+            "samples": [
+              {
+                "size": 20,
+                "observed": 20,
+                "limit": 20
+              },
+              {
+                "size": 84,
+                "observed": 84,
+                "limit": 84
+              }
+            ]
+          },
+          {
+            "entry": "工资选择按可见名单核本人姓名及工号 / CandidateDirectory",
+            "source": "internal/contexts/personnel/infra/postgres/read.go",
+            "test_file": "internal/bootstrap/payroll_roster326_integration_test.go",
+            "test": "TestPayrollRosterPlan326",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "首人未获姓名及工号，两档可见人数，同批取时和读本人姓名次数",
+            "samples": [
+              {
+                "size": 20,
+                "observed": 19,
+                "limit": 19
+              },
+              {
+                "size": 84,
+                "observed": 83,
+                "limit": 83
+              }
+            ]
+          },
+          {
+            "entry": "按人员清点及核实任职 / PayPopulation",
+            "source": "internal/contexts/staffing/infra/postgres/statutory.go",
+            "test_file": "internal/bootstrap/payroll_capacity326_integration_test.go",
+            "test": "TestAccessCapacity326",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "一人一岗，每次核一人，清点、任职身份和岗位区段三条 SQL 在定制及通用计划下访问任职主表行数最大值，含过滤及复核",
+            "samples": [
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 4
+              },
+              {
+                "size": 2000,
+                "observed": 1,
+                "limit": 4
+              }
+            ]
+          },
+          {
+            "entry": "清点后本人按修订号查分摊 / choiceMembershipWindows",
+            "source": "internal/contexts/payroll/infra/postgres/attribution.go",
+            "test_file": "internal/bootstrap/payroll_capacity326_integration_test.go",
+            "test": "TestAccessCapacity326",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "单份分摊，定制和通用计划访问原件和明细各表的行数最大值，含过滤和复核，不得再读修订历史",
+            "samples": [
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 4
+              },
+              {
+                "size": 2000,
+                "observed": 1,
+                "limit": 4
+              }
+            ]
+          },
+          {
+            "entry": "受限名册按日核上级 / matchesResponsibility",
+            "source": "internal/contexts/access/infra/postgres/query_grants.go",
+            "test_file": "internal/bootstrap/payroll_capacity326_integration_test.go",
+            "test": "TestAccessCapacity326",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "部门层数为规模，首人获准且其他人均在该路径，单次查工资累计人选锁部门头的次数",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 2
+              },
+              {
+                "size": 3,
+                "observed": 3,
+                "limit": 3
+              }
+            ]
+          },
+          {
+            "entry": "受限名册按日核父子关系 / PayDepartmentLineage",
+            "source": "internal/contexts/organization/infra/postgres/pay_scope.go",
+            "test_file": "internal/bootstrap/payroll_capacity326_integration_test.go",
+            "test": "TestAccessCapacity326",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "部门层数为规模，首人获准且其他人均在该路径，单次查工资累计人选核部门日段的次数",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 2
+              },
+              {
+                "size": 3,
+                "observed": 3,
+                "limit": 3
+              }
+            ]
+          },
+          {
+            "entry": "非工资职责时段与名册试读 / ReadRosterCandidate",
+            "source": "internal/contexts/access/infra/postgres/candidate.go",
+            "test_file": "internal/bootstrap/payroll_capacity326_integration_test.go",
+            "test": "TestAccessCapacity326",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "两种缺权均只见 20 人，另有 64 份出勤职责且其中 32 份限时，按名册人数统计单次取时 SQL 最大条数",
+            "samples": [
+              {
+                "size": 84,
+                "observed": 29,
+                "limit": 40
+              },
+              {
+                "size": 1000,
+                "observed": 29,
+                "limit": 40
+              }
+            ]
+          },
+          {
+            "entry": "非工资职责时段与名册保存点 / ReadRosterCandidate",
+            "source": "internal/contexts/access/infra/postgres/candidate.go",
+            "test_file": "internal/bootstrap/payroll_capacity326_integration_test.go",
+            "test": "TestAccessCapacity326",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "两种缺权均只见 20 人，另有 64 份出勤职责且其中 32 份限时，按名册人数统计单次保存点最大个数",
+            "samples": [
+              {
+                "size": 84,
+                "observed": 3,
+                "limit": 3
+              },
+              {
+                "size": 1000,
+                "observed": 3,
+                "limit": 3
+              }
+            ]
+          },
+          {
+            "entry": "末尾人员的职务锁与发布头 / publishedPayJob",
+            "source": "internal/contexts/staffing/infra/postgres/pay_assignment.go",
+            "test_file": "internal/bootstrap/payroll_capacity326_integration_test.go",
+            "test": "TestAccessCapacity326",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "末一人及末二十人可见，两类缺权单次查累计人选，驱动调用上限为四倍人数加 125",
+            "samples": [
+              {
+                "size": 84,
+                "observed": 382,
+                "limit": 461
+              },
+              {
+                "size": 1000,
+                "observed": 4050,
+                "limit": 4125
+              }
+            ]
+          },
+          {
+            "entry": "试读内分摊和会话复核 / QueueRosterValidation",
+            "source": "internal/contexts/access/infra/postgres/roster_candidate.go",
+            "test_file": "internal/bootstrap/payroll_capacity326_integration_test.go",
+            "test": "TestAccessCapacity326",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "末一人及末二十人可见，两类缺权单次查累计人选，协议往返上限为四倍人数加 170",
+            "samples": [
+              {
+                "size": 84,
+                "observed": 390,
+                "limit": 506
+              },
+              {
+                "size": 1000,
+                "observed": 4058,
+                "limit": 4170
               }
             ]
           }

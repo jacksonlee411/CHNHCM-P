@@ -134,7 +134,7 @@ SELECT t.grant_id::text,op.action,s.scope_kind,s.scope_id::text,f.read_fields,t.
 
 func queryGuard(ctx context.Context, tx pgx.Tx, subject string) (*guard, error) {
 	g, ok := ctx.Value(guardContextKey{}).(*guard)
-	if !ok || g.p.ID != subject || g.tx.Conn() != tx.Conn() {
+	if !ok || g.p.ID != subject || !sameGuardTx(g.tx, tx) {
 		return nil, foundation.Fail(403, "ACCESS_DENIED", "查询需要当前会话授权")
 	}
 	return g, nil
@@ -154,6 +154,9 @@ func (s *Store) matchesResponsibility(ctx context.Context, g *guard, scope *acce
 	}
 	key := [2]string{t.CurrentDay, t.CurrentDepartment}
 	path, ok := g.departmentPaths[key]
+	if trial, roster := g.tx.(*rosterTx); roster && !ok {
+		path, ok = trial.lockedPaths[key]
+	}
 	if !ok {
 		var err error
 		path, err = s.DepartmentLineage(ctx, t.CurrentDepartment, t.CurrentDay)

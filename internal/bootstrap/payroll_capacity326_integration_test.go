@@ -3,7 +3,10 @@
 package bootstrap_test
 
 import (
+	orgapp "chnhcm.local/chnhcm/internal/contexts/organization/application"
+	orgdb "chnhcm.local/chnhcm/internal/contexts/organization/infra/postgres"
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"math"
@@ -21,6 +24,8 @@ import (
 
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	paydb "chnhcm.local/chnhcm/internal/contexts/payroll/infra/postgres"
+	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -67,6 +72,10 @@ func (x *payrollCase) snapshot326(name string, restore bool) {
 	must(t, e)
 	_, e = ctl.Exec(ctx, "CREATE DATABASE chnhcm TEMPLATE "+template)
 	must(t, e)
+	// Restoring a template can reuse the same immutable dictionary ID
+	// for different contents. All pools are idle and draft cleanup has
+	// stopped. Never carry material from the previous copy into this one.
+	x.f.runtime.Organization.(orgapp.Service).Store.(*orgdb.Store).ResetIntegrationCaches()
 }
 
 // Position is the unfiltered person UUID order of the candidate query,
@@ -159,10 +168,95 @@ func (x *payrollCase) observeWaits326() func() (int, int) {
 	}()
 	return func() (int, int) { cancel(); <-done; return samples, waiting }
 }
+
+// Keep the original 11-request series and extend only ordinary full
+// thousand-person arms by a separate set of one hundred warm samples.
+func samples327(observed bool, n int, variant string) int {
+	if !observed && n == 1000 && variant == "base" && os.Getenv("D327_WARM") == "100" {
+		return 111
+	}
+	return 11
+}
+
+// Use the fixture's expected order, people, field values and rights. Neither
+// implementation supplies the expected answer for the other.
+func expectedPage327(payer string, page int, visible []*payrollCase, names map[string]string) planBody {
+	want := len(visible)
+	offset := (page - 1) * 20
+	expected := []any{}
+	for _, y := range visible[offset:min(want, offset+20)] {
+		id := y.sample.person
+		expected = append(expected, planBody{"id": id, "personId": id, "kind": "person", "payerId": payer, "label": names[id], "capabilities": planBody{"opening": planBody{"allowed": false}}})
+	}
+	return planBody{"page": float64(page), "items": expected, "hasMore": offset+20 < want}
+}
+
+// Only the disposable correctness copy uses the single-person port. Count
+// actual calls so an accidental switch back to roster reads cannot pass.
+type referencePosts327 struct {
+	oneByOne326
+	calls int
+}
+
+func (r *referencePosts327) StatutoryPeriods(ctx context.Context, person string, period f.Period) ([]st.StatutoryPeriod, error) {
+	r.calls++
+	return r.oneByOne326.StatutoryPeriods(ctx, person, period)
+}
+
+// Exercise the same service, transaction, session, grants and returned
+// fields as the HTTP handler. The reference is not a user request. Its
+// cancellation and the service's own timeout still apply.
+func (m *queryManager) compareCapacity327(t *testing.T, payer string, count int, visible []*payrollCase, names map[string]string) bool {
+	t.Helper()
+	ref := *m.runtime.Payroll.(*paydb.Store)
+	initial := ref.BalancePosts
+	inactive, supportsInactive := initial.(st.InactiveAssignments)
+	if _, ok := initial.(st.StatutoryRoster); !ok || !supportsInactive {
+		t.Error("未接完整工资名册端口")
+		return false
+	}
+	equal := true
+	for page := 1; page <= (len(visible)+19)/20; page++ {
+		want := expectedPage327(payer, page, visible, names)
+		path := payrollAPI + "/choices?purpose=person&businessAt=" + may326 + "&payerId=" + payer + "&page=" + strconv.Itoa(page)
+		start := time.Now()
+		status, body, err := m.clerk.response("GET", path, nil, "")
+		ok := err == nil && status == 200 && reflect.DeepEqual(body, want)
+		t.Logf("equivalence path=roster page=%d complete=%t elapsed=%s", page, ok, time.Since(start))
+		if !ok {
+			t.Errorf("整册查询与预期不符 page=%d http=%d error=%v", page, status, err)
+			equal = false
+		}
+
+		posts := &referencePosts327{oneByOne326: oneByOne326{initial, initial, inactive}}
+		ref.BalancePosts = posts
+		cred := resultCredentials(t, m.clerk)
+		cred.RequestID = f.NewID()
+		ctx, cancel := context.WithTimeout(t.Context(), m.clerk.client.Timeout)
+		start = time.Now()
+		result, err := ref.RegularChoices(ctx, cred, p.RegularBrowse{Purpose: "person", Day: may326, Payer: payer, Page: page})
+		cancel()
+		var individual planBody
+		if err == nil {
+			var raw []byte
+			if raw, err = json.Marshal(result); err == nil {
+				err = json.Unmarshal(raw, &individual)
+			}
+		}
+		ok = err == nil && posts.calls == count && reflect.DeepEqual(individual, want)
+		t.Logf("equivalence path=individual page=%d complete=%t elapsed=%s calls=%d", page, ok, time.Since(start), posts.calls)
+		if !ok {
+			t.Errorf("逐人对照失败或与预期不符 page=%d calls=%d/%d error=%v", page, posts.calls, count, err)
+			equal = false
+		}
+	}
+	return equal
+}
+
 func TestAccessCapacity326(t *testing.T) {
 	n, e := strconv.Atoi(os.Getenv("D326_CANDIDATES"))
-	if e != nil || !slices.Contains([]int{20, 84, 1000, 2000, 10000}, n) {
-		t.Fatal("set D326_CANDIDATES to 20, 84, 1000, 2000 or 10000")
+	if e != nil || !slices.Contains([]int{20, 84, 100, 500, 1000, 2000, 10000}, n) {
+		t.Fatal("set D326_CANDIDATES to 20, 84, 100, 500, 1000, 2000 or 10000")
 	}
 	mode, variant := os.Getenv("D326_DENIAL"), os.Getenv("D326_VARIANT")
 	if mode != "employment" && mode != "balance" && mode != "both" {
@@ -173,7 +267,7 @@ func TestAccessCapacity326(t *testing.T) {
 	}
 	variants := strings.Split(variant, ",")
 	for _, v := range variants {
-		if !slices.Contains([]string{"", "base", "history", "tenure", "layers", "roles", "sparse", "pages", "posts", "first", "spaced", "last"}, v) || v == "spaced" && n != 1000 {
+		if !slices.Contains([]string{"", "base", "history", "tenure", "mixed", "layers", "roles", "sparse", "pages", "posts", "first", "spaced", "last"}, v) || v == "spaced" && n != 1000 {
 			t.Fatal("invalid distribution", v)
 		}
 	}
@@ -193,6 +287,7 @@ func TestAccessCapacity326(t *testing.T) {
 	}
 	// Fix one population before creating either payroll state. Templates
 	// are restricted to this testcontainer. No grant or result is cached.
+	t.Log("名册、索引、表字节", n, x.f.scalar("SELECT pg_relation_size('staffing.assignment_by_person')"), x.f.scalar("SELECT pg_relation_size('staffing.assignment')"))
 	x.snapshot326("staff", false)
 	for idx, variant := range variants {
 		if idx != 0 {
@@ -243,6 +338,7 @@ func TestAccessCapacity326(t *testing.T) {
 			m.cmd(m.root, a.ManagementCommand{Operation: "grant.issue", Subject: m.account, Role: role.ID, ConfigID: role.ID, Source: "duty", PayScope: scope}, 200)
 		}
 		common := maps.Clone(names)
+		var extraPosts []*payrollCase
 		x.snapshot326(prefix+"A", false)
 		switch variant {
 		case "layers":
@@ -266,14 +362,19 @@ func TestAccessCapacity326(t *testing.T) {
 					}
 				}
 			}
-		case "posts":
-			// Each admitted employee has one more active post on the final day.
+		case "posts", "mixed":
+			// Give the visible employees, or an equal number of
+			// otherwise excluded employees, a second post on the final day.
 			// Their second group is a distinct, fully authorized attribution.
 			extra := x.group326("SUPPORT")
 			m.issue326(read, extra)
 			m.issue326(m.payrollRole("兼岗累计", "payroll.accumulator.read"), extra)
 			const day = "2025-05-31"
-			for _, y := range staff[:want] {
+			selected := staff[:want]
+			if variant == "mixed" {
+				selected = staff[want : want+want]
+			}
+			for _, y := range selected {
 				path := "/api/v1/assignments/" + y.id
 				state := x.b.call("GET", path+"?businessAt="+day, nil, "", 200)
 				post := x.b.call("POST", path+"/additional-assignments", planBody{"expectedSourceVersion": state["sourceVersion"], "from": day, "parallel": false, "job": x.sample.job, "department": x.sample.dep, "notice": "合成跨组兼岗"}, f.NewID(), 200)
@@ -281,6 +382,10 @@ func TestAccessCapacity326(t *testing.T) {
 				side.id = post["assignment"].(string)
 				side.term = payrollAPI + "/assignments/" + side.id
 				side.membership(extra, day, "兼岗另组", "")
+				if variant == "mixed" {
+					extraPosts = append(extraPosts, &side)
+					continue
+				}
 				m.employment326(&side)
 				// The selector names the first assignment in stable key order.
 				if side.id < y.id {
@@ -306,6 +411,15 @@ func TestAccessCapacity326(t *testing.T) {
 			}
 		}
 		x.snapshot326(prefix+"B", false)
+		if n > 20 && variant == "base" && os.Getenv("D327_ALL") == "1" {
+			t.Run("full", func(t *testing.T) {
+				parent := x.f.t
+				x.f.t, x.t = t, t
+				defer func() { x.f.t, x.t = parent, parent }()
+				x.snapshot326(prefix+"B", true)
+				x.fullSelection327(t, m, staff, numbers, west)
+			})
+		}
 		for _, denial := range []string{"employment", "balance"} {
 			if mode != "both" && mode != denial {
 				continue
@@ -321,6 +435,11 @@ func TestAccessCapacity326(t *testing.T) {
 					x.snapshot326(arm, true)
 					// One list of original keys for both physical copies.
 					m.exec("SELECT access.import_query_grant($1,$2,k,'migration','employment.read',ARRAY['arrangement','basis'],NULL,NULL,NULL,term,NULL,false,NULL,NULL,NULL) FROM unnest($3::uuid[],$4::uuid[]) AS assigned(k,term)", m.instance, m.account, grants, terms)
+					if i == 1 {
+						for _, post := range extraPosts {
+							m.employment326(post)
+						}
+					}
 					arms[i] += "extra"
 					x.snapshot326(arms[i], false)
 				}
@@ -358,7 +477,7 @@ func TestAccessCapacity326(t *testing.T) {
 				for _, observe := range groups {
 					totals := new(series326)
 					for _, index := range order {
-						totals.planned += 11 * ((len(selection(index)) + 19) / 20)
+						totals.planned += samples327(observe, size(index), variant) * ((len(selection(index)) + 19) / 20)
 					}
 					series[observe] = totals
 					defer func() {
@@ -376,16 +495,20 @@ func TestAccessCapacity326(t *testing.T) {
 					original[i] = x.ledger("")
 					visible := selection(i)
 					t.Log("precheck", arm, "visible", len(visible))
-					func() {
-						defer func() {
-							if !maps.Equal(original[i], x.ledger("")) {
-								t.Fatal("等价核对改写了工资事实")
-							}
-							t.Log("precheck", arm, "business_delta=0")
-						}()
-						m.comparePopulation326(x, payer, visible...)
-					}()
-					t.Log("equivalence", i, "complete")
+					labels := names
+					if i == 0 {
+						labels = common
+					}
+					// An error on a discarded copy fails this test, but must not
+					// suppress independent HTTP series on fresh physical copies.
+					equal := m.compareCapacity327(t, payer, size(i), visible, labels)
+					if !maps.Equal(original[i], x.ledger("")) {
+						t.Error("等价核对改写了工资事实")
+						equal = false
+					} else {
+						t.Log("precheck", arm, "business_delta=0")
+					}
+					t.Logf("equivalence arm=%d complete=%t", i, equal)
 				}
 				for round, index := range order {
 					for _, observe := range groups {
@@ -405,9 +528,13 @@ func TestAccessCapacity326(t *testing.T) {
 							m.enter326(payer)
 							visible := selection(index)
 							x.measure326(t, m, denial, variant, round, size(index), visible, labels, observer, original[index], series[observe])
-							series[observe].verified += 11 * ((len(visible) + 19) / 20)
+							series[observe].verified += samples327(observe, size(index), variant) * ((len(visible) + 19) / 20)
 							if observe && index == 1 && round == 1 {
 								x.explainRoster326(t, m, observer, size(index))
+								if variant == "base" {
+									x.explainAssignment327(t, observer, size(index))
+									x.sharePlan327(t, observer, size(index))
+								}
 							}
 						}()
 					}
@@ -442,7 +569,7 @@ func verifyArm326(t *testing.T, m *queryManager, n, count, want, index int, vari
 			t.Fatal("定向任职授权数", got)
 		}
 	}
-	if variant == "history" || variant == "tenure" || variant == "posts" || variant == "roles" {
+	if variant == "history" || variant == "tenure" || variant == "posts" || variant == "mixed" || variant == "roles" {
 		extra := index == 1
 		if variant == "history" || variant == "tenure" {
 			if variant == "tenure" {
@@ -455,7 +582,7 @@ func verifyArm326(t *testing.T, m *queryManager, n, count, want, index int, vari
 			if got := m.scalar("SELECT count(*) FROM payroll.membership_period WHERE instance_id=$1 AND purpose='REGULAR' AND period @> '2025-04-01'::date", m.instance); extra && got != n || !extra && got != 0 {
 				t.Fatal("earlier assignments", got)
 			}
-		} else if variant == "posts" {
+		} else if variant == "posts" || variant == "mixed" {
 			expected := count
 			if extra {
 				expected += want
@@ -520,10 +647,11 @@ func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant st
 			verify()
 		}
 	}()
+	samplesN := samples327(observer != nil, count, variant)
 	times := make([][]float64, pages)
-	t.Logf("start mode=%s variant=%s round=%d population=%d pages=%d observed=%t planned=%d", mode, variant, round+1, count, pages, observer != nil, 11*pages)
+	t.Logf("start mode=%s variant=%s round=%d population=%d pages=%d observed=%t planned=%d", mode, variant, round+1, count, pages, observer != nil, samplesN*pages)
 	groupStart := time.Now()
-	for i := 0; i < 11; i++ {
+	for i := 0; i < samplesN; i++ {
 		if i > 0 {
 			time.Sleep(100 * time.Millisecond)
 		}
@@ -537,9 +665,16 @@ func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant st
 				observer.mu.Lock()
 				clear(observer.timings)
 				observer.mu.Unlock()
+				observer.directShares.Store(0)
+				observer.paired.Store(0)
+				observer.inside.Store(0)
+				observer.jobPairs.Store(0)
 				observer.sql.Store(0)
 				observer.calls.Store(0)
 				observer.positions.Store(0)
+				observer.trials.Store(0)
+				observer.retained.Store(0)
+				observer.wire.Store(0)
 				observer.save.Store(0)
 				observer.drop.Store(0)
 				observer.release.Store(0)
@@ -568,37 +703,62 @@ func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant st
 			mu.Lock()
 			w, firstByte := wrote, first
 			mu.Unlock()
-			if e != nil || status != 200 || w.IsZero() || firstByte.IsZero() {
-				t.Fatalf("failed round=%d sample=%d page=%d population=%d ms=%.3f http=%d code=%v error=%v page_unsent=%d %s", round+1, i, page, count, ms, status, body["code"], e, 10-i, details)
+			if e != nil || status != 200 || ms >= 10000 || w.IsZero() || firstByte.IsZero() {
+				t.Fatalf("failed round=%d sample=%d page=%d population=%d ms=%.3f http=%d code=%v error=%v page_unsent=%d %s", round+1, i, page, count, ms, status, body["code"], e, samplesN-1-i, details)
 			}
-			offset := (page - 1) * 20
-			expected := []any{}
-			for _, y := range visible[offset:min(want, offset+20)] {
-				id := y.sample.person
-				expected = append(expected, planBody{"id": id, "personId": id, "kind": "person", "payerId": payer, "label": names[id], "capabilities": planBody{"opening": planBody{"allowed": false}}})
-			}
-			if !reflect.DeepEqual(body, planBody{"page": float64(page), "items": expected, "hasMore": offset+20 < want}) {
+			if !reflect.DeepEqual(body, expectedPage327(payer, page, visible, names)) {
 				t.Fatalf("名单、次序、姓名或编号、办理资格或分页错误 page=%d sample=%d ms=%.3f %s", page, i, ms, details)
 			}
 			if observer != nil {
 				observer.reconcile(t, i == 0)
+				if variant == "base" || variant == "mixed" || variant == "posts" {
+					// Rounds two and three include the second post.
+					reads := want
+					if mode == "balance" {
+						reads = count
+					}
+					direct := reads
+					if (variant == "mixed" || variant == "posts") && (round == 1 || round == 2) {
+						direct = 0
+						if variant == "posts" || mode == "balance" {
+							reads += want
+						}
+					}
+					observer.checkShares327(t, reads, direct)
+				}
 				if variant == "layers" {
-					observer.mu.Lock()
-					visited := observer.timings["department"].statements
-					heads := observer.timings["departmentHead"].statements
-					observer.mu.Unlock()
+					// UUID order starts with a retained employee. Everyone
+					// else belongs to this department or one of its ancestors.
 					depth := 2
 					if round == 1 || round == 2 {
 						depth = 3
 					}
-					// Each retained or rolled-back candidate has its own
-					// subtransaction. Root-only staff need one head.
-					if expected := count + (depth-1)*want; visited != expected || heads != expected {
-						t.Fatalf("实查部门头 %d、分段 %d，应各为 %d", heads, visited, expected)
+					observer.checkDepartments327(t, depth)
+				}
+				saved, discarded := observer.save.Load(), observer.drop.Load()
+				if variant == "sparse" || variant == "last" {
+					n := int64(count)
+					jobs := int64(1)
+					if mode == "balance" {
+						jobs += int64(count - want)
+					}
+					if observer.jobPairs.Load() != jobs || observer.inside.Load() != jobs-1 || observer.paired.Load() != int64(want-1) || observer.calls.Load() > 4*n+125 || observer.wire.Load() > 4*n+170 {
+						t.Fatalf("末尾获准人员取锁或复核错误，职务 %d/%d、试读内 %d、已移交 %d、驱动 %d、往返 %d", observer.jobPairs.Load(), jobs, observer.inside.Load(), observer.paired.Load(), observer.calls.Load(), observer.wire.Load())
+					}
+					details += fmt.Sprintf(" job_pairs=%d trial_pairs=%d parent_pairs=%d", observer.jobPairs.Load(), observer.inside.Load(), observer.paired.Load())
+				}
+				if variant == "roles" {
+					// Adding attendance duties, including expiring delegations, must
+					// not add a savepoint or clock lookup per payroll candidate.
+					observer.mu.Lock()
+					clocks := observer.timings["clock"].statements
+					observer.mu.Unlock()
+					if saved > 3 || clocks > 40 {
+						t.Fatalf("其他职责使工资名册重复取时或创建保存点，取时 %d 条，保存点 %d 个", clocks, saved)
 					}
 				}
-				extra := observer.save.Load() - int64(count)
-				if observer.release.Load() != observer.save.Load() || (extra != 1 && extra != 2) || observer.drop.Load() != int64(count-want)+extra-1 {
+				details += fmt.Sprintf(" trials=%d retained=%d exchanges=%d", observer.trials.Load(), observer.retained.Load(), observer.wire.Load())
+				if observer.trials.Load() != int64(count) || observer.retained.Load() != int64(want) || observer.release.Load() != saved || saved < 1 || discarded < 0 || discarded > int64(count-want)+1 || saved-discarded < 1 || saved-discarded > int64(want)+1 {
 					t.Fatalf("候选数与保存点不一致 page=%d sample=%d ms=%.3f %s", page, i, ms, details)
 				}
 			}
@@ -611,8 +771,14 @@ func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant st
 	}
 	span := time.Since(groupStart)
 	verify()
-	t.Logf("window actions=11 requests=%d elapsed_ms=%.3f rps=%.3f", 11*pages, span.Seconds()*1000, float64(11*pages)/span.Seconds())
+	t.Logf("window actions=%d requests=%d elapsed_ms=%.3f rps=%.3f", samplesN, samplesN*pages, span.Seconds()*1000, float64(samplesN*pages)/span.Seconds())
 	for page, samples := range times {
+		if len(samples) > 10 {
+			warm := slices.Clone(samples[10:])
+			slices.Sort(warm)
+			t.Logf("warm mode=%s round=%d count=%d repeat=%d p50=%.3f p95=%.3f max=%.3f", mode, round+1, count, len(warm), warm[49], warm[94], warm[99])
+			samples = samples[:10]
+		}
 		slices.Sort(samples)
 		q := func(v float64) float64 { return samples[int(math.Ceil(float64(len(samples))*v))-1] }
 		t.Logf("verified mode=%s variant=%s round=%d candidates=%d page=%d observed=%t planned=11 ok=11 repeat=10 p50=%.3f p95=%.3f p99=%.3f", mode, variant, round+1, count, page+1, observer != nil, q(.5), q(.95), q(.99))
@@ -650,4 +816,128 @@ func TestAccessLockBudget326(t *testing.T) {
 		}
 		t.Logf("reserved=%d rollback=ok", n)
 	}
+}
+
+// Use the same people and payroll facts as arm B. Both groups are visible
+// via employer-wide employment access and one unrestricted directory grant.
+// Keep this separate from the ten-repeat and P95 series for 20 visible staff.
+func (x *payrollCase) fullSelection327(t *testing.T, m *queryManager, staff []*payrollCase, numbers map[string]int, west planBody) {
+	payer := x.sample.entity
+	m.root = m.login("query-security", m.password)
+	m.exec("SELECT access.import_query_grant($1,$2,$3,'migration','employment.read',ARRAY['arrangement','basis'],NULL,$4,NULL,NULL,NULL,false,NULL,NULL,NULL)", m.instance, m.account, f.NewID(), payer)
+	m.exec("SELECT access.import_query_grant($1,$2,$3,'migration','directory.read',ARRAY['name','number'],NULL,NULL,NULL,NULL,NULL,false,NULL,NULL,NULL)", m.instance, m.account, f.NewID())
+	grant := m.issue326(m.payrollRole("西组累计", "payroll.accumulator.read"), west)
+	m.enter326(payer)
+	other := m.login("query-clerk", m.password)
+	original := x.ledger("")
+	defer func() {
+		if !maps.Equal(original, x.ledger("")) {
+			t.Error("全员选择改变工资事实")
+		}
+	}()
+	rows, e := x.f.admin.Query(x.f.ctx, "SELECT person_id::text,number FROM personnel.person WHERE instance_id=$1", m.instance)
+	must(t, e)
+	labels := map[string]string{}
+	for rows.Next() {
+		var id, number string
+		must(t, rows.Scan(&id, &number))
+		labels[id] = fmt.Sprintf("合成人员%04d %s · 主岗", numbers[id], number)
+	}
+	rows.Close()
+	must(t, rows.Err())
+	action := payrollAPI + "/choices?purpose=person&businessAt=" + may326 + "&payerId=" + payer + "&page="
+	type result struct {
+		page, status int
+		body         planBody
+		elapsed      time.Duration
+		err          error
+	}
+	read := func(b *browser, page int, q string) result {
+		at := time.Now()
+		status, body, e := b.response("GET", action+strconv.Itoa(page)+q, nil, "")
+		return result{page, status, body, time.Since(at), e}
+	}
+	checked := 0
+	sent := 0
+	total := 8
+	warm := 0
+	diagnostic := os.Getenv("D326_OBSERVE") != "" && os.Getenv("D326_OBSERVE") != "0"
+	if diagnostic {
+		total++
+	}
+	if len(staff) >= 100 && os.Getenv("D326_OBSERVE") != "1" {
+		warm = 10
+		total += warm
+	}
+	defer func() {
+		t.Log("全员、预定、发出、完整核对、失败或未核完、未发", len(staff), total, sent, checked, sent-checked, total-sent)
+	}()
+	check := func(name string, r result, visible []*payrollCase) {
+		t.Helper()
+		expected := []any{}
+		offset := (r.page - 1) * 20
+		for _, v := range visible[min(offset, len(visible)):min(offset+20, len(visible))] {
+			id := v.sample.person
+			expected = append(expected, planBody{"kind": "person", "id": id, "personId": id, "payerId": payer, "label": labels[id], "capabilities": planBody{"opening": planBody{"allowed": false}}})
+		}
+		t.Log("全员、操作、页码、状态、耗时", len(staff), name, r.page, r.status, r.elapsed)
+		if r.err != nil || r.elapsed >= 10*time.Second || r.status != 200 || !reflect.DeepEqual(r.body, planBody{"page": float64(r.page), "items": expected, "hasMore": offset+20 < len(visible)}) {
+			t.Errorf("全员选择不符 %s %d %v %v", name, r.status, r.body["code"], r.err)
+			return
+		}
+		checked++
+	}
+	last := (len(staff) + 19) / 20
+	sent++
+	check("首查", read(m.clerk, 1, ""), staff)
+	for i := 0; i < warm; i++ {
+		sent++
+		check("预热后", read(m.clerk, 1, ""), staff)
+	}
+	sent++
+	check("末页", read(m.clerk, last, ""), staff)
+	sent++
+	check("末页后", read(m.clerk, last+1, ""), staff)
+	final := staff[len(staff)-1]
+	search := "&q=" + final.sample.person
+	sent++
+	check("筛选末人", read(m.clerk, 1, search), staff[len(staff)-1:])
+	ch := make(chan result, 2)
+	ready := make(chan struct{})
+	for i, b := range []*browser{m.clerk, other} {
+		go func() { <-ready; ch <- read(b, []int{1, last}[i], "") }()
+	}
+	sent += 2
+	close(ready)
+	a, b := <-ch, <-ch
+	check("同时查询", a, staff)
+	check("同时查询", b, staff)
+	if diagnostic {
+		func() {
+			observer := new(trace326)
+			defer x.observe326(observer)()
+			pool := x.f.runtime.Payroll.(*paydb.Store).Pool
+			start := pool.Stat()
+			finish := x.observeWaits326()
+			var a, b runtime.MemStats
+			runtime.ReadMemStats(&a)
+			cpu := cpu326()
+			sent++
+			r := read(m.clerk, 1, "")
+			used := cpu326() - cpu
+			runtime.ReadMemStats(&b)
+			samples, waiting := finish()
+			end := pool.Stat()
+			check("诊断", r, staff)
+			t.Logf("full n=%d sql=%d calls=%d trials=%d retained=%d saved=%d exchanges=%d tx_ms=%.3f cpu_us=%d alloc_B=%d heap_B=%d pool=%d waits=%d pool_us=%d observed=%d blocked=%d", len(staff), observer.sql.Load(), observer.calls.Load(), observer.trials.Load(), observer.retained.Load(), observer.save.Load(), observer.wire.Load(), float64(observer.txTime.Load())/1e6, used, b.TotalAlloc-a.TotalAlloc, b.HeapAlloc, end.TotalConns(), end.EmptyAcquireCount()-start.EmptyAcquireCount(), (end.AcquireDuration() - start.AcquireDuration()).Microseconds(), samples, waiting)
+			if r.status == 200 && (observer.trials.Load() != int64(len(staff)) || observer.retained.Load() != int64(len(staff))) {
+				t.Error("全员试读数不符")
+			}
+		}()
+	}
+	m.revoke(grant)
+	sent++
+	check("撤权", read(m.clerk, 1, search), nil)
+	sent++
+	check("撤权后首组", read(other, 1, ""), staff[:20])
 }

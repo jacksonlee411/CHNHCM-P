@@ -125,21 +125,81 @@ type membershipWindow struct {
 	span f.Period
 }
 
+// Only a successful trial can transfer the relation locks taken by this
+// exact, non-locking projection. No person's membership is cached.
+type choiceShareReader struct {
+	parent   pgx.Tx
+	retained bool
+}
+
 // The initial census has already checked the latest revisions. Fetch
 // shares only when the ordinary employment check has passed. Selecting
 // people does not consume calendars, payment histories or monetary lines.
 func (s *Store) choiceMembershipWindows(ctx context.Context, u *unit, id string, span f.Period) ([]membershipWindow, error) {
-	rows, err := u.tx.Query(ctx, `SELECT m.revision::text,lower(m.period * daterange($3::date,$4::date,'[)'))::text,
+	tx := u.tx
+	if r := u.choiceShares; r != nil {
+		if trial, ok := tx.(interface {
+			IsSavepointOf(pgx.Tx) bool
+			OnRelease(func())
+		}); ok && trial.IsSavepointOf(r.parent) {
+			if r.retained {
+				// Payroll configuration is held by the parent throughout. This
+				// SELECT cannot obtain new row locks or change a business fact.
+				tx = r.parent
+			} else {
+				trial.OnRelease(func() { r.retained = true })
+			}
+		}
+	}
+	statement := `SELECT m.revision::text,lower(m.period * daterange($3::date,$4::date,'[)'))::text,
  upper(m.period * daterange($3::date,$4::date,'[)'))::text,greatest(o.shares_count,0),
  coalesce(a.position1,0),coalesce(a.group_id::text,''),coalesce(a.employer_id::text,''),coalesce(a.percent::text,'')
  FROM payroll.membership_period m JOIN payroll.membership_original o USING(instance_id,revision)
  LEFT JOIN payroll.membership_share a USING(instance_id,revision)
  WHERE m.instance_id=$1 AND m.assignment_id=$2 AND m.purpose='REGULAR' AND m.period && daterange($3::date,$4::date,'[)')
- ORDER BY lower(m.period),a.position1`, s.Instance, id, span.From, span.Until)
+ ORDER BY lower(m.period),a.position1`
+	args := []any{s.Instance, id, span.From, span.Until}
+	// openingShares checked that this sole post belongs to the candidate
+	// and that the period is within the month covered by this revision.
+	if u.choiceRevision != "" {
+		statement = `SELECT o.revision::text,$3::date::text,$4::date::text,greatest(o.shares_count,0),
+ coalesce(a.position1,0),coalesce(a.group_id::text,''),coalesce(a.employer_id::text,''),coalesce(a.percent::text,'')
+ FROM payroll.membership_original o LEFT JOIN payroll.membership_share a USING(instance_id,revision)
+ WHERE o.instance_id=$1 AND o.revision=$2 ORDER BY a.position1`
+		args[1] = u.choiceRevision
+	}
+	// Only use the parent after a previous successful trial has retained
+	// this exact projection's table locks. Read no other assignments here.
+	// Inside a new savepoint, pair only the single-revision read.
+	// Skip the first lookup that must still load a group. Any later group
+	// lookup invalidates the observation, even inside this savepoint.
+	if tx != u.tx || (u.choiceRevision != "" && len(u.choiceGroups) > 0) {
+		if g, ok := u.guard.(interface{ QueueRosterValidation(*pgx.Batch, pgx.Tx) bool }); ok {
+			var batch pgx.Batch
+			var result []membershipWindow
+			batch.Queue(statement, args...).Query(func(rows pgx.Rows) error {
+				var err error
+				result, err = readChoiceMemberships(rows)
+				return err
+			})
+			if g.QueueRosterValidation(&batch, tx) {
+				if err := tx.SendBatch(ctx, &batch).Close(); err != nil {
+					return nil, err
+				}
+				return result, nil
+			}
+		}
+	}
+	rows, err := tx.Query(ctx, statement, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
+	return readChoiceMemberships(rows)
+}
+
+func readChoiceMemberships(rows pgx.Rows) ([]membershipWindow, error) {
+	var err error
 	var windows []membershipWindow
 	left := 0
 	for rows.Next() {

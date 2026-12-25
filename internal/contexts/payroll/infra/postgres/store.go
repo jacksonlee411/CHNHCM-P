@@ -88,6 +88,8 @@ type unit struct {
 	verifyBonus      func(context.Context) error
 
 	choiceGroups               map[choiceGroupKey][]groupWindow
+	choiceShares               *choiceShareReader
+	choiceRevision             string
 	allowanceCatalogs          map[f.Period]*allowanceCatalog
 	restrictedAllowances       map[allowanceDecisionKey]bool
 	guard                      a.Guard

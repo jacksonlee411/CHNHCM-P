@@ -408,21 +408,24 @@ func (s *Store) balanceChoices(ctx context.Context, u *unit, q p.RegularBrowse) 
  ORDER BY assignment_id,effective_date,ordinal DESC
  ), terms AS (SELECT *,lead(effective_date) OVER(PARTITION BY assignment_id ORDER BY effective_date) AS until FROM current)
  SELECT t.person_id::text,array_agg(DISTINCT t.assignment_id::text ORDER BY t.assignment_id::text),
- bool_and(m.revision IS NOT NULL) FROM terms t LEFT JOIN payroll.membership_original m USING(instance_id,revision)
+ bool_and(m.revision IS NOT NULL),
+ CASE WHEN count(*)=1 AND bool_and(t.effective_date<=$2::date AND (t.until IS NULL OR t.until>=$3::date))
+ THEN min(t.revision::text) ELSE '' END FROM terms t LEFT JOIN payroll.membership_original m USING(instance_id,revision)
  WHERE daterange(t.effective_date,t.until,'[)') && daterange($2::date,$3::date,'[)') AND ($4::text='' OR t.person_id=nullif($4,'')::uuid)
  GROUP BY t.person_id ORDER BY 1`, s.Instance, span.From, span.Until, q.Person)
 	if e != nil {
 		return nil, e
 	}
 	type candidate struct {
-		person      string
-		assignments []string
-		complete    bool
-		posts       []st.StatutoryPeriod
+		person        string
+		assignments   []string
+		complete      bool
+		monthRevision string
+		posts         []st.StatutoryPeriod
 	}
 	people, e := pgx.CollectRows(rows, func(r pgx.CollectableRow) (candidate, error) {
 		var c candidate
-		err := r.Scan(&c.person, &c.assignments, &c.complete)
+		err := r.Scan(&c.person, &c.assignments, &c.complete, &c.monthRevision)
 		return c, err
 	})
 	if e != nil {
@@ -452,6 +455,10 @@ func (s *Store) balanceChoices(ctx context.Context, u *unit, q p.RegularBrowse) 
 	} else if reader, ok := s.Assignments.(st.IndividualPayReader); ok {
 		ctx = reader.IndividualPayReads(ctx, span, u.today, "")
 	}
+	// Use a single read shape for the entire roster. Otherwise the
+	// second shape might never retain its relation locks if all of
+	// those employees are outside the allowed pay groups.
+	direct := true
 	for i := range people {
 		c := &people[i]
 		if !c.complete {
@@ -468,6 +475,9 @@ func (s *Store) balanceChoices(ctx context.Context, u *unit, q p.RegularBrowse) 
 			return nil, rightsFailure(err)
 		}
 		c.posts = posts
+		if len(posts) != 1 || len(c.assignments) != 1 || c.monthRevision == "" || posts[0].Assignment != c.assignments[0] {
+			direct = false
+		}
 		var excluded []string
 		for _, id := range c.assignments {
 			if !slices.ContainsFunc(posts, func(p st.StatutoryPeriod) bool { return p.Assignment == id }) {
@@ -491,19 +501,27 @@ func (s *Store) balanceChoices(ctx context.Context, u *unit, q p.RegularBrowse) 
 	// The parent holds payroll/config across all candidates. A group
 	// projection is independent of the assignment's access decision.
 	u.choiceGroups = make(map[choiceGroupKey][]groupWindow)
+	readPerson := reader.ReadCandidate
+	if rr, ok := reader.(a.RosterCandidateReader); ok {
+		readPerson = rr.ReadRosterCandidate
+		u.choiceShares = &choiceShareReader{parent: u.tx}
+	}
 	for _, c := range people {
 		person, posts := c.person, c.posts
 		if len(posts) == 0 {
 			continue
 		}
 		var items []p.RegularChoice
-		err := reader.ReadCandidate(ctx, func(inner context.Context, g a.Guard) (bool, error) {
+		err := readPerson(ctx, func(inner context.Context, g a.Guard) (bool, error) {
 			tx, err := dbtx.Require(inner)
 			if err != nil {
 				return false, err
 			}
 			trial := *u
 			trial.tx, trial.guard = tx, g
+			if direct {
+				trial.choiceRevision = c.monthRevision
+			}
 			items, err = s.balancePerson(inner, &trial, q, person, span, posts)
 			return len(items) > 0, err
 		})

@@ -9,6 +9,8 @@ description: 评审 CHNHCM-P 的方案、页面原型、实现、PR 或整改结
 
 先查[003 独立评审](../../../docs/adr/003-implementation-stages.md#independent-review-rounds)和该范围已用轮次。[性能优化](../../../docs/adr/003-implementation-stages.md#performance-review)不限轮次，按新证据和影响继续独评。其他范围方案和实施后合计最多两轮，两阶段都适用时各用一轮。写明分工与受评版本。只有一个适用阶段时，结论充分即可结束。沿用既有轮次。对有上限的交付，换人、换版、重拆范围或把独立判断称为复核都不能加评。
 
+按 [003](../../../docs/adr/003-implementation-stages.md#necessary-constraints) 核实限制的必要性，在授权内及时纠正。辅助对照失败时保留错误，继续可独立验证的部分。
+
 可随时按 [005](../../../docs/governance/005-branches-and-documents.md#internet-research) 主动核实互联网公开资料。先独立质疑问题前提。查用户要求和合同，说明谁在什么场景受到什么损害。测试失败先核预期，不把技术偏好当成需求。问题不成立就写明理由，维持现状。对成立的问题按 [SOC](../../../docs/adr/003-implementation-stages.md#soc-review) 估实际损害、现有措施下的发生可能性及各方案的增量代价，比较风险降幅与代价。分清立即解决、计划解决、暂缓和接受风险，写明取舍。严重度或分数不能单独决定必改。
 
 送评前和出具结论时都核对[停止条件](../../../docs/adr/003-implementation-stages.md#review-stop)。边缘场景登记 SOC 评估待办，列影响、触发条件、防范、S、O、C、建议、责任和复查点。以下暂停规则只适用于有轮次上限的交付。第二轮后仍有本次必改项，含第二轮新发现的，标记「等待人为判定」。列出证据、方案、代价、剩余风险及建议，暂停相关整改、送评和交付。不得代人决定或开启第三轮。收到明确决定后只在其范围内恢复。

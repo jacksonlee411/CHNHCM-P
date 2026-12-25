@@ -7,6 +7,8 @@ description: 为 CHNHCM-P 的业务变更设计、修改或执行回归测试，
 
 用当前工作树的[项目约定](../../../AGENTS.md)和对象合同确定独立预期。业务用例写清角色、菜单、前置和预期结果。按变更涉及的行为补充拒绝、取消、更正、历史查回或重试用例。验证服务端拒绝时，用满足其余前置条件的请求触发目标规则，核对实际响应和业务结果，例如保存被拒后没有新增修订。
 
+按 [003](../../../docs/adr/003-implementation-stages.md#necessary-constraints) 核实限制的必要性，在授权内及时纠正。辅助对照失败时保留错误，继续可独立验证的部分。
+
 可随时按 [005](../../../docs/governance/005-branches-and-documents.md#internet-research) 查阅公开资料。结合实际版本验证，保留首败。边缘场景列 [SOC 评估待办](../../../docs/adr/003-implementation-stages.md#soc-review)，性能优化复验和独评不限轮次。
 
 从本分支的 [Makefile](../../../Makefile) 按改动选测。用 `make docs` 检查文档登记与链接，`make boundaries` 检查模块和 SQL 边界，`make check` 做通用代码检查。真实 DB/API 路径用 `make integration` 或对应分片，浏览器冒烟用 `make smoke`。
