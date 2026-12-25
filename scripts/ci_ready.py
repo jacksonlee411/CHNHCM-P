@@ -154,7 +154,7 @@ def check_ready(plan, record, root=ROOT, preflight_only=False, snapshot=None):
         # The remote quality job also replays each shard's actual selectors.
         with record.step('browser_inventory') as step:
             selected, phases, _ = plan_parts([], FULL_BROWSER, split=True)
-            step['inventory'] = dict(cases=len(selected), phases=len(phases))
+            step['inventory'] = dict(unique_tests=len(selected), phases=len(phases))
         with record.step('db_upgrades'):
             run_check(['python3', 'scripts/integration-shard.py', '--preflight',
                        '--results', str(record.folder / 'db.jsonl')], cwd=root)

@@ -263,6 +263,33 @@ class PreviewTests(unittest.TestCase):
                 parts.assert_called_once_with([], FULL_BROWSER, split=True)
                 run.assert_not_called()
 
+    def test_full_inventory_summary_preserves_preflight_result_and_first_failure(self):
+        self.write('internal/bootstrap/added.go', 'package bootstrap\n')
+        inventory = {('chromium', 'file', 'id'): 'file'}
+        self.assertEqual(self.report()['current']['scope'], 'full')
+
+        def pass_browser(command, **kwargs):
+            if 'smoke' in command:
+                folder = Path(command[command.index('--output') + 1]).parent
+                (folder / 'browser.jsonl').write_text('{"id":"id","project":"chromium","status":"passed"}\n')
+
+        for preflight in (False, True):
+            with self.subTest(preflight=preflight), patch('ci_ready.check_generated'), \
+                    patch('ci_ready.plan_parts', return_value=(inventory, [1, 2], {})), \
+                    patch('ci_ready.discover', return_value=inventory), \
+                    patch('ci_ready.run_check', side_effect=pass_browser) as run:
+                folder = execute_ready(self.base, self.root, preflight_only=preflight)
+                report = json.loads((folder / 'result.json').read_text())
+                self.assertEqual(report['status'], 'passed')
+                (step,) = [s for s in report['steps'] if s['name'] == 'browser_inventory']
+                self.assertEqual(step['inventory'], dict(unique_tests=1, phases=2))
+                run.side_effect = RuntimeError('upgrade failed')
+                with self.assertRaisesRegex(RuntimeError, 'upgrade failed'):
+                    execute_ready(self.base, self.root, preflight_only=preflight)
+                reports = [json.loads(p.read_text()) for p in folder.parent.glob('*/result.json')]
+                (failed,) = [r for r in reports if r['command'] == report['command'] and r['status'] == 'failed']
+                self.assertEqual(failed['first_failure'], 'db_upgrades')
+
     def test_ready_only_runs_regressions_present_in_a_selected_browser_plan(self):
         record = ReadyRun(self.root)
         with patch('ci_ready.check_generated') as generate, patch('ci_ready.check_inventory', return_value={}), \
