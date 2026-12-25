@@ -8,6 +8,7 @@ from unittest.mock import patch
 from ci_policy import POLICY, selection_for
 from ci_preview import API_CLIENT, preview, response_texts
 from ci_ready import ReadyRun, candidate, check_generated, check_ready, execute_ready
+from ci_shards import FULL_BROWSER
 from test_git_isolation import isolate_git
 
 
@@ -250,6 +251,17 @@ class PreviewTests(unittest.TestCase):
             check_generated(self.root)
         self.assertEqual((self.root / 'output').read_text(), 'developer edit')
         self.assertEqual(before, self.git('status', '--porcelain'))
+
+    def test_full_ready_rejects_stale_browser_membership_before_upgrades(self):
+        for preflight in (False, True):
+            with self.subTest(preflight=preflight), patch('ci_ready.check_generated'), \
+                    patch('ci_ready.plan_parts', side_effect=ValueError('membership')) as parts, \
+                    patch('ci_ready.run_check') as run:
+                with self.assertRaisesRegex(ValueError, 'membership'):
+                    check_ready(dict(scope='full', browser_files=[]), ReadyRun(self.root),
+                                self.root, preflight_only=preflight)
+                parts.assert_called_once_with([], FULL_BROWSER, split=True)
+                run.assert_not_called()
 
     def test_ready_only_runs_regressions_present_in_a_selected_browser_plan(self):
         record = ReadyRun(self.root)
