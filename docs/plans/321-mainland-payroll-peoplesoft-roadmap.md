@@ -1,5 +1,7 @@
 # CHNHCM-321 中国大陆薪酬 PeopleSoft 对标实施路线图
 
+**2026-12-25 接续。** 第二、四阶段[性能专项已分项交付](https://github.com/jacksonlee411/CHNHCM-P/issues/218#issuecomment-8064801783)。第四批按 [328 整组核算实施计划](328-payroll-batch4.md)执行，属于 327 第五阶段。
+
 ## 1 交付目标和起点
 
 **2026-12-24 进度。** 工资前三批功能已交付。第三批的[验收结果和保留事项](../verification/327-unified-delivery.md#182-第三批功能核对)按适用条件分别记录。性能专项后续单办，第四批未开始。
