@@ -15,7 +15,7 @@ description: 评审 CHNHCM-P 的方案、页面原型、实现、PR 或整改结
 
 送评前和出具结论时都核对[停止条件](../../../docs/adr/003-implementation-stages.md#review-stop)。边缘场景登记 SOC 评估待办，列影响、触发条件、防范、S、O、C、建议、责任和复查点。D 按 SOC 和主线影响决定本次解决或登记待办。记录代价和剩余风险。普通交付达到五轮后不再加评，按既定条件继续整改、复验。未满足明定要求或缺必要独评结论不能宣告通过。
 
-评 321 薪酬交付时，第 2 批按[整版](../../../docs/adr/003-implementation-stages.md#payroll-review-evidence)计数。第 3 批起[按业务范围](../../../docs/adr/003-implementation-stages.md#payroll-review-scope)从基线和各范围上次独立受评版追到当前候选，核对中间的共享变动、同因反例和复用依据。区分独立判断、按既定条件核实修复和仅沿用证据。把最终整版确认纳入适用轮次，并核对 [D 的交接与暂停范围](../../../docs/governance/005-branches-and-documents.md#payroll-review-coordination)。
+评 321 薪酬交付时，第 2 批按[整版](../../../docs/adr/003-implementation-stages.md#payroll-review-evidence)计数。第 3 批起[按业务范围](../../../docs/adr/003-implementation-stages.md#payroll-review-scope)从基线和各范围上次独立受评版追到当前候选，核对中间的共享变动、同因反例和复用依据。区分独立判断、按既定条件核实修复和仅沿用证据。把最终整版确认纳入适用轮次，并核对 [D 的交接与计数](../../../docs/governance/005-branches-and-documents.md#payroll-review-coordination)。
 
 评方案或原型时，按角色推演办理过程，对照对象合同判断动作和结果，在相应条款或图页定位差异。涉及产品实测或业务方签收的结论，以各自已有记录为准。
 

@@ -450,10 +450,10 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-25",
-        "reviewer": "独立评审者 capacity_plan、capacity_impl，未参与编写、实施或整改",
-        "scope": "第 4.4 节在项目内主动识别及修正无必要的限制，核实实际后果和授权边界。第 7.61 节方案、实施两轮通过。上次审阅见 docs/verification/003-soc-review.md。",
+        "reviewer": "独立评审者 rules5_review，未参与编写、实施或整改",
+        "scope": "普通交付的五轮上限、处置授权及登记。治理实施第一轮独评通过。上次审阅见 docs/verification/003-soc-review.md。",
         "result": "accepted",
-        "evidence": "docs/verification/327-unified-delivery.md"
+        "evidence": "docs/verification/003-soc-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -497,9 +497,9 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-12-24",
-        "reviewer": "独立评审者 rules_review，未参与编写、实施或整改",
-        "scope": "项目调研授权、性能优化评审例外及 SOC 评估待办。方案及实施两轮独评通过。上次审阅见 docs/verification/003-soc-review.md。",
+        "date": "2026-12-25",
+        "reviewer": "独立评审者 rules5_review，未参与编写、实施或整改",
+        "scope": "普通交付的五轮上限、处置授权及登记。治理实施第一轮独评通过。上次审阅见 docs/verification/003-soc-review.md。",
         "result": "accepted",
         "evidence": "docs/verification/003-soc-review.md"
       },
@@ -862,9 +862,9 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-12-24",
-        "reviewer": "独立评审者 rules_review，未参与编写、实施或整改",
-        "scope": "项目调研授权、性能优化评审例外及 SOC 评估待办。方案及实施两轮独评通过。上次审阅见 docs/verification/003-soc-review.md。",
+        "date": "2026-12-25",
+        "reviewer": "独立评审者 rules5_review，未参与编写、实施或整改",
+        "scope": "普通交付的五轮上限、处置授权及登记。治理实施第一轮独评通过。上次审阅见 docs/verification/003-soc-review.md。",
         "result": "accepted",
         "evidence": "docs/verification/003-soc-review.md"
       },
@@ -6064,9 +6064,9 @@
       "scope": "六分支分批实施部门管理归属继承、HR 服务目录、关系及任职移交、范围授权、薪酬计划适用及工资原采用，以及首份获权服务范围报告。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-24",
-        "reviewer": "独立评审者 soc_review，未参与编写、实施或整改",
-        "scope": "第 5 节交付评审与计数。方案及实施合计两轮独评通过。上次审阅见 docs/verification/005-a-x1-host-handoff.md。",
+        "date": "2026-12-25",
+        "reviewer": "独立评审者 rules5_review，未参与编写、实施或整改",
+        "scope": "普通交付的五轮上限、处置授权及登记。治理实施第一轮独评通过。上次审阅见 docs/verification/005-a-x1-host-handoff.md。",
         "result": "accepted",
         "evidence": "docs/verification/003-soc-review.md"
       },
@@ -6095,9 +6095,9 @@
       "scope": "中国大陆薪酬以 PeopleSoft 为基准，界定取舍、差距及证据范围。各批先对照本机与最新版本的具体设计和命名，以配套规格及独立评审约束实现，普通维护直接办理。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-24",
-        "reviewer": "独立评审者 soc_review，未参与编写、实施或整改",
-        "scope": "配套规格与实施后评审的计数。方案及实施合计两轮独评通过。上次审阅见 docs/verification/321-payroll-naming-review.md。",
+        "date": "2026-12-25",
+        "reviewer": "独立评审者 rules5_review，未参与编写、实施或整改",
+        "scope": "普通交付的五轮上限、处置授权及登记。治理实施第一轮独评通过。上次审阅见 docs/verification/321-payroll-naming-review.md。",
         "result": "accepted",
         "evidence": "docs/verification/003-soc-review.md"
       },
@@ -6138,9 +6138,9 @@
       "scope": "薪酬模块后续实施的唯一路线图。按大陆薪酬十批安排依赖、原件对标、分域规格、实施与验收。当前由 D 统一实施，第三批单独结案。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-24",
-        "reviewer": "独立评审者 soc_review，未参与编写、实施或整改",
-        "scope": "规格采纳、按业务范围评审、整版确认与退出。方案及实施合计两轮独评通过。上次审阅见 docs/verification/327-unified-delivery.md。",
+        "date": "2026-12-25",
+        "reviewer": "独立评审者 rules5_review，未参与编写、实施或整改",
+        "scope": "普通交付的五轮上限、处置授权及登记。治理实施第一轮独评通过。上次审阅见 docs/verification/327-unified-delivery.md。",
         "result": "accepted",
         "evidence": "docs/verification/003-soc-review.md"
       },
@@ -6405,9 +6405,9 @@
       "scope": "由 D 集中建设现有权限平台。先核已用授权连续有效及任职读取，接入范围查询和管理员诊断，复核工资实际选人、对照千人容量与授权准确性。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-24",
-        "reviewer": "独立评审者 soc_review，未参与编写、实施或整改",
-        "scope": "第 6、8、9 节的评审计数和整版确认。方案及实施合计两轮独评通过。上次审阅见 docs/verification/326-access-platform.md。",
+        "date": "2026-12-25",
+        "reviewer": "独立评审者 rules5_review，未参与编写、实施或整改",
+        "scope": "普通交付的五轮上限、处置授权及登记。治理实施第一轮独评通过。上次审阅见 docs/verification/326-access-platform.md。",
         "result": "accepted",
         "evidence": "docs/verification/003-soc-review.md"
       },
@@ -6466,10 +6466,10 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-25",
-        "reviewer": "独立评审者 term_plan、term_impl，未参与编写、实施或整改",
-        "scope": "第 7.66 节兼岗查阅转正原件的验证，方案和实施两轮独评通过，见第 19.23 节。第 7.65 节千人全员可见沿用既有程序补测，见第 19.22 节。此前各项见第 19.1 至 19.21 节。",
+        "reviewer": "独立评审者 rules5_review，未参与编写、实施或整改",
+        "scope": "普通交付的五轮上限、处置授权及登记。治理实施第一轮独评通过。上次审阅见 docs/verification/327-unified-delivery.md。",
         "result": "accepted",
-        "evidence": "docs/verification/327-unified-delivery.md"
+        "evidence": "docs/verification/003-soc-review.md"
       },
       "execution_status": "in_progress",
       "superseded_by": [],
@@ -6503,10 +6503,10 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-25",
-        "reviewer": "独立评审者 plan328，未参与编写、实施或整改",
-        "scope": "首轮独评 328 六步推进安排、交付依赖、验收边界及接续提示。仅交付计划，未审定产品规格或实现。",
+        "reviewer": "独立评审者 rules5_review，未参与编写、实施或整改",
+        "scope": "普通交付的五轮上限、处置授权及登记。治理实施第一轮独评通过。上次审阅见 docs/verification/328-payroll-batch4-plan-review.md。",
         "result": "accepted",
-        "evidence": "docs/verification/328-payroll-batch4-plan-review.md"
+        "evidence": "docs/verification/003-soc-review.md"
       },
       "execution_status": "in_progress",
       "superseded_by": [],
@@ -7093,6 +7093,11 @@
           },
           {
             "check": "调研授权、普通业务、纯性能、混合与边缘场景逐项核对",
+            "result": "passed",
+            "evidence": "docs/verification/003-soc-review.md"
+          },
+          {
+            "check": "五轮上限和 D 处置授权实施独评、320 项脚本测试及仓库检查",
             "result": "passed",
             "evidence": "docs/verification/003-soc-review.md"
           }
