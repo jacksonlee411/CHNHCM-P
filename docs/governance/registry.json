@@ -3102,11 +3102,11 @@
       "scope": "Actions 门禁、影响范围、分片与复用、每次交付成本，以及一次性 runner 试点的责任、观察窗口和收益判定。高风险数据库读取的性能证据和用例核对。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-25",
-        "reviewer": "独立评审者 capacity_plan、capacity_impl，未参与编写、实施或整改",
-        "scope": "第 15 节区分实际办理的验收时限及仅作核对的参考实现。对照异常仍单独核验正式请求。第 7.61 节方案、实施两轮通过。上次审阅见 docs/verification/003-soc-review.md。",
+        "date": "2026-12-26",
+        "reviewer": "独立评审者 rules5_review，未参与编写、实施或整改",
+        "scope": "全量预检核浏览器入口、权重、分片计划及首败保留。见第 6.15 节首轮整改与第 2 轮独评。上次第 15 节评审见 docs/verification/327-unified-delivery.md 第 7.61 节。",
         "result": "accepted",
-        "evidence": "docs/verification/327-unified-delivery.md"
+        "evidence": "docs/verification/328-payroll-batch4.md"
       },
       "execution_status": null,
       "superseded_by": [],
