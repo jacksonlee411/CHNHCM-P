@@ -6475,6 +6475,43 @@
       "superseded_by": [],
       "closure": null,
       "archive": null
+    },
+    {
+      "id": "CHNHCM-328",
+      "title": "工资第四批整组核算实施计划",
+      "path": "docs/plans/328-payroll-batch4.md",
+      "owner_branch": "wt-dev-d",
+      "owner_role": "D 统一实施、验证与集成",
+      "owner": null,
+      "status": "active",
+      "type": "plan",
+      "modules": [
+        "M01",
+        "M02",
+        "M04",
+        "M07",
+        "M08",
+        "M09",
+        "M10",
+        "M11",
+        "M12",
+        "M14",
+        "M15",
+        "X03"
+      ],
+      "scope": "落实 321 第四批和 327 第五阶段。从薪资组应算名单、异常补算、变更重算到整组封存与同版验收。区分名单查询、核算和封存的性能要求。",
+      "format": "numbered",
+      "review": {
+        "date": "2026-12-25",
+        "reviewer": "独立评审者 plan328，未参与编写、实施或整改",
+        "scope": "首轮独评 328 六步推进安排、交付依赖、验收边界及接续提示。仅交付计划，未审定产品规格或实现。",
+        "result": "accepted",
+        "evidence": "docs/verification/328-payroll-batch4-plan-review.md"
+      },
+      "execution_status": "not_started",
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
     }
   ],
   "first_slice": {
@@ -6489,6 +6526,49 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/328-payroll-batch4-plan-review.md",
+        "related_documents": [
+          "CHNHCM-328",
+          "CHNHCM-327",
+          "CHNHCM-321",
+          "CHNHCM-320",
+          "CHNHCM-003",
+          "CHNHCM-005",
+          "CHNHCM-137"
+        ],
+        "format": "numbered",
+        "status": "final",
+        "date": "2026-12-25",
+        "base_commit": "7879e98b0d0630d475b17d2541e82b336b0a024b",
+        "working_tree": "dirty",
+        "change_description": "新建 328 计划、核查记录及导航。仅交付任务安排与新会话入口。",
+        "environment": "D 固定工作树，仓库文件、GitHub 原单与公开手册。",
+        "scope": "327 第五阶段的推进顺序、业务验收边界、依赖与接续安排。",
+        "purpose": "review",
+        "conclusion": "328 推进计划及新会话入口首轮独评通过，文档检查通过。第四批产品实施与验收尚未开始。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "核路线图、现行多岗试算边界及三组来源清单",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4-plan-review.md"
+          },
+          {
+            "check": "独评 328 六步交付、关键反例、前置、范围和新会话启动提示",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4-plan-review.md"
+          },
+          {
+            "check": "受评版文档、导航、登记和差异检查",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4-plan-review.md"
+          }
+        ],
+        "limitations": [
+          "未验证整组核算、实际容量或 4380 原址。"
+        ]
+      },
       {
         "path": "docs/verification/003-soc-review.md",
         "related_documents": [
