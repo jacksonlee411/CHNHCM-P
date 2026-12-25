@@ -43,9 +43,12 @@ const groupTerms = `WITH roster_current AS (
  (o.assignment_id=m.assignment_id AND o.assignment_source=m.assignment_source AND o."from"=m.effective_date
  AND o.shares_count=a.present AND o.shares_count=a.member_count
  AND a.group_id IS NOT NULL AND a.employer_id IS NOT NULL AND a.percent IS NOT NULL) IS TRUE AS complete
+ -- Both lookups are limited to the exact set of selected revisions.
+ -- Full joins expose a broken link and avoid a per-key nested scan
+ -- even if the number of effective rows is badly underestimated.
  FROM effective m
- LEFT JOIN originals o ON o.revision=m.revision
- LEFT JOIN shares a ON a.revision=m.revision)
+ FULL JOIN originals o ON o.revision=m.revision
+ FULL JOIN shares a ON a.revision=m.revision)
 `
 
 const groupPopulationQuery = groupTerms + `, allocations AS (

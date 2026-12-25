@@ -142,12 +142,24 @@ func (x *payrollCase) plan328(path string, people, assignments, all int, history
 			for _, table := range check.tables {
 				rows, e := tx.Query(ctx, "EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) EXECUTE "+name+"("+strings.Join(args, ",")+")", append([]any{pgx.QueryExecModeSimpleProtocol}, q.Args...)...)
 				must(t, e)
-				visits, tuples, loops := planAccess326(t, rows, table)
+				intermediate := map[string]float64{}
+				visits, tuples, loops := measurePlan326(t, rows, table, func(name string, n int, perLoop float64) {
+					if strings.HasPrefix(name, "cte:") {
+						intermediate[name] += float64(n) * max(1.0, perLoop)
+					}
+				})
 				cap := 16 * (all + 1)
 				if check.key == "versions" {
 					cap = 16 * (1 + x.f.scalar("SELECT count(*) FROM payroll.group_roster"))
 				}
 				t.Logf("328 plan n=%d scope=%s table=%s mode=%s visits=%.2f rows=%.2f loops=%d limit=%d", people, check.key, table, mode, visits, tuples, loops, cap)
+				if check.key == "membership" || check.key == "choice" {
+					for name, v := range intermediate {
+						if v > float64(cap) {
+							t.Errorf("人员名册访问异常，中间结果 %s，访问 %.2f，上限 %d", name, v, cap)
+						}
+					}
+				}
 				if visits > float64(cap) || check.key != "versions" && visits+0.01*float64(loops) < float64(people) {
 					t.Errorf("人员名册访问异常，表 %s，访问 %.2f，上限 %d", table, visits, cap)
 				}
