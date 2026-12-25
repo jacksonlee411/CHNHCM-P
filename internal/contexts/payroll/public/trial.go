@@ -424,6 +424,7 @@ const (
 )
 
 type Service interface {
+	GroupRuns
 	Settlements
 	OnceInputService
 	CalculationService

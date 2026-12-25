@@ -21,7 +21,7 @@ import {
 import { Link, useLocation, useNavigationType } from 'react-router-dom';
 import { DataGridPage, ListControl, ListPager, SearchControl } from '@chnhcm/ui';
 import { sessionGuard, type Models } from '@chnhcm/api-client';
-import { useListReturn } from '../../shared/navigation';
+import { rememberDetailOpener, useListReturn } from '../../shared/navigation';
 import { queryRef } from '../personnel/api';
 import {
   ColumnFilterEditor,
@@ -473,6 +473,12 @@ export function DeskList({
               }
               pager={<ListPager />}
             >
+              {desk?.read && (
+                <Button component={Link} id="group-run-entry" onClick={rememberDetailOpener}
+                  to={'/payroll/workbench?' + new URLSearchParams({ ...Object.fromEntries(payrollListParams(params)), groupRun: '1', groupPeriod: desk.period })}>
+                  整组工资核算
+                </Button>
+              )}
               {primary && (
                 <Button onClick={(e) => setFilter({ field: 'primary', source: e.currentTarget })}>
                   主兼岗：{primary === 'primary' ? '主岗' : '兼岗'}

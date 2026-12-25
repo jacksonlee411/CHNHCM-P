@@ -604,6 +604,10 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
  EXECUTE format('ALTER TABLE payroll.candidate_trial ALTER CONSTRAINT %I NOT DEFERRABLE',fk);
  END $$`},
 		{"disabled_bonus_exclusion", "ALTER TABLE payroll.candidate_trial DISABLE TRIGGER exclude_bonus_adoption", "ALTER TABLE payroll.candidate_trial ENABLE TRIGGER exclude_bonus_adoption"},
+		{"missing_group_run_ledger", "DELETE FROM public.goose_db_version WHERE version_id=165", "INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(165,true)"},
+		{"missing_roster_protection", "ALTER TABLE payroll.group_roster_segment DISABLE TRIGGER immutable_fact", "ALTER TABLE payroll.group_roster_segment ENABLE TRIGGER immutable_fact"},
+		{"renamed_roster_source", "ALTER TABLE payroll.group_roster_segment RENAME COLUMN assignment_source TO removed", "ALTER TABLE payroll.group_roster_segment RENAME COLUMN removed TO assignment_source"},
+		{"missing_group_current", "DROP INDEX payroll.group_run_current", "CREATE UNIQUE INDEX group_run_current ON payroll.group_run(instance_id,payer_id,group_id,period_id) WHERE NOT cancelled"},
 		{"missing_assignment_by_person_ledger", "DELETE FROM public.goose_db_version WHERE version_id=164", "INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(164,true)"},
 		{"missing_assignment_by_person_index", "DROP INDEX staffing.assignment_by_person", "CREATE INDEX assignment_by_person ON staffing.assignment(instance_id,person_id)"},
 		{"wrong_assignment_by_person", "DROP INDEX staffing.assignment_by_person; CREATE INDEX assignment_by_person ON staffing.assignment(person_id,instance_id)", "DROP INDEX staffing.assignment_by_person; CREATE INDEX assignment_by_person ON staffing.assignment(instance_id,person_id)"},

@@ -6621,10 +6621,10 @@
         "base_commit": "8e2b932cf3efa4fe993e3a56e733b5523cb3e37f",
         "working_tree": "dirty",
         "change_description": "第四批实物取证、整组工资业务与技术规格及验证。",
-        "environment": "D 固定工作树、HR91DMO、公开 PeopleBooks。",
+        "environment": "D 固定工作树、HR91DMO、公开 PeopleBooks、隔离 PostgreSQL 18.6 与 Chromium。",
         "scope": "整组工资核算与联合验收。",
         "purpose": "review",
-        "conclusion": "核实 38 项来源。五项成对方案各用首轮，三项按指定条件修正，D 采纳。产品待验。",
+        "conclusion": "五项方案已独评整改。第二步名单已在合成库验证，逐项结果见第 6 节。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6636,10 +6636,342 @@
             "check": "独评方案并按三项指定条件修正及核对",
             "result": "passed",
             "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "清点、名单版、撤权及按原归属回查",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "两档规模及两种计划访问量",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
           }
         ],
         "limitations": [
-          "产品、分档性能和原址待验。"
+          "后续批量核算、增量、整版封存与原址另验。"
+        ],
+        "query_checks": [
+          {
+            "entry": "整组工资选组定向任职",
+            "source": "internal/contexts/payroll/infra/postgres/group_access.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "membership_original 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 48
+              },
+              {
+                "size": 100,
+                "observed": 103,
+                "limit": 1680
+              }
+            ]
+          },
+          {
+            "entry": "整组工资选组定向任职",
+            "source": "internal/contexts/payroll/infra/postgres/group_access.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "membership_revision 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 48
+              },
+              {
+                "size": 100,
+                "observed": 104,
+                "limit": 1680
+              }
+            ]
+          },
+          {
+            "entry": "整组工资选组定向任职",
+            "source": "internal/contexts/payroll/infra/postgres/group_access.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "membership_share 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 48
+              },
+              {
+                "size": 100,
+                "observed": 103,
+                "limit": 1680
+              }
+            ]
+          },
+          {
+            "entry": "整组工资名单清点",
+            "source": "internal/contexts/payroll/infra/postgres/group_population.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "membership_original 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 48
+              },
+              {
+                "size": 100,
+                "observed": 103,
+                "limit": 1680
+              }
+            ]
+          },
+          {
+            "entry": "整组工资名单清点",
+            "source": "internal/contexts/payroll/infra/postgres/group_population.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "membership_revision 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 48
+              },
+              {
+                "size": 100,
+                "observed": 104,
+                "limit": 1680
+              }
+            ]
+          },
+          {
+            "entry": "整组工资名单清点",
+            "source": "internal/contexts/payroll/infra/postgres/group_population.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "membership_share 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 48
+              },
+              {
+                "size": 100,
+                "observed": 103,
+                "limit": 1680
+              }
+            ]
+          },
+          {
+            "entry": "整组工资名单清点任职集合",
+            "source": "internal/contexts/staffing/infra/postgres/statutory.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "assignment 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 48
+              },
+              {
+                "size": 100,
+                "observed": 102,
+                "limit": 1680
+              }
+            ]
+          },
+          {
+            "entry": "整组工资名单清点任职身份",
+            "source": "internal/contexts/staffing/infra/postgres/statutory.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "assignment 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 48
+              },
+              {
+                "size": 100,
+                "observed": 102,
+                "limit": 1680
+              }
+            ]
+          },
+          {
+            "entry": "整组工资名单清点任职身份",
+            "source": "internal/contexts/staffing/infra/postgres/statutory.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "assignment_head 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 48
+              },
+              {
+                "size": 100,
+                "observed": 104,
+                "limit": 1680
+              }
+            ]
+          },
+          {
+            "entry": "整组工资名单清点任职安排",
+            "source": "internal/contexts/staffing/infra/postgres/statutory.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "assignment 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 48
+              },
+              {
+                "size": 100,
+                "observed": 102,
+                "limit": 1680
+              }
+            ]
+          },
+          {
+            "entry": "整组工资按版核读",
+            "source": "internal/contexts/payroll/infra/postgres/group_snapshot.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_roster_member 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 32
+              },
+              {
+                "size": 100,
+                "observed": 100,
+                "limit": 1632
+              }
+            ]
+          },
+          {
+            "entry": "整组工资按版核读",
+            "source": "internal/contexts/payroll/infra/postgres/group_snapshot.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_roster_segment 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 32
+              },
+              {
+                "size": 100,
+                "observed": 101,
+                "limit": 1632
+              }
+            ]
+          },
+          {
+            "entry": "整组工资按版核读任职集合",
+            "source": "internal/contexts/staffing/infra/postgres/statutory.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "assignment 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 32
+              },
+              {
+                "size": 100,
+                "observed": 101,
+                "limit": 1632
+              }
+            ]
+          },
+          {
+            "entry": "整组工资按版核读任职身份",
+            "source": "internal/contexts/staffing/infra/postgres/statutory.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "assignment 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 32
+              },
+              {
+                "size": 100,
+                "observed": 101,
+                "limit": 1632
+              }
+            ]
+          },
+          {
+            "entry": "整组工资按版核读任职身份",
+            "source": "internal/contexts/staffing/infra/postgres/statutory.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "assignment_head 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 32
+              },
+              {
+                "size": 100,
+                "observed": 104,
+                "limit": 1632
+              }
+            ]
+          },
+          {
+            "entry": "整组工资按版核读任职安排",
+            "source": "internal/contexts/staffing/infra/postgres/statutory.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "assignment 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 32
+              },
+              {
+                "size": 100,
+                "observed": 101,
+                "limit": 1632
+              }
+            ]
+          }
         ]
       },
       {

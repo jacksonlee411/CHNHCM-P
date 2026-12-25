@@ -20,6 +20,7 @@ import { awardLabels } from '../compensation/basePay';
 import { bonusRosterPath } from '../compensation/BonusCycles';
 import { money } from '../compensation/rates';
 import './workbench.css';
+import { GroupRun } from './GroupRun';
 import { useRegularWorkspace } from './regularReads';
 import { settlementLink } from './SettlementForm';
 import { DeskList, payrollListParams } from './DeskList';
@@ -52,6 +53,12 @@ const clearMembership = (params: URLSearchParams) => {
 };
 
 export function Workbench({ session }: { session: Session }) {
+  const route = useLocation();
+  return new URLSearchParams(route.search).has('groupRun')
+    ? <GroupRun key={route.key} session={session} /> : <IndividualWorkbench session={session} />;
+}
+
+function IndividualWorkbench({ session }: { session: Session }) {
   usePageTitle(payrollTitle);
   const route = useLocation(), navigate = useNavigate();
   const [params, setParams] = useSearchParams();

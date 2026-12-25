@@ -8931,6 +8931,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/group-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPayrollGroupRoster"];
+        put?: never;
+        post: operations["changePayrollRoster"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/workbench": {
         parameters: {
             query?: never;
@@ -9637,6 +9653,108 @@ export interface components {
             gross: string;
             /** Format: date-time */
             recordedAt: string;
+        };
+        PayrollRosterCommand: {
+            /** Format: uuid */
+            periodId: string;
+            /** Format: uuid */
+            payerId: string;
+            /** Format: uuid */
+            groupId: string;
+            /** @enum {string} */
+            action: "freeze" | "cancel";
+            /** Format: uuid */
+            expectedVersion?: string;
+            preview?: string;
+        };
+        PayrollRunGroup: {
+            /** Format: uuid */
+            payerId: string;
+            payerName: string;
+            /** Format: uuid */
+            groupId: string;
+            groupName: string;
+        };
+        PayrollRosterSegment: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            until: string;
+            /** Format: uuid */
+            assignmentId: string;
+            /** Format: uuid */
+            assignmentSource: string;
+            recordNumber: number;
+            /** Format: uuid */
+            membershipRevision?: string;
+            /** Format: uuid */
+            payerId?: string;
+            /** Format: uuid */
+            groupId?: string;
+            groupName?: string;
+            /** Format: uuid */
+            groupRevision?: string;
+            /** Format: uuid */
+            definitionId?: string;
+            /** Format: uuid */
+            definitionRevision?: string;
+            percent?: string;
+            /** Format: date */
+            lastDay: string;
+            payerName?: string;
+            /** Format: date */
+            payDate?: string;
+            days?: number;
+            entityVersion?: string;
+            entityRevision?: string;
+            purposeVersion?: string;
+            declaration?: string;
+            bindings?: string[];
+            /** Format: uuid */
+            calendarRevision?: string;
+        };
+        PayrollRosterPerson: {
+            /** Format: uuid */
+            personId: string;
+            segments: components["schemas"]["PayrollRosterSegment"][];
+            name?: string;
+            number?: string;
+            issue?: string;
+        };
+        PayrollRunVersion: {
+            /** Format: uuid */
+            runId: string;
+            /** Format: uuid */
+            revision: string;
+            /** Format: date-time */
+            recordedAt: string;
+            cancelled: boolean;
+        };
+        PayrollRosterChange: {
+            before?: components["schemas"]["PayrollRosterPerson"];
+            after?: components["schemas"]["PayrollRosterPerson"];
+        };
+        PayrollGroupRoster: {
+            periodId: string;
+            payerId: string;
+            groupId: string;
+            month: string;
+            members: components["schemas"]["PayrollRosterPerson"][];
+            visible: number;
+            assignments: number;
+            page: number;
+            periods?: components["schemas"]["PayrollPayPeriod"][];
+            groups?: components["schemas"]["PayrollRunGroup"][];
+            changes?: components["schemas"]["PayrollRosterChange"][];
+            versions?: components["schemas"]["PayrollRunVersion"][];
+            /** Format: uuid */
+            revision?: string;
+            /** Format: uuid */
+            current?: string;
+            preview?: string;
+            changed?: boolean;
+            canFreeze?: boolean;
+            canCancel?: boolean;
         };
         PayrollDesk: {
             group?: boolean;
@@ -42319,6 +42437,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PayrollAccess"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPayrollGroupRoster: {
+        parameters: {
+            query?: {
+                history?: boolean;
+                periodId?: string;
+                payerId?: string;
+                groupId?: string;
+                revision?: string;
+                page?: number;
+                passive?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 获权工资期和薪资组或按人员裁剪的名单 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollGroupRoster"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    changePayrollRoster: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollRosterCommand"];
+            };
+        };
+        responses: {
+            /** @description 已核当前办理权限的名单原件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRunVersion"];
                 };
             };
             /** @description Unavailable */

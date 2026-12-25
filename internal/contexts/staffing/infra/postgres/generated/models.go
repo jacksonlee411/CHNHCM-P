@@ -3888,6 +3888,73 @@ type PayrollGroupRevision struct {
 	EmployerID         string
 }
 
+type PayrollGroupRoster struct {
+	InstanceID string
+	RunID      string
+	Revision   string
+	Previous   pgtype.UUID
+	Digest     []byte
+	People     int32
+	Segments   int32
+	SubjectID  string
+	RecordedAt pgtype.Timestamptz
+}
+
+type PayrollGroupRosterMember struct {
+	InstanceID string
+	Revision   string
+	PersonID   string
+	Issue      string
+}
+
+type PayrollGroupRosterReceipt struct {
+	InstanceID string
+	SubjectID  string
+	RequestID  string
+	Action     string
+	Payload    []byte
+	Revision   string
+	RecordedAt pgtype.Timestamptz
+}
+
+type PayrollGroupRosterSegment struct {
+	InstanceID         string
+	Revision           string
+	PersonID           string
+	Position1          int32
+	AssignmentID       string
+	AssignmentSource   string
+	RecordNumber       int32
+	Period             pgtype.Range[pgtype.Date]
+	MembershipRevision pgtype.UUID
+	PayerID            pgtype.UUID
+	GroupID            pgtype.UUID
+	GroupRevision      pgtype.UUID
+	DefinitionID       pgtype.UUID
+	DefinitionRevision pgtype.UUID
+	GroupName          string
+	Percent            string
+	CalendarRevision   pgtype.UUID
+	EntityVersion      string
+	EntityRevision     string
+	PurposeVersion     string
+	Declaration        string
+	Bindings           []string
+	PayerName          string
+	PayDate            pgtype.Date
+	Denominator        int32
+}
+
+type PayrollGroupRun struct {
+	InstanceID      string
+	ID              string
+	PayerID         string
+	GroupID         string
+	PeriodID        string
+	CurrentRevision string
+	Cancelled       bool
+}
+
 type PayrollGroupUseBinding struct {
 	InstanceID  string
 	Revision    string

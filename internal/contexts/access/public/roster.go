@@ -8,3 +8,10 @@ import "context"
 type RosterCandidateReader interface {
 	ReadRosterCandidate(context.Context, func(context.Context, Guard) (bool, error)) error
 }
+
+// GroupCandidateReader checks payroll roster entries in order. A trial
+// can only consume payroll and employment decisions. No results are ready
+// for publication until all trials and the common final validation succeed.
+type GroupCandidateReader interface {
+	ReadGroupCandidates(context.Context, int, func(context.Context, Guard, int) (bool, error)) error
+}

@@ -17580,6 +17580,41 @@ paths:
         default:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/group-runs:
+    get:
+      operationId: getPayrollGroupRoster
+      security: [{session: []}]
+      parameters:
+        - {in: query, name: history, schema: {type: boolean}}
+        - {in: query, name: periodId, schema: {type: string, format: uuid}}
+        - {in: query, name: payerId, schema: {type: string, format: uuid}}
+        - {in: query, name: groupId, schema: {type: string, format: uuid}}
+        - {in: query, name: revision, schema: {type: string, format: uuid}}
+        - {in: query, name: page, schema: {type: integer, minimum: 1, maximum: 1000000}}
+        - {in: query, name: passive, schema: {type: boolean}}
+      responses:
+        '200':
+          description: 获权工资期和薪资组或按人员裁剪的名单
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollGroupRoster'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    post:
+      operationId: changePayrollRoster
+      security: [{session: []}]
+      parameters:
+        - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+        - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/PayrollRosterCommand'}}}
+      responses:
+        '200':
+          description: 已核当前办理权限的名单原件
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollRunVersion'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/payroll/workbench:
     get:
       operationId: getPayrollDesk
@@ -18356,6 +18391,102 @@ components:
         status: {type: string}
         gross: {type: string}
         recordedAt: {type: string, format: date-time}
+    PayrollRosterCommand:
+      type: object
+      additionalProperties: false
+      required: [periodId, payerId, groupId, action]
+      properties:
+        periodId: {type: string, format: uuid}
+        payerId: {type: string, format: uuid}
+        groupId: {type: string, format: uuid}
+        action: {type: string, enum: [freeze, cancel]}
+        expectedVersion: {type: string, format: uuid}
+        preview: {type: string}
+    PayrollRunGroup:
+      type: object
+      additionalProperties: false
+      required: [payerId, payerName, groupId, groupName]
+      properties:
+        payerId: {type: string, format: uuid}
+        payerName: {type: string}
+        groupId: {type: string, format: uuid}
+        groupName: {type: string}
+    PayrollRosterSegment:
+      type: object
+      additionalProperties: false
+      required: [from, until, lastDay, assignmentId, assignmentSource, recordNumber]
+      properties:
+        from: {type: string, format: date}
+        until: {type: string, format: date}
+        assignmentId: {type: string, format: uuid}
+        assignmentSource: {type: string, format: uuid}
+        recordNumber: {type: integer}
+        membershipRevision: {type: string, format: uuid}
+        payerId: {type: string, format: uuid}
+        groupId: {type: string, format: uuid}
+        groupName: {type: string}
+        groupRevision: {type: string, format: uuid}
+        definitionId: {type: string, format: uuid}
+        definitionRevision: {type: string, format: uuid}
+        percent: {type: string}
+        lastDay: {type: string, format: date}
+        payerName: {type: string}
+        payDate: {type: string, format: date}
+        days: {type: integer}
+        entityVersion: {type: string}
+        entityRevision: {type: string}
+        purposeVersion: {type: string}
+        declaration: {type: string}
+        bindings: {type: array, items: {type: string}}
+        calendarRevision: {type: string, format: uuid}
+    PayrollRosterPerson:
+      type: object
+      additionalProperties: false
+      required: [personId, segments]
+      properties:
+        personId: {type: string, format: uuid}
+        segments: {type: array, items: {$ref: '#/components/schemas/PayrollRosterSegment'}}
+        name: {type: string}
+        number: {type: string}
+        issue: {type: string}
+    PayrollRunVersion:
+      type: object
+      additionalProperties: false
+      required: [runId, revision, recordedAt, cancelled]
+      properties:
+        runId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        recordedAt: {type: string, format: date-time}
+        cancelled: {type: boolean}
+    PayrollRosterChange:
+      type: object
+      additionalProperties: false
+      properties:
+        before: {$ref: '#/components/schemas/PayrollRosterPerson'}
+        after: {$ref: '#/components/schemas/PayrollRosterPerson'}
+    PayrollGroupRoster:
+      type: object
+      additionalProperties: false
+      required: [periodId, payerId, groupId, month, members, visible, assignments, page]
+      properties:
+        periodId: {type: string}
+        payerId: {type: string}
+        groupId: {type: string}
+        month: {type: string}
+        members: {type: array, items: {$ref: '#/components/schemas/PayrollRosterPerson'}}
+        visible: {type: integer}
+        assignments: {type: integer}
+        page: {type: integer}
+        periods: {type: array, items: {$ref: '#/components/schemas/PayrollPayPeriod'}}
+        groups: {type: array, items: {$ref: '#/components/schemas/PayrollRunGroup'}}
+        changes: {type: array, items: {$ref: '#/components/schemas/PayrollRosterChange'}}
+        versions: {type: array, items: {$ref: '#/components/schemas/PayrollRunVersion'}}
+        revision: {type: string, format: uuid}
+        current: {type: string, format: uuid}
+        preview: {type: string}
+        changed: {type: boolean}
+        canFreeze: {type: boolean}
+        canCancel: {type: boolean}
     PayrollDesk:
       type: object
       additionalProperties: false

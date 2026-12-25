@@ -24,7 +24,7 @@ func TestAssignmentIndex327(t *testing.T) {
 		return value
 	}
 	before := snapshot()
-	h.exec("DROP INDEX staffing.assignment_by_person; DELETE FROM public.goose_db_version WHERE version_id=164")
+	h.exec(beforeGroup328 + "DROP INDEX staffing.assignment_by_person; DELETE FROM public.goose_db_version WHERE version_id=164")
 	reject := func() {
 		if bootstrap.CheckCurrentStorage(h.ctx, h.admin) == nil || h.runtime.Ready(h.ctx) == nil {
 			t.Fatal("当前程序放行上版任职库")
