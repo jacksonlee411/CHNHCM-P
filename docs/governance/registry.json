@@ -6508,7 +6508,69 @@
         "result": "accepted",
         "evidence": "docs/verification/328-payroll-batch4-plan-review.md"
       },
-      "execution_status": "not_started",
+      "execution_status": "in_progress",
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
+      "id": "CHNHCM-329",
+      "title": "整组工资核算业务规则",
+      "path": "docs/specs/m10/329-group-payroll-rules.md",
+      "owner_branch": "wt-dev-d",
+      "owner_role": "D 统一实施、验证与集成",
+      "owner": null,
+      "status": "draft",
+      "type": "business_spec",
+      "modules": [
+        "M01",
+        "M02",
+        "M04",
+        "M07",
+        "M08",
+        "M09",
+        "M10",
+        "M11",
+        "M12",
+        "M14",
+        "M15",
+        "X03"
+      ],
+      "scope": "第四批整组应算、办理、补算及封存的业务事实与独立验收样本。",
+      "format": "numbered",
+      "review": null,
+      "execution_status": null,
+      "superseded_by": [],
+      "closure": null,
+      "archive": null
+    },
+    {
+      "id": "CHNHCM-330",
+      "title": "整组工资核算实施技术规格",
+      "path": "docs/specs/m10/330-group-payroll-contract.md",
+      "owner_branch": "wt-dev-d",
+      "owner_role": "D 统一实施、验证与集成",
+      "owner": null,
+      "status": "draft",
+      "type": "technical_design",
+      "modules": [
+        "M01",
+        "M02",
+        "M04",
+        "M07",
+        "M08",
+        "M09",
+        "M10",
+        "M11",
+        "M12",
+        "M14",
+        "M15",
+        "X03"
+      ],
+      "scope": "第四批整组名单、批量核算、差异与封存的跨域端口、事务、权限及性能验证。",
+      "format": "numbered",
+      "review": null,
+      "execution_status": null,
       "superseded_by": [],
       "closure": null,
       "archive": null
@@ -6526,6 +6588,43 @@
     "legacy_documents": [],
     "migration_note": "初次迁移基线为 220f9c6a60ca2869bad73add866d7a1d70289c99。按本次要求取消 001—009 的旧格式及 active 审阅豁免，所有编号文档统一为 numbered 并逐份复核；legacy_documents 必须为空。具体审阅范围以文档条目为准，历史迁移与既往结论保留在 Git、原报告和原输入摘要中。个人 owner 未指派时仍为 null，历史验证记录不补造受测状态。",
     "verification_records": [
+      {
+        "path": "docs/verification/328-payroll-batch4.md",
+        "related_documents": [
+          "CHNHCM-329",
+          "CHNHCM-330",
+          "CHNHCM-324",
+          "CHNHCM-325",
+          "CHNHCM-328",
+          "CHNHCM-327",
+          "CHNHCM-321",
+          "CHNHCM-320",
+          "CHNHCM-003",
+          "CHNHCM-005",
+          "CHNHCM-137"
+        ],
+        "format": "numbered",
+        "status": "draft",
+        "date": "2026-12-25",
+        "base_commit": "8e2b932cf3efa4fe993e3a56e733b5523cb3e37f",
+        "working_tree": "dirty",
+        "change_description": "第四批实物取证、整组工资业务与技术规格及验证。",
+        "environment": "D 固定工作树、HR91DMO、公开 PeopleBooks。",
+        "scope": "整组工资核算与联合验收。",
+        "purpose": "review",
+        "conclusion": "正在核实原件与独立预期。",
+        "evidence_access": "repository",
+        "results": [
+          {
+            "check": "核 38 个原编号与来源",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          }
+        ],
+        "limitations": [
+          "产品、分档性能和原址待验。"
+        ]
+      },
       {
         "path": "docs/verification/328-payroll-batch4-plan-review.md",
         "related_documents": [
