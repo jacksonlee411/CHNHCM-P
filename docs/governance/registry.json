@@ -6541,7 +6541,7 @@
       "review": {
         "date": "2026-12-25",
         "reviewer": "独立评审者 plan_review328，未参与编写、实施或整改",
-        "scope": "第四批五项业务结果的成对方案首轮独评，受评 dcfc0429b。按已列条件修正评估、固定工资和候选隔离，D 已核对。",
+        "scope": "第四批五项业务结果的成对方案首轮独评，受评 dcfc0429b。按已列条件修正评估、固定工资和候选隔离，D 已核对。名单实施 713948871 第二轮有两项必改。9b6723851 第三轮复评通过，其他范围仍各一轮。",
         "result": "accepted",
         "evidence": "docs/verification/328-payroll-batch4.md"
       },
@@ -6578,7 +6578,7 @@
       "review": {
         "date": "2026-12-25",
         "reviewer": "独立评审者 plan_review328，未参与编写、实施或整改",
-        "scope": "第四批五项业务结果的成对方案首轮独评，受评 dcfc0429b。按已列条件修正评估、固定工资和候选隔离，D 已核对。",
+        "scope": "第四批五项业务结果的成对方案首轮独评，受评 dcfc0429b。按已列条件修正评估、固定工资和候选隔离，D 已核对。名单实施 713948871 第二轮有两项必改。9b6723851 第三轮复评通过，其他范围仍各一轮。",
         "result": "accepted",
         "evidence": "docs/verification/328-payroll-batch4.md"
       },
@@ -6624,7 +6624,7 @@
         "environment": "D 固定工作树、HR91DMO、公开 PeopleBooks、隔离 PostgreSQL 18.6 与 Chromium。",
         "scope": "整组工资核算与联合验收。",
         "purpose": "review",
-        "conclusion": "五项方案已独评整改。名单实库、菜单主流程和四档验证通过，第二轮发现两项问题，用户已决定当期修复，沿用两轮。",
+        "conclusion": "五项成对方案通过。名单实施两项刷新问题已修复，双会话实测及第三轮独评通过。产品进度见第 6、7 节。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6664,6 +6664,16 @@
           },
           {
             "check": "名单受评版生成文件、两项升级、十个浏览器前置场景",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "名单自动刷新后误换批次和回焦误续会话，原版双会话实测",
+            "result": "failed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "9b6723851 两会话复验和名单第 3 轮独评",
             "result": "passed",
             "evidence": "docs/verification/328-payroll-batch4.md"
           }
