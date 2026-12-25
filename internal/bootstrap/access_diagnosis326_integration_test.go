@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"chnhcm.local/chnhcm/internal/bootstrap"
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 )
@@ -963,4 +964,66 @@ func checkStatutoryDiagnosis326(m *managementFixture, subject, taxRead string, c
 	if seen.Attribution == nil || len(seen.Attribution.Groups) != 1 || seen.Attribution.Groups[0].ID != group {
 		t.Fatal("明细未对应指定薪资组")
 	}
+}
+
+// Hold the interval between loading the fixture and the first automatic
+// statistics run open for the duration of the two real directory requests.
+func TestFreshQueryRules327(t *testing.T) {
+	tr := new(trace326)
+	db := freshWithProbe(t, "2020-01-01", false, tr)
+	rule := bootstrap.FirstHireRuleInput{Version: "T02-employee-1", From: "2026-11-01"}
+	must(t, bootstrap.Initialize(db.ctx, db.admin, bootstrap.InitInput{
+		Instance: db.instance, EnterpriseCode: "LOCAL", EnterpriseName: "本地验证企业", Login: "admin", Password: db.password,
+		PersonnelProfile: "registrar", PersonalProfileFixture: true, HireIdentityFixture: true, EmploymentFixture: true, FirstHireRule: &rule,
+	}))
+	admin := db.login("admin", db.password)
+	reader := db.login("reader", db.readPassword)
+	for _, tc := range []struct {
+		client        *browser
+		want, targets int
+	}{{reader, 403, 0}, {admin, 200, 3}} {
+		tr.bindings.Store(nil)
+		tc.client.call("POST", "/api/v1/personnel/directory/query", planBody{"page": 1, "pageSize": 20}, "", tc.want)
+		checkGrantRead327(t, db, tr, tc.client.subject, tc.targets)
+	}
+}
+
+// Measure the actual binding query and parameters as the application role,
+// including empty probes. The same query follows version locking in payroll.
+func checkGrantRead327(t *testing.T, db *fixture, tr *trace326, subject string, minTargets int) {
+	t.Helper()
+	q := tr.bindings.Load()
+	if q == nil || len(q.Args) != 2 || q.Args[0] != db.instance || q.Args[1] != subject {
+		t.Fatal("没有取得本人的查阅授权查询")
+	}
+	ctx := db.ctx
+	tx, err := db.runtime.Pool.Begin(ctx)
+	must(t, err)
+	defer tx.Rollback(ctx)
+	var grants, targets int
+	must(t, tx.QueryRow(ctx, `SELECT count(*), count(t.grant_id) FILTER (WHERE a.principal_id=$2)
+ FROM access.grant_assignment a LEFT JOIN access.query_target t USING(instance_id,grant_id)
+ WHERE a.instance_id=$1`, q.Args...).Scan(&grants, &targets))
+	if grants <= targets || targets < minTargets || minTargets == 0 && targets != 0 {
+		t.Fatalf("缺少无关授权或查阅目标分布不符，总数 %d，查阅 %d", grants, targets)
+	}
+	_, err = tx.Exec(ctx, "PREPARE bindings327(uuid,uuid) AS "+q.SQL)
+	must(t, err)
+	for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
+		_, err = tx.Exec(ctx, "SET LOCAL plan_cache_mode="+mode)
+		must(t, err)
+		for _, table := range []string{"grant_assignment", "grant_revision"} {
+			rows, err := tx.Query(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) EXECUTE bindings327($1,$2)", pgx.QueryExecModeSimpleProtocol, q.Args[0], q.Args[1])
+			must(t, err)
+			n := visits326(t, rows, table)
+			t.Logf("bindings table=%s mode=%s visits=%.0f grants=%d targets=%d", table, mode, n, grants, targets)
+			// Allow alternatives that scan this whole fixture a few times.
+			// Before statistics, 280 grants triggered 78,400 assignment scans.
+			if n > 16*float64(grants) || (targets > 0 && n == 0) {
+				t.Errorf("查阅授权访问异常 %s %s %.0f，授权总数 %d", table, mode, n, grants)
+			}
+		}
+	}
+	_, err = tx.Exec(ctx, "DEALLOCATE bindings327")
+	must(t, err)
 }

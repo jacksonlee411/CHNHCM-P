@@ -116,7 +116,7 @@ type trace326 struct {
 	mu                                                                     sync.Mutex
 	timings                                                                map[string]aggregate326
 	census, placement, identity                                            atomic.Pointer[pgx.TraceBatchQueryData]
-	versions                                                               atomic.Pointer[pgx.TraceQueryStartData]
+	versions, bindings                                                     atomic.Pointer[pgx.TraceQueryStartData]
 
 	sql, calls, positions, save, drop, release, txStart, txTime atomic.Int64
 }
@@ -129,6 +129,10 @@ func (t *trace326) TraceQueryStart(ctx context.Context, c *pgx.Conn, q pgx.Trace
 	if strings.HasPrefix(q.SQL, "WITH version_keys AS MATERIALIZED") && strings.Contains(q.SQL, "access.query_target") {
 		q.Args = append([]any(nil), q.Args...)
 		t.versions.Store(&q)
+	}
+	if strings.HasPrefix(q.SQL, "WITH bindings AS MATERIALIZED") && strings.Contains(q.SQL, "access.query_target") {
+		q.Args = append([]any(nil), q.Args...)
+		t.bindings.Store(&q)
 	}
 	n := 1
 	if q.SQL == "rollback to savepoint x03_candidate; release savepoint x03_candidate" {
@@ -526,6 +530,7 @@ func TestPayrollRosterPlan326(t *testing.T) {
 			observer.checkShares327(t, 1, 1)
 			x.sharePlan327(t, observer, size)
 			x.explainRoster326(t, m, observer, size)
+			checkGrantRead327(t, x.f, observer, m.account, size-1)
 			x.explainAssignment327(t, observer, size)
 		}()
 	}

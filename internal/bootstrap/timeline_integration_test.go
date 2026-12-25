@@ -75,7 +75,7 @@ func freshWithSchema(t *testing.T, start string, capturePredecessor bool) *fixtu
 	return freshWithProbe(t, start, capturePredecessor, nil)
 }
 
-func freshWithProbe(t *testing.T, start string, capturePredecessor bool, probe *offerWireProbe) *fixture {
+func freshWithProbe(t *testing.T, start string, capturePredecessor bool, probe pgx.QueryTracer) *fixture {
 	t.Helper()
 	ctx := context.Background()
 	// No privileged reaper sidecar: each fixture owns its container and explicitly terminates it.
@@ -84,6 +84,9 @@ func freshWithProbe(t *testing.T, start string, capturePredecessor bool, probe *
 	must(t, e)
 	password := foundation.NewID() + foundation.NewID()
 	command := []string{"postgres", "-c", "synchronous_commit=on", "-c", "timezone=UTC"}
+	if t.Name() == "TestFreshQueryRules327" {
+		command = append(command, "-c", "autovacuum=off")
+	}
 	if t.Name() == "TestFixedCatalogCapacity327" && os.Getenv("D327_OBSERVE") == "1" {
 		command = append(command, "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track_planning=on")
 	}
@@ -150,8 +153,8 @@ func freshWithProbe(t *testing.T, start string, capturePredecessor bool, probe *
 	f.server = httptest.NewUnstartedServer(nil)
 	api.Origin = "http://" + f.server.Listener.Addr().String()
 	f.server.Config.Handler = api.Handler()
-	if probe != nil {
-		f.server.Config.Handler = probe.wrap(f.server.Config.Handler)
+	if wire, ok := probe.(*offerWireProbe); ok {
+		f.server.Config.Handler = wire.wrap(f.server.Config.Handler)
 	}
 	f.server.Start()
 	t.Cleanup(f.server.Close)
