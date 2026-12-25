@@ -18,8 +18,9 @@ import (
 // Configuration is protected by the same transaction as allocationWindows.
 // Take the newest revision for each effective day before intersecting
 // the month, exactly as in membership_period. Its inner join would also
-// remove a missing original before we can detect it. A keyed lateral
-// read avoids a nested rescan of all originals on fresh small databases.
+// remove a missing original before we can detect it. Fetch originals and
+// shares once per set of revisions. Even a planner which elects to scan
+// a small table sequentially must not rescan it for each assignment.
 const groupTerms = `WITH roster_current AS (
  SELECT DISTINCT ON(assignment_id,effective_date)
  instance_id,assignment_id,person_id,revision,assignment_source,effective_date
@@ -28,18 +29,23 @@ const groupTerms = `WITH roster_current AS (
 ), dated AS (
  SELECT *,daterange(effective_date,lead(effective_date) OVER(PARTITION BY assignment_id ORDER BY effective_date),'[)') AS period
  FROM roster_current
+), effective AS MATERIALIZED (
+ SELECT * FROM dated WHERE period && daterange($2::date,$3::date,'[)')
+), originals AS MATERIALIZED (
+ SELECT revision,assignment_id,assignment_source,"from",shares_count FROM payroll.membership_original
+ WHERE instance_id=$1 AND revision=ANY(ARRAY(SELECT revision FROM effective))
+), shares AS MATERIALIZED (
+ SELECT revision,position1,member_count,group_id,employer_id,percent,count(*) OVER(PARTITION BY revision) AS present
+ FROM payroll.membership_share WHERE instance_id=$1 AND revision=ANY(ARRAY(SELECT revision FROM effective))
 ), portions AS (
  SELECT m.person_id,m.assignment_id,m.revision,m.assignment_source,m.period * daterange($2::date,$3::date,'[)') AS active,
  a.position1,a.member_count,a.group_id,a.employer_id,a.percent,
  (o.assignment_id=m.assignment_id AND o.assignment_source=m.assignment_source AND o."from"=m.effective_date
  AND o.shares_count=a.present AND o.shares_count=a.member_count
  AND a.group_id IS NOT NULL AND a.employer_id IS NOT NULL AND a.percent IS NOT NULL) IS TRUE AS complete
- FROM dated m
- LEFT JOIN LATERAL (SELECT assignment_id,assignment_source,"from",shares_count FROM payroll.membership_original o
- WHERE (o.instance_id,o.revision)=(m.instance_id,m.revision) OFFSET 0) o ON true
- LEFT JOIN LATERAL (SELECT position1,member_count,group_id,employer_id,percent,count(*) OVER() AS present
- FROM payroll.membership_share a WHERE (a.instance_id,a.revision)=(m.instance_id,m.revision) OFFSET 0) a ON true
- WHERE m.period && daterange($2::date,$3::date,'[)'))
+ FROM effective m
+ LEFT JOIN originals o ON o.revision=m.revision
+ LEFT JOIN shares a ON a.revision=m.revision)
 `
 
 const groupPopulationQuery = groupTerms + `, allocations AS (
