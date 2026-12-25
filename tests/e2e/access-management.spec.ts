@@ -2457,6 +2457,8 @@ for (const zoom of [1, 2]) {
 
 for (const zoom of [1, 2]) {
   test(`319 安全管理指定计划、薪标和职级的单独授撤 ${zoom * 100}%`, async () => {
+    // 本例包含浏览器启动与关闭、三份授权的发放、撤销和逐份查回。
+    test.setTimeout(60000);
     requireTemporaryProfile();
     const session = await nativeZoomBrowser(true, 1440);
     const page = session.page;

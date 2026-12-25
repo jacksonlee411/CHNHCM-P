@@ -25,6 +25,7 @@ for (const role of ['admin', 'reader']) test(`205 ${role}地点主线导航位�
   await expect(pager).toContainText('1 / 22');
   await expect(page.getByRole('button', {name:'上一个对象',exact:true})).toBeDisabled();
   await page.getByRole('link', {name:'返回列表',exact:true}).click();
+  await expect(grid.getByRole('link', {name:prefix+'-0',exact:true})).toBeFocused();
   await page.locator('.MuiDataGrid-virtualScroller').hover(); await page.mouse.wheel(0,3000);
   await grid.getByRole('link', {name:prefix+'-19',exact:true}).click();
   await expect(pager).toContainText('20 / 22');

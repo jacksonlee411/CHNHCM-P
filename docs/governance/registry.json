@@ -6466,8 +6466,8 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-25",
-        "reviewer": "独立评审者 各分项原评审者及 capacity_plan、capacity_impl，未参与编写、实施或整改",
-        "scope": "第 4.3、7.49、7.54 和 7.56 至 7.61 节的名册、权限、任职索引和对照安排。分项独评见第 19.11 至 19.18 节。第 7.61 节方案、实施两轮通过。上次审阅见 docs/verification/003-soc-review.md。",
+        "reviewer": "独立评审者 nav_plan、preview_plan、nav_impl，未参与编写、实施或整改",
+        "scope": "第 7.62 节列表返回和单独授撤验证、第 7.63 节授予查阅权预览定位。各经方案和实施两轮独评通过。此前各项见第 19.1 至 19.19 节，本次结果见第 19.20 节。",
         "result": "accepted",
         "evidence": "docs/verification/327-unified-delivery.md"
       },
@@ -6568,7 +6568,7 @@
         "date": "2026-12-25",
         "base_commit": "7ae1dea8017109a1cfc81c9e2542b152f6c165e1",
         "working_tree": "dirty",
-        "change_description": "按授权、任职、归组分摊与试读拆分人员选择成本，对照名单、原件、失败及恢复。主动纠正多余的验收限制，区分个人查询对照与正式计时。",
+        "change_description": "按授权、任职、归组分摊与试读拆分人员选择成本，对照名单、原件、失败及恢复。主动纠正多余的验收限制，区分个人查询对照与正式计时。 记录主线复验失败、地点列表返回、三份授权查回与即时授权预览。",
         "environment": "D 固定工作树、本地隔离 PostgreSQL、GitHub 正式作业及文档检查。",
         "scope": "第一阶段交付、第二阶段排查和整改、第三批结案与原址复验、第四阶段权限与工资查询。",
         "purpose": "governance",
@@ -6872,6 +6872,31 @@
           },
           {
             "check": "84 人对照超过十秒仍正确，对照取消、页界错误分别判整轮失败并独立完成 88 笔测量",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "主线 bf740bccc 地点管理员点击第 20 条、三项授撤 100% 整例超时、即时授予预览 503",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "D 原版延后列表响应时滚动早于地点数据，两种缩放的三项授撤均满 30 秒",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "D 隔离库原实现人员名录即时预览 5.002 秒到时，另有入职制样超时",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "同样延后 800 毫秒的列表返回、原条件两角色、100% 与 200% 三份授撤原件核实",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "独立实例七次预览按原值通过，制造到时返回 503 后仍核修订数并判失败",
             "result": "passed",
             "evidence": "docs/verification/327-unified-delivery.md"
           }
