@@ -86,7 +86,7 @@ async function censusSample(page: Page, tag: string) {
     payDate: '2025-07-25',
     adjustment: '当月发薪',
   });
-  return { name, employer: sample.employer, g, first20 };
+  return { name, employer: sample.employer, g, first20, tag };
 }
 
 export async function rosterMenu328(initial: Page, zoomed: boolean) {
@@ -224,12 +224,13 @@ async function restricted328(manager: Page, sample: Awaited<ReturnType<typeof ce
   const ids = sample.first20;
   for (const id of [instance, session.subjectId, subject, ...ids]) expect(id).toMatch(/^[0-9a-f-]{36}$/);
   const people = "ARRAY['" + ids.join("','") + "']::uuid[]";
-  // This temporary actor has directory and employment for the first twenty
-  // people only. The group duty itself is issued and revoked via X03.
+  // This actor can read 20 employees' appointments. Only the first
+  // 19 names and numbers are authorized independently by the directory.
+  const namedPeople = "ARRAY['" + ids.slice(0, 19).join("','") + "']::uuid[]";
   database()(`INSERT INTO access.fixture_employment_grant(instance_id,principal_id,action,person_id,fields)
       SELECT '${instance}','${subject}','read',person,ARRAY['arrangement','basis'] FROM unnest(${people}) persons(person);
       INSERT INTO access.fixture_person_grant(instance_id,principal_id,grant_id,action,purpose,person_ids,fields)
-      VALUES('${instance}','${subject}',gen_random_uuid(),'read','directory',${people},ARRAY['name','number']);
+      VALUES('${instance}','${subject}',gen_random_uuid(),'read','directory',${namedPeople},ARRAY['name','number']);
       INSERT INTO access.subject_grant SELECT instance_id,gen_random_uuid(),'${subject}',scope_kind,scope_id,action,read_fields,write_fields
       FROM access.subject_grant WHERE principal_id='${session.subjectId}' AND action IN ('legalentity.read','legalpurpose.check');`);
   const role = (
@@ -283,6 +284,10 @@ async function restricted328(manager: Page, sample: Awaited<ReturnType<typeof ce
     const address = actor.url();
     const table = actor.getByRole('table', { name: '应算人员' });
     await expect(table.locator('tbody tr')).toHaveCount(20);
+    await expect(table.getByRole('link', { name: '获权人员', exact: true })).toHaveCount(1);
+    await expect(table).toContainText(sample.tag + '019');
+    await expect(table).not.toContainText(sample.tag + '020');
+    await expect(table).not.toContainText(/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/);
     await actor.screenshot({ path: test.info().outputPath('supervisor328.png') });
     await command('grant.revoke', { subject, id: grant, revision: 1 });
     await actor.evaluate(() => window.dispatchEvent(new Event('focus')));

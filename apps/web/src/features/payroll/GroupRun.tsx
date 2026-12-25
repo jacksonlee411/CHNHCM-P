@@ -29,8 +29,7 @@ type Command = Models['PayrollRosterCommand'];
 type Session = Models['Principal'];
 const endpoint = '/api/v1/payroll/group-runs';
 const path = '/payroll/workbench';
-const label = (p: Person) =>
-  [p.number, p.name].filter(Boolean).join(' ') || '任职 ' + p.segments[0].assignmentId;
+const label = (p: Person) => [p.number, p.name].filter(Boolean).join(' ') || '获权人员';
 const assignment = (s: Person['segments'][number]) =>
   s.recordNumber === 0 ? '主岗' : '兼岗 ' + s.recordNumber;
 
