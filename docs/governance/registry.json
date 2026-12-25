@@ -6466,8 +6466,8 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-25",
-        "reviewer": "独立评审者 lookup_plan、stats_plan、stats_impl，未参与编写、实施或整改",
-        "scope": "第 7.64 节首批授权装载后的查阅。原查询和更新统计信息的方案分别独评，实施后核最终范围。结果见第 19.21 节，此前各项见第 19.1 至 19.20 节。",
+        "reviewer": "独立评审者 term_plan、term_impl，未参与编写、实施或整改",
+        "scope": "第 7.66 节兼岗查阅转正原件的验证，方案和实施两轮独评通过，见第 19.23 节。第 7.65 节千人全员可见沿用既有程序补测，见第 19.22 节。此前各项见第 19.1 至 19.21 节。",
         "result": "accepted",
         "evidence": "docs/verification/327-unified-delivery.md"
       },
@@ -6907,6 +6907,26 @@
           },
           {
             "check": "首批授权装载后关闭性能观测，名录二十次 P95 从 3,813 到 173 毫秒，任职即时授予预览 225 毫秒成功",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "千人全员可见，交替连接方式共四轮 476 次全部核完，原十秒和办理权限保持",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "千人全员可见，原映射端口两轮各百次常规 P95 为 2.439 和 2.809 秒，未达到两秒优化目标",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "合并 62a7fdb56 后第 22 片兼岗查转正原件五秒未见通知，另行延后变更日志权限或其他任职均能复现",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "兼岗查转正原件在两种迟回和正常操作下核实通知、地址、当次修订、返回焦点及撤权拒绝",
             "result": "passed",
             "evidence": "docs/verification/327-unified-delivery.md"
           }

@@ -998,9 +998,17 @@ test('M04 从兼岗打开关系转正的获权任职来源并返回原岗', asyn
   const confirmed = await save('confirm-employment','2027-07-01',{businessDate:'2027-07-01',notice:'获权关系转正通知'});
   async function check(screen:Page, count:number, expectedAssignment:string) {
     await openEmployeeAssignment(screen,sample,'2027-07-01',count,secondary.assignment);
+    if (count===2) {
+      // 这个管理员能看到两岗和变更日志。两处迟回都会把下方的转正按钮向下推。
+      await expect(screen.getByRole('tab',{name:'变更日志',exact:true})).toBeVisible();
+      const primary = screen.getByRole('link',{name:/^0 号主岗/});
+      await expect(primary).toBeVisible();
+      await expect(primary).toHaveAttribute('href',new RegExp('/assignments/'+hire.assignment+'(?:\\?|$)'));
+    }
     const record = screen.getByRole('button',{name:'转正 · 2027-07-01'});
     await record.click();
     await expect(screen.getByText('获权关系转正通知',{exact:true})).toBeVisible();
+    await expect(screen).toHaveURL(url => url.pathname.endsWith('/'+secondary.assignment) && url.searchParams.get('action')===confirmed.action);
     const source = screen.getByRole('link',{name:'查看当次任职'});
     const response = screen.waitForResponse(r => new URL(r.url()).pathname==='/api/v1/assignments/'+expectedAssignment &&
       new URL(r.url()).searchParams.has('sourceVersion'));
