@@ -6466,8 +6466,8 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-25",
-        "reviewer": "独立评审者 各分项原评审者及 capacity_plan、capacity_impl，未参与编写、实施或整改",
-        "scope": "第 4.3、7.49、7.54 和 7.56 至 7.61 节的名册、权限、任职索引和对照安排。分项独评见第 19.11 至 19.18 节。第 7.61 节方案、实施两轮通过。上次审阅见 docs/verification/003-soc-review.md。",
+        "reviewer": "独立评审者 lookup_plan、stats_plan、stats_impl，未参与编写、实施或整改",
+        "scope": "第 7.64 节首批授权装载后的查阅。原查询和更新统计信息的方案分别独评，实施后核最终范围。结果见第 19.21 节，此前各项见第 19.1 至 19.20 节。",
         "result": "accepted",
         "evidence": "docs/verification/327-unified-delivery.md"
       },
@@ -6568,7 +6568,7 @@
         "date": "2026-12-25",
         "base_commit": "7ae1dea8017109a1cfc81c9e2542b152f6c165e1",
         "working_tree": "dirty",
-        "change_description": "按授权、任职、归组分摊与试读拆分人员选择成本，对照名单、原件、失败及恢复。主动纠正多余的验收限制，区分个人查询对照与正式计时。",
+        "change_description": "按授权、任职、归组分摊与试读拆分人员选择成本，对照名单、原件、失败及恢复。主动纠正多余的验收限制，区分个人查询对照与正式计时。 记录主线复验失败、地点列表返回、三份授权查回与即时授权预览。",
         "environment": "D 固定工作树、本地隔离 PostgreSQL、GitHub 正式作业及文档检查。",
         "scope": "第一阶段交付、第二阶段排查和整改、第三批结案与原址复验、第四阶段权限与工资查询。",
         "purpose": "governance",
@@ -6872,6 +6872,41 @@
           },
           {
             "check": "84 人对照超过十秒仍正确，对照取消、页界错误分别判整轮失败并独立完成 88 笔测量",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "主线 bf740bccc 地点管理员点击第 20 条、三项授撤 100% 整例超时、即时授予预览 503",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "D 原版延后列表响应时滚动早于地点数据，两种缩放的三项授撤均满 30 秒",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "D 隔离库原实现人员名录即时预览 5.002 秒到时，另有入职制样超时",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "同样延后 800 毫秒的列表返回、原条件两角色、100% 与 200% 三份授撤原件核实",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "独立实例七次预览按原值通过，制造到时返回 503 后仍核修订数并判失败",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "新库固定首次自动统计前状态，原版任职即时授予预览五秒到时，保留 503 及后续未发",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "首批授权装载后关闭性能观测，名录二十次 P95 从 3,813 到 173 毫秒，任职即时授予预览 225 毫秒成功",
             "result": "passed",
             "evidence": "docs/verification/327-unified-delivery.md"
           }
@@ -9543,6 +9578,46 @@
                 "size": 1000,
                 "observed": 4058,
                 "limit": 4170
+              }
+            ]
+          },
+          {
+            "entry": "开发样本装载后，人员名录查阅",
+            "source": "internal/contexts/access/infra/postgres/access.go",
+            "test_file": "internal/bootstrap/access_diagnosis326_integration_test.go",
+            "test": "TestFreshQueryRules327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "按账号授权份数分档，新库含 280 份授权，查阅目标分别为 0、3 份。单条绑定查询中授权和修订表各自估计的访问次数，取两表、两种计划的最大值，各限库内授权总数的 16 倍",
+            "samples": [
+              {
+                "size": 53,
+                "observed": 560,
+                "limit": 4480
+              },
+              {
+                "size": 227,
+                "observed": 560,
+                "limit": 4480
+              }
+            ]
+          },
+          {
+            "entry": "工资名册查阅授权",
+            "source": "internal/contexts/access/infra/postgres/query_grants.go",
+            "test_file": "internal/bootstrap/payroll_roster326_integration_test.go",
+            "test": "TestPayrollRosterPlan326",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "按人数分档，授权总数分别为 313、377 份，查阅目标 21、85 份。单条绑定查询中授权和修订表各自估计的访问次数，取两表、两种计划的最大值，各限库内授权总数的 16 倍",
+            "samples": [
+              {
+                "size": 20,
+                "observed": 626,
+                "limit": 5008
+              },
+              {
+                "size": 84,
+                "observed": 754,
+                "limit": 6032
               }
             ]
           }

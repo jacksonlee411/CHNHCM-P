@@ -3,10 +3,12 @@
 package bootstrap_test
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"reflect"
 	"slices"
@@ -14,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"chnhcm.local/chnhcm/internal/bootstrap"
 	a "chnhcm.local/chnhcm/internal/contexts/access/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 )
@@ -309,19 +312,53 @@ func acrossManagementWindow326(t *testing.T, m *managementFixture, who *browser,
 	}
 }
 
+// Observe the failure before the HTTP handler maps it to a generic response.
+// Keep command data, database messages and the authorization result out of logs.
+type targetPreview326 struct {
+	a.Management
+	t *testing.T
+}
+
+func (p targetPreview326) PreviewManagement(ctx context.Context, c a.Credentials, in a.ManagementCommand) (a.ManagementPreview, error) {
+	start := time.Now()
+	v, err := p.Management.PreviewManagement(ctx, c, in)
+	if err != nil {
+		elapsed, cause := time.Since(start), ctx.Err()
+		var db *pgconn.PgError
+		state := ""
+		if errors.As(err, &db) {
+			state = db.Code
+		}
+		p.t.Logf("preview service elapsed=%v error=%T deadline=%t canceled=%t noRows=%t sqlstate=%s",
+			elapsed, err, cause == context.DeadlineExceeded || errors.Is(err, context.DeadlineExceeded),
+			cause == context.Canceled || errors.Is(err, context.Canceled), errors.Is(err, pgx.ErrNoRows), state)
+	}
+	return v, err
+}
+
 func TestTargetDiagnosis326(t *testing.T) {
 	x := setupDatedAssignment(t, "2026-11-01", "查阅权限示例")
 	m := newQueryManager(x.h.f, x.bu)
-	preview := func(cmd a.ManagementCommand, want string) {
+	m.runtime.Management = targetPreview326{m.runtime.Management, t}
+	preview := func(purpose string, cmd a.ManagementCommand, want string) {
 		t.Helper()
 		cmd.Instance = m.instance
 		cmd.Request = f.NewID()
 		prior := m.scalar("select count(*) from access.grant_revision")
-		result := m.root.call("POST", "/api/v1/access/preview", cmd, "", 200)
+		start := time.Now()
+		status, result, err := m.root.response("POST", "/api/v1/access/preview", cmd, "")
+		t.Logf("preview target=%s op=%s scheduled=%t elapsed=%v status=%d transport=%T",
+			purpose, cmd.Operation, cmd.From != nil, time.Since(start), status, err)
+		if m.scalar("select count(*) from access.grant_revision") != prior {
+			t.Error("预览改变了授权修订数")
+		}
+		if err != nil || status != 200 {
+			t.Fatalf("预览未成功，期望 200，实际 %d，错误类型 %T", status, err)
+		}
 		raw, err := json.Marshal(result)
 		must(t, err)
-		if !strings.Contains(string(raw), want) || m.scalar("select count(*) from access.grant_revision") != prior {
-			t.Fatal(want, string(raw))
+		if !strings.Contains(string(raw), want) {
+			t.Fatal("预览缺少预期提示", want)
 		}
 	}
 	for _, purpose := range []string{"directory", "employment"} {
@@ -348,12 +385,12 @@ func TestTargetDiagnosis326(t *testing.T) {
 		scheduled := cmd
 		starts := time.Now().Add(time.Hour)
 		scheduled.From = &starts
-		preview(scheduled, "生效时的任职和职责范围尚未确认")
-		preview(cmd, "新增查阅权限")
+		preview(purpose, scheduled, "生效时的任职和职责范围尚未确认")
+		preview(purpose, cmd, "新增查阅权限")
 		verify("缺少相应的有效业务职责")
 		id := m.grant(role, target, "duty", nil)
 		verify("已取得此项查阅权限")
-		preview(a.ManagementCommand{Operation: "grant.revoke", Subject: m.account, ID: id, Revision: 1}, "失去查阅权限")
+		preview(purpose, a.ManagementCommand{Operation: "grant.revoke", Subject: m.account, ID: id, Revision: 1}, "失去查阅权限")
 		verify("已取得此项查阅权限")
 		m.revoke(id)
 		verify("缺少相应的有效业务职责")
@@ -365,7 +402,7 @@ func TestTargetDiagnosis326(t *testing.T) {
 		if purpose == "directory" {
 			m.exec("SELECT access.import_query_grant($1,$2,$3,'migration','directory.read',ARRAY['name','number'],ARRAY[$4::uuid],NULL,NULL,NULL,NULL,true,NULL,NULL,NULL)", m.instance, m.account, f.NewID(), target)
 			verify("明确的拒绝")
-			preview(cmd, "仍不能查阅")
+			preview(purpose, cmd, "仍不能查阅")
 		}
 	}
 }
@@ -927,4 +964,66 @@ func checkStatutoryDiagnosis326(m *managementFixture, subject, taxRead string, c
 	if seen.Attribution == nil || len(seen.Attribution.Groups) != 1 || seen.Attribution.Groups[0].ID != group {
 		t.Fatal("明细未对应指定薪资组")
 	}
+}
+
+// Hold the interval between loading the fixture and the first automatic
+// statistics run open for the duration of the two real directory requests.
+func TestFreshQueryRules327(t *testing.T) {
+	tr := new(trace326)
+	db := freshWithProbe(t, "2020-01-01", false, tr)
+	rule := bootstrap.FirstHireRuleInput{Version: "T02-employee-1", From: "2026-11-01"}
+	must(t, bootstrap.Initialize(db.ctx, db.admin, bootstrap.InitInput{
+		Instance: db.instance, EnterpriseCode: "LOCAL", EnterpriseName: "本地验证企业", Login: "admin", Password: db.password,
+		PersonnelProfile: "registrar", PersonalProfileFixture: true, HireIdentityFixture: true, EmploymentFixture: true, FirstHireRule: &rule,
+	}))
+	admin := db.login("admin", db.password)
+	reader := db.login("reader", db.readPassword)
+	for _, tc := range []struct {
+		client        *browser
+		want, targets int
+	}{{reader, 403, 0}, {admin, 200, 3}} {
+		tr.bindings.Store(nil)
+		tc.client.call("POST", "/api/v1/personnel/directory/query", planBody{"page": 1, "pageSize": 20}, "", tc.want)
+		checkGrantRead327(t, db, tr, tc.client.subject, tc.targets)
+	}
+}
+
+// Measure the actual binding query and parameters as the application role,
+// including empty probes. The same query follows version locking in payroll.
+func checkGrantRead327(t *testing.T, db *fixture, tr *trace326, subject string, minTargets int) {
+	t.Helper()
+	q := tr.bindings.Load()
+	if q == nil || len(q.Args) != 2 || q.Args[0] != db.instance || q.Args[1] != subject {
+		t.Fatal("没有取得本人的查阅授权查询")
+	}
+	ctx := db.ctx
+	tx, err := db.runtime.Pool.Begin(ctx)
+	must(t, err)
+	defer tx.Rollback(ctx)
+	var grants, targets int
+	must(t, tx.QueryRow(ctx, `SELECT count(*), count(t.grant_id) FILTER (WHERE a.principal_id=$2)
+ FROM access.grant_assignment a LEFT JOIN access.query_target t USING(instance_id,grant_id)
+ WHERE a.instance_id=$1`, q.Args...).Scan(&grants, &targets))
+	if grants <= targets || targets < minTargets || minTargets == 0 && targets != 0 {
+		t.Fatalf("缺少无关授权或查阅目标分布不符，总数 %d，查阅 %d", grants, targets)
+	}
+	_, err = tx.Exec(ctx, "PREPARE bindings327(uuid,uuid) AS "+q.SQL)
+	must(t, err)
+	for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
+		_, err = tx.Exec(ctx, "SET LOCAL plan_cache_mode="+mode)
+		must(t, err)
+		for _, table := range []string{"grant_assignment", "grant_revision"} {
+			rows, err := tx.Query(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) EXECUTE bindings327($1,$2)", pgx.QueryExecModeSimpleProtocol, q.Args[0], q.Args[1])
+			must(t, err)
+			n := visits326(t, rows, table)
+			t.Logf("bindings table=%s mode=%s visits=%.0f grants=%d targets=%d", table, mode, n, grants, targets)
+			// Allow alternatives that scan this whole fixture a few times.
+			// Before statistics, 280 grants triggered 78,400 assignment scans.
+			if n > 16*float64(grants) || (targets > 0 && n == 0) {
+				t.Errorf("查阅授权访问异常 %s %s %.0f，授权总数 %d", table, mode, n, grants)
+			}
+		}
+	}
+	_, err = tx.Exec(ctx, "DEALLOCATE bindings327")
+	must(t, err)
 }

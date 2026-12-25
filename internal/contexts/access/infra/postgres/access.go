@@ -1061,6 +1061,10 @@ func InitializePrincipal(ctx context.Context, tx pgx.Tx, instance, enterprise, i
 	if compensationPlans {
 		initializeCompensationPlanGrants(&batch, instance, enterprise, id, readOnly)
 	}
+	// A new development account seeds hundreds of related rows together.
+	// Give the first authorization reads statistics before autovacuum runs.
+	// Keep maintenance in this batch and skip tables under conflicting locks.
+	batch.Queue("ANALYZE (SKIP_LOCKED) access.grant_assignment, access.grant_revision, access.policy_version")
 	if err := tx.SendBatch(ctx, &batch).Close(); err != nil {
 		return "", err
 	}
