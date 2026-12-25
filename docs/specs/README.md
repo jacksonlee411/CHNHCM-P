@@ -20,6 +20,8 @@
 
 321 第 2 批 F 的规则配置、计薪输入、来源与工资读权见 [032 本批业务规则](x03/032-cross-module-responsibility-scope-matrix.md#x03-payroll-input-batch2)及 [520 本批技术规格草案](x03/520-payroll-input-access-contract.md)。
 
+321 第四批由 D 统一负责，见 [329 整组工资核算业务规则](m10/329-group-payroll-rules.md)和 [330 实施技术规格](m10/330-group-payroll-contract.md)。
+
 ## M03职务基础
 
 | 办理对象 | 本模块合同 | 本模块引用的共享条款 |
