@@ -6624,7 +6624,7 @@
         "environment": "D 固定工作树、HR91DMO、公开 PeopleBooks、隔离 PostgreSQL 18.6 与 Chromium。",
         "scope": "整组工资核算与联合验收。",
         "purpose": "review",
-        "conclusion": "五项方案已独评整改。第二步名单已在合成库验证，逐项结果见第 6 节。",
+        "conclusion": "五项方案已独评整改。应算名单的实库、菜单主流程和四档验证通过。329 和 330 名单实施独评已用满两轮，两项必改等待人为判定。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6656,10 +6656,21 @@
             "check": "四档名单共 212 笔及访问上限",
             "result": "passed",
             "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "名单实施独评的自动刷新和回焦复核",
+            "result": "failed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "名单受评版生成文件、两项升级、十个浏览器前置场景",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
           }
         ],
         "limitations": [
-          "后续批量核算、增量、整版封存与原址另验。"
+          "名单未推送或合入。不得将现有通过项解释成整版验收。",
+          "第三步仅有隔离试验，批量运行、增量重算、差异、封存、整版及原址另验。"
         ],
         "query_checks": [
           {
