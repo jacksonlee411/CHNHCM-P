@@ -31,6 +31,13 @@ func TestPayrollGroupRoster328(t *testing.T) {
 	key := f.NewID()
 	v := x.b.call("POST", roster328, body, key, 200)
 	x.b.call("POST", roster328, body, key, 200)
+	body["periodId"] = f.NewID()
+	x.b.call("POST", roster328, body, key, 409)
+	x.b.call("POST", roster328, body, f.NewID(), 404)
+	body["periodId"] = period
+	if x.b.call("POST", roster328, body, key, 200)["revision"] != v["revision"] {
+		t.Fatal("换期异载影响原号查回")
+	}
 	original := path + "&revision=" + v["revision"].(string)
 	x.plan328(original, 1, 1, 1, true)
 	// Corrupt only this single-use fixture after proving the good history.

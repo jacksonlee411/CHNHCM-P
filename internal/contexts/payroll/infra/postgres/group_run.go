@@ -250,6 +250,16 @@ func (s *Store) ChangeRoster(ctx context.Context, cred f.Credentials, key string
 		if e := s.lockGroup(ctx, q); e != nil {
 			return e
 		}
+		rev, initial, e := s.rosterReceipt(ctx, u, key)
+		if e != nil {
+			return e
+		}
+		// Check a different payload against this subject's own receipt before
+		// resolving anything about the new scope. Replays still need the
+		// current rights for every original assignment.
+		if rev != "" && !bytes.Equal(initial, payload[:]) {
+			return conflict("该请求号已用于其他名单操作")
+		}
 		month, e := s.periodMonth(ctx, u, q.Period)
 		if e != nil {
 			return e
@@ -258,11 +268,7 @@ func (s *Store) ChangeRoster(ctx context.Context, cred f.Credentials, key string
 		if e != nil {
 			return e
 		}
-		rev, initial, e := s.rosterReceipt(ctx, u, key)
-		if e != nil {
-			return e
-		}
-		if rev != "" && bytes.Equal(initial, payload[:]) {
+		if rev != "" {
 			for _, v := range versions {
 				if v.Revision != rev {
 					continue
@@ -296,9 +302,6 @@ func (s *Store) ChangeRoster(ctx context.Context, cred f.Credentials, key string
 			if !orig.run {
 				return forbidden()
 			}
-		}
-		if rev != "" {
-			return conflict("该请求号已用于其他名单操作")
 		}
 		if head.Revision != in.Expected {
 			return conflict("名单已更新，请重新核对")

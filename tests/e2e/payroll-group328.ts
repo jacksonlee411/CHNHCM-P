@@ -150,9 +150,20 @@ export async function rosterMenu328(initial: Page, zoomed: boolean) {
     await expect(body).toBeVisible();
     const rows = body.getByRole('table', { name: '应算人员' }).locator('tbody tr');
     await expect(rows).toHaveCount(20);
-    expect(
-      await body.evaluate((e) => e.scrollHeight > e.clientHeight && e.scrollWidth <= e.clientWidth + 1),
-    ).toBeTruthy();
+    const layout = await body.evaluate((e) => {
+      const bounded = getComputedStyle(e).overflowY === 'auto';
+      const root = bounded ? e : document.scrollingElement!;
+      return {
+        bounded,
+        width: innerWidth,
+        scrollable: root.scrollHeight > root.clientHeight,
+        extraWidth: Math.max(e.scrollWidth - e.clientWidth, document.documentElement.scrollWidth - innerWidth),
+      };
+    });
+    console.log('328 名单滚动', layout);
+    expect(layout.bounded).toBe(layout.width > 640);
+    expect(layout.scrollable).toBeTruthy();
+    expect(layout.extraWidth).toBeLessThanOrEqual(1);
     await capture('group328.png');
     await body.hover();
     await page.mouse.wheel(0, 5000);
