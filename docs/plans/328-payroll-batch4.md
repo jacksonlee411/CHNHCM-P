@@ -76,7 +76,7 @@ D 负责下列各步。先在 #218 核版本、前置及预计交件时间。首
 
 ## 7 进度和接续
 
-2026-12-25 用户同意上述推进方向。#229 仅交付实施计划和新会话入口。[计划核查记录](../verification/328-payroll-batch4-plan-review.md)列出使用的基线和独评范围。D 已从 `8e2b932cf` [登记开工](https://github.com/jacksonlee411/CHNHCM-P/issues/218#issuecomment-8065731532)。第一步已核[实物和逐项来源](../verification/328-payroll-batch4.md)、[业务规则及独立样本](../specs/m10/329-group-payroll-rules.md)和[配套技术规格](../specs/m10/330-group-payroll-contract.md)。[首轮方案独评与整改](../verification/328-payroll-batch4.md#51-方案独评与整改)已完成。[#230](https://github.com/jacksonlee411/CHNHCM-P/pull/230) 合入 `534a564a3`。第二步已从正常菜单清点 100 人 101 岗、办理冻结和按原版查回。主管只可见 20 人 21 岗，已验撤权。[第二步记录](../verification/328-payroll-batch4.md#6-第二步-应算人员名单)保留首败、复验和分档进度。继续核名单性能、独评及交付。中断时记录最后通过的提交、未提交工作、首败、已用轮次、下一项及环境保留原因。
+2026-12-25 用户同意上述推进方向。#229 仅交付实施计划和新会话入口。[计划核查记录](../verification/328-payroll-batch4-plan-review.md)列出使用的基线和独评范围。D 已从 `8e2b932cf` [登记开工](https://github.com/jacksonlee411/CHNHCM-P/issues/218#issuecomment-8065731532)。第一步已核[实物和逐项来源](../verification/328-payroll-batch4.md)、[业务规则及独立样本](../specs/m10/329-group-payroll-rules.md)和[配套技术规格](../specs/m10/330-group-payroll-contract.md)。[首轮方案独评与整改](../verification/328-payroll-batch4.md#51-方案独评与整改)已完成。[#230](https://github.com/jacksonlee411/CHNHCM-P/pull/230) 合入 `534a564a3`。第二步已从正常菜单清点 100 人 101 岗、办理冻结和按原版查回。主管只可见 20 人 21 岗，已验撤权。[第二步记录](../verification/328-payroll-batch4.md#6-第二步-应算人员名单)保留首败、复验和分档进度。原比例和原生 200% 已从工作台核到取消及原版。四档清点、冻结、查回与部分授权共 [212 笔](../verification/328-payroll-batch4.md#67-名单分档实测)均核对正确。继续名单实施独评和集成。中断时记录最后通过的提交、未提交工作、首败、已用轮次、下一项及环境保留原因。
 
 <a id="start"></a>
 ### 7.1 新会话启动提示

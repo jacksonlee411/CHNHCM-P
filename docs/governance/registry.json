@@ -6646,6 +6646,16 @@
             "check": "两档规模及两种计划访问量",
             "result": "passed",
             "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "百人菜单原比例及原生 200% 清点、冻结、查回和取消",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "四档名单共 212 笔及访问上限",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
           }
         ],
         "limitations": [
@@ -6667,7 +6677,7 @@
               },
               {
                 "size": 100,
-                "observed": 103,
+                "observed": 104,
                 "limit": 1680
               }
             ]
@@ -6707,7 +6717,7 @@
               },
               {
                 "size": 100,
-                "observed": 103,
+                "observed": 104,
                 "limit": 1680
               }
             ]
@@ -6727,7 +6737,7 @@
               },
               {
                 "size": 100,
-                "observed": 103,
+                "observed": 104,
                 "limit": 1680
               }
             ]
@@ -6767,7 +6777,7 @@
               },
               {
                 "size": 100,
-                "observed": 103,
+                "observed": 104,
                 "limit": 1680
               }
             ]
@@ -6787,7 +6797,7 @@
               },
               {
                 "size": 100,
-                "observed": 102,
+                "observed": 104,
                 "limit": 1680
               }
             ]
@@ -6807,7 +6817,7 @@
               },
               {
                 "size": 100,
-                "observed": 102,
+                "observed": 104,
                 "limit": 1680
               }
             ]
@@ -6847,7 +6857,7 @@
               },
               {
                 "size": 100,
-                "observed": 102,
+                "observed": 103,
                 "limit": 1680
               }
             ]
@@ -6907,7 +6917,7 @@
               },
               {
                 "size": 100,
-                "observed": 101,
+                "observed": 104,
                 "limit": 1632
               }
             ]
@@ -6927,7 +6937,7 @@
               },
               {
                 "size": 100,
-                "observed": 101,
+                "observed": 104,
                 "limit": 1632
               }
             ]
@@ -6967,7 +6977,7 @@
               },
               {
                 "size": 100,
-                "observed": 101,
+                "observed": 103,
                 "limit": 1632
               }
             ]
