@@ -127,7 +127,14 @@ function MemberList({ roster, link }: { roster: Roster; link: (params: Record<st
         )}
       </Stack>
       {roster.members.length === 0 ? (
-        <Typography>本页暂无可查人员</Typography>
+        <Stack direction="row" alignItems="center">
+          <Typography>本页暂无可查人员</Typography>
+          {roster.visible > 0 && page > 1 && (
+            <Button component={Link} to={link({ rosterPage: '' })}>
+              返回第一页
+            </Button>
+          )}
+        </Stack>
       ) : (
         <TableContainer>
           <Table size="small" aria-label="应算人员">
@@ -171,7 +178,29 @@ function MemberList({ roster, link }: { roster: Roster; link: (params: Record<st
   );
 }
 
+// Keep only the version checked on this visit, never the members or their
+// permissions. A query can survive paging and a trip to the original, but a
+// bookmark, an older query or an automatic refresh cannot grant approval.
+type Check =
+  | { id: string; status: 'requested' }
+  | { id: string; status: 'frozen'; current: string }
+  | { id: string; status: 'reviewed'; preview?: string; current?: string };
+
 export function GroupRun({ session }: { session: Session }) {
+  const route = useLocation();
+  const [check, setCheck] = useState<Check>();
+  return <GroupVisit key={route.key} session={session} check={check} setCheck={setCheck} />;
+}
+
+function GroupVisit({
+  session,
+  check,
+  setCheck,
+}: {
+  session: Session;
+  check?: Check;
+  setCheck: (check?: Check) => void;
+}) {
   usePageTitle('整组工资核算');
   const [params, setParams] = useSearchParams();
   const route = useLocation();
@@ -181,7 +210,8 @@ export function GroupRun({ session }: { session: Session }) {
   const [draft, setDraft] = useState<{ payer: string; group: string }>();
   const groupId = draft ? draft.group : params.get('groupId') || '';
   const payerId = draft ? draft.payer : params.get('payerId') || '';
-  const queried = !draft && params.has('census');
+  const census = params.get('census');
+  const queried = !draft && !!census;
   const revision = params.get('rosterVersion') || undefined;
   const page = Number(params.get('rosterPage') || 1);
   const person = params.get('rosterPerson');
@@ -197,7 +227,7 @@ export function GroupRun({ session }: { session: Session }) {
   const choices = useRead(workspace.key && visit, () =>
     api.GET(endpoint, { params: { query: { periodId, passive: true } } }).then(unwrap),
   );
-  const requested = useRef<string | undefined>(undefined);
+  const requested = useRef(false);
   const [historyOpen, setHistoryOpen] = useState(
     !!revision ||
       route.state?.detailReturn?.startsWith('version-') ||
@@ -205,9 +235,12 @@ export function GroupRun({ session }: { session: Session }) {
   );
   const query = { periodId, groupId, payerId, revision, page, history: historyOpen };
   const list = useRead(queried && workspace.key ? visit + String(historyOpen) : undefined, () => {
-    const poll = requested.current === visit;
-    requested.current = visit;
-    return api.GET(endpoint, { params: { query: { ...query, passive: poll } } }).then(unwrap);
+    const passive = requested.current;
+    requested.current = true;
+    return api
+      .GET(endpoint, { params: { query: { ...query, passive } } })
+      .then(unwrap)
+      .then((roster) => ({ roster, passive }));
   });
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string>();
@@ -227,8 +260,35 @@ export function GroupRun({ session }: { session: Session }) {
     !busy &&
     choices.data &&
     (revision || choices.data.groups?.some((g) => g.groupId === groupId && g.payerId === payerId))
-      ? list.data
+      ? list.data?.roster
       : undefined;
+  const reviewed = !!(
+    result &&
+    check &&
+    check.id === census &&
+    check.status === 'reviewed' &&
+    check.preview === result.preview &&
+    check.current === result.current
+  );
+  useLayoutEffect(() => {
+    if (!check || check.id !== census || busy || revision) return;
+    if (denied || (list.data && choices.data && !result)) {
+      setCheck();
+      return;
+    }
+    if (!result || reviewed) return;
+    // A freeze receipt identifies exactly the head we created. A cancellation
+    // says nothing about the next live population, which needs a new census.
+    const match =
+      check.status === 'requested'
+        ? !list.data?.passive
+        : check.status === 'frozen' && result.current === check.current && !result.changed;
+    setCheck(
+      match
+        ? { id: check.id, status: 'reviewed', preview: result.preview, current: result.current }
+        : undefined,
+    );
+  }, [check, census, busy, revision, denied, list.data, choices.data, result, reviewed, setCheck]);
   const selected = result?.members.find((m) => m.personId === person);
   const ready = !!(choices.error || (choices.data && (!queried || list.error || list.data)));
   usePayrollReturn(ready, 'roster-back');
@@ -266,12 +326,16 @@ export function GroupRun({ session }: { session: Session }) {
     if (period) next.set('groupPeriod', period);
     if (payer) next.set('payerId', payer);
     if (group) next.set('groupId', group);
-    if (read) next.set('census', '1');
+    if (read) {
+      const id = crypto.randomUUID();
+      setCheck({ id, status: 'requested' });
+      next.set('census', id);
+    }
     const detailReturn = read ? 'group-query' : 'group-period';
     setParams(next, { replace: !read, state: { detailReturn } });
   }
   async function send(body: Command, key: string = crypto.randomUUID()) {
-    if (busy) return;
+    if (busy || !reviewed || !census) return;
     const current = sessionGuard();
     const here = () => mounted.current && current() && active.current === visit;
     setBusy(true);
@@ -285,7 +349,10 @@ export function GroupRun({ session }: { session: Session }) {
           body,
         })
         .then(unwrap);
-      if (here()) setNotice(answer.cancelled ? '已取消本批，原名单仍可查阅' : '已冻结应算人员名单');
+      if (here()) {
+        setCheck(answer.cancelled ? undefined : { id: census, status: 'frozen', current: answer.revision });
+        setNotice(answer.cancelled ? '已取消本批，原名单仍可查阅' : '已冻结应算人员名单');
+      }
     } catch (e) {
       if (!here()) return;
       if (!(e instanceof ApiError) || !e.status || e.status === 408 || e.status >= 500)
@@ -323,7 +390,8 @@ export function GroupRun({ session }: { session: Session }) {
       }
       actions={
         !person &&
-        !revision && (
+        !revision &&
+        reviewed && (
           <>
             {result?.canFreeze && (
               <Button variant="contained" onClick={() => act('freeze')}>
@@ -374,8 +442,13 @@ export function GroupRun({ session }: { session: Session }) {
             {choices.error || list.error || failure}
           </Alert>
         )}
-        {retry && result && <Button onClick={() => void send(retry.body, retry.key)}>同号重试</Button>}
+        {retry && reviewed && result && (
+          <Button onClick={() => void send(retry.body, retry.key)}>同号重试</Button>
+        )}
         {notice && result && <Alert severity="success">{notice}</Alert>}
+        {result && !person && !revision && !reviewed && (result.canFreeze || result.canCancel) && (
+          <Alert severity="info">请重新清点并核对当前名单和批次后再办理</Alert>
+        )}
         {queried && !busy && choices.data && list.data && !result && (
           <Alert severity="info">请按当前权限重新选择薪资组</Alert>
         )}

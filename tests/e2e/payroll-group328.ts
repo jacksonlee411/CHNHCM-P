@@ -7,7 +7,7 @@ import { postAwardFixture } from './compensation214-support';
 import { openDesk } from './payroll225-support';
 import { calibrateDesktopWindow, captureDesktopWindow, nativeZoomBrowser } from './native-zoom-support';
 
-async function censusSample(page: Page, tag: string) {
+async function censusSample(page: Page, tag: string, swap: boolean) {
   const from = '2024-01-01',
     start = '2025-01-01';
   const sample = await seed(page, true, from, { name: tag + '001', setupFrom: from, arrival: from });
@@ -36,16 +36,27 @@ async function censusSample(page: Page, tag: string) {
     basis: 'CALENDAR',
     payDay: 25,
   });
-  const member = (id: string) =>
+  const other = swap
+    ? await post('payroll/groups', {
+        code: 'G' + randomUUID().slice(0, 8),
+        name: tag + '其他组',
+        employerId: sample.employerId,
+        from,
+        basis: 'CALENDAR',
+        payDay: 25,
+      })
+    : undefined;
+  const member = (id: string, groupId = g.id) =>
     post('payroll/assignments/' + id + '/membership', {
       from: start,
       basis: '当期计薪',
-      shares: [{ groupId: g.id, percent: '100' }],
+      shares: [{ groupId, percent: '100' }],
     });
   // No personal trial is required to enter the census. Build the two
   // organizations through normal contracts and leave all awards absent.
   const first20: string[] = [];
-  for (let n = 1; n <= 100; n++) {
+  const exchange: { assignment: string; expectedVersion: string; to: string }[] = [];
+  for (let n = 1; n <= (swap ? 101 : 100); n++) {
     const person =
       n === 1
         ? sample.id
@@ -65,7 +76,13 @@ async function censusSample(page: Page, tag: string) {
       arrival: from,
       notice: '合成任职',
     });
-    await member(hire.assignment);
+    const saved = await member(hire.assignment, n === 101 ? other.id : g.id);
+    if (swap && n >= 100)
+      exchange.push({
+        assignment: hire.assignment,
+        expectedVersion: saved.revision,
+        to: n === 100 ? other.id : g.id,
+      });
     if (n === 1) {
       const root = 'assignments/' + hire.assignment;
       const head = await request(page, 'GET', '/api/v1/' + root + '?businessAt=' + start);
@@ -80,13 +97,113 @@ async function censusSample(page: Page, tag: string) {
       await member(side.assignment);
     }
   }
-  await post('payroll/member-calendars', {
-    groupId: g.id,
-    month: '2025-07',
-    payDate: '2025-07-25',
-    adjustment: '当月发薪',
-  });
-  return { name, employer: sample.employer, g, first20, tag };
+  for (const group of other ? [g, other] : [g])
+    await post('payroll/member-calendars', {
+      groupId: group.id,
+      month: '2025-07',
+      payDate: '2025-07-25',
+      adjustment: '当月发薪',
+    });
+  return { name, employer: sample.employer, g, first20, tag, exchange };
+}
+
+// Another login uses the real payroll contracts. No interception of list
+// responses or clock changes: the menu must reject substitution even when
+// the visible names on the first page and the population size are unchanged.
+async function refresh328(
+  page: Page,
+  sample: Awaited<ReturnType<typeof censusSample>>,
+  step: 'swap' | 'restart',
+) {
+  const ctx = await page
+    .context()
+    .browser()!
+    .newContext({ baseURL: new URL(page.url()).origin });
+  try {
+    const actor = await ctx.newPage();
+    await signIn(actor);
+    const path = '/api/v1/payroll/group-runs';
+    const endpoint = 'payroll/group-runs';
+    const url = new URL(page.url()).searchParams;
+    const scope = { periodId: url.get('groupPeriod')!, groupId: sample.g.id, payerId: url.get('payerId')! };
+    const address = path + '?' + new URLSearchParams(scope);
+    const read = async () => {
+      const r = await request(actor, 'GET', address);
+      expect(r.status).toBe(200);
+      expect(r.body.visible).toBe(100);
+      return r.body;
+    };
+    const before = await read();
+    const table = page.getByRole('table', { name: '应算人员' });
+    const original = await table.innerText();
+    const query = page.getByRole('button', { name: '清点应算人员' });
+    const hint = page.getByText('请重新清点并核对当前名单和批次后再办理');
+    const action = page.getByRole('button', { name: step === 'swap' ? '冻结名单' : '取消本批', exact: true });
+    await expect(action).toBeEnabled();
+    if (step === 'swap') {
+      for (const { assignment, expectedVersion, to } of sample.exchange) {
+        await postAwardFixture(actor, 'payroll/assignments/' + assignment + '/membership', {
+          expectedVersion,
+          from: '2025-01-01',
+          basis: '更正归组',
+          shares: [{ groupId: to, percent: '100' }],
+        });
+      }
+    } else {
+      await postAwardFixture(actor, endpoint, {
+        ...scope,
+        action: 'cancel',
+        expectedVersion: before.current,
+      });
+      const next = await read();
+      await postAwardFixture(actor, endpoint, { ...scope, action: 'freeze', preview: next.preview });
+    }
+    const after = await read();
+    expect(after.preview).not.toBe(before.preview);
+    if (step === 'restart') expect(after.current).not.toBe(before.current);
+    const check = async (event: 'focus' | 'visibilitychange' | 'pageshow' | 'timer' | 'query') => {
+      const reply = page.waitForResponse(
+        (r) =>
+          new URL(r.url()).pathname === path &&
+          r.request().method() === 'GET' &&
+          new URL(r.url()).searchParams.has('groupId') &&
+          r.ok(),
+        { timeout: 25000 },
+      );
+      if (event === 'query') await query.press('Enter');
+      else if (event !== 'timer')
+        await page.evaluate((type) => {
+          const target = type === 'visibilitychange' ? document : window;
+          target.dispatchEvent(new Event(type));
+        }, event);
+      const r = await reply;
+      expect(new URL(r.url()).searchParams.get('passive')).toBe(String(event !== 'query'));
+      expect((await r.json()).preview).toBe(after.preview);
+      if (event !== 'query') {
+        await expect(hint).toBeVisible();
+        await expect(action).toHaveCount(0);
+        expect(await table.innerText()).toBe(original);
+      }
+    };
+    if (step === 'swap') {
+      await check('timer');
+      await page.getByRole('link', { name: '下一页' }).press('Enter');
+      await expect(page.getByText('第 2 页')).toBeVisible();
+      await expect(action).toHaveCount(0);
+      await expect(hint).toBeVisible();
+    } else {
+      await check('focus');
+      await check('visibilitychange');
+      await check('pageshow');
+      expect((await read()).current).toBe(after.current);
+    }
+    await check('query');
+    await expect(action).toBeEnabled();
+    await expect(hint).toHaveCount(0);
+    console.log('328 两会话复核通过', step);
+  } finally {
+    await ctx.close();
+  }
 }
 
 export async function rosterMenu328(initial: Page, zoomed: boolean) {
@@ -116,7 +233,7 @@ export async function rosterMenu328(initial: Page, zoomed: boolean) {
       page.context().browser()?.version(),
       await page.evaluate(() => [outerWidth, outerHeight, innerWidth, innerHeight, devicePixelRatio]),
     );
-    const sample = await censusSample(page, tag);
+    const sample = await censusSample(page, tag, !zoomed);
     await openDesk(page);
     await expect(link('整组工资核算')).toBeVisible();
     await capture('desk328.png');
@@ -157,7 +274,10 @@ export async function rosterMenu328(initial: Page, zoomed: boolean) {
         bounded,
         width: innerWidth,
         scrollable: root.scrollHeight > root.clientHeight,
-        extraWidth: Math.max(e.scrollWidth - e.clientWidth, document.documentElement.scrollWidth - innerWidth),
+        extraWidth: Math.max(
+          e.scrollWidth - e.clientWidth,
+          document.documentElement.scrollWidth - innerWidth,
+        ),
       };
     });
     console.log('328 名单滚动', layout);
@@ -170,6 +290,7 @@ export async function rosterMenu328(initial: Page, zoomed: boolean) {
     await expect(rows.last()).toBeInViewport();
     await page.mouse.wheel(0, -5000);
     await expect(query).toBeInViewport();
+    if (!zoomed) await refresh328(page, sample, 'swap');
     await link('下一页').press('Enter');
     await expect(page.getByText('第 2 页')).toBeVisible();
     const employee = rows.first().getByRole('link');
@@ -189,8 +310,11 @@ export async function rosterMenu328(initial: Page, zoomed: boolean) {
     await link('返回本次清点').press('Enter');
     await expect(page.getByText('第 2 页')).toBeVisible();
     await expect(page.getByRole('link', { name: /当前版/ })).toBeFocused();
+    if (!zoomed) await refresh328(page, sample, 'restart');
     await button('取消本批').press('Enter');
     await expect(page.getByText('已取消本批，原名单仍可查阅')).toBeVisible({ timeout: 20000 });
+    await expect(button('冻结名单')).toHaveCount(0);
+    await query.press('Enter');
     await expect(button('冻结名单')).toBeVisible();
     await link('返回工资工作台').press('Enter');
     await expect(link('整组工资核算')).toBeFocused();
@@ -289,6 +413,14 @@ async function restricted328(manager: Page, sample: Awaited<ReturnType<typeof ce
     await expect(table).not.toContainText(sample.tag + '020');
     await expect(table).not.toContainText(/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/);
     await actor.screenshot({ path: test.info().outputPath('supervisor328.png') });
+    const high = new URL(address);
+    high.searchParams.set('rosterPage', '5');
+    await actor.goto(high.href);
+    await expect(summary).toBeVisible();
+    await expect(table).toHaveCount(0);
+    await actor.getByRole('link', { name: '返回第一页' }).press('Enter');
+    await expect(table.locator('tbody tr')).toHaveCount(20);
+    await expect(actor.getByText('冻结名单', { exact: true })).toHaveCount(0);
     await command('grant.revoke', { subject, id: grant, revision: 1 });
     await actor.evaluate(() => window.dispatchEvent(new Event('focus')));
     await expect(summary).toHaveCount(0);

@@ -55,7 +55,7 @@ const clearMembership = (params: URLSearchParams) => {
 export function Workbench({ session }: { session: Session }) {
   const route = useLocation();
   return new URLSearchParams(route.search).has('groupRun')
-    ? <GroupRun key={route.key} session={session} /> : <IndividualWorkbench session={session} />;
+    ? <GroupRun key={JSON.stringify([session.instanceId, session.subjectId])} session={session} /> : <IndividualWorkbench session={session} />;
 }
 
 function IndividualWorkbench({ session }: { session: Session }) {
