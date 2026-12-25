@@ -6520,7 +6520,7 @@
       "owner_branch": "wt-dev-d",
       "owner_role": "D 统一实施、验证与集成",
       "owner": null,
-      "status": "draft",
+      "status": "active",
       "type": "business_spec",
       "modules": [
         "M01",
@@ -6538,7 +6538,13 @@
       ],
       "scope": "第四批整组应算、办理、补算及封存的业务事实与独立验收样本。",
       "format": "numbered",
-      "review": null,
+      "review": {
+        "date": "2026-12-25",
+        "reviewer": "独立评审者 plan_review328，未参与编写、实施或整改",
+        "scope": "第四批五项业务结果的成对方案首轮独评，受评 dcfc0429b。按已列条件修正评估、固定工资和候选隔离，D 已核对。",
+        "result": "accepted",
+        "evidence": "docs/verification/328-payroll-batch4.md"
+      },
       "execution_status": null,
       "superseded_by": [],
       "closure": null,
@@ -6551,7 +6557,7 @@
       "owner_branch": "wt-dev-d",
       "owner_role": "D 统一实施、验证与集成",
       "owner": null,
-      "status": "draft",
+      "status": "active",
       "type": "technical_design",
       "modules": [
         "M01",
@@ -6569,7 +6575,13 @@
       ],
       "scope": "第四批整组名单、批量核算、差异与封存的跨域端口、事务、权限及性能验证。",
       "format": "numbered",
-      "review": null,
+      "review": {
+        "date": "2026-12-25",
+        "reviewer": "独立评审者 plan_review328，未参与编写、实施或整改",
+        "scope": "第四批五项业务结果的成对方案首轮独评，受评 dcfc0429b。按已列条件修正评估、固定工资和候选隔离，D 已核对。",
+        "result": "accepted",
+        "evidence": "docs/verification/328-payroll-batch4.md"
+      },
       "execution_status": null,
       "superseded_by": [],
       "closure": null,
@@ -6604,7 +6616,7 @@
           "CHNHCM-137"
         ],
         "format": "numbered",
-        "status": "draft",
+        "status": "final",
         "date": "2026-12-25",
         "base_commit": "8e2b932cf3efa4fe993e3a56e733b5523cb3e37f",
         "working_tree": "dirty",
@@ -6612,11 +6624,16 @@
         "environment": "D 固定工作树、HR91DMO、公开 PeopleBooks。",
         "scope": "整组工资核算与联合验收。",
         "purpose": "review",
-        "conclusion": "正在核实原件与独立预期。",
+        "conclusion": "核实 38 项来源。五项成对方案各用首轮，三项按指定条件修正，D 采纳。产品待验。",
         "evidence_access": "repository",
         "results": [
           {
             "check": "核 38 个原编号与来源",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "独评方案并按三项指定条件修正及核对",
             "result": "passed",
             "evidence": "docs/verification/328-payroll-batch4.md"
           }
