@@ -96,6 +96,9 @@ func (s *Store) personnel(ctx context.Context, tx pgx.Tx, c foundation.Credentia
 	}
 	a = project(a.At)
 	if directoryOnly {
+		if fixedDirectory(a, identity) {
+			a.ObserveDirectory = guard.observeTime
+		}
 		a.CurrentDirectory = func() (access.PersonAccess, error) {
 			at, e := guard.observe()
 			if e != nil {
@@ -126,6 +129,21 @@ func (s *Store) personnel(ctx context.Context, tx pgx.Tx, c foundation.Credentia
 	}
 	e = guard.personnelTerms(ctx, &a)
 	return a, g, e
+}
+
+// For a static projection the caller can authorize both fields before
+// sending the clock read and the single-person query on one connection.
+// Even a future permit that has not started yet needs a fresh projection.
+func fixedDirectory(a access.PersonAccess, rules []queryRule) bool {
+	if a.Policy.Version == "" || !a.Policy.ValidUntil.IsZero() || a.RetainRead != nil {
+		return false
+	}
+	for _, r := range rules {
+		if r.until != nil || r.from != nil && r.from.After(a.At) {
+			return false
+		}
+	}
+	return true
 }
 
 // Only an explicit local fixture declaration provisions the synthetic purpose

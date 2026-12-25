@@ -39,6 +39,14 @@ func (c *candidateTx) finish(ctx context.Context, keep bool) error {
 // Candidate locks acquired before BEGIN (including the census) outlive an
 // excluded candidate. Only immutable, already locked facts may be shared.
 func (g *guard) ReadCandidate(ctx context.Context, read func(context.Context, access.Guard) (bool, error)) (err error) {
+	return g.readCandidate(ctx, read, false)
+}
+
+func (g *guard) ReadRosterCandidate(ctx context.Context, read func(context.Context, access.Guard) (bool, error)) error {
+	return g.readCandidate(ctx, read, true)
+}
+
+func (g *guard) readCandidate(ctx context.Context, read func(context.Context, access.Guard) (bool, error), roster bool) (err error) {
 	tx, ok := dbtx.From(ctx)
 	if !ok || tx != g.tx || ctx.Value(guardContextKey{}) != g || g.sessionLife == nil || g.sessionLife.locked {
 		return denied()
@@ -46,15 +54,26 @@ func (g *guard) ReadCandidate(ctx context.Context, read func(context.Context, ac
 	if err = g.CheckCandidates(ctx); err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, "savepoint x03_candidate"); err != nil {
+	save := &candidateTx{Tx: tx}
+	var trial pgx.Tx = save
+	delayed := &rosterTx{point: save, lockedPaths: g.departmentPaths}
+	if roster {
+		trial = delayed
+	} else if _, err = tx.Exec(ctx, "savepoint x03_candidate"); err != nil {
 		g.useFailure = err
 		return err
 	}
-	save := &candidateTx{Tx: tx}
+	finish := func(keep bool) error {
+		delayed.closed = true
+		if roster && !delayed.started {
+			return delayed.failure
+		}
+		return save.finish(ctx, keep)
+	}
 	finished := false
 	defer func() {
 		if !finished {
-			if e := save.finish(ctx, false); e != nil {
+			if e := finish(false); e != nil {
 				err = errors.Join(err, e)
 			}
 		}
@@ -63,12 +82,29 @@ func (g *guard) ReadCandidate(ctx context.Context, read func(context.Context, ac
 		}
 	}()
 	life := *g.sessionLife
-	child := &guard{store: g.store, tx: save, requestContext: ctx, p: g.p, now: g.now,
+	child := &guard{store: g.store, tx: trial, requestContext: ctx, p: g.p, now: g.now,
 		lastObserved: g.lastObserved, policyVersion: g.policyVersion, sessionLife: &life,
 		queryLoaded: true, query: g.query, employmentByPost: g.employmentByPost, windows: g.windows, special: g.special,
 		hireTargets: g.hireTargets, sourceEnterprise: g.sourceEnterprise, departmentCalendar: g.departmentCalendar}
+	// Only payroll decisions use ordinary grants in this roster. Employment
+	// and directory rules have their own projections. The parent has already
+	// checked every source and still validates all its original dependencies.
+	if roster {
+		if g.rosterWindows == nil {
+			g.rosterWindows = make([]timedGrant, 0)
+			for _, w := range g.windows {
+				if purposeFor(w.permission.Action) == "payroll" {
+					g.rosterWindows = append(g.rosterWindows, w)
+				}
+			}
+		}
+		child.windows = g.rosterWindows
+	}
 	child.selectAt(g.now)
-	keep, err := read(dbtx.With(child.Bind(ctx), save), child)
+	keep, err := read(dbtx.With(child.Bind(ctx), trial), child)
+	if err == nil && delayed.failure != nil {
+		err = delayed.failure
+	}
 	if err != nil {
 		return err
 	}
@@ -77,7 +113,12 @@ func (g *guard) ReadCandidate(ctx context.Context, read func(context.Context, ac
 	}
 	// One time after all waits, for both the retained result and the
 	// candidate being discarded. An interrupted grant is never an exclusion.
-	if err = g.ValidateUse(); err != nil {
+	if roster {
+		err = delayed.validate(ctx, g, child)
+	} else {
+		err = g.ValidateUse()
+	}
+	if err != nil {
 		return err
 	}
 	life.until = g.sessionLife.until
@@ -86,13 +127,25 @@ func (g *guard) ReadCandidate(ctx context.Context, read func(context.Context, ac
 	}
 	finished = true
 	if !keep {
-		return save.finish(ctx, false)
+		return finish(false)
 	}
-	if err = save.finish(ctx, true); err != nil {
+	if err = finish(true); err != nil {
 		return err
 	}
 	for _, fn := range save.retained {
 		fn()
+	}
+	if roster && len(child.departmentPaths) != 0 {
+		// Only RELEASE has transferred these head locks. The whole
+		// path has been checked by M02, including each ancestor.
+		if g.departmentPaths == nil {
+			g.departmentPaths = make(map[[2]string][]string)
+		}
+		for key, path := range child.departmentPaths {
+			for i, id := range path {
+				g.departmentPaths[[2]string{key[0], id}] = path[i:]
+			}
+		}
 	}
 	// This is the identifier in the immutable initialization declaration,
 	// never a decision or a caller-supplied employer. Keep it only after

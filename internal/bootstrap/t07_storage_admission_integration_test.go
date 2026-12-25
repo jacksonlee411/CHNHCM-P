@@ -604,6 +604,11 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
  EXECUTE format('ALTER TABLE payroll.candidate_trial ALTER CONSTRAINT %I NOT DEFERRABLE',fk);
  END $$`},
 		{"disabled_bonus_exclusion", "ALTER TABLE payroll.candidate_trial DISABLE TRIGGER exclude_bonus_adoption", "ALTER TABLE payroll.candidate_trial ENABLE TRIGGER exclude_bonus_adoption"},
+		{"missing_assignment_by_person_ledger", "DELETE FROM public.goose_db_version WHERE version_id=164", "INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(164,true)"},
+		{"missing_assignment_by_person_index", "DROP INDEX staffing.assignment_by_person", "CREATE INDEX assignment_by_person ON staffing.assignment(instance_id,person_id)"},
+		{"wrong_assignment_by_person", "DROP INDEX staffing.assignment_by_person; CREATE INDEX assignment_by_person ON staffing.assignment(person_id,instance_id)", "DROP INDEX staffing.assignment_by_person; CREATE INDEX assignment_by_person ON staffing.assignment(instance_id,person_id)"},
+		{"partial_assignment_by_person", "DROP INDEX staffing.assignment_by_person; CREATE INDEX assignment_by_person ON staffing.assignment(instance_id,person_id) WHERE record_number>0", "DROP INDEX staffing.assignment_by_person; CREATE INDEX assignment_by_person ON staffing.assignment(instance_id,person_id)"},
+		{"reversed_assignment_by_person", "DROP INDEX staffing.assignment_by_person; CREATE INDEX assignment_by_person ON staffing.assignment(instance_id,person_id DESC)", "DROP INDEX staffing.assignment_by_person; CREATE INDEX assignment_by_person ON staffing.assignment(instance_id,person_id)"},
 		{"missing_source_order_ledger", "DELETE FROM public.goose_db_version WHERE version_id=163", "INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(163,true)"},
 		{"missing_source_order_index", "DROP INDEX tax.tax_source_order", "CREATE INDEX tax_source_order ON tax.source_record(instance_id,id,ordinal)"},
 		{"wrong_source_order", "DROP INDEX tax.tax_source_order; CREATE INDEX tax_source_order ON tax.source_record(instance_id,ordinal,id)", "DROP INDEX tax.tax_source_order; CREATE INDEX tax_source_order ON tax.source_record(instance_id,id,ordinal)"},

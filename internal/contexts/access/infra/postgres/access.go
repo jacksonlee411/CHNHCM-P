@@ -30,15 +30,17 @@ type Store struct {
 	HRServiceDirectory access.HRServiceDirectory
 	PayrollDirectory   access.PayrollDirectory
 	PayDirectories     map[string]access.ScopeDirectory
-	DepartmentLineage  func(context.Context, string, string) ([]string, error)
-	GrantPeople        access.GrantPeople
-	GrantTerms         access.GrantTerms
-	PaySourceTargets   func(context.Context, string, []string, string) ([]access.Target, error)
-	Targets            access.TargetDirectory
-	EnterpriseID       func(context.Context) (string, error)
-	Pool               *pgxpool.Pool
-	Instance           string
-	AfterLogout        func(context.Context, access.Principal)
+	// Locks active departments and verifies the entire chain for one day.
+	// Each suffix starts at that department and includes the root.
+	DepartmentLineage func(context.Context, string, string) ([]string, error)
+	GrantPeople       access.GrantPeople
+	GrantTerms        access.GrantTerms
+	PaySourceTargets  func(context.Context, string, []string, string) ([]access.Target, error)
+	Targets           access.TargetDirectory
+	EnterpriseID      func(context.Context) (string, error)
+	Pool              *pgxpool.Pool
+	Instance          string
+	AfterLogout       func(context.Context, access.Principal)
 }
 type guard struct {
 	censusChecked        bool
@@ -61,6 +63,7 @@ type guard struct {
 	grants               []access.Grant
 	readIndex            readGrantIndex
 	windows              []timedGrant
+	rosterWindows        []timedGrant
 	boundary             time.Time
 	scheduledActions     map[string]bool
 	checks               []func(*guard) bool
@@ -279,7 +282,7 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 	g.selectAt(now)
 	// A nested call may run inside a pgx savepoint. Authenticate it separately
 	// and retain its time-sensitive decisions until the physical transaction commits.
-	if parent, ok := ctx.Value(guardContextKey{}).(*guard); ok && parent.tx.Conn() == tx.Conn() {
+	if parent, ok := ctx.Value(guardContextKey{}).(*guard); ok && sameGuardTx(parent.tx, tx) {
 		if parent.p.InstanceID == g.p.InstanceID && parent.p.SessionID == g.p.SessionID {
 			g.sessionLife = parent.sessionLife
 		}

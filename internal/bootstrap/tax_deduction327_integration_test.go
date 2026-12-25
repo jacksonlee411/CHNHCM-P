@@ -363,7 +363,7 @@ func (d *deductionSeries327) upgrade(fail bool) {
 	}
 	stats("重建来源索引前")
 	saved := snapshot()
-	h.exec("DROP INDEX tax.tax_source_order; ALTER TABLE tax.regular_assessment DROP COLUMN deduction_digest,DROP COLUMN deduction_at_upgrade; DELETE FROM public.goose_db_version WHERE version_id IN (162,163)")
+	h.exec("DROP INDEX staffing.assignment_by_person; DROP INDEX tax.tax_source_order; ALTER TABLE tax.regular_assessment DROP COLUMN deduction_digest,DROP COLUMN deduction_at_upgrade; DELETE FROM public.goose_db_version WHERE version_id IN (162,163,164)")
 	migrate := func() error { return bootstrap.Migrate(h.ctx, h.admin, migrations.Files) }
 	if fail {
 		h.exec(`CREATE FUNCTION tax.deduction_block327() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'block migration 327';END $$;

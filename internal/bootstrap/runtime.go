@@ -651,7 +651,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint,162::bigint,163::bigint]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint,162::bigint,163::bigint,164::bigint]
+          OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint,162::bigint,163::bigint])
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint,162::bigint])
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint])
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint])
@@ -1503,6 +1504,12 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             WHERE (159=ANY(versions))<>EXISTS(SELECT FROM pg_attribute a WHERE a.attrelid=to_regclass('tax.tax_identity')
               AND a.attname=v.name AND a.atttypid=to_regtype(v.kind) AND NOT a.attisdropped AND NOT a.attnotnull AND NOT a.atthasdef
               AND a.attgenerated='' AND a.attidentity=''))
+          AND (164=ANY(versions))=(to_regclass('staffing.assignment_by_person') IS NOT NULL)
+          AND (NOT (164=ANY(versions)) OR EXISTS(SELECT FROM pg_index i
+            WHERE i.indexrelid=to_regclass('staffing.assignment_by_person') AND i.indrelid=to_regclass('staffing.assignment')
+              AND i.indisvalid AND i.indisready AND i.indislive AND NOT i.indisunique
+              AND i.indpred IS NULL AND i.indexprs IS NULL AND i.indnatts=i.indnkeyatts AND i.indnkeyatts=2
+              AND pg_get_indexdef(i.indexrelid)=format('CREATE INDEX assignment_by_person ON %s USING btree (instance_id, person_id)',i.indrelid::regclass)))
           AND (163=ANY(versions))=(to_regclass('tax.tax_source_order') IS NOT NULL)
           AND (NOT (163=ANY(versions)) OR EXISTS(SELECT FROM pg_index i
             WHERE i.indexrelid=to_regclass('tax.tax_source_order') AND i.indrelid=to_regclass('tax.source_record')

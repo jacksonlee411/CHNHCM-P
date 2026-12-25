@@ -507,21 +507,43 @@ func (s *Store) CandidateDirectory(ctx context.Context, c f.Credentials) (p.Cand
 	}
 	return func(id string) (p.Summary, bool, error) {
 		var v p.Summary
-		ac, err := directory.CurrentDirectory()
-		if err != nil {
+		ac := directory
+		paired := ac.ObserveDirectory != nil && ac.Allows("read", id, "name", "number")
+		if !paired {
+			var err error
+			ac, err = directory.CurrentDirectory()
+			if err != nil {
+				return v, false, err
+			}
+			if !ac.Allows("read", id, "name", "number") {
+				return v, false, nil
+			}
+		}
+		if err := requiredPolicy(&request{a: ac}); err != nil {
 			return v, false, err
 		}
-		if !ac.Allows("read", id, "name", "number") {
-			return v, false, nil
-		}
-		if err = requiredPolicy(&request{a: ac}); err != nil {
-			return v, false, err
-		}
-		var until *time.Time
-		err = tx.QueryRow(ctx, `SELECT b.head,b.person_id,n.name,b.number,case when isfinite(b.ordinary_until) then b.ordinary_until end
+		const statement = `SELECT b.head,b.person_id,n.name,b.number,case when isfinite(b.ordinary_until) then b.ordinary_until end
  FROM personnel.person b LEFT JOIN personnel.identity_payload n
  ON (b.instance_id,b.person_id,b.head)=(n.instance_id,n.person_id,n.version)
- WHERE b.instance_id=$1 AND b.person_id=$2 FOR SHARE OF b`, ac.Principal.InstanceID, id).Scan(&v.SourceVersion, &v.ID, &v.Name, &v.Number, &until)
+ WHERE b.instance_id=$1 AND b.person_id=$2 FOR SHARE OF b`
+		var until *time.Time
+		scan := func(row pgx.Row) error { return row.Scan(&v.SourceVersion, &v.ID, &v.Name, &v.Number, &until) }
+		var err error
+		if paired {
+			// Only the verified static projection can get here. Use a new
+			// database time for this person, before locking the identity.
+			var batch pgx.Batch
+			batch.Queue("SELECT clock_timestamp()").QueryRow(func(row pgx.Row) error {
+				if err := row.Scan(&ac.At); err != nil {
+					return err
+				}
+				return ac.ObserveDirectory(ac.At)
+			})
+			batch.Queue(statement, ac.Principal.InstanceID, id).QueryRow(scan)
+			err = tx.SendBatch(ctx, &batch).Close()
+		} else {
+			err = scan(tx.QueryRow(ctx, statement, ac.Principal.InstanceID, id))
+		}
 		if err != nil {
 			return p.Summary{}, false, noRows(err)
 		}

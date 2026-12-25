@@ -144,25 +144,32 @@ func TestPayrollCandidateBoundary326(t *testing.T) {
 		_, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1::bigint)", id)
 		must(t, err)
 	}
-	lock(tx, 32600)
-	for _, key := range []int64{32601, 32602, 32603} {
-		must(t, reader.ReadCandidate(ctx, func(inner context.Context, child a.Guard) (bool, error) {
-			save, e := dbtx.Require(inner)
-			must(t, e)
-			if save == tx || child == g {
-				t.Fatal("候选共用父事务或可变状态")
+	// The ordinary and delayed savepoint paths must independently
+	// release only the discarded employee's locks.
+	for i, read := range []func(context.Context, func(context.Context, a.Guard) (bool, error)) error{
+		reader.ReadCandidate, g.(a.RosterCandidateReader).ReadRosterCandidate,
+	} {
+		base := int64(32600 + i*10)
+		lock(tx, base)
+		for _, key := range []int64{base + 1, base + 2, base + 3} {
+			must(t, read(ctx, func(inner context.Context, child a.Guard) (bool, error) {
+				save, e := dbtx.Require(inner)
+				must(t, e)
+				if save == tx || child == g {
+					t.Fatal("候选共用父事务或可变状态")
+				}
+				lock(save, base)
+				lock(save, key)
+				return key != base+2, nil
+			}))
+		}
+		must(t, g.ValidateUse())
+		for _, id := range []int64{base, base + 1, base + 2, base + 3} {
+			var free bool
+			must(t, x.f.admin.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock($1::bigint)", id).Scan(&free))
+			if free != (id == base+2) {
+				t.Fatal("保存点锁错误", id, free)
 			}
-			lock(save, 32600)
-			lock(save, key)
-			return key != 32602, nil
-		}))
-	}
-	must(t, g.ValidateUse())
-	for _, id := range []int64{32600, 32601, 32602, 32603} {
-		var free bool
-		must(t, x.f.admin.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock($1::bigint)", id).Scan(&free))
-		if free != (id == 32602) {
-			t.Fatal("保存点锁错误", id, free)
 		}
 	}
 	cause := errors.New("synthetic last read failure")
@@ -170,7 +177,7 @@ func TestPayrollCandidateBoundary326(t *testing.T) {
 	if !errors.Is(err, cause) || !errors.Is(g.ValidateUse(), cause) {
 		t.Fatal("子项异常被吞没", err)
 	}
-	t.Log("17 父层、共同锁及前后两项保留，回退项锁释放。后续子项错误保留到父层")
+	t.Log("17 普通及名册试读的父层、共同锁及前后两项保留，回退项锁释放。后续子项错误保留到父层")
 }
 
 // One expired fixed term must not hide a different employee whose only

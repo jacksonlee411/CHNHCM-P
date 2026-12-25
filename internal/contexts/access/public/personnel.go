@@ -56,7 +56,10 @@ type PersonAccess struct {
 	// Each directory projection has its own time of first use, even when
 	// a single request reuses the same locked rules for several people.
 	CurrentDirectory func() (PersonAccess, error) `json:"-"`
-	RetainUntil      func(time.Time)              `json:"-"`
+	// ObserveDirectory is available only for a time-independent field
+	// projection. It validates this read's database clock before use.
+	ObserveDirectory func(time.Time) error `json:"-"`
+	RetainUntil      func(time.Time)       `json:"-"`
 	// Only projections consumed by the caller need to survive a wait before delivery.
 	RetainUse  func(person, action string, fields []string) `json:"-"`
 	RetainRead func(func(PersonAccess) bool)                `json:"-"`

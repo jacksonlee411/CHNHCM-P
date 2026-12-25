@@ -372,14 +372,34 @@ func (s *Store) PayRosterPeople(ctx context.Context) ([]string, error) {
 // The actual reader and the projection of a named assignment use the same
 // locked job publication. The projection never returns job or salary data.
 func (s *Store) publishedPayJob(ctx context.Context, tx pgx.Tx, enterprise, id string) (d.Timeline, error) {
-	if e := lock(ctx, tx, true, objectGuard(d.Job), s.Instance, id); e != nil {
-		return d.Timeline{}, e
-	}
+	const query = "SELECT source_id,publication FROM staffing.job_published_head WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3"
 	var raw []byte
 	var head string
-	e := tx.QueryRow(ctx, "SELECT source_id,publication FROM staffing.job_published_head WHERE instance_id=$1 AND enterprise_id=$2 AND id=$3", s.Instance, enterprise, id).Scan(&head, &raw)
-	if errors.Is(e, pgx.ErrNoRows) {
-		return d.Timeline{}, st.PayAssignmentUnpublished
+	var e error
+	if trial, ok := tx.(interface {
+		SendRosterBatch(context.Context, *pgx.Batch) error
+	}); ok {
+		// The savepoint must exist before preparing either statement. Keep
+		// separate READ COMMITTED statements so that a writer we wait for
+		// can publish a new job before the second statement takes its snapshot.
+		var batch pgx.Batch
+		batch.Queue(sharedAdvisoryLockSQL, lockKey(objectGuard(d.Job), s.Instance, id))
+		batch.Queue(query, s.Instance, enterprise, id).QueryRow(func(row pgx.Row) error {
+			err := row.Scan(&head, &raw)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return st.PayAssignmentUnpublished
+			}
+			return err
+		})
+		e = trial.SendRosterBatch(ctx, &batch)
+	} else {
+		if e = lock(ctx, tx, true, objectGuard(d.Job), s.Instance, id); e != nil {
+			return d.Timeline{}, e
+		}
+		e = tx.QueryRow(ctx, query, s.Instance, enterprise, id).Scan(&head, &raw)
+		if errors.Is(e, pgx.ErrNoRows) {
+			return d.Timeline{}, st.PayAssignmentUnpublished
+		}
 	}
 	if e != nil {
 		return d.Timeline{}, e

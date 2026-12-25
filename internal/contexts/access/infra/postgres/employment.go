@@ -141,7 +141,7 @@ func (s *Store) OfferAllowed(ctx context.Context, tx pgx.Tx, actor, action, pers
         AND (($7 AND $6='') OR department_id IS NULL OR department_id=nullif($6,'')::uuid)
         AND (expires_at IS NULL OR expires_at>clock_timestamp())`, s.Instance, actor, action, person, employer, department, candidate).Scan(&ok, &expires)
 	if e == nil && ok && expires != nil {
-		if g, bound := ctx.Value(guardContextKey{}).(*guard); bound && g.p.ID == actor && g.tx.Conn() == tx.Conn() {
+		if g, bound := ctx.Value(guardContextKey{}).(*guard); bound && g.p.ID == actor && sameGuardTx(g.tx, tx) {
 			g.queryChecks = append(g.queryChecks, func(now time.Time) bool { return now.Before(*expires) })
 		}
 	}
