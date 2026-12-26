@@ -21,6 +21,8 @@ import { rememberDetailOpener, usePageTitle } from '../../shared/navigation';
 import { message, useRead } from '../../shared/useRead';
 import { useRegularWorkspace } from './regularReads';
 import { usePayrollReturn } from './usePayrollRequests';
+import { OutcomeLabel, OutcomeDetail, TaskProgress, useTask } from './GroupTask';
+import { GroupSourceLinks } from './GroupSourceLinks';
 import { payrollListParams } from './DeskList';
 
 type Person = Models['PayrollRosterPerson'];
@@ -142,7 +144,7 @@ function MemberList({ roster, link }: { roster: Roster; link: (params: Record<st
               <TableRow>
                 <TableCell>人员</TableCell>
                 <TableCell>任职及计薪归属</TableCell>
-                <TableCell>名单核对</TableCell>
+                <TableCell>{roster.task ? '核算结果' : '名单核对'}</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -167,7 +169,9 @@ function MemberList({ roster, link }: { roster: Roster; link: (params: Record<st
                       </div>
                     ))}
                   </TableCell>
-                  <TableCell>{m.issue || '已列入'}</TableCell>
+                  <TableCell>
+                    {m.outcome ? <OutcomeLabel value={m.outcome} /> : m.issue || '已列入'}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -233,7 +237,15 @@ function GroupVisit({
       route.state?.detailReturn?.startsWith('version-') ||
       window.history.state?.detailOpener?.startsWith('version-'),
   );
-  const query = { periodId, groupId, payerId, revision, page, history: historyOpen };
+  const query = {
+    periodId,
+    groupId,
+    payerId,
+    revision,
+    page,
+    history: historyOpen,
+    personId: person || undefined,
+  };
   const list = useRead(queried && workspace.key ? visit + String(historyOpen) : undefined, () => {
     const passive = requested.current;
     requested.current = true;
@@ -242,7 +254,13 @@ function GroupVisit({
       .then(unwrap)
       .then((roster) => ({ roster, passive }));
   });
-  const [busy, setBusy] = useState(false);
+  const [pending, setBusy] = useState(false);
+  const task = useTask(session, visit, () => {
+    setNotice('');
+    list.invalidate();
+    choices.invalidate();
+  });
+  const busy = pending || task.running;
   const [failure, setFailure] = useState<string>();
   const [notice, setNotice] = useState('');
   const [retry, setRetry] = useState<{ key: string; body: Command }>();
@@ -335,7 +353,7 @@ function GroupVisit({
     setParams(next, { replace: !read, state: { detailReturn } });
   }
   async function send(body: Command, key: string = crypto.randomUUID()) {
-    if (busy || !reviewed || !census) return;
+    if (busy || !census || (!reviewed && !body.receiptOnly)) return;
     const current = sessionGuard();
     const here = () => mounted.current && current() && active.current === visit;
     setBusy(true);
@@ -351,7 +369,13 @@ function GroupVisit({
         .then(unwrap);
       if (here()) {
         setCheck(answer.cancelled ? undefined : { id: census, status: 'frozen', current: answer.revision });
-        setNotice(answer.cancelled ? '已取消本批，原名单仍可查阅' : '已冻结应算人员名单');
+        setNotice(
+          body.receiptOnly
+            ? (answer.cancelled ? '已查回取消回执' : '已查回冻结回执') + '　名单版 ' + answer.revision
+            : answer.cancelled
+              ? '已取消本批，原名单仍可查阅'
+              : '已冻结应算人员名单',
+        );
       }
     } catch (e) {
       if (!here()) return;
@@ -391,8 +415,9 @@ function GroupVisit({
       actions={
         !person &&
         !revision &&
-        reviewed && (
+        (reviewed || task.running) && (
           <>
+            {task.actions(result)}
             {result?.canFreeze && (
               <Button variant="contained" onClick={() => act('freeze')}>
                 {result.current ? '重新冻结名单' : '冻结名单'}
@@ -422,6 +447,7 @@ function GroupVisit({
       }
     >
       <Stack spacing={2} sx={{ p: 2, overflowWrap: 'anywhere' }}>
+        {task.body}
         {(choices.error || list.error || failure) && (
           <Alert
             id="payroll-read-error"
@@ -442,8 +468,12 @@ function GroupVisit({
             {choices.error || list.error || failure}
           </Alert>
         )}
-        {retry && reviewed && result && (
-          <Button onClick={() => void send(retry.body, retry.key)}>同号重试</Button>
+        {retry && result && !denied && (
+          <Button
+            onClick={() => void send(reviewed ? retry.body : { ...retry.body, receiptOnly: true }, retry.key)}
+          >
+            {reviewed ? '同号重试' : '查回原答'}
+          </Button>
         )}
         {notice && result && <Alert severity="success">{notice}</Alert>}
         {result && !person && !revision && !reviewed && (result.canFreeze || result.canCancel) && (
@@ -522,6 +552,28 @@ function GroupVisit({
                 {result.month}　{label(selected)}
               </Typography>
               <Segments member={selected} sources />
+              {selected.outcome?.issue && result && !revision && (
+                <GroupSourceLinks member={selected} session={session} period={result.periodId} />
+              )}
+              {selected.outcome && (
+                <OutcomeDetail
+                  value={selected.outcome}
+                  title={(id) => {
+                    const post = selected.segments.find((s) => s.assignmentId === id);
+                    return post ? assignment(post) + (post.recordNumber === 0 ? '' : ' 的') : '任职';
+                  }}
+                  denied={() => {
+                    list.invalidate();
+                    choices.invalidate();
+                  }}
+                  back={(opener) => {
+                    const next = new URLSearchParams(params);
+                    next.delete('membershipRevision');
+                    next.delete('memberLine');
+                    setParams(next, { state: { detailReturn: opener } });
+                  }}
+                />
+              )}
             </Box>
           ) : (
             <Alert severity="info">本页没有可查的该人员记录</Alert>
@@ -562,6 +614,7 @@ function GroupVisit({
                 ))}
               </Box>
             )}
+            {result.task && <TaskProgress value={result.task} />}
             {result.changes && <Changes changes={result.changes} />}
             <MemberList roster={result} link={link} />
           </>

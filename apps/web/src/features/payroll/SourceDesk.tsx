@@ -1,3 +1,4 @@
+import { useGroupOrigin } from './GroupSourceLinks';
 import { PayrollRecordPage } from './PayrollRecordPage';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
@@ -36,6 +37,7 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
   const title = heading(page);
   usePageTitle(title);
   const [query, navigate] = useSearchParams();
+  const groupOrigin = useGroupOrigin(session);
   const { key, state } = useLocation();
   const target = sourceLocation(query, page === 'proofs' && !back);
   const { domain, action } = sources[page];
@@ -64,9 +66,10 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
   const index = ledgerReturnIndex(session, ledgerKey);
   const distance = index == null ? 0 : window.history.state?.idx - index;
   const ledgerReturn = Number.isSafeInteger(distance) && distance > 0;
-  const listState = parentKey ? { enrollmentKey: parentKey, sourceQuery: searchKey }
+  const returnState = parentKey ? { enrollmentKey: parentKey, sourceQuery: searchKey }
     : previousKey ? { previousEnrollmentKey: previousKey, sourceQuery: searchKey }
     : ledgerReturn ? { ledgerKey, sourceQuery: searchKey } : searchKey ? { sourceQuery: searchKey } : undefined;
+  const listState = groupOrigin ? { ...returnState, ...groupOrigin.state } : returnState;
   const [editor, setEditor] = useState<{ visit: string; edit: Edit }>();
   const edit = editor?.visit === key ? editor.edit : undefined;
   function setEdit(edit?: Edit) { setEditor(edit ? { visit: key, edit } : undefined); }
@@ -199,6 +202,7 @@ export function SourceDesk({ session, page, back, ledgerAccess }: Props) {
   return <PayrollRecordPage bodyLabel={title + '正文'} ready={ready}
     identity={<Typography component="h1" className="record-control-name" ref={head} tabIndex={-1}>{title}</Typography>}
     actions={<>
+      {groupOrigin && <Button onClick={groupOrigin.back}>返回整组核算</Button>}
       {ledgerReturn && allowed && !target.ref && !target.invalid &&
         <Button onClick={() => history(-distance)}>返回税务累计账</Button>}
       {(target.ref || target.invalid) && (back && state?.fromObligationProof ?

@@ -59,8 +59,11 @@ const groupPopulationQuery = groupTerms + `, allocations AS (
  ORDER BY person_id,assignment_id,lower(active),position1`
 
 type groupPopulation struct {
-	members []p.RosterPerson
-	ctx     context.Context
+	terms     map[string]st.PayAssignment
+	calendars map[string]p.MemberCalendar
+	groups    map[choiceGroupKey][]groupWindow
+	members   []p.RosterPerson
+	ctx       context.Context
 }
 
 func (s *Store) runPopulation(ctx context.Context, u *unit, q p.GroupRunScope, month string) (groupPopulation, error) {
@@ -128,11 +131,11 @@ func (s *Store) runPopulation(ctx context.Context, u *unit, q p.GroupRunScope, m
 	if len(ids) == 0 {
 		return out, nil
 	}
-	source, ok := s.BalancePosts.(st.StatutoryRoster)
+	source, ok := s.BalancePosts.(st.PayrollCensus)
 	if !ok {
 		return out, missing()
 	}
-	ctx, all, err := source.PayPopulation(ctx, ids, span, u.today)
+	ctx, all, err := source.PayrollPopulation(ctx, ids, span, u.today)
 	if err != nil {
 		return out, rightsFailure(err)
 	}
@@ -145,6 +148,7 @@ func (s *Store) runPopulation(ctx context.Context, u *unit, q p.GroupRunScope, m
 	// The calendar check depends on the group and wage month, never on which
 	// of the selected people happened to be visited first.
 	calendars := map[string]p.MemberCalendar{}
+	out.calendars, out.groups = calendars, cache.groups
 	type purposeKey struct {
 		payer, bu, location string
 		period              f.Period

@@ -136,7 +136,7 @@ func (s *Store) calculateRegistered(ctx context.Context, g access.Guard, b p.Obl
 	var social *d.Policy
 	for i, reg := range regs {
 		v := reg.Enrollment
-		account, e := s.record(ctx, "account", v.Account, "")
+		account, e := s.quoteAccount(ctx, v.Account)
 		if e != nil {
 			return a, sourceFailure(e, conflict())
 		}

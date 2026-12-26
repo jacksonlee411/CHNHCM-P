@@ -4481,6 +4481,9 @@ func runRegularEmployer(t *testing.T, sample regularJointSample, x *payrollCase,
 
 func jointPayroll(t *testing.T) *payrollCase { return jointPayrollNamed(t, "甲常规净薪") }
 func jointPayrollNamed(t *testing.T, name string) *payrollCase {
+	return jointPayrollBand(t, name, "15000")
+}
+func jointPayrollBand(t *testing.T, name, maximum string) *payrollCase {
 	t.Helper()
 	const entry = "2024-01-01"
 	id := f.NewID
@@ -4507,5 +4510,5 @@ func jointPayrollNamed(t *testing.T, name string) *payrollCase {
 	}
 	person := b.call("POST", "/api/v1/persons", planBody{"submissionId": id(), "name": name, "primaryDocument": planBody{"kind": "passport", "number": "TEST-NET-321"}}, "", 200)["id"].(string)
 	hire := b.call("POST", "/api/v1/hires", planBody{"person": person, "employer": entity, "bu": bu, "department": dep, "job": job, "arrival": entry, "notice": "原单位任职"}, id(), 200)
-	return payrollForAssignment(t, assignmentFixture{h: h, init: init, entity: entity, bu: bu, dep: dep, job: job, person: person, hire: hire}, "MONTH", "", false)
+	return payrollForBand(t, assignmentFixture{h: h, init: init, entity: entity, bu: bu, dep: dep, job: job, person: person, hire: hire}, "MONTH", "", false, maximum)
 }

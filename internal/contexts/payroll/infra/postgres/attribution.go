@@ -243,6 +243,9 @@ func readChoiceMemberships(rows pgx.Rows) ([]membershipWindow, error) {
 }
 
 func (s *Store) membershipWindows(ctx context.Context, u *unit, id string, span f.Period) ([]membershipWindow, error) {
+	if terms, ok := u.segment.terms(id, span); ok {
+		return terms, nil
+	}
 	if u.choiceGroups != nil && span.Until != "" {
 		return s.choiceMembershipWindows(ctx, u, id, span)
 	}

@@ -126,7 +126,7 @@ func (g *guard) readCandidate(ctx context.Context, read func(context.Context, ac
 	life := *g.sessionLife
 	child := &guard{store: g.store, tx: trial, requestContext: ctx, p: g.p, now: g.now,
 		lastObserved: g.lastObserved, policyVersion: g.policyVersion, sessionLife: &life,
-		queryLoaded: true, query: g.query, employmentByPost: g.employmentByPost, windows: g.windows, special: g.special,
+		queryLoaded: true, query: g.query, employmentByPost: g.employmentByPost, salaryByPost: g.salaryByPost, windows: g.windows, special: g.special,
 		hireTargets: g.hireTargets, sourceEnterprise: g.sourceEnterprise, departmentCalendar: g.departmentCalendar}
 	// Only payroll decisions use ordinary grants in this roster. Employment
 	// and directory rules have their own projections. The parent has already
@@ -208,4 +208,10 @@ func (g *guard) readCandidate(ctx context.Context, read func(context.Context, ac
 	// by children that were retained, without touching a discarded child.
 	g.dependents = append(g.dependents, child)
 	return nil
+}
+
+// The standard eager savepoint also covers payroll and source writes.
+// The group roster's deferred, payroll-only read guard is inapplicable.
+func (g *guard) RunPayrollItem(ctx context.Context, calculate func(context.Context, access.Guard) (bool, error)) error {
+	return g.readCandidate(ctx, calculate, false, nil)
 }

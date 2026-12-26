@@ -11,6 +11,8 @@ type GroupRunScope struct {
 	Group  string `json:"groupId"`
 }
 type GroupRunQuery struct {
+	Evaluations bool
+	Detail      string
 	GroupRunScope
 	Revision string
 	Page     int
@@ -18,6 +20,7 @@ type GroupRunQuery struct {
 	History  bool
 }
 type GroupRunCommand struct {
+	ReceiptOnly   bool `json:"receiptOnly,omitempty"`
 	GroupRunScope `json:",inline"`
 	Action        string `json:"action"`
 	Expected      string `json:"expectedVersion,omitempty"`
@@ -54,11 +57,13 @@ type RosterSegment struct {
 	Calendar           string `json:"calendarRevision,omitempty"`
 }
 type RosterPerson struct {
-	Person   string          `json:"personId"`
-	Name     string          `json:"name,omitempty"`
-	Number   string          `json:"number,omitempty"`
-	Issue    string          `json:"issue,omitempty"`
-	Segments []RosterSegment `json:"segments"`
+	Evaluations []GroupSelection `json:"evaluations,omitempty"`
+	Outcome     *GroupOutcome    `json:"outcome,omitempty"`
+	Person      string           `json:"personId"`
+	Name        string           `json:"name,omitempty"`
+	Number      string           `json:"number,omitempty"`
+	Issue       string           `json:"issue,omitempty"`
+	Segments    []RosterSegment  `json:"segments"`
 }
 type RunVersion struct {
 	Run        string `json:"runId"`
@@ -71,6 +76,9 @@ type RosterChange struct {
 	After  *RosterPerson `json:"after,omitempty"`
 }
 type GroupRoster struct {
+	Task     *GroupTask `json:"task,omitempty"`
+	CanStart bool       `json:"canStart,omitempty"`
+
 	Periods []PayPeriod    `json:"periods,omitempty"`
 	Changes []RosterChange `json:"changes,omitempty"`
 	GroupRunScope
@@ -89,6 +97,7 @@ type GroupRoster struct {
 	CanCancel   bool           `json:"canCancel,omitempty"`
 }
 type GroupRuns interface {
+	GroupTasks
 	GroupRoster(context.Context, f.Credentials, GroupRunQuery) (GroupRoster, error)
 	ChangeRoster(context.Context, f.Credentials, string, GroupRunCommand) (RunVersion, error)
 }

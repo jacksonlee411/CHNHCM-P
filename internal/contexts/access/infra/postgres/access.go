@@ -45,6 +45,7 @@ type Store struct {
 type guard struct {
 	censusChecked        bool
 	employmentByPost     map[string][]queryRule
+	salaryByPost         map[string][]queryRule
 	special              []timedGrant
 	hireTargets          map[string]hireTarget
 	sourceEnterprise     string

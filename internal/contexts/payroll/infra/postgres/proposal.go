@@ -294,6 +294,15 @@ func (s *Store) proposeWithMembers(ctx context.Context, u *unit, v *proposalStat
 			return b, q, notRegular()
 		}
 		original.Trials = append(original.Trials, t)
+		// A new proposal in a group item immediately follows its own
+		// locked trial. Compare the exact stored original with the just-run
+		// in-memory result. No reuse for a selected proposal, a later step
+		// or confirmation. Retain the complete source and authority checks.
+		check, fresh := u.freshTrials[t.ID]
+		if fresh && !confirming && u.segment != nil && check.Assignment == id && check.Person == v.Person && check.PeriodID == v.Period && check.ID == t.ID && check.Status == "READY" {
+			current.Trials = append(current.Trials, check)
+			continue
+		}
 		check, issue, e := s.calculateTrial(ctx, u, id, v.Period, f.NewID(), false, confirming)
 		if e != nil {
 			return b, q, e
@@ -349,7 +358,21 @@ func (s *Store) proposeWithMembers(ctx context.Context, u *unit, v *proposalStat
 			return b, q, notRegular()
 		}
 	}
-	q, err = s.RegularContributions(u.guard).Quote(ctx, contrib.QuoteRequest{Purpose: "payroll", Person: v.Person, Month: v.Month, Assignments: members, Expected: v.Contribution})
+	request := contrib.QuoteRequest{Purpose: "payroll", Person: v.Person, Month: v.Month, Assignments: members, Expected: v.Contribution}
+	contributions := s.RegularContributions(u.guard)
+	if u.segment != nil {
+		source, ok := contributions.(contrib.PayrollQuoter)
+		if !ok {
+			return b, q, missing()
+		}
+		var exists bool
+		q, exists, err = source.PayrollQuote(ctx, request)
+		if err == nil && !exists {
+			return b, q, noGroupObligation
+		}
+	} else {
+		q, err = contributions.Quote(ctx, request)
+	}
 	if err != nil {
 		return b, q, err
 	}
@@ -533,3 +556,5 @@ func checkPayrollBalance(q contrib.QuoteResult, previous int64) error {
 	}
 	return nil
 }
+
+var noGroupObligation = errors.New("缺本期参缴义务")

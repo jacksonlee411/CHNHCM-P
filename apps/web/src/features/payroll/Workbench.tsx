@@ -1,3 +1,4 @@
+import { useGroupOrigin } from './GroupSourceLinks';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Box, Button, Stack, Typography } from '@mui/material';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -72,6 +73,7 @@ function IndividualWorkbench({ session }: { session: Session }) {
   const term = params.get('assignment') || '',
     trial = params.get('trial') || '';
   const ambiguousTrial = params.has('trial') && ['assignment', 'period', 'trial'].some(key => params.getAll(key).length > 1);
+  const groupOrigin = useGroupOrigin(session);
   const fromAssignment = !ambiguousTrial && !!term && route.state?.payrollAssignment === term;
   const fromReceiptLink = !ambiguousTrial && !!term && route.state?.payrollReceiptReturn === trial;
   const membershipOpen = !ambiguousTrial && !!term && params.has('membershipRevision');
@@ -273,7 +275,7 @@ function IndividualWorkbench({ session }: { session: Session }) {
     // even if a following Back restores the same URL before React commits.
     cancelReceiptRead();
     appliedParams.current = next;
-    const keepAssignment = fromAssignment && next.get('assignment') === term;
+    const keepAssignment = (fromAssignment || !!groupOrigin) && next.get('assignment') === term;
     setParams(next, { flushSync: true, replace: keepAssignment, state: keepAssignment ? route.state : undefined });
     return true;
   };
@@ -675,6 +677,10 @@ function IndividualWorkbench({ session }: { session: Session }) {
                   backFromMembership();
                   return;
                 }
+                if (groupOrigin) {
+                  groupOrigin.back();
+                  return;
+                }
                 if (fromAssignment || fromReceiptLink || route.state?.fromSettlement) {
                   navigate(-1);
                   return;
@@ -687,7 +693,7 @@ function IndividualWorkbench({ session }: { session: Session }) {
                 });
               }}
             >
-              {membershipOpen ? '返回工资试算' : fromReceiptLink ? '返回查回前页面' : fromAssignment ? '返回职务信息' :
+              {membershipOpen ? '返回工资试算' : groupOrigin ? '返回整组核算' : fromReceiptLink ? '返回查回前页面' : fromAssignment ? '返回职务信息' :
                 route.state?.fromSettlement ? '返回工资封存与更正' : '返回工资工作台'}
             </Button>
           )

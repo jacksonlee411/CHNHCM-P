@@ -477,7 +477,7 @@ func (s *Store) currentLine(ctx context.Context, g access.Guard, b p.Obligation,
 			return mark(err)
 		}
 	}
-	acct, e := s.record(ctx, "account", l.Account, "")
+	acct, e := s.quoteAccount(ctx, l.Account)
 	if e != nil || acct.Revision != l.AccountVersion {
 		return mark(e)
 	}

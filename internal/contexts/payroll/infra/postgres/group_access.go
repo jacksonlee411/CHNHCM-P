@@ -178,9 +178,12 @@ func (s *Store) rosterAccess(u *unit, raw groupPopulation, checkRun bool) (membe
 			if e != nil {
 				return false, rightsFailure(e)
 			}
-			if term.Person != who.Person {
+			if term.Person != who.Person || term.Assignment != part.Assignment {
 				return false, missing()
 			}
+			// An incomplete census never reaches task authorization. The terms
+			// are only for this transaction's whole-roster salary check.
+			raw.terms[part.Assignment] = term
 			var facts []a.PayrollAttribution
 			for _, other := range who.Segments {
 				if other.Assignment == part.Assignment {

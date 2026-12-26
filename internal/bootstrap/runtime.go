@@ -651,7 +651,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint,162::bigint,163::bigint,164::bigint,165::bigint]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint,162::bigint,163::bigint,164::bigint,165::bigint,166::bigint]
+          OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint,162::bigint,163::bigint,164::bigint,165::bigint])
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint,162::bigint,163::bigint,164::bigint])
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint,162::bigint,163::bigint])
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint,162::bigint])
@@ -1505,6 +1506,16 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             WHERE (159=ANY(versions))<>EXISTS(SELECT FROM pg_attribute a WHERE a.attrelid=to_regclass('tax.tax_identity')
               AND a.attname=v.name AND a.atttypid=to_regtype(v.kind) AND NOT a.attisdropped AND NOT a.attnotnull AND NOT a.atthasdef
               AND a.attgenerated='' AND a.attidentity=''))
+          AND NOT EXISTS(SELECT FROM unnest(ARRAY['group_task','group_task_item','group_attempt','group_adoption','group_task_receipt']) v(name)
+            WHERE (166=ANY(versions))<>(to_regclass('payroll.'||v.name) IS NOT NULL)
+               OR (166=ANY(versions) AND v.name IN ('group_attempt','group_task_receipt') AND NOT EXISTS(SELECT FROM pg_trigger t
+                 WHERE t.tgrelid=to_regclass('payroll.'||v.name) AND t.tgname='immutable_fact' AND t.tgenabled='O'
+                   AND t.tgfoid=to_regprocedure('payroll.immutable_fact()') AND t.tgtype=27)))
+          AND (166=ANY(versions))=EXISTS(SELECT FROM pg_index i WHERE i.indexrelid=to_regclass('payroll.group_task_open')
+            AND i.indrelid=to_regclass('payroll.group_task') AND i.indisunique AND i.indisvalid AND i.indisready AND i.indislive
+            AND pg_get_indexdef(i.indexrelid)=format('CREATE UNIQUE INDEX group_task_open ON %s USING btree (instance_id, run_id) WHERE (state = ANY (ARRAY[''RUNNING''::text, ''PAUSED''::text]))',i.indrelid::regclass))
+          AND (166=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('payroll.group_attempt')
+            AND attname='subject_id' AND atttypid='uuid'::regtype AND attnotnull AND NOT attisdropped)
           AND NOT EXISTS(SELECT FROM unnest(ARRAY['group_run','group_roster','group_roster_member','group_roster_segment','group_roster_receipt']) v(name)
             WHERE (165=ANY(versions))<>(to_regclass('payroll.'||v.name) IS NOT NULL)
                OR (165=ANY(versions) AND v.name<>'group_run' AND NOT EXISTS(SELECT FROM pg_trigger t

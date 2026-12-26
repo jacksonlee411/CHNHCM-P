@@ -726,6 +726,12 @@ func (s *Store) membersWithCalendars(ctx context.Context, u *unit, periodID stri
 	for i := range parts {
 		group := parts[i].basis.Group.ID
 		cal, ok := calendars[group]
+		if !ok && u.segment != nil && periodID == u.segment.period {
+			cal, ok = u.segment.calendars[group]
+			if ok && cal.Revision == "" {
+				return nil, conflict("请重新核准成员日历")
+			}
+		}
 		if !ok {
 			var err error
 			cal, err = scanCalendar(u.tx.QueryRow(ctx, calendarQuery+" WHERE c.instance_id=$1 AND c.group_id=$2 AND c.period_id=$3 AND c.run_type='REGULAR' ORDER BY r.ordinal DESC LIMIT 1", s.Instance, group, periodID))

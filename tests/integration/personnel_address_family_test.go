@@ -225,7 +225,16 @@ func TestPersonnelAddressDirectory(t *testing.T) {
 	data := get()
 	address := data["addresses"].([]any)[0]
 	a := address.(M)["adoptions"].(M)["area"].(M)
-	if a["sourceVersion"] != changed["sourceVersion"] || a["date"] != date || a["recordId"] != rec["recordId"] || address.(M)["fields"].(M)["area"] != "已修订地区" {
+	// Loading the catalog can cross midnight. Verify the adoption date
+	// against the timestamp of this saved version, not the date of the
+	// earlier candidate lookup.
+	var savedDay string
+	must(t, f.admin.QueryRow(f.ctx, `SELECT to_char(recorded_at AT TIME ZONE 'Asia/Shanghai','YYYY-MM-DD')
+ FROM personnel.source WHERE instance_id=$1 AND person_id=$2 AND version=$3`, f.instance, root["id"], data["sourceVersion"]).Scan(&savedDay))
+	if a["date"] != savedDay {
+		t.Fatalf("area adoption date %v, saved version date %s", a["date"], savedDay)
+	}
+	if a["sourceVersion"] != changed["sourceVersion"] || a["recordId"] != rec["recordId"] || address.(M)["fields"].(M)["area"] != "已修订地区" {
 		t.Fatal("incomplete adoption")
 	}
 	// The candidate includes the current ancestry. An unchanged saved province keeps its original adoption.

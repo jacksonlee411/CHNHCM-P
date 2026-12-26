@@ -21,6 +21,11 @@ var _ st.StatutorySources = (*Store)(nil)
 func (s *Store) StatutoryPeriods(ctx context.Context, person string, period f.Period) ([]st.StatutoryPeriod, error) {
 	b, _ := ctx.Value(populationKey{}).(*payPopulation)
 	tx, _ := dbtx.From(ctx)
+	if b != nil && b.store == s && tx != nil && b.span == period && b.owns(tx) {
+		if rows, ok := b.payroll[person]; ok {
+			return slices.Clone(rows), nil
+		}
+	}
 	if b != nil && (b.store != s || b.parent != tx || b.span != period || !b.individual || b.person != "" && b.person != person) {
 		b = nil
 	}
@@ -55,6 +60,7 @@ func (s *Store) StatutoryPeriods(ctx context.Context, person string, period f.Pe
 
 type populationKey struct{}
 type payPopulation struct {
+	payroll    map[string][]st.StatutoryPeriod
 	store      *Store
 	parent     pgx.Tx
 	today      string
@@ -485,4 +491,22 @@ func (s *Store) TransferredEmployment(ctx context.Context, v st.StatutoryPeriod,
  WHERE a.instance_id=$1 AND a.id=$2 AND a.kind='Leave' AND old.person_id=$4
  AND lower(old.period)<x.first_inactive AND saved.is_object AND current_exit.is_object`, s.Instance, action, revision, v.Person, v.Employer, start).Scan(&ok)
 	return ok, err
+}
+
+// The same hire namespace and head locks cover all item savepoints.
+// Publish only after a complete census. No use outside the parent tx.
+func (s *Store) PayrollPopulation(ctx context.Context, people []string, period f.Period, today string) (context.Context, []st.StatutoryEntry, error) {
+	inner, entries, err := s.PayPopulation(ctx, people, period, today)
+	if err != nil {
+		return ctx, nil, err
+	}
+	facts := make(map[string][]st.StatutoryPeriod, len(people))
+	for i, v := range entries {
+		if v.Err != nil {
+			return ctx, entries, nil
+		}
+		facts[people[i]] = slices.Clone(v.Periods)
+	}
+	inner.Value(populationKey{}).(*payPopulation).payroll = facts
+	return inner, entries, nil
 }
