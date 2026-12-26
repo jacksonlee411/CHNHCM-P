@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"slices"
 
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
@@ -58,6 +59,13 @@ func (s *Store) configurationUses(ctx context.Context, rev, role string, period 
 	if e != nil {
 		return nil, e
 	}
+	cache := s.quoteSetup(ctx, tx)
+	key := useKey{rev, role, period}
+	if cache != nil {
+		if v, ok := cache.setup.uses[key]; ok {
+			return slices.Clone(v), nil
+		}
+	}
 	rows, e := tx.Query(ctx, `SELECT lower(period)::text,coalesce(upper(period)::text,''),entity_version::text,entity_revision::text,purpose_version::text,declaration_revision::text
  FROM contribution.source_purpose_use WHERE instance_id=$1 AND revision=$2 AND purpose_role=$3 ORDER BY period`, s.Instance, rev, role)
 	if e != nil {
@@ -74,6 +82,10 @@ func (s *Store) configurationUses(ctx context.Context, rev, role string, period 
 	uses, e = validateConfigurationUses(uses, period, "")
 	if e != nil {
 		return nil, incompleteSource{verificationFailure{e}}
+	}
+	if cache != nil {
+		original := slices.Clone(uses)
+		cache.retain(func() { cache.setup.uses[key] = original })
 	}
 	return uses, nil
 }

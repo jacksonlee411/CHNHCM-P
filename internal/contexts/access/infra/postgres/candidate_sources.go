@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
@@ -81,9 +82,12 @@ func (g *guard) indexEmployment(rules []queryRule) {
 	// and negative predicates. An unrestricted target must be considered
 	// together with each explicitly named assignment, never as a fallback.
 	g.employmentByPost = make(map[string][]queryRule)
+	g.salaryByPost = make(map[string][]queryRule)
 	for _, rule := range rules {
 		if rule.action == "employment.read" {
 			g.employmentByPost[rule.assignment] = append(g.employmentByPost[rule.assignment], rule)
+		} else if strings.HasPrefix(rule.action, "basepay.") {
+			g.salaryByPost[rule.assignment] = append(g.salaryByPost[rule.assignment], rule)
 		}
 	}
 }

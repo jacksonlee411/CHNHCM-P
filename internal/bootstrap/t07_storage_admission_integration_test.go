@@ -604,6 +604,9 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
  EXECUTE format('ALTER TABLE payroll.candidate_trial ALTER CONSTRAINT %I NOT DEFERRABLE',fk);
  END $$`},
 		{"disabled_bonus_exclusion", "ALTER TABLE payroll.candidate_trial DISABLE TRIGGER exclude_bonus_adoption", "ALTER TABLE payroll.candidate_trial ENABLE TRIGGER exclude_bonus_adoption"},
+		{"missing_task_ledger", "DELETE FROM public.goose_db_version WHERE version_id=166", "INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(166,true)"},
+		{"missing_attempt_protection", "ALTER TABLE payroll.group_attempt DISABLE TRIGGER immutable_fact", "ALTER TABLE payroll.group_attempt ENABLE TRIGGER immutable_fact"},
+		{"missing_task_current", "DROP INDEX payroll.group_task_open", "CREATE UNIQUE INDEX group_task_open ON payroll.group_task(instance_id,run_id) WHERE state IN ('RUNNING','PAUSED')"},
 		{"missing_group_run_ledger", "DELETE FROM public.goose_db_version WHERE version_id=165", "INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(165,true)"},
 		{"missing_roster_protection", "ALTER TABLE payroll.group_roster_segment DISABLE TRIGGER immutable_fact", "ALTER TABLE payroll.group_roster_segment ENABLE TRIGGER immutable_fact"},
 		{"renamed_roster_source", "ALTER TABLE payroll.group_roster_segment RENAME COLUMN assignment_source TO removed", "ALTER TABLE payroll.group_roster_segment RENAME COLUMN removed TO assignment_source"},

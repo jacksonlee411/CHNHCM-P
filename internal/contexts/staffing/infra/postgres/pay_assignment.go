@@ -112,7 +112,7 @@ func (s *Store) payAssignment(ctx context.Context, enterprise, subject, id, day,
 	if deskRead {
 		b = desk.payPopulation
 	}
-	if !writing && serviceRead == nil && b != nil && b.store == s && b.today == currentDay && b.owns(tx) && (!b.individual || b.span.Includes(day)) {
+	if serviceRead == nil && b != nil && (!writing || b.payroll != nil) && b.store == s && b.today == currentDay && b.owns(tx) && (!b.individual || b.span.Includes(day)) {
 		a, locked = b.identities[id]
 		if locked && b.person != "" && b.person != a.Person {
 			locked = false

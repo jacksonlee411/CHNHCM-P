@@ -109,6 +109,13 @@ func (s *Store) regularBasis(ctx context.Context, u *unit, assignment, person, p
 }
 
 func (s *Store) prepareRegular(ctx context.Context, u *unit, assignment, person string, head p.Settlement, in p.SettlementCommand) (p.Settlement, error) {
+	var generated bool
+	if err := u.tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM payroll.group_attempt WHERE instance_id=$1 AND proposal_id=$2 AND generated)`, s.Instance, in.Proposal).Scan(&generated); err != nil {
+		return p.Settlement{}, err
+	}
+	if generated {
+		return p.Settlement{}, notRegular()
+	}
 	c := regularCandidate{proposal: in.Proposal, revision: in.Revision, assessment: in.Assessment, member: in.Member}
 	r, err := s.regularReview(ctx, u, assignment, person, in.Period, head, c, false)
 	if err != nil {

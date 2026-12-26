@@ -21,11 +21,43 @@ func sameSet(a, b []string) bool {
 	return slices.Equal(a, b) && len(slices.Compact(a)) == len(b)
 }
 func (s *Store) Quote(ctx context.Context, in p.QuoteRequest) (p.QuoteResult, error) {
-	v, err := s.quote(ctx, in, nil)
+	v, err := s.quote(ctx, in, nil, nil)
 	return v, adoptionFailure(err)
 }
 
-func (s *Store) quote(ctx context.Context, in p.QuoteRequest, personVersion *string) (p.QuoteResult, error) {
+func (s *Store) PayrollQuote(ctx context.Context, in p.QuoteRequest) (p.QuoteResult, bool, error) {
+	var unavailable bool
+	var version string
+	once, _ := ctx.Value(proposalQuoteKey{}).(*proposalQuote)
+	var day string
+	var e error
+	if once != nil {
+		day, e = policyDay(ctx)
+		if e != nil {
+			return p.QuoteResult{}, false, adoptionFailure(e)
+		}
+	}
+	v, e := s.quote(ctx, in, &version, &unavailable)
+	if once != nil && e == nil && !unavailable && in.Expected == "" && in.Purpose == "payroll" && !once.started {
+		tx, err := dbtx.Require(ctx)
+		if err != nil {
+			return p.QuoteResult{}, false, adoptionFailure(err)
+		}
+		if tx == once.tx && s.guard == once.owner.guard && s.Instance == once.owner.Instance {
+			once.started = true
+			once.checked = v
+			once.checked.Lines = slices.Clone(v.Lines)
+			once.checked.Obligation.AuthorityRevisions = slices.Clone(v.Obligation.AuthorityRevisions)
+			once.assignments = slices.Clone(in.Assignments)
+			once.day, once.version = day, version
+		}
+	}
+	if unavailable {
+		return p.QuoteResult{}, false, nil
+	}
+	return v, e == nil, adoptionFailure(e)
+}
+func (s *Store) quote(ctx context.Context, in p.QuoteRequest, personVersion *string, unavailable *bool) (p.QuoteResult, error) {
 	s = s.checkIdentities()
 	var zero p.QuoteResult
 	if in.Purpose != "payroll" && in.Purpose != "tax" || !ids(in.Person) || in.Expected != "" && !ids(in.Expected) || len(in.Assignments) == 0 || !ids(in.Assignments...) {
@@ -41,6 +73,10 @@ func (s *Store) quote(ctx context.Context, in p.QuoteRequest, personVersion *str
 	if e != nil {
 		return zero, e
 	}
+	if unavailable != nil && (head == nil || in.Expected != "" && head.Revision != in.Expected) {
+		*unavailable = true
+		return zero, nil
+	}
 	if head == nil || in.Expected != "" && head.Revision != in.Expected {
 		return zero, conflict()
 	}
@@ -53,6 +89,7 @@ func (s *Store) quote(ctx context.Context, in p.QuoteRequest, personVersion *str
 	if e = s.sourceLock(ctx, head.Authority, false); e != nil {
 		return zero, e
 	}
+	ctx = s.lockedQuote(ctx, head.Authority)
 	q, e := s.OriginalQuote(ctx, in.Person, in.Month, head.Revision)
 	if e != nil {
 		return zero, e
@@ -72,6 +109,10 @@ func (s *Store) quote(ctx context.Context, in p.QuoteRequest, personVersion *str
 		return zero, e
 	}
 	if !same {
+		if unavailable != nil {
+			*unavailable = true
+			return zero, nil
+		}
 		return zero, conflict()
 	}
 	var assignments []string
@@ -81,6 +122,10 @@ func (s *Store) quote(ctx context.Context, in p.QuoteRequest, personVersion *str
 		}
 	}
 	if !sameSet(assignments, in.Assignments) {
+		if unavailable != nil {
+			*unavailable = true
+			return zero, nil
+		}
 		return zero, conflict()
 	}
 	for i := range q.Lines {
@@ -495,4 +540,46 @@ func taxEvidence(q p.QuoteResult) (p.QuoteResult, error) {
 		out.Lines = append(out.Lines, p.ObligationLine{Transferred: l.Transferred, ID: l.ID, Revision: l.Revision, Account: l.Account, AccountVersion: l.AccountVersion, Kind: l.Kind, Period: l.Period, Status: l.Status, EmployeeCents: l.EmployeeCents, Proof: l.Proof})
 	}
 	return out, nil
+}
+
+// Charge and withholding use the same live balances. Between the two
+// projections only the wage proposal is persisted. Keep the quotation
+// private to this item and its actual transaction. A different request,
+// day, caller or revision must re-enter the ordinary locked verification.
+type proposalQuoteKey struct{}
+type proposalQuote struct {
+	owner             *Store
+	tx                pgx.Tx
+	started, consumed bool
+	checked           p.QuoteResult
+	assignments       []string
+	day, version      string
+}
+
+func (s *Store) ForIncomeProposal(ctx context.Context) (context.Context, error) {
+	tx, e := dbtx.Require(ctx)
+	if e != nil {
+		return ctx, e
+	}
+	if s.guard == nil {
+		return ctx, verificationFailure{}
+	}
+	return context.WithValue(ctx, proposalQuoteKey{}, &proposalQuote{owner: s, tx: tx}), nil
+}
+func (s *Store) incomeProjection(ctx context.Context, in p.QuoteRequest, previous, day string, version *string) (p.QuoteResult, error) {
+	once, _ := ctx.Value(proposalQuoteKey{}).(*proposalQuote)
+	if once != nil && once.started && !once.consumed {
+		once.consumed = true
+		tx, e := dbtx.Require(ctx)
+		if e != nil {
+			return p.QuoteResult{}, e
+		}
+		b := once.checked.Obligation
+		if previous == "" && once.tx == tx && once.owner.Instance == s.Instance && once.owner.guard == s.guard && once.day == day &&
+			b.Person == in.Person && b.Month == in.Month && b.Revision == in.Expected && sameSet(once.assignments, in.Assignments) {
+			*version = once.version
+			return once.checked, nil
+		}
+	}
+	return s.quote(ctx, in, version, nil)
 }

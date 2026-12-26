@@ -192,3 +192,20 @@ type Movement struct {
 type Collections interface {
 	RecordMovement(context.Context, Movement) (Allocation, error)
 }
+
+// PayrollQuoter returns ok=false for a missing obligation or a verified
+// difference in its revision, inputs or assignment set. Checks happen at
+// the ordinary quote lock position. Any verification error remains fatal.
+type PayrollQuoter interface {
+	// ForIncomeProposal binds one newly checked quotation and its single
+	// immediate tax projection. Only in one payroll item before any collection,
+	// reservation, contribution change, reversal or release of the item.
+	ForIncomeProposal(context.Context) (context.Context, error)
+	PayrollQuote(context.Context, QuoteRequest) (QuoteResult, bool, error)
+}
+
+// PayrollOriginals limits reuse of shared setup originals to one group
+// transaction. It carries no people, entitlements or access decisions.
+type PayrollOriginals interface {
+	WithPayrollOriginals(context.Context) context.Context
+}

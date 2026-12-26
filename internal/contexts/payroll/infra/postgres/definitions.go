@@ -29,6 +29,11 @@ func (s *Store) insertDefinition(ctx context.Context, u *unit, v p.Definition) e
 	return e
 }
 func (s *Store) resolveDefinition(ctx context.Context, u *unit, id, day string) (p.Definition, error) {
+	if u.segment != nil && day == endOfMonth(u.segment.month) {
+		if v, ok := u.segment.definitions[id]; ok {
+			return v, nil
+		}
+	}
 	if id != "" && !f.ValidID(id) {
 		return p.Definition{}, field("definitionId", "请选择工资定义")
 	}

@@ -79,7 +79,11 @@ func (s *Store) calculateTrial(ctx context.Context, u *unit, id, periodID, key s
 			return e
 		}
 		var month string
-		e = u.tx.QueryRow(ctx, "SELECT to_char(month,'YYYY-MM') FROM payroll.pay_period WHERE instance_id=$1 AND id=$2", s.Instance, periodID).Scan(&month)
+		if u.segment != nil && periodID == u.segment.period {
+			month = u.segment.month
+		} else {
+			e = u.tx.QueryRow(ctx, "SELECT to_char(month,'YYYY-MM') FROM payroll.pay_period WHERE instance_id=$1 AND id=$2", s.Instance, periodID).Scan(&month)
+		}
 		if errors.Is(e, pgx.ErrNoRows) {
 			return missing()
 		}

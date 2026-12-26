@@ -124,6 +124,12 @@ func (s *Store) basePayRights(ctx context.Context, subject string, t access.Quer
 	if err != nil {
 		return out, err
 	}
+	// During a verified census only. For a concrete assignment neither
+	// a permit nor a denial for another explicit assignment can match,
+	// even at midnight. Unrestricted predicates always apply alongside it.
+	if idx := g.salaryByPost; idx != nil && t.Assignment != "" {
+		rules = append(slices.Clip(idx[t.Assignment]), idx[""]...)
+	}
 	matched, err := s.salaryRules(ctx, g, rules, t)
 	if err != nil {
 		return out, err

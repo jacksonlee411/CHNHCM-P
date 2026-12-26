@@ -3826,6 +3826,28 @@ type PayrollFormalAllowance struct {
 	OriginalResult   string
 }
 
+type PayrollGroupAdoption struct {
+	InstanceID string
+	Revision   string
+	PersonID   string
+	Attempt    string
+}
+
+type PayrollGroupAttempt struct {
+	InstanceID       string
+	TaskID           string
+	PersonID         string
+	Attempt          string
+	SubjectID        string
+	RecordedAt       pgtype.Timestamptz
+	Generated        bool
+	Issue            string
+	ProposalID       pgtype.UUID
+	ProposalRevision pgtype.UUID
+	TaxRevision      pgtype.UUID
+	TaxMember        pgtype.UUID
+}
+
 type PayrollGroupOriginal struct {
 	InstanceID         string
 	Revision           string
@@ -3953,6 +3975,48 @@ type PayrollGroupRun struct {
 	PeriodID        string
 	CurrentRevision string
 	Cancelled       bool
+}
+
+type PayrollGroupTask struct {
+	InstanceID string
+	ID         string
+	RunID      string
+	Revision   string
+	State      string
+	Mode       string
+	Actor      string
+	Step       string
+	SubjectID  string
+	StartedAt  pgtype.Timestamptz
+}
+
+type PayrollGroupTaskItem struct {
+	InstanceID         string
+	TaskID             string
+	Revision           string
+	PersonID           string
+	State              string
+	Step               pgtype.UUID
+	SelectedProposal   pgtype.UUID
+	SelectedRevision   pgtype.UUID
+	SelectedAssessment pgtype.UUID
+	SelectedMember     pgtype.UUID
+}
+
+type PayrollGroupTaskReceipt struct {
+	InstanceID string
+	SubjectID  string
+	RequestID  string
+	Action     string
+	Payload    []byte
+	TaskID     string
+	Step       string
+	RecordedAt pgtype.Timestamptz
+	State      string
+	Waiting    int32
+	Processing int32
+	Incomplete int32
+	Calculated int32
 }
 
 type PayrollGroupUseBinding struct {

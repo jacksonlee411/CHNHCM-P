@@ -144,6 +144,20 @@ func (s *Store) guardedQualification(ctx context.Context, guard access.Guard, en
 		!f.ValidID(entity) || in.BU != "" && !f.ValidID(in.BU) || in.Location != "" && !f.ValidID(in.Location) {
 		return nil, f.Fail(400, "M02_STATUTORY_TARGET", "税费主体、作用段或绑定无效")
 	}
+	q := purposeQuery{entity, in.Role, in.BU, in.Location, in.Period, principalOnly}
+	cache, _ := ctx.Value(payrollQualificationKey{}).(*qualifiedPayroll)
+	save, child := tx.(purposeSavepoint)
+	if cache != nil && (cache.store != s || (cache.tx != tx && (!child || !save.IsSavepointOf(cache.tx))) || in.Expected != "") {
+		cache = nil
+	}
+	if cache != nil {
+		if rows, ok := cache.locked[q]; ok {
+			if err = validateStatutoryGuard(guard); err != nil {
+				return nil, err
+			}
+			return statutoryResult(cloneLegalAdoptions(rows), false, in.Adopted)
+		}
+	}
 	s.historyCatalog.Enter()
 	defer s.historyCatalog.Leave()
 	lu := &legalentityUnit{unit: &unit{tx: tx, instance: s.Instance, guard: guard, catalog: &s.historyCatalog}}
@@ -192,6 +206,15 @@ func (s *Store) guardedQualification(ctx context.Context, guard access.Guard, en
 	if err = validateStatutoryGuard(guard); err != nil {
 		return nil, err
 	}
+	if cache != nil && !gap && len(got) > 0 {
+		snapshot := cloneLegalAdoptions(got)
+		publish := func() { cache.locked[q] = snapshot }
+		if tx == cache.tx {
+			publish()
+		} else {
+			save.OnRelease(publish)
+		}
+	}
 	return statutoryResult(got, gap, in.Adopted)
 }
 
@@ -203,4 +226,37 @@ func statutoryResult(got []org.LegalAdoption, gap bool, expected []org.LegalAdop
 		return nil, org.StatutoryPurposeInapplicable()
 	}
 	return got, nil
+}
+
+type payrollQualificationKey struct{}
+type purposeQuery struct {
+	entity, role, bu, location string
+	period                     f.Period
+	principal                  bool
+}
+type qualifiedPayroll struct {
+	store  *Store
+	tx     pgx.Tx
+	locked map[purposeQuery][]org.LegalAdoption
+}
+
+func (s *Store) PayrollQualificationReads(ctx context.Context) context.Context {
+	tx, ok := dbtx.From(ctx)
+	if !ok {
+		return ctx
+	}
+	return context.WithValue(ctx, payrollQualificationKey{}, &qualifiedPayroll{store: s, tx: tx, locked: map[purposeQuery][]org.LegalAdoption{}})
+}
+
+type purposeSavepoint interface {
+	IsSavepointOf(pgx.Tx) bool
+	OnRelease(func())
+}
+
+func cloneLegalAdoptions(v []org.LegalAdoption) []org.LegalAdoption {
+	rows := slices.Clone(v)
+	for i := range rows {
+		rows[i].Bindings = slices.Clone(rows[i].Bindings)
+	}
+	return rows
 }

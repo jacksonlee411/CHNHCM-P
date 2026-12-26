@@ -42,6 +42,9 @@ func newPayrollPlan(t *testing.T, frequency, name, annualAmount string, withBonu
 	return payrollForAssignment(t, setupDatedAssignment(t, entry, name), frequency, annualAmount, withBonus)
 }
 func payrollForAssignment(t *testing.T, x assignmentFixture, frequency, annualAmount string, withBonus bool) *payrollCase {
+	return payrollForBand(t, x, frequency, annualAmount, withBonus, "15000")
+}
+func payrollForBand(t *testing.T, x assignmentFixture, frequency, annualAmount string, withBonus bool, maximum string) *payrollCase {
 	entry := x.init.FirstHireRule.From
 	b, f := x.h.b, x.h.f
 	staff := staffing307{t, f, b}
@@ -51,7 +54,7 @@ func payrollForAssignment(t *testing.T, x assignmentFixture, frequency, annualAm
 	f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT $1,$2,$3,unnest(ARRAY['read','history','first','adjust','correct','withdraw','use'])", f.instance, b.subject, id)
 	root := "/api/v1/assignments/" + id
 	b.call("POST", root+"/grade-records", planBody{"businessDate": entry, "expectedSourceVersion": b.call("GET", root+"?businessAt="+entry, nil, "", 200)["sourceVersion"], "grade": grade, "notice": "P5 任用依据"}, foundation.NewID(), 200)
-	values := planBody{"form": "RANGE", "minimum": "2000", "maximum": "15000", "guidance": "10000"}
+	values := planBody{"form": "RANGE", "minimum": "2000", "maximum": maximum, "guidance": "10000"}
 	if frequency == "YEAR" {
 		values = planBody{"form": "FIXED", "amount": annualAmount}
 	}

@@ -1,3 +1,4 @@
+import { useGroupOrigin } from './GroupSourceLinks';
 import { PayrollRecordPage } from './PayrollRecordPage';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Button, Typography } from '@mui/material';
@@ -40,6 +41,7 @@ export function RegularInquiry({ session, page, ledgerAccess }: Props) {
   const { label, domain, capability } = regularMenu[page];
   usePageTitle(label);
   const location = useLocation();
+  const groupOrigin = useGroupOrigin(session);
   const origin = useOriginalVisit(session, page === 'ledgers');
   const prior = page === 'ledgers' ? origin.point?.ledger : undefined;
   const [position, locate] = useState<LedgerPosition>(() => prior?.position ?? {});
@@ -145,11 +147,14 @@ export function RegularInquiry({ session, page, ledgerAccess }: Props) {
     : ledgerRefused || access.status === 404 || (access.data && !allowed) ? '当前不可查看。' : access.error;
   return <PayrollRecordPage bodyLabel={label + '正文'} ready={!!error || (!!access.data && (!ledgerAccess || !!checked.error || (!!checked.data && (!selection.ledger || ledgerReady))))}
     identity={<Typography component="h1" className="record-control-name">{label}</Typography>}
-    actions={page === 'ledgers' && allowed && <Button id="tax-opening-link" component={Link} to="/tax/opening-balances"
+    actions={<>
+      {groupOrigin && <Button onClick={groupOrigin.back}>返回整组核算</Button>}
+      {page === 'ledgers' && allowed && <Button id="tax-opening-link" component={Link} to="/tax/opening-balances"
       state={{ ledgerKey: location.key }} onClick={event => origin.leaving(event, {
         reference: 'tax-opening-link', ledger: { index: window.history.state?.idx, day, selection, position },
         scrollTop: payrollScroller()?.scrollTop,
       })}>个税期初</Button>}
+    </>}
     notices={!payment && error && <Alert data-prior-error severity="error" tabIndex={-1} action={!location.search && <Button onClick={() => { beginQuery(); refuseLedger(false); access.invalidate(); }}>重新读取</Button>}>{error}</Alert>}>
     {payment && <PaymentProof allowed={allowed} failure={error || undefined} retry={access.invalidate} />}
     {!payment && !proof && (!location.search || batch) && <EvidenceContext.Provider value={evidence}><ObjectForm>

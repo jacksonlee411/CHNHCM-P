@@ -78,6 +78,8 @@ type separateOriginals struct {
 }
 
 type unit struct {
+	segment          *payrollSegment
+	freshTrials      map[string]p.Trial
 	replay           *membershipReplay
 	exitLegacy       *tax.Assessment
 	deskOriginals    map[[2]string]separateOriginals
@@ -353,6 +355,11 @@ func (s *Store) assignmentRights(ctx context.Context, u *unit, id string, write 
 		}
 		return st.PayAssignment{}, a.BasePayRights{}, rightsFailure(err)
 	}
+	return s.checkedPayRights(ctx, u, id, out)
+}
+
+func (s *Store) checkedPayRights(ctx context.Context, u *unit, id string, term st.PayAssignment) (out st.PayAssignment, rights a.BasePayRights, err error) {
+	out = term
 	rights, err = s.PayAccess.BasePayRights(ctx, u.subject, a.QueryTerm{
 		Assignment: id, Person: out.Person, Employer: out.Employer,
 		Department: out.CurrentDepartment, CurrentDepartment: out.CurrentDepartment, CurrentDay: u.today, DirectedOnly: true,

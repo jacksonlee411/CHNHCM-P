@@ -8947,6 +8947,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/group-runs/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changePayrollGroupTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/workbench": {
         parameters: {
             query?: never;
@@ -9663,6 +9679,8 @@ export interface components {
             groupId: string;
             /** @enum {string} */
             action: "freeze" | "cancel";
+            /** @description 仅按本人原号和原请求查回执，未找到时不办理 */
+            receiptOnly?: boolean;
             /** Format: uuid */
             expectedVersion?: string;
             preview?: string;
@@ -9713,10 +9731,88 @@ export interface components {
             /** Format: uuid */
             calendarRevision?: string;
         };
+        PayrollGroupSelection: {
+            /** Format: uuid */
+            personId: string;
+            /** Format: uuid */
+            proposalId: string;
+            /** Format: uuid */
+            proposalRevision: string;
+            /** Format: uuid */
+            assessmentRevision: string;
+            /** Format: uuid */
+            memberId: string;
+        };
+        PayrollGroupTaskCommand: {
+            /** Format: uuid */
+            periodId: string;
+            /** Format: uuid */
+            payerId: string;
+            /** Format: uuid */
+            groupId: string;
+            /** Format: uuid */
+            revision: string;
+            /** @enum {string} */
+            action: "start" | "advance" | "pause" | "resume";
+            /** Format: uuid */
+            taskId?: string;
+            /** Format: uuid */
+            step?: string;
+            selections?: components["schemas"]["PayrollGroupSelection"][];
+        };
+        PayrollGroupTask: {
+            /** Format: uuid */
+            taskId: string;
+            /** Format: uuid */
+            step?: string;
+            /** @enum {string} */
+            state: "RUNNING" | "PAUSED" | "DONE" | "STOPPED";
+            waiting: number;
+            processing: number;
+            incomplete: number;
+            calculated: number;
+            canPause?: boolean;
+            canResume?: boolean;
+            canAdvance?: boolean;
+        };
+        PayrollGroupAmounts: {
+            /** Format: int64 */
+            grossCents: number;
+            /** Format: int64 */
+            personalCents: number;
+            /** Format: int64 */
+            taxCents: number;
+            /** Format: int64 */
+            netCents: number;
+        };
+        PayrollGroupOutcome: {
+            /** @enum {string} */
+            state: "WAITING" | "PROCESSING" | "INCOMPLETE" | "CALCULATED";
+            /** @enum {string} */
+            issueKind?: "ROSTER" | "PREVIOUS" | "WAGE" | "INCOME" | "CONTRIBUTION" | "TAX";
+            issue?: string;
+            /** Format: uuid */
+            attempt?: string;
+            /** Format: uuid */
+            proposalId?: string;
+            /** Format: uuid */
+            proposalRevision?: string;
+            /** Format: uuid */
+            assessmentRevision?: string;
+            /** Format: uuid */
+            memberId?: string;
+            /** Format: uuid */
+            contributionRevision?: string;
+            trials?: components["schemas"]["PayrollTrial"][];
+            net?: components["schemas"]["ItemBalance"][];
+            amounts?: components["schemas"]["PayrollGroupAmounts"];
+        };
         PayrollRosterPerson: {
             /** Format: uuid */
             personId: string;
             segments: components["schemas"]["PayrollRosterSegment"][];
+            evaluations?: components["schemas"]["PayrollGroupSelection"][];
+            outcome?: components["schemas"]["PayrollGroupOutcome"];
             name?: string;
             number?: string;
             issue?: string;
@@ -9753,6 +9849,8 @@ export interface components {
             current?: string;
             preview?: string;
             changed?: boolean;
+            task?: components["schemas"]["PayrollGroupTask"];
+            canStart?: boolean;
             canFreeze?: boolean;
             canCancel?: boolean;
         };
@@ -42453,6 +42551,8 @@ export interface operations {
     getPayrollGroupRoster: {
         parameters: {
             query?: {
+                evaluations?: boolean;
+                personId?: string;
                 history?: boolean;
                 periodId?: string;
                 payerId?: string;
@@ -42510,6 +42610,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PayrollRunVersion"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    changePayrollGroupTask: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollGroupTaskCommand"];
+            };
+        };
+        responses: {
+            /** @description 根据原请求查回的任务进度 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollGroupTask"];
                 };
             };
             /** @description Unavailable */

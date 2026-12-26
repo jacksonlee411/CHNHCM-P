@@ -17585,6 +17585,8 @@ paths:
       operationId: getPayrollGroupRoster
       security: [{session: []}]
       parameters:
+        - {in: query, name: evaluations, schema: {type: boolean}}
+        - {in: query, name: personId, schema: {type: string, format: uuid}}
         - {in: query, name: history, schema: {type: boolean}}
         - {in: query, name: periodId, schema: {type: string, format: uuid}}
         - {in: query, name: payerId, schema: {type: string, format: uuid}}
@@ -17612,6 +17614,23 @@ paths:
         '200':
           description: 已核当前办理权限的名单原件
           content: {application/json: {schema: {$ref: '#/components/schemas/PayrollRunVersion'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/group-runs/tasks:
+    post:
+      operationId: changePayrollGroupTask
+      security: [{session: []}]
+      parameters:
+        - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+        - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/PayrollGroupTaskCommand'}}}
+      responses:
+        '200':
+          description: 根据原请求查回的任务进度
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollGroupTask'}}}
         default:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
@@ -18400,6 +18419,7 @@ components:
         payerId: {type: string, format: uuid}
         groupId: {type: string, format: uuid}
         action: {type: string, enum: [freeze, cancel]}
+        receiptOnly: {type: boolean, description: 仅按本人原号和原请求查回执，未找到时不办理}
         expectedVersion: {type: string, format: uuid}
         preview: {type: string}
     PayrollRunGroup:
@@ -18439,6 +18459,70 @@ components:
         declaration: {type: string}
         bindings: {type: array, items: {type: string}}
         calendarRevision: {type: string, format: uuid}
+    PayrollGroupSelection:
+      type: object
+      additionalProperties: false
+      required: [personId, proposalId, proposalRevision, assessmentRevision, memberId]
+      properties:
+        personId: {type: string, format: uuid}
+        proposalId: {type: string, format: uuid}
+        proposalRevision: {type: string, format: uuid}
+        assessmentRevision: {type: string, format: uuid}
+        memberId: {type: string, format: uuid}
+    PayrollGroupTaskCommand:
+      type: object
+      additionalProperties: false
+      required: [periodId, payerId, groupId, revision, action]
+      properties:
+        periodId: {type: string, format: uuid}
+        payerId: {type: string, format: uuid}
+        groupId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        action: {type: string, enum: [start, advance, pause, resume]}
+        taskId: {type: string, format: uuid}
+        step: {type: string, format: uuid}
+        selections: {type: array, items: {$ref: '#/components/schemas/PayrollGroupSelection'}}
+    PayrollGroupTask:
+      type: object
+      additionalProperties: false
+      required: [taskId, state, waiting, processing, incomplete, calculated]
+      properties:
+        taskId: {type: string, format: uuid}
+        step: {type: string, format: uuid}
+        state: {type: string, enum: [RUNNING, PAUSED, DONE, STOPPED]}
+        waiting: {type: integer, minimum: 0}
+        processing: {type: integer, minimum: 0}
+        incomplete: {type: integer, minimum: 0}
+        calculated: {type: integer, minimum: 0}
+        canPause: {type: boolean}
+        canResume: {type: boolean}
+        canAdvance: {type: boolean}
+    PayrollGroupAmounts:
+      type: object
+      additionalProperties: false
+      required: [grossCents, personalCents, taxCents, netCents]
+      properties:
+        grossCents: {type: integer, format: int64}
+        personalCents: {type: integer, format: int64}
+        taxCents: {type: integer, format: int64}
+        netCents: {type: integer, format: int64}
+    PayrollGroupOutcome:
+      type: object
+      additionalProperties: false
+      required: [state]
+      properties:
+        state: {type: string, enum: [WAITING, PROCESSING, INCOMPLETE, CALCULATED]}
+        issueKind: {type: string, enum: [ROSTER, PREVIOUS, WAGE, INCOME, CONTRIBUTION, TAX]}
+        issue: {type: string}
+        attempt: {type: string, format: uuid}
+        proposalId: {type: string, format: uuid}
+        proposalRevision: {type: string, format: uuid}
+        assessmentRevision: {type: string, format: uuid}
+        memberId: {type: string, format: uuid}
+        contributionRevision: {type: string, format: uuid}
+        trials: {type: array, items: {$ref: '#/components/schemas/PayrollTrial'}}
+        net: {type: array, items: {$ref: '#/components/schemas/ItemBalance'}}
+        amounts: {$ref: '#/components/schemas/PayrollGroupAmounts'}
     PayrollRosterPerson:
       type: object
       additionalProperties: false
@@ -18446,6 +18530,8 @@ components:
       properties:
         personId: {type: string, format: uuid}
         segments: {type: array, items: {$ref: '#/components/schemas/PayrollRosterSegment'}}
+        evaluations: {type: array, items: {$ref: '#/components/schemas/PayrollGroupSelection'}}
+        outcome: {$ref: '#/components/schemas/PayrollGroupOutcome'}
         name: {type: string}
         number: {type: string}
         issue: {type: string}
@@ -18485,6 +18571,8 @@ components:
         current: {type: string, format: uuid}
         preview: {type: string}
         changed: {type: boolean}
+        task: {$ref: '#/components/schemas/PayrollGroupTask'}
+        canStart: {type: boolean}
         canFreeze: {type: boolean}
         canCancel: {type: boolean}
     PayrollDesk:

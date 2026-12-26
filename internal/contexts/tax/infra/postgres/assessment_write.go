@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"github.com/jackc/pgx/v5"
 
 	p "chnhcm.local/chnhcm/internal/contexts/tax/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
@@ -17,10 +18,7 @@ func (s *RegularStore) OriginalAssessment(ctx context.Context, id string) (p.Ass
 	if !f.ValidID(id) {
 		return v, pending()
 	}
-	err = tx.QueryRow(ctx, `SELECT a.revision::text,a.proposal_id::text,a.proposal_revision::text,a.member_id::text,
- b.assignment_id::text,a.ledger_version,a.current_tax,b.amount_cents
- FROM tax.regular_assessment a JOIN tax.assessment b USING(instance_id,revision)
- WHERE a.instance_id=$1 AND a.revision=$2`, s.Instance, id).Scan(&v.ID, &v.Proposal, &v.ProposalRevision, &v.Member, &v.Assignment, &v.Version, &v.Tax, &v.MonthTax)
+	v, err = scanPayrollAssessment(tx.QueryRow(ctx, assessmentOriginalSQL+" AND a.revision=$2", s.Instance, id))
 	if err != nil {
 		return p.AssessmentRef{}, originalError(err)
 	}
@@ -142,4 +140,47 @@ func (s *RegularStore) saveDetails(ctx context.Context, revision string, b asses
 		}
 	}
 	return nil
+}
+
+const assessmentOriginalSQL = `SELECT a.revision::text,a.proposal_id::text,a.proposal_revision::text,a.member_id::text,
+ b.assignment_id::text,a.ledger_version,a.current_tax,b.amount_cents
+ FROM tax.regular_assessment a JOIN tax.assessment b USING(instance_id,revision)
+ WHERE a.instance_id=$1`
+
+func scanPayrollAssessment(row interface{ Scan(...any) error }) (v p.AssessmentRef, e error) {
+	e = row.Scan(&v.ID, &v.Proposal, &v.ProposalRevision, &v.Member, &v.Assignment, &v.Version, &v.Tax, &v.MonthTax)
+	return
+}
+func (s *RegularStore) PayrollAssessments(ctx context.Context, ids []string) (map[string]p.AssessmentRef, error) {
+	tx, e := dbtx.Require(ctx)
+	if e != nil {
+		return nil, e
+	}
+	out := make(map[string]p.AssessmentRef, len(ids))
+	for _, id := range ids {
+		if !f.ValidID(id) {
+			return nil, pending()
+		}
+	}
+	rows, e := tx.Query(ctx, assessmentOriginalSQL+" AND a.revision=ANY($2::uuid[])", s.Instance, ids)
+	if e != nil {
+		return nil, e
+	}
+	defer rows.Close()
+	for rows.Next() {
+		v, e := scanPayrollAssessment(rows)
+		if e != nil {
+			return nil, originalError(e)
+		}
+		out[v.ID] = v
+	}
+	if e = rows.Err(); e != nil {
+		return nil, e
+	}
+	for _, id := range ids {
+		if _, ok := out[id]; !ok {
+			return nil, originalError(pgx.ErrNoRows)
+		}
+	}
+	return out, nil
 }

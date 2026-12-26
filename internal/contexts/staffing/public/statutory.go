@@ -70,3 +70,10 @@ type StatutoryVacancies interface {
 type StatutoryTransfers interface {
 	TransferredEmployment(context.Context, StatutoryPeriod, string) (bool, error)
 }
+
+// PayrollCensus holds the complete dated employment facts across a single
+// group payroll transaction, including its item savepoints. Callers may
+// write payroll results, never change staffing via this context.
+type PayrollCensus interface {
+	PayrollPopulation(context.Context, []string, foundation.Period, string) (context.Context, []StatutoryEntry, error)
+}

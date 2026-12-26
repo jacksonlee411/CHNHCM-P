@@ -104,7 +104,7 @@ test('TL327/328 名称原生链接、跨页对象、浏览器返回及缺失目�
   await page.route('**/api/v1/business-units?*', async route => { const response = await route.fetch(); await held; await route.fulfill({ response }); });
   const returned = page.waitForResponse(isList);
   await page.getByRole('link', { name: '返回列表', exact: true }).click();
-  await page.getByLabel('搜索编码或名称').fill('返回期间用户接管'); release(); await (await returned).finished(); await page.unroute('**/api/v1/business-units?*');
+  await page.getByLabel('搜索编码或名称').fill('返回期间用户接管'); release(); await (await returned).finished(); await page.unrouteAll({ behavior: 'wait' });
   await expect(page.getByLabel('搜索编码或名称')).toBeFocused(); await expect(page.getByLabel('搜索编码或名称')).toHaveValue('返回期间用户接管');
   await query(page, fixture.prefix); await option(page, '每页条数', '20'); await expect(page.getByText('1–20 / 73', { exact: true })).toBeVisible();
   const last = page.getByRole('link', { name: fixture.items[19].name, exact: true }); await last.click();

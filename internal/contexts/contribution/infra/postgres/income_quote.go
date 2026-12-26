@@ -33,7 +33,7 @@ func (s *Store) IncomeQuote(ctx context.Context, in p.QuoteRequest, previous str
 	}
 	in.Purpose = "payroll"
 	var version string
-	current, e := s.quote(ctx, in, &version)
+	current, e := s.incomeProjection(ctx, in, previous, start, &version)
 	if e != nil {
 		return zero, nil, adoptionFailure(e)
 	}

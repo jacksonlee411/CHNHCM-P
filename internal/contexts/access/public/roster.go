@@ -15,3 +15,11 @@ type RosterCandidateReader interface {
 type GroupCandidateReader interface {
 	ReadGroupCandidates(context.Context, int, func(context.Context, Guard, int) (bool, error)) error
 }
+
+// PayrollItemWriter isolates a single person's payroll calculations, using
+// the current subject, transaction and all source-specific permissions.
+// A rejected item retains neither its writes nor grants. Any error aborts
+// the parent operation. The parent must authorize recording the issue.
+type PayrollItemWriter interface {
+	RunPayrollItem(context.Context, func(context.Context, Guard) (bool, error)) error
+}
