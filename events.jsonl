@@ -163,3 +163,4 @@
 {"number":"00167","branch":"wt-dev-d","name":"payroll_group_changes","purpose":"328 第四步，M10 实际采用的依赖与版本、按人重算和差异核对、归档及恢复回执","depends_on":["00166"],"status":"reserved","main":"534a564a3efee0765110a608846c9c1b4782d65e"}
 {"number":"00168","branch":"wt-dev-d","name":"payroll_group_seal","purpose":"328 第五步，M10 整组封存与个人正式原件、承诺、实扣的唯一关联及办理回执","depends_on":["00167"],"status":"reserved","main":"534a564a3efee0765110a608846c9c1b4782d65e"}
 {"number":"00165","branch":"wt-dev-d","name":"payroll_group_roster","purpose":"CHNHCM-328 工资整组名单、冻结版本、任职分摊原采用及操作回执","depends_on":["00164"],"status":"merged","main":"9f97d6f0b80fcfed0164b1bfdbbec1dcdb4d8d47","blob":"c50f443b02fa9fc9dc0d0c80a3eecee908edf95f"}
+{"number":"00169","branch":"wt-dev-d","name":"payroll_trial_payer_lookup","purpose":"M10 按当前试算和事务核单发奖金沿用的必要关联，保留逐项支付依据及原件约束，控制批量提交耗时","depends_on":["00168"],"status":"reserved","main":"9f97d6f0b80fcfed0164b1bfdbbec1dcdb4d8d47"}
