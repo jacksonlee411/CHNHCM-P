@@ -70,7 +70,7 @@
     "payroll-worktime043.spec.ts": 835,
     "payroll045.spec.ts": 3629,
     "payroll223.spec.ts": 425,
-    "payroll225.spec.ts": 993,
+    "payroll225.spec.ts": 1263,
     "payroll226.spec.ts": 866,
     "payroll228.spec.ts": 138,
     "personnel-address-types.spec.ts": 103,
@@ -287,7 +287,7 @@
     "payroll-worktime043.spec.ts": "72a8bb83dc60922db257bfb9e79cbd710fdfc727d1ff0ca7a9656192fa2f0db3",
     "payroll045.spec.ts": "2c98014f4332648539825b7a046658c2ca5085d57a9c82a92f6fef0c752c0b5d",
     "payroll223.spec.ts": "e848f744b9fbaea46b940dbd0ac759c38b53f8499ea343eee9a586244a86d08e",
-    "payroll225.spec.ts": "320b4d2045886cdc08642dd7b3dc7a40599a16a34c7516e4e5a493a66273fc7c",
+    "payroll225.spec.ts": "ccdbb608340616267849bba22c9ce74bc739b2f2ed071eee4bccaccd74d67c35",
     "payroll226.spec.ts": "fa35737411bfeee5528498fe0e2bbba59074a0f3efafd75cbe747acc0705d803",
     "payroll228.spec.ts": "ae40b224caf57d42fdbaf8247e5696afa0b1b8fd5fc07307898399f9c6918652",
     "personnel-address-types.spec.ts": "db120f48e69b7cfc801711f718c03b930b6925d25e18bae283cdca34c39a20bf",
@@ -603,7 +603,8 @@
       "321 复现 319 两期原行与薪资组撤权返回 1440×900": 120,
       "321 跨岗原号查回保留来路并重新读取精确试算": 26,
       "327 计薪归属失答查回 1440×900": 240,
-      "516 薪资组、工资定义和业务单元还原后退出 桌面": 28
+      "516 薪资组、工资定义和业务单元还原后退出 桌面": 28,
+      "整组核算 328 百人应算名单、冻结与取消 1440×900": 270
     },
     "payroll226.spec.ts": {
       "223 按组封存与独立发布工资单 1440×900": 144,

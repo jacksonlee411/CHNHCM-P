@@ -1,3 +1,4 @@
+import { rosterMenu328 } from "./payroll-group328";
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import type { components } from '../../packages/api-client/src/schema';
@@ -2298,4 +2299,9 @@ for (const zoomed of [false, true]) {
       await zoom?.close();
     }
   });
+}
+
+for (const zoom of [false, true]) {
+  test('整组核算 328 百人应算名单、冻结与取消' + (zoom ? ' 原生 200%' : ' 1440×900'),
+    async ({page}) => rosterMenu328(page, zoom));
 }

@@ -450,10 +450,10 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-25",
-        "reviewer": "独立评审者 capacity_plan、capacity_impl，未参与编写、实施或整改",
-        "scope": "第 4.4 节在项目内主动识别及修正无必要的限制，核实实际后果和授权边界。第 7.61 节方案、实施两轮通过。上次审阅见 docs/verification/003-soc-review.md。",
+        "reviewer": "独立评审者 rules5_review，未参与编写、实施或整改",
+        "scope": "普通交付的五轮上限、处置授权及登记。治理实施第一轮独评通过。上次审阅见 docs/verification/003-soc-review.md。",
         "result": "accepted",
-        "evidence": "docs/verification/327-unified-delivery.md"
+        "evidence": "docs/verification/003-soc-review.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -497,9 +497,9 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-12-24",
-        "reviewer": "独立评审者 rules_review，未参与编写、实施或整改",
-        "scope": "项目调研授权、性能优化评审例外及 SOC 评估待办。方案及实施两轮独评通过。上次审阅见 docs/verification/003-soc-review.md。",
+        "date": "2026-12-25",
+        "reviewer": "独立评审者 rules5_review，未参与编写、实施或整改",
+        "scope": "普通交付的五轮上限、处置授权及登记。治理实施第一轮独评通过。上次审阅见 docs/verification/003-soc-review.md。",
         "result": "accepted",
         "evidence": "docs/verification/003-soc-review.md"
       },
@@ -862,9 +862,9 @@
       "owner": null,
       "format": "numbered",
       "review": {
-        "date": "2026-12-24",
-        "reviewer": "独立评审者 rules_review，未参与编写、实施或整改",
-        "scope": "项目调研授权、性能优化评审例外及 SOC 评估待办。方案及实施两轮独评通过。上次审阅见 docs/verification/003-soc-review.md。",
+        "date": "2026-12-25",
+        "reviewer": "独立评审者 rules5_review，未参与编写、实施或整改",
+        "scope": "普通交付的五轮上限、处置授权及登记。治理实施第一轮独评通过。上次审阅见 docs/verification/003-soc-review.md。",
         "result": "accepted",
         "evidence": "docs/verification/003-soc-review.md"
       },
@@ -3102,11 +3102,11 @@
       "scope": "Actions 门禁、影响范围、分片与复用、每次交付成本，以及一次性 runner 试点的责任、观察窗口和收益判定。高风险数据库读取的性能证据和用例核对。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-25",
-        "reviewer": "独立评审者 capacity_plan、capacity_impl，未参与编写、实施或整改",
-        "scope": "第 15 节区分实际办理的验收时限及仅作核对的参考实现。对照异常仍单独核验正式请求。第 7.61 节方案、实施两轮通过。上次审阅见 docs/verification/003-soc-review.md。",
+        "date": "2026-12-26",
+        "reviewer": "独立评审者 rules5_review，未参与编写、实施或整改",
+        "scope": "全量预检核浏览器入口、权重、分片计划及首败保留。见第 6.15 节首轮整改与第 2 轮独评。上次第 15 节评审见 docs/verification/327-unified-delivery.md 第 7.61 节。",
         "result": "accepted",
-        "evidence": "docs/verification/327-unified-delivery.md"
+        "evidence": "docs/verification/328-payroll-batch4.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -6064,9 +6064,9 @@
       "scope": "六分支分批实施部门管理归属继承、HR 服务目录、关系及任职移交、范围授权、薪酬计划适用及工资原采用，以及首份获权服务范围报告。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-24",
-        "reviewer": "独立评审者 soc_review，未参与编写、实施或整改",
-        "scope": "第 5 节交付评审与计数。方案及实施合计两轮独评通过。上次审阅见 docs/verification/005-a-x1-host-handoff.md。",
+        "date": "2026-12-25",
+        "reviewer": "独立评审者 rules5_review，未参与编写、实施或整改",
+        "scope": "普通交付的五轮上限、处置授权及登记。治理实施第一轮独评通过。上次审阅见 docs/verification/005-a-x1-host-handoff.md。",
         "result": "accepted",
         "evidence": "docs/verification/003-soc-review.md"
       },
@@ -6095,9 +6095,9 @@
       "scope": "中国大陆薪酬以 PeopleSoft 为基准，界定取舍、差距及证据范围。各批先对照本机与最新版本的具体设计和命名，以配套规格及独立评审约束实现，普通维护直接办理。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-24",
-        "reviewer": "独立评审者 soc_review，未参与编写、实施或整改",
-        "scope": "配套规格与实施后评审的计数。方案及实施合计两轮独评通过。上次审阅见 docs/verification/321-payroll-naming-review.md。",
+        "date": "2026-12-25",
+        "reviewer": "独立评审者 rules5_review，未参与编写、实施或整改",
+        "scope": "普通交付的五轮上限、处置授权及登记。治理实施第一轮独评通过。上次审阅见 docs/verification/321-payroll-naming-review.md。",
         "result": "accepted",
         "evidence": "docs/verification/003-soc-review.md"
       },
@@ -6138,9 +6138,9 @@
       "scope": "薪酬模块后续实施的唯一路线图。按大陆薪酬十批安排依赖、原件对标、分域规格、实施与验收。当前由 D 统一实施，第三批单独结案。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-24",
-        "reviewer": "独立评审者 soc_review，未参与编写、实施或整改",
-        "scope": "规格采纳、按业务范围评审、整版确认与退出。方案及实施合计两轮独评通过。上次审阅见 docs/verification/327-unified-delivery.md。",
+        "date": "2026-12-25",
+        "reviewer": "独立评审者 rules5_review，未参与编写、实施或整改",
+        "scope": "普通交付的五轮上限、处置授权及登记。治理实施第一轮独评通过。上次审阅见 docs/verification/327-unified-delivery.md。",
         "result": "accepted",
         "evidence": "docs/verification/003-soc-review.md"
       },
@@ -6405,9 +6405,9 @@
       "scope": "由 D 集中建设现有权限平台。先核已用授权连续有效及任职读取，接入范围查询和管理员诊断，复核工资实际选人、对照千人容量与授权准确性。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-24",
-        "reviewer": "独立评审者 soc_review，未参与编写、实施或整改",
-        "scope": "第 6、8、9 节的评审计数和整版确认。方案及实施合计两轮独评通过。上次审阅见 docs/verification/326-access-platform.md。",
+        "date": "2026-12-25",
+        "reviewer": "独立评审者 rules5_review，未参与编写、实施或整改",
+        "scope": "普通交付的五轮上限、处置授权及登记。治理实施第一轮独评通过。上次审阅见 docs/verification/326-access-platform.md。",
         "result": "accepted",
         "evidence": "docs/verification/003-soc-review.md"
       },
@@ -6466,10 +6466,10 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-25",
-        "reviewer": "独立评审者 term_plan、term_impl，未参与编写、实施或整改",
-        "scope": "第 7.66 节兼岗查阅转正原件的验证，方案和实施两轮独评通过，见第 19.23 节。第 7.65 节千人全员可见沿用既有程序补测，见第 19.22 节。此前各项见第 19.1 至 19.21 节。",
+        "reviewer": "独立评审者 rules5_review，未参与编写、实施或整改",
+        "scope": "普通交付的五轮上限、处置授权及登记。治理实施第一轮独评通过。上次审阅见 docs/verification/327-unified-delivery.md。",
         "result": "accepted",
-        "evidence": "docs/verification/327-unified-delivery.md"
+        "evidence": "docs/verification/003-soc-review.md"
       },
       "execution_status": "in_progress",
       "superseded_by": [],
@@ -6503,10 +6503,10 @@
       "format": "numbered",
       "review": {
         "date": "2026-12-25",
-        "reviewer": "独立评审者 plan328，未参与编写、实施或整改",
-        "scope": "首轮独评 328 六步推进安排、交付依赖、验收边界及接续提示。仅交付计划，未审定产品规格或实现。",
+        "reviewer": "独立评审者 rules5_review，未参与编写、实施或整改",
+        "scope": "普通交付的五轮上限、处置授权及登记。治理实施第一轮独评通过。上次审阅见 docs/verification/328-payroll-batch4-plan-review.md。",
         "result": "accepted",
-        "evidence": "docs/verification/328-payroll-batch4-plan-review.md"
+        "evidence": "docs/verification/003-soc-review.md"
       },
       "execution_status": "in_progress",
       "superseded_by": [],
@@ -6541,7 +6541,7 @@
       "review": {
         "date": "2026-12-25",
         "reviewer": "独立评审者 plan_review328，未参与编写、实施或整改",
-        "scope": "第四批五项业务结果的成对方案首轮独评，受评 dcfc0429b。按已列条件修正评估、固定工资和候选隔离，D 已核对。",
+        "scope": "第四批五项业务结果的成对方案首轮独评，受评 dcfc0429b。按已列条件修正评估、固定工资和候选隔离，D 已核对。名单实施 713948871 第二轮有两项必改。9b6723851 第三轮复评通过，其他范围仍各一轮。",
         "result": "accepted",
         "evidence": "docs/verification/328-payroll-batch4.md"
       },
@@ -6578,7 +6578,7 @@
       "review": {
         "date": "2026-12-25",
         "reviewer": "独立评审者 plan_review328，未参与编写、实施或整改",
-        "scope": "第四批五项业务结果的成对方案首轮独评，受评 dcfc0429b。按已列条件修正评估、固定工资和候选隔离，D 已核对。",
+        "scope": "第四批五项业务结果的成对方案首轮独评，受评 dcfc0429b。按已列条件修正评估、固定工资和候选隔离，D 已核对。名单实施 713948871 第二轮有两项必改。9b6723851 第三轮复评通过，其他范围仍各一轮。",
         "result": "accepted",
         "evidence": "docs/verification/328-payroll-batch4.md"
       },
@@ -6621,10 +6621,10 @@
         "base_commit": "8e2b932cf3efa4fe993e3a56e733b5523cb3e37f",
         "working_tree": "dirty",
         "change_description": "第四批实物取证、整组工资业务与技术规格及验证。",
-        "environment": "D 固定工作树、HR91DMO、公开 PeopleBooks。",
+        "environment": "D 固定工作树、HR91DMO、公开 PeopleBooks、隔离 PostgreSQL 18.6 与 Chromium。",
         "scope": "整组工资核算与联合验收。",
         "purpose": "review",
-        "conclusion": "核实 38 项来源。五项成对方案各用首轮，三项按指定条件修正，D 采纳。产品待验。",
+        "conclusion": "五项成对方案通过。名单实施两项刷新问题已修复，双会话实测及第三轮独评通过。产品进度见第 6、7 节。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6636,10 +6636,373 @@
             "check": "独评方案并按三项指定条件修正及核对",
             "result": "passed",
             "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "清点、名单版、撤权及按原归属回查",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "两档规模及两种计划访问量",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "百人菜单原比例及原生 200% 清点、冻结、查回和取消",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "四档名单共 212 笔及访问上限",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "名单实施独评的自动刷新和回焦复核",
+            "result": "failed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "名单受评版生成文件、两项升级、十个浏览器前置场景",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "名单自动刷新后误换批次和回焦误续会话，原版双会话实测",
+            "result": "failed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "9b6723851 两会话复验和名单第 3 轮独评",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
           }
         ],
         "limitations": [
-          "产品、分档性能和原址待验。"
+          "名单未推送或合入。不得将现有通过项解释成整版验收。",
+          "第三步仅有隔离试验，批量运行、增量重算、差异、封存、整版及原址另验。"
+        ],
+        "query_checks": [
+          {
+            "entry": "整组工资选组定向任职",
+            "source": "internal/contexts/payroll/infra/postgres/group_access.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "membership_original 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 48
+              },
+              {
+                "size": 100,
+                "observed": 104,
+                "limit": 1680
+              }
+            ]
+          },
+          {
+            "entry": "整组工资选组定向任职",
+            "source": "internal/contexts/payroll/infra/postgres/group_access.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "membership_revision 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 48
+              },
+              {
+                "size": 100,
+                "observed": 104,
+                "limit": 1680
+              }
+            ]
+          },
+          {
+            "entry": "整组工资选组定向任职",
+            "source": "internal/contexts/payroll/infra/postgres/group_access.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "membership_share 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 48
+              },
+              {
+                "size": 100,
+                "observed": 104,
+                "limit": 1680
+              }
+            ]
+          },
+          {
+            "entry": "整组工资名单清点",
+            "source": "internal/contexts/payroll/infra/postgres/group_population.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "membership_original 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 48
+              },
+              {
+                "size": 100,
+                "observed": 104,
+                "limit": 1680
+              }
+            ]
+          },
+          {
+            "entry": "整组工资名单清点",
+            "source": "internal/contexts/payroll/infra/postgres/group_population.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "membership_revision 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 48
+              },
+              {
+                "size": 100,
+                "observed": 104,
+                "limit": 1680
+              }
+            ]
+          },
+          {
+            "entry": "整组工资名单清点",
+            "source": "internal/contexts/payroll/infra/postgres/group_population.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "membership_share 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 48
+              },
+              {
+                "size": 100,
+                "observed": 104,
+                "limit": 1680
+              }
+            ]
+          },
+          {
+            "entry": "整组工资名单清点任职集合",
+            "source": "internal/contexts/staffing/infra/postgres/statutory.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "assignment 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 48
+              },
+              {
+                "size": 100,
+                "observed": 104,
+                "limit": 1680
+              }
+            ]
+          },
+          {
+            "entry": "整组工资名单清点任职身份",
+            "source": "internal/contexts/staffing/infra/postgres/statutory.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "assignment 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 48
+              },
+              {
+                "size": 100,
+                "observed": 104,
+                "limit": 1680
+              }
+            ]
+          },
+          {
+            "entry": "整组工资名单清点任职身份",
+            "source": "internal/contexts/staffing/infra/postgres/statutory.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "assignment_head 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 48
+              },
+              {
+                "size": 100,
+                "observed": 104,
+                "limit": 1680
+              }
+            ]
+          },
+          {
+            "entry": "整组工资名单清点任职安排",
+            "source": "internal/contexts/staffing/infra/postgres/statutory.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "assignment 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 48
+              },
+              {
+                "size": 100,
+                "observed": 103,
+                "limit": 1680
+              }
+            ]
+          },
+          {
+            "entry": "整组工资按版核读",
+            "source": "internal/contexts/payroll/infra/postgres/group_snapshot.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_roster_member 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 32
+              },
+              {
+                "size": 100,
+                "observed": 100,
+                "limit": 1632
+              }
+            ]
+          },
+          {
+            "entry": "整组工资按版核读",
+            "source": "internal/contexts/payroll/infra/postgres/group_snapshot.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_roster_segment 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 32
+              },
+              {
+                "size": 100,
+                "observed": 101,
+                "limit": 1632
+              }
+            ]
+          },
+          {
+            "entry": "整组工资按版核读任职集合",
+            "source": "internal/contexts/staffing/infra/postgres/statutory.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "assignment 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 32
+              },
+              {
+                "size": 100,
+                "observed": 104,
+                "limit": 1632
+              }
+            ]
+          },
+          {
+            "entry": "整组工资按版核读任职身份",
+            "source": "internal/contexts/staffing/infra/postgres/statutory.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "assignment 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 32
+              },
+              {
+                "size": 100,
+                "observed": 104,
+                "limit": 1632
+              }
+            ]
+          },
+          {
+            "entry": "整组工资按版核读任职身份",
+            "source": "internal/contexts/staffing/infra/postgres/statutory.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "assignment_head 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 32
+              },
+              {
+                "size": 100,
+                "observed": 104,
+                "limit": 1632
+              }
+            ]
+          },
+          {
+            "entry": "整组工资按版核读任职安排",
+            "source": "internal/contexts/staffing/infra/postgres/statutory.go",
+            "test_file": "internal/bootstrap/payroll_group328_integration_test.go",
+            "test": "TestPayrollGroupHundred328",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "assignment 访问次数",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 32
+              },
+              {
+                "size": 100,
+                "observed": 103,
+                "limit": 1632
+              }
+            ]
+          }
         ]
       },
       {
@@ -6698,18 +7061,19 @@
           "CHNHCM-321",
           "CHNHCM-326",
           "CHNHCM-327",
-          "CHNHCM-412"
+          "CHNHCM-412",
+          "CHNHCM-328"
         ],
         "format": "numbered",
         "status": "final",
-        "date": "2026-12-24",
+        "date": "2026-12-25",
         "base_commit": "8de4f01e96406f7ac918563ded62cf2c7594001f",
         "working_tree": "dirty",
-        "change_description": "沿用一般业务两轮约定，补项目常设互联网调研授权、性能优化轮次例外与 SOC 评估待办。",
+        "change_description": "保留历史决定，普通交付上限改五轮，D 按 SOC 和主线影响决定整改或列待办。",
         "environment": "D 固定工作树，独立评审者只读核查，文档及差异检查。",
         "scope": "全项目的调研授权、资料保密、评审及 SOC 记录。纯性能优化与业务调整按影响区分。",
         "purpose": "governance",
-        "conclusion": "普通交付保留两轮上限。纯性能优化不限轮次，边缘场景登记，互联网调研无须逐次申请。",
+        "conclusion": "普通交付累计最多五轮。保持业务和权限语义的性能优化不限轮次。已用轮次和已结范围保留。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6739,6 +7103,11 @@
           },
           {
             "check": "调研授权、普通业务、纯性能、混合与边缘场景逐项核对",
+            "result": "passed",
+            "evidence": "docs/verification/003-soc-review.md"
+          },
+          {
+            "check": "五轮上限和 D 处置授权实施独评、320 项脚本测试及仓库检查",
             "result": "passed",
             "evidence": "docs/verification/003-soc-review.md"
           }

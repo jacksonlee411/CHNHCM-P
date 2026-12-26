@@ -39,14 +39,56 @@ func (c *candidateTx) finish(ctx context.Context, keep bool) error {
 // Candidate locks acquired before BEGIN (including the census) outlive an
 // excluded candidate. Only immutable, already locked facts may be shared.
 func (g *guard) ReadCandidate(ctx context.Context, read func(context.Context, access.Guard) (bool, error)) (err error) {
-	return g.readCandidate(ctx, read, false)
+	return g.readCandidate(ctx, read, false, nil)
 }
 
 func (g *guard) ReadRosterCandidate(ctx context.Context, read func(context.Context, access.Guard) (bool, error)) error {
-	return g.readCandidate(ctx, read, true)
+	return g.readCandidate(ctx, read, true, nil)
 }
 
-func (g *guard) readCandidate(ctx context.Context, read func(context.Context, access.Guard) (bool, error), roster bool) (err error) {
+type groupCandidate struct {
+	child *guard
+	keep  bool
+}
+
+// Each person has an independent guard. Only trials without new database
+// operations can defer validation. No new lock or retained fact is available
+// to a subsequent trial. Observe the database after the last trial, including
+// any wait. Validate discarded trials too, before returning any decisions.
+func (g *guard) ReadGroupCandidates(ctx context.Context, count int, read func(context.Context, access.Guard, int) (bool, error)) error {
+	var pending []groupCandidate
+	for i := 0; i < count; i++ {
+		if err := ctx.Err(); err != nil {
+			g.useFailure = err
+			return err
+		}
+		if err := g.readCandidate(ctx, func(inner context.Context, c access.Guard) (bool, error) {
+			return read(inner, c, i)
+		}, true, &pending); err != nil {
+			return err
+		}
+	}
+	if len(pending) == 0 {
+		return nil
+	}
+	if err := g.ValidateUse(); err != nil {
+		return err
+	}
+	for _, v := range pending {
+		v.child.sessionLife.until = g.sessionLife.until
+		if err := v.child.validateUseAt(g.lastObserved); err != nil {
+			g.useFailure = err
+			return err
+		}
+		if v.keep {
+			v.child.tx = g.tx
+			g.dependents = append(g.dependents, v.child)
+		}
+	}
+	return nil
+}
+
+func (g *guard) readCandidate(ctx context.Context, read func(context.Context, access.Guard) (bool, error), roster bool, pending *[]groupCandidate) (err error) {
 	tx, ok := dbtx.From(ctx)
 	if !ok || tx != g.tx || ctx.Value(guardContextKey{}) != g || g.sessionLife == nil || g.sessionLife.locked {
 		return denied()
@@ -110,6 +152,14 @@ func (g *guard) readCandidate(ctx context.Context, read func(context.Context, ac
 	}
 	if life.locked {
 		return errors.New("candidate read attempted to renew session")
+	}
+	if pending != nil && roster && !delayed.started && delayed.sample == nil && len(save.retained) == 0 && len(child.departmentPaths) == 0 && child.sourceEnterprise == g.sourceEnterprise && len(child.dependents) == 0 {
+		finished = true
+		if err = finish(keep); err != nil {
+			return err
+		}
+		*pending = append(*pending, groupCandidate{child, keep})
+		return nil
 	}
 	// One time after all waits, for both the retained result and the
 	// candidate being discarded. An interrupted grant is never an exclusion.

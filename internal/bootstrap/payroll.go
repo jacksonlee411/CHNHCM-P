@@ -24,6 +24,24 @@ func (a *API) payrollRoutes(mux *http.ServeMux) {
 		v, e := a.Runtime.Payroll.Menu(r.Context(), credentials(r), r.URL.Query().Get("assignmentId"))
 		respond(w, 200, v, e)
 	})
+	mux.HandleFunc("GET "+prefix+"/group-runs", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		page := 1
+		if q.Has("page") {
+			page, _ = strconv.Atoi(q.Get("page"))
+		}
+		v, e := a.Runtime.Payroll.GroupRoster(r.Context(), credentials(r), p.GroupRunQuery{History: q.Get("history") == "true", GroupRunScope: p.GroupRunScope{Period: q.Get("periodId"), Payer: q.Get("payerId"), Group: q.Get("groupId")}, Revision: q.Get("revision"), Page: page, Passive: q.Get("passive") == "true"})
+		respond(w, 200, v, e)
+	})
+	mux.HandleFunc("POST "+prefix+"/group-runs", func(w http.ResponseWriter, r *http.Request) {
+		var in p.GroupRunCommand
+		if _, e := decode(r, &in); e != nil {
+			writeError(w, e)
+			return
+		}
+		v, e := a.Runtime.Payroll.ChangeRoster(r.Context(), credentials(r), r.Header.Get("Idempotency-Key"), in)
+		respond(w, 200, v, e)
+	})
 	mux.HandleFunc("GET "+prefix+"/workbench", func(w http.ResponseWriter, r *http.Request) {
 		query := r.URL.Query()
 		page, size := 1, 20

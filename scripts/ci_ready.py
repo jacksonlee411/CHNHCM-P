@@ -11,7 +11,8 @@ import subprocess
 import tempfile
 from time import monotonic
 
-from ci_browser import PREFLIGHT_CASES, arguments, check_inventory, discover, title_args
+from ci_browser import PREFLIGHT_CASES, arguments, check_inventory, discover, plan_parts, title_args
+from ci_shards import FULL_BROWSER
 from ci_candidate import ROOT, read_blobs, tree_entries, working_candidate
 from ci_preview import compare_candidate
 
@@ -149,6 +150,11 @@ def check_ready(plan, record, root=ROOT, preflight_only=False, snapshot=None):
     files = plan['browser_files']
     affected = PREFLIGHT_CASES
     if plan['scope'] == 'full':
+        # Discover the full suite once before starting the upgrade databases.
+        # The remote quality job also replays each shard's actual selectors.
+        with record.step('browser_inventory') as step:
+            selected, phases, _ = plan_parts([], FULL_BROWSER, split=True)
+            step['inventory'] = dict(unique_tests=len(selected), phases=len(phases))
         with record.step('db_upgrades'):
             run_check(['python3', 'scripts/integration-shard.py', '--preflight',
                        '--results', str(record.folder / 'db.jsonl')], cwd=root)
