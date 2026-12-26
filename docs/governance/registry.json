@@ -6624,7 +6624,7 @@
         "environment": "D 固定工作树、HR91DMO、公开 PeopleBooks、隔离 PostgreSQL 18.6 与 Chromium。",
         "scope": "整组工资核算与联合验收。",
         "purpose": "review",
-        "conclusion": "五项成对方案通过。名单实施两项刷新问题已修复，双会话实测及第三轮独评通过。产品进度见第 6、7 节。",
+        "conclusion": "五项成对方案通过。名单自动刷新及回焦已复验，第二步随 #231 合入。第三步已实测百人整组及两类待补，330 失答查回通过，331 调薪和期初更正按人隔离已复验，第四轮实施独评通过，待集成。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6676,11 +6676,27 @@
             "check": "9b6723851 两会话复验和名单第 3 轮独评",
             "result": "passed",
             "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "第二步主线合并与最终 79 项远程检查、百人 101 岗分段办理及按人待补",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "def374753 受理后更正，按人隔离、原件数和重复提交",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "331 第 4 轮独立评审，第三轮整改和跨域影响",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
           }
         ],
         "limitations": [
-          "名单未推送或合入。不得将现有通过项解释成整版验收。",
-          "第三步仅有隔离试验，批量运行、增量重算、差异、封存、整版及原址另验。"
+          "同账删除误增期初再另号重建列入 SOC 待办。",
+          "手工选取大量评估的成本和扩大规模仍在核实。",
+          "增量与全量对照、差异、整组封存、末版和固定环境另验。"
         ],
         "query_checks": [
           {
