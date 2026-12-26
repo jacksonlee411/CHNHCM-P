@@ -54,6 +54,7 @@ func (s *Store) liveRoster(ctx context.Context, u *unit, q p.GroupRunScope, mont
 	if err != nil {
 		return checkedRoster{}, err
 	}
+	raw.terms = make(map[string]st.PayAssignment, len(raw.members))
 	visible, run, err := s.rosterAccess(u, raw, true)
 	return checkedRoster{raw: raw, visible: visible, run: run, digest: rosterDigest(q, raw.members)}, err
 }
@@ -86,13 +87,14 @@ func (s *Store) checkOriginal(ctx context.Context, u *unit, q p.GroupRunScope, m
 		}
 	}
 	raw.ctx = inner
+	raw.terms = make(map[string]st.PayAssignment, len(raw.members))
 	visible, run, e := s.rosterAccess(u, raw, true)
 	return checkedRoster{raw: raw, visible: visible, run: run, digest: v.digest}, e
 }
 
 func (s *Store) GroupRoster(ctx context.Context, cred f.Credentials, q p.GroupRunQuery) (out p.GroupRoster, err error) {
 	choice := q.Group == "" && q.Payer == "" && q.Revision == ""
-	if q.Page < 1 || q.Page > 1000000 || !choice && !validGroupScope(q.GroupRunScope) || q.Revision != "" && !f.ValidID(q.Revision) || q.Period != "" && !f.ValidID(q.Period) {
+	if q.Detail != "" && !f.ValidID(q.Detail) || q.Page < 1 || q.Page > 1000000 || !choice && !validGroupScope(q.GroupRunScope) || q.Revision != "" && !f.ValidID(q.Revision) || q.Period != "" && !f.ValidID(q.Period) {
 		return out, invalid("请核对工资期、薪资责任主体、薪资组和名单版")
 	}
 	action := "read"
@@ -147,7 +149,10 @@ func (s *Store) GroupRoster(ctx context.Context, cred f.Credentials, q p.GroupRu
 						out.Current = v.Revision
 					}
 				}
-				return s.rosterPage(ctx, u, &out, orig.visible)
+				if e = s.rosterPage(ctx, u, &out, orig.visible); e != nil {
+					return e
+				}
+				return s.groupOutcomes(orig.raw.ctx, u, &out, q.Detail, false, orig.raw)
 			}
 			return missing()
 		}
@@ -192,7 +197,23 @@ func (s *Store) GroupRoster(ctx context.Context, cred f.Credentials, q p.GroupRu
 				out.CanFreeze = head.Revision == "" || out.Changed
 			}
 		}
-		return s.rosterPage(ctx, u, &out, live.visible)
+		if e = s.rosterPage(ctx, u, &out, live.visible); e != nil {
+			return e
+		}
+		canWork := false
+		if out.Current != "" && !out.Changed && live.run {
+			canWork, e = s.taskRights(u, live)
+			if e != nil {
+				return e
+			}
+		}
+		if e = s.groupOutcomes(live.raw.ctx, u, &out, q.Detail, canWork, live.raw); e != nil {
+			return e
+		}
+		if out.CanStart && q.Evaluations {
+			return s.groupEvaluations(live.raw.ctx, u, &out)
+		}
+		return nil
 	})
 	return committedResult(out, err)
 }
@@ -241,6 +262,8 @@ func (s *Store) ChangeRoster(ctx context.Context, cred f.Credentials, key string
 	if !validGroupScope(q) || !f.ValidID(key) || in.Expected != "" && !f.ValidID(in.Expected) || e != nil || in.Action == "freeze" && len(preview) != sha256.Size || in.Action == "cancel" && (in.Expected == "" || len(preview) != 0) || in.Action != "freeze" && in.Action != "cancel" {
 		return out, invalid("请核对名单、办理动作及请求号")
 	}
+	lookup := in.ReceiptOnly
+	in.ReceiptOnly = false
 	data, _ := json.Marshal(in)
 	payload := sha256.Sum256(data)
 	err = s.within(ctx, cred, "run", func(ctx context.Context, u *unit) error {
@@ -253,6 +276,9 @@ func (s *Store) ChangeRoster(ctx context.Context, cred f.Credentials, key string
 		rev, initial, e := s.rosterReceipt(ctx, u, key)
 		if e != nil {
 			return e
+		}
+		if lookup && rev == "" {
+			return conflict("没有找到这次办理的回执，请重新清点")
 		}
 		// Check a different payload against this subject's own receipt before
 		// resolving anything about the new scope. Replays still need the
@@ -305,6 +331,11 @@ func (s *Store) ChangeRoster(ctx context.Context, cred f.Credentials, key string
 		}
 		if head.Revision != in.Expected {
 			return conflict("名单已更新，请重新核对")
+		}
+		if head.Revision != "" {
+			if e = s.stopGroupTask(ctx, u, head.Revision); e != nil {
+				return e
+			}
 		}
 		if in.Action == "cancel" {
 			cmd, e := u.tx.Exec(ctx, "UPDATE payroll.group_run SET cancelled=true WHERE instance_id=$1 AND id=$2 AND current_revision=$3 AND NOT cancelled", s.Instance, head.Run, head.Revision)

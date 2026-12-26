@@ -256,3 +256,46 @@ func BenchmarkEmploymentAssignment326(b *testing.B) {
 		})
 	}
 }
+
+func TestPayrollSalaryIndex331(t *testing.T) {
+	cut := time.Date(2026, 1, 31, 16, 0, 0, 0, time.UTC)
+	term := access.QueryTerm{Assignment: "p", Person: "person", DirectedOnly: true, CurrentDay: "2026-01-31"}
+	s := new(Store)
+	for _, tc := range []struct {
+		name, allow, deny         string
+		later, permit, continuous bool
+	}{
+		{"other assignment permit", "q", "", false, false, false},
+		{"unrestricted grant", "", "q", false, true, true},
+		{"unrestricted denial", "p", "", false, false, false},
+		{"later denial", "p", "p", true, true, false},
+		{"later denial elsewhere", "p", "q", true, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, index := range []bool{false, true} {
+				rules := []queryRule{
+					{action: "employment.read", scope: "instance", assignment: "p"},
+					{action: "basepay.read", scope: "instance", assignment: "p", fields: []string{"amount"}},
+					{action: "basepay.history", scope: "instance", assignment: tc.allow, fields: []string{"amount", "awardHistory"}},
+					{action: "basepay.history", scope: "instance", assignment: tc.deny, deny: true},
+				}
+				if tc.later {
+					rules[3].from = &cut
+				}
+				tx := &timeTx326{now: cut.Add(-time.Second)}
+				g := &guard{tx: tx, now: tx.now, queryLoaded: true, query: rules}
+				if index {
+					g.indexEmployment(rules)
+				}
+				ctx := dbtx.With(g.Bind(t.Context()), tx)
+				rights, e := s.BasePayRights(ctx, g.p.ID, term)
+				if e != nil || !rights.CanRead("read") || rights.CanRead("history") != tc.permit || g.UseError() != nil {
+					t.Fatalf("index=%t wrong read or history: %v", index, e)
+				}
+				if tc.permit && (g.validateUseAt(cut) == nil) != tc.continuous {
+					t.Fatalf("index=%t wrong continuity", index)
+				}
+			}
+		})
+	}
+}

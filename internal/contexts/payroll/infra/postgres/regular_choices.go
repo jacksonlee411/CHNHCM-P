@@ -253,7 +253,11 @@ func (s *Store) prepareChoices(ctx context.Context, u *unit, q p.RegularBrowse, 
 	if e = s.requirePreparation(ctx, u, month, head, members, nil, false); e != nil {
 		return nil, e
 	}
+	return s.assessedProposals(ctx, u, q, base, members, head)
+}
+func (s *Store) assessedProposals(ctx context.Context, u *unit, q p.RegularBrowse, base p.RegularChoice, members []string, head p.Settlement) ([]p.RegularChoice, error) {
 	rows, e := u.tx.Query(ctx, `SELECT id::text,revision::text FROM payroll.income_proposal p WHERE instance_id=$1 AND assignment_id=$2 AND period_id=$3 AND person_id=$4 AND planned_date=$5
+ AND NOT EXISTS (SELECT FROM payroll.group_attempt a WHERE a.instance_id=p.instance_id AND a.proposal_id=p.id AND a.generated)
  AND previous_result IS NOT DISTINCT FROM nullif($6,'')::uuid AND ($7::text='' OR (id,revision)=(nullif($7,'')::uuid,nullif($8,'')::uuid)) ORDER BY planned_order,id`, s.Instance, q.Assignment, q.Period, base.Person, q.Day, head.ID, q.Proposal, q.Revision)
 	if e != nil {
 		return nil, e
