@@ -34,7 +34,7 @@ func (s *Store) adoptEvaluated(ctx context.Context, u *unit, v *groupAttempt, he
 			v.issue = "CONTRIBUTION"
 		case tax.IsAdoptionChanged(e):
 			v.issue = "TAX"
-		case localCode(e) == "M10_CONFLICT":
+		case IsIncomeSourceChanged(e), localCode(e) == "M10_CONFLICT":
 			v.issue = "INCOME"
 		default:
 			return e

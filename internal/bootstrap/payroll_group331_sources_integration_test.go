@@ -434,9 +434,8 @@ func TestGroupRecovery331(t *testing.T) {
 	inspect()
 }
 
-// Wage processing and tax assessment are independent duties. This clerk
-// may still reference the previously evaluated, unchanged second wage.
-func TestGroupEvaluationRight331(t *testing.T) {
+func chosen331(t *testing.T) (*sources331, tax.Source, tax.AssessmentRef, []planBody) {
+	t.Helper()
 	v := roster331(t, 2)
 	s := v.setup()
 	x, y := v.primary, v.staff[1]
@@ -456,6 +455,16 @@ func TestGroupEvaluationRight331(t *testing.T) {
 		ref, e = op.Evaluate(ctx, y.id, f.NewID(), original)
 		return e
 	}))
+
+	return s, opening, ref, []planBody{{"personId": y.sample.person, "proposalId": original.Proposal, "proposalRevision": original.Revision, "assessmentRevision": ref.ID, "memberId": ref.Member}}
+}
+
+// Wage processing and tax assessment are independent duties. This clerk
+// may still reference the previously evaluated, unchanged second wage.
+func TestGroupEvaluationRight331(t *testing.T) {
+	s, _, ref, choicesForY := chosen331(t)
+	v, c := s.batch331, s.actor
+	x, y := v.primary, v.staff[1]
 	firstRevoke(s.management, c.subject, s.assessmentDuty)
 	in := v.freeze()
 	choices := c.call("GET", v.path+"&evaluations=true", nil, "", 200)
@@ -472,7 +481,7 @@ func TestGroupEvaluationRight331(t *testing.T) {
 	if !found {
 		t.Fatal("无新评估职责时应能选择仍有效的原评估")
 	}
-	in["selections"] = []planBody{{"personId": y.sample.person, "proposalId": original.Proposal, "proposalRevision": original.Revision, "assessmentRevision": ref.ID, "memberId": ref.Member}}
+	in["selections"] = choicesForY
 	task := c.call("POST", groupTasks331, in, f.NewID(), 200)
 	next, _ := v.finish331(in, task)
 	if next["state"] != "DONE" || next["calculated"] != float64(1) || next["incomplete"] != float64(1) {
@@ -486,6 +495,47 @@ func TestGroupEvaluationRight331(t *testing.T) {
 	must(t, x.f.admin.QueryRow(x.f.ctx, "SELECT tax_revision::text FROM payroll.group_attempt WHERE instance_id=$1 AND person_id=$2", x.f.instance, y.sample.person).Scan(&assessment))
 	if assessment != ref.ID {
 		t.Fatal("未沿用所选原评估")
+	}
+}
+
+// The chosen assessment was valid at submission. A change before receipt
+// of its segment must affect only this person's result.
+func TestGroupSelectedChanged331(t *testing.T) {
+	for _, source := range []string{"Wages", "Opening"} {
+		t.Run(source, func(t *testing.T) {
+			s, opening, ref, selection := chosen331(t)
+			v, c := s.batch331, s.actor
+			x, y := v.primary, v.staff[1]
+			in := v.freeze()
+			in["selections"] = selection
+			task := c.call("POST", groupTasks331, in, f.NewID(), 200)
+			why := "请核对本期试算和拟发收入"
+			if source == "Wages" {
+				y.award("ADJUST", "2025-07-01", "20500", nil)
+			} else {
+				why = "请由有权经办人核对本期扣缴资料及评估"
+				s.grant(c.subject, "tax_withholding_all", s.registration.Scope, "tax.correct", "", "taxOpening")
+				opening.Opening.Origin += "-R2"
+				opening.Opening.Months[0].Income = new(int64(800100))
+				must(t, s.with(func(ctx context.Context, _ a.Guard, op *taxdb.Operator) error {
+					changed, err := op.Change(ctx, "opening", f.NewID(), tax.SourceCommand{Action: "correct", ID: opening.ID, Expected: opening.Revision, SourceValue: opening.SourceValue})
+					if err == nil && (changed.Previous != opening.Revision || changed.Revision == opening.Revision) {
+						return fmt.Errorf("更正未接原期初")
+					}
+					return err
+				}))
+			}
+			for i := 0; i < 2 && task["state"] == "RUNNING"; i++ {
+				task = v.step(in, task, "advance")
+			}
+			if task["state"] != "DONE" || task["calculated"] != float64(1) || task["incomplete"] != float64(1) {
+				t.Fatal("旧评估失效后没有单独列为待补")
+			}
+			v.checkAmounts(t, c, in, map[string]string{y.sample.person: why})
+			if x.f.scalar("SELECT count(*) FROM payroll.group_attempt") != 2 || x.f.scalar("SELECT count(*) FROM tax.regular_assessment") != 2 || x.f.scalar("SELECT count(*) FROM payroll.income_proposal") != 2 || x.f.scalar("SELECT count(*) FROM payroll.trial") != 3 || x.f.scalar("SELECT count(*) FROM tax.regular_assessment WHERE revision=$1", ref.ID) != 1 {
+				t.Fatal("原评估丢失、重复核算或失效件仍有残留")
+			}
+		})
 	}
 }
 

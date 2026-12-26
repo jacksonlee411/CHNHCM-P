@@ -217,8 +217,34 @@ func (s *RegularStore) resolve(ctx context.Context, in p.EvaluateRequest, check 
 	if err != nil {
 		return b, err
 	}
-	if l.Pending || l.Version != in.ExpectedVersion || l.Origin != in.OpeningRevision || l.Authority != plan.Authority || l.Person != plan.Person || l.Year != plan.PlannedDate[:4] {
+	if l.Pending || l.Version != in.ExpectedVersion || l.Authority != plan.Authority || l.Person != plan.Person || l.Year != plan.PlannedDate[:4] {
 		return b, pending()
+	}
+	if l.Origin != in.OpeningRevision {
+		// Only reassess has verified the original command and its receipt.
+		// A new request with an arbitrary opening retains the old rejection.
+		if check == nil || !f.ValidID(in.OpeningRevision) {
+			return b, pending()
+		}
+		tx, err := dbtx.Require(ctx)
+		if err != nil {
+			return b, err
+		}
+		var replaced bool
+		err = tx.QueryRow(ctx, `SELECT EXISTS(
+ SELECT FROM tax.opening o
+ JOIN tax.source_record r ON (r.instance_id,r.revision)=(o.instance_id,o.revision)
+ JOIN tax.source_record h ON (h.instance_id,h.id)=(r.instance_id,r.id)
+ WHERE o.instance_id=$1 AND o.ledger_id=$2 AND o.revision=$3
+ AND h.revision=$4 AND r.kind='opening' AND r.action<>'delete' AND h.action='correct')`,
+			s.Instance, l.ID, in.OpeningRevision, l.Origin).Scan(&replaced)
+		if err != nil {
+			return b, err
+		}
+		if !replaced {
+			return b, pending()
+		}
+		return b, s.verifyPriorChange(ctx, l, adoptionChanged())
 	}
 	b.Account = l
 	b.Account.check = check
