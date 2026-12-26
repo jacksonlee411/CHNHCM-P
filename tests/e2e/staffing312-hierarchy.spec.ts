@@ -15,6 +15,7 @@ for(const role of ['admin','reader']) for(const [cell,width,height] of desktopVi
    if(role==='reader'){await page.context().clearCookies();await open(page,role)}
    await page.setViewportSize({width,height});await hierarchyJourney(page,sample,family,role);
    await page.screenshot({path:test.info().outputPath('hierarchy.png'),mask:[page.locator('.app-account-name')]});
+   if(role==='admin')await checkHierarchyReturn(page,sample.child.name);
  });
 }
 staffingZoomCases(['hierarchy'] as const,'312',hierarchyJourney,seedHierarchy);
@@ -22,6 +23,45 @@ staffingZoomCases(['hierarchy'] as const,'312',hierarchyJourney,seedHierarchy);
 const hierarchyApi = '/api/v1/position-hierarchies/reporting';
 const recoveryApi = '**/api/v1/position-hierarchies/submissions/*/resolve';
 const effectiveDate = '2027-04-01';
+
+async function checkHierarchyReturn(page:Page,name:string) {
+  const back=page.getByRole('link',{name:'返回岗位上下级'});
+  const row=page.locator('[data-position-tree]').getByRole('link',{name:new RegExp('^'+name)});
+  await structureDetail(page,name);
+  await back.click();
+  await expect(row).toBeFocused();
+  await row.press('Enter');
+  await expect(back).toBeVisible();
+
+  // Keep the real search pending while the user starts another action.
+  let release!:()=>void;
+  const hold=new Promise<void>(resolve=>{release=resolve});
+  const search=(url:URL)=>url.pathname===hierarchyApi+'/structure' && url.searchParams.get('mode')==='search';
+  await page.route(search,async route=>{await hold;await route.continue()});
+  const history=page.getByRole('button',{name:'发布历史'});
+  try {
+    await back.click();
+    await history.hover();
+    await page.mouse.down();
+    release();
+    await expect(row).toBeVisible();
+    await expect(history).toBeFocused();
+  } finally {
+    release();
+    await page.mouse.up();
+    await page.unroute(search);
+  }
+  await expect(history).toHaveAttribute('aria-expanded','true');
+
+  // A new search clears the previous return target. Browser Back must
+  // restore the link that opened the detail from this history entry.
+  await page.getByRole('button',{name:'查询',exact:true}).click();
+  await expect(page).toHaveURL(url=>!url.searchParams.has('focus'));
+  await row.press('Enter');
+  await expect(back).toBeVisible();
+  await page.goBack();
+  await expect(row).toBeFocused();
+}
 
 test('139 查询者聚焦结构日期后收到默认日期仍可输入并查询', async ({page}) => {
   await open(page,'reader');

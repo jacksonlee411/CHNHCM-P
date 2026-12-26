@@ -3,13 +3,14 @@ import {Alert,Box,Button,IconButton,Stack,Typography} from '@mui/material';
 import AccountTreeOutlined from '@mui/icons-material/AccountTreeOutlined';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import {Link,useSearchParams} from 'react-router-dom';
+import {Link,useNavigationType,useSearchParams} from 'react-router-dom';
 import {ObjectTextField,recordedTime,HistoryNotice,RecordPage,ObjectDetailSheet,ObjectDetailIdentity,RecordBackButton,SearchControl} from '@chnhcm/ui';
-import {usePageTitle} from '../../shared/navigation';
+import {rememberDetailOpener,usePageTitle} from '../../shared/navigation';
 import {paths} from './api';
 import {useStructure,nodeHref,nodeLabel,structurePath,type Node,type Query} from './structure';
 
 export {structurePath as hierarchyPath};
+const rowPrefix='position-tree-row-';
 type Common = {day?:string; version?:string};
 function Pager({page,more,move}:{page:number;more?:boolean;move:(p:number)=>void}) {
   if (page===1 && !more) return null;
@@ -34,7 +35,7 @@ export function StructureControls({day,change}:{day:string;change:(day:string)=>
     <Button type="submit">查询结构</Button>
   </Stack>
 }
-type BranchProps=Common & {nodeId?:string;search?:string;back:string;focus?:string;locate:(id:string)=>void; depth?:number;memory:Map<string,number|boolean>};
+type BranchProps=Common & {nodeId?:string;search?:string;back:string;pendingFocus:{current:string};locate:(id:string)=>void; depth?:number;memory:Map<string,number|boolean>};
 function Branch(props:BranchProps) {
   const {day,version,nodeId,search,back,memory}=props;
   const key='page:'+(nodeId??'')+':'+(search??'');
@@ -63,7 +64,11 @@ function Branch(props:BranchProps) {
 function TreeRow({node,...props}:BranchProps & {node:Node}){
   const [open,setOpen]=useState(!!props.memory.get(node.id));
   const focus=useRef<HTMLAnchorElement>(null);
-  useEffect(()=>{if(props.focus===node.id) focus.current?.focus()},[props.focus,node.id]);
+  useEffect(()=>{
+    if(props.pendingFocus.current!==node.id || !focus.current)return;
+    props.pendingFocus.current='';
+    focus.current.focus();
+  },[props.pendingFocus,node.id]);
   const expand=(v:boolean)=>{props.memory.set(node.id,v);setOpen(v)};
   const backParams=new URLSearchParams(props.back.split('?')[1]);backParams.set('focus',node.id);
   const href=nodeHref(node.id,props.day!,props.version??'',structurePath+'?'+backParams);
@@ -73,7 +78,7 @@ function TreeRow({node,...props}:BranchProps & {node:Node}){
       if(e.key==='ArrowLeft' && open){e.preventDefault();expand(false)}
     }}>
       {node.hasChildren && !props.search && <IconButton size="small" aria-label={(open?'收起':'展开')+node.name} aria-expanded={open} onClick={()=>expand(!open)}>{open?<ExpandMoreIcon/>:<ChevronRightIcon/>}</IconButton>}
-      <Link className="object-name-link" ref={focus} to={href} style={{overflowWrap:'anywhere'}}>{nodeLabel(node)}</Link>
+      <Link className="object-name-link" ref={focus} id={rowPrefix+node.id} onClick={rememberDetailOpener} to={href} style={{overflowWrap:'anywhere'}}>{nodeLabel(node)}</Link>
       {props.search && <Button onClick={()=>props.locate(node.id)}>定位</Button>}
     </Stack>
     {open && node.hasChildren && !props.search && <Box sx={{pl:(props.depth??0)<4?1.5:0}}><Branch {...props} depth={(props.depth??0)+1} nodeId={node.id}/></Box>}
@@ -96,6 +101,22 @@ export function HierarchyPage({session}:{session:{instanceId:string;subjectId:st
   useLayoutEffect(() => { latestParams.current = params; }, [params]);
   const day=params.get('businessAt')??'',version=params.get('sourceVersion')??'';
   const search=params.get('q')??'',focus=params.get('focus')??'';
+  // Returning to a row is a one-time request. A late search must not move
+  // the page between pointer down and up, or interrupt keyboard navigation.
+  const navigation=useNavigationType();
+  const pendingFocus=useRef('');
+  useLayoutEffect(()=>{
+    // The opener only picks a link among current, authorized rows. It
+    // never changes the query, the expanded path, or the history URL.
+    const opener=navigation==='POP' && window.history.state?.detailOpener;
+    pendingFocus.current=typeof opener==='string' && opener.startsWith(rowPrefix)
+      ? opener.slice(rowPrefix.length) : focus;
+    if(!pendingFocus.current)return;
+    const interrupt=()=>{pendingFocus.current=''};
+    const events=['pointerdown','keydown','wheel','touchstart','focusin'];
+    events.forEach(name=>document.addEventListener(name,interrupt,true));
+    return ()=>events.forEach(name=>document.removeEventListener(name,interrupt,true));
+  },[focus,search,navigation]);
   const [input,setInput]=useState(search),[history,setHistory]=useState(false);
   useEffect(()=>setInput(search),[search]);
   useEffect(()=>{const clear=()=>memories.clear();window.addEventListener('chnhcm-session-invalidated',clear);return ()=>window.removeEventListener('chnhcm-session-invalidated',clear)},[]);
@@ -144,7 +165,7 @@ export function HierarchyPage({session}:{session:{instanceId:string;subjectId:st
           {focus && (path?.error ? <Alert severity="warning">{path.error}</Alert> : <Stack direction="row" flexWrap="wrap" aria-label="岗位路径">
             {path?.data?.nodes.map(n=><Button component={Link} key={n.id} to={nodeHref(n.id,root.data!.businessAt,version,back)}>{nodeLabel(n)}</Button>)}
           </Stack>)}
-          <Box data-position-tree>{(!focus || search || path) && <Branch key={key+':'+focus+':'+(located?.length??0)} day={root.data.businessAt} version={version||undefined} search={search||undefined} focus={focus}
+          <Box data-position-tree>{(!focus || search || path) && <Branch key={key+':'+focus+':'+(search?0:located?.length??0)} day={root.data.businessAt} version={version||undefined} search={search||undefined} pendingFocus={pendingFocus}
             back={back} locate={id=>change({focus:id,q:''})} memory={range}/>}</Box>
         </>}
       </Stack>
