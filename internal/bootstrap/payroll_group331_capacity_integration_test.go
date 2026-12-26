@@ -205,6 +205,11 @@ func TestGroupPayrollCapacity331(t *testing.T) {
 				t.Log(fmt.Sprintf("331 准备资料 %d / %d 已用 %v", i+1, n, time.Since(start)))
 			}
 		}
+		// Exercise the small-table plans chosen after statistics are current.
+		// Fixture preparation is outside both the clocks and plan tracing.
+		for _, table := range []string{"ledger", "opening", "withholding_scope", "source_record", "ledger_entry"} {
+			s.primary.f.exec("ANALYZE tax." + table)
+		}
 		s.measureRuns(t, repeats)
 		offset = n
 	}

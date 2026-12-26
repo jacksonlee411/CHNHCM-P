@@ -104,31 +104,52 @@ func (v *batch331) traceReads() func() {
 		segment := width("ledgers", 1)
 		posts := width("inputs", 1)
 		choices := min(20, people)
-		checks := []struct {
+		ledgerTables := []string{"ledger", "withholding_scope", "opening", "source_record"}
+		type check struct {
 			key         string
 			args, count int
 			tables      []string
-		}{
+		}
+		checks := []check{
 			{"head", 2, people, []string{"group_task", "group_task_item"}},
 			{"claimed", 4, people, []string{"group_task_item"}},
 			{"inputs", 4, posts, []string{"membership_revision"}},
 			{"definitions", 3, width("definitions", 2), []string{"pay_definition"}},
-			{"ledgers", 3, segment, []string{"ledger", "withholding_scope", "opening", "source_record"}},
+			{"ledgers", 3, segment, ledgerTables},
 			{"pagePlans", 3, choices + min(choices, len(v.extra)), []string{"income_proposal", "income_trial", "trial", "income_member"}},
 			{"pageAssessments", 2, choices, []string{"regular_assessment", "assessment"}},
 			{"outcomes", 4, choices, []string{"group_task_item", "group_adoption", "group_attempt"}},
 			{"choices", 3, choices, []string{"income_proposal", "group_attempt"}},
+		}
+		// Also replay subsets of the same real inputs, using the budget for
+		// the actual number requested, including a one-person correction.
+		for _, n := range []int{1, 5} {
+			if segment > n {
+				checks = append(checks, check{"ledgers", 3, n, ledgerTables})
+			}
 		}
 		for _, c := range checks {
 			q, found := tr.queries[c.key]
 			if !found || len(q.Args) != c.args || q.Args[0] != x.f.instance {
 				t.Fatal("未捕获本次正式查询", c.key)
 			}
+			var restore bool
+			if c.key == "ledgers" {
+				q.Args = slices.Clone(q.Args)
+				q.Args[1] = q.Args[1].([]string)[:c.count]
+				must(t, tx.QueryRow(ctx, "SELECT current_setting('enable_seqscan')::boolean").Scan(&restore))
+				_, e = tx.Exec(ctx, "SET LOCAL enable_seqscan=off")
+				must(t, e)
+			}
 			args := make([]string, c.args)
 			for i := range args {
 				args[i] = fmt.Sprintf("$%d", i+1)
 			}
-			name := "task331_" + c.key
+			scope := c.key
+			if c.key == "ledgers" && c.count != segment {
+				scope = fmt.Sprintf("ledgers%d", c.count)
+			}
+			name := "task331_" + scope
 			_, e = tx.Exec(ctx, "PREPARE "+name+" AS "+q.SQL)
 			must(t, e)
 			for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
@@ -139,9 +160,9 @@ func (v *batch331) traceReads() func() {
 					must(t, e)
 					visits, tuples, loops := measurePlan326(t, rows, table, nil)
 					limit := 32 * (c.count + 1)
-					t.Logf("331 plan n=%d segment=%d scope=%s table=%s mode=%s visits=%.2f rows=%.2f loops=%d limit=%d", people, segment, c.key, table, mode, visits, tuples, loops, limit)
+					t.Logf("331 plan n=%d segment=%d scope=%s table=%s mode=%s visits=%.2f rows=%.2f loops=%d limit=%d", people, segment, scope, table, mode, visits, tuples, loops, limit)
 					if visits > float64(limit) {
-						t.Errorf("工作量超限 %s.%s %.2f > %d", c.key, table, visits, limit)
+						t.Errorf("工作量超限 %s.%s %.2f > %d", scope, table, visits, limit)
 					}
 					if c.key != "claimed" && c.key != "choices" && visits <= 0 {
 						t.Errorf("未读预期表 %s.%s", c.key, table)
@@ -150,6 +171,10 @@ func (v *batch331) traceReads() func() {
 			}
 			_, e = tx.Exec(ctx, "DEALLOCATE "+name)
 			must(t, e)
+			if restore {
+				_, e = tx.Exec(ctx, "SET LOCAL enable_seqscan=on")
+				must(t, e)
+			}
 		}
 	}
 }

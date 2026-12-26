@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"strconv"
 
 	p "chnhcm.local/chnhcm/internal/contexts/tax/public"
@@ -31,11 +32,33 @@ func (op *Operator) PayrollEvaluations(ctx context.Context, people []string, yea
 		return nil, e
 	}
 	v := &evaluationSet{parent: tx, instance: op.Instance, subject: op.guard.Principal().ID, year: year, inputs: map[[2]string]p.EvaluateRequest{}}
+	// Even for a single correction, a prepared plan on recently analyzed
+	// tables can rescan every person's opening for each requested person.
+	// Scope the preference to this read and preserve the caller's setting.
+	var changed bool
+	e = tx.QueryRow(ctx, `SELECT CASE WHEN current_setting('enable_seqscan')::boolean
+ THEN set_config('enable_seqscan','off',true)='off' ELSE false END`, pgx.QueryExecModeExec).Scan(&changed)
+	if e != nil {
+		return nil, e
+	}
+	e = v.readOpenings(ctx, people, y)
+	if changed {
+		if _, restore := tx.Exec(ctx, "SET LOCAL enable_seqscan=on"); restore != nil {
+			return nil, errors.Join(e, restore)
+		}
+	}
+	if e != nil {
+		return nil, e
+	}
+	return v, nil
+}
+
+func (v *evaluationSet) readOpenings(ctx context.Context, people []string, year int) error {
 	// Start with the distinct people in this segment. Keep the indexed
 	// lookup correlated even with a generic plan. Each result still has
 	// its own scope, dated opening and sequence. Do not hide competing
 	// openings with LIMIT or a latest-record shortcut.
-	rows, e := tx.Query(ctx, `SELECT requested.person_id::text,a.authority_id::text,a.id::text,a.revision::text,
+	rows, e := v.parent.Query(ctx, `SELECT requested.person_id::text,a.authority_id::text,a.id::text,a.revision::text,
  coalesce((SELECT max(sequence) FROM tax.ledger_entry e WHERE (e.instance_id,e.ledger_id)=($1,a.id)),1)
  FROM (SELECT DISTINCT unnest($2::uuid[]) AS person_id) requested
  CROSS JOIN LATERAL (
@@ -48,26 +71,23 @@ func (op *Operator) PayrollEvaluations(ctx context.Context, people []string, yea
  AND NOT EXISTS(SELECT FROM tax.source_record n
  WHERE (n.instance_id,n.id,n.previous)=(r.instance_id,r.id,r.revision))
  OFFSET 0
- ) a`, op.Instance, people, y)
+ ) a`, v.instance, people, year)
 	if e != nil {
-		return nil, e
+		return e
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var k [2]string
 		var in p.EvaluateRequest
 		if e = rows.Scan(&k[0], &k[1], &in.Ledger, &in.OpeningRevision, &in.ExpectedVersion); e != nil {
-			return nil, e
+			return e
 		}
 		if _, found := v.inputs[k]; found {
-			return nil, pending()
+			return pending()
 		}
 		v.inputs[k] = in
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return v, nil
+	return rows.Err()
 }
 
 // Return a pending item only for an explicit M11 business decision. The

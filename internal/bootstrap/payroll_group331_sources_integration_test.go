@@ -20,12 +20,14 @@ import (
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Independent analogue of the 324 regular July calculation. The legal
 // registrations and rates are shared. Every person has their own payroll,
 // employment, enrollment, payment, identity and opening records.
 type sources331 struct {
+	pool             *pgxpool.Pool
 	runDuty, runRole string
 	manager          *queryManager
 	*batch331
@@ -52,7 +54,7 @@ func (v *batch331) setup() *sources331 {
 	t, db, id, entity, day := x.t, x.f, f.NewID, x.sample.entity, "2025-07-01"
 	t.Helper()
 	store := db.runtime.Payroll.(*paydb.Store)
-	s := &sources331{batch331: v, social: store.Contributions.(*contribdb.Store), accounts: map[string]c.Source{}}
+	s := &sources331{pool: db.runtime.Pool, batch331: v, social: store.Contributions.(*contribdb.Store), accounts: map[string]c.Source{}}
 	pwd := id()
 	_, e := bootstrap.RecoverManagement(db.ctx, db.admin, db.instance, a.RecoveryCommand{Instance: db.instance, Request: id(), Operation: "bootstrap", Login: "security", Password: pwd, Reason: "整组净薪联验", Operator: "合成实例管理", MaxProxyDays: new(7)})
 	must(t, e)
@@ -68,7 +70,7 @@ func (v *batch331) setup() *sources331 {
 	origin, e := url.Parse(db.server.URL)
 	must(t, e)
 	s.with = func(fn statutoryAction327) error {
-		return pgx.BeginFunc(db.ctx, db.runtime.Pool, func(tx pgx.Tx) error {
+		return pgx.BeginFunc(db.ctx, s.pool, func(tx pgx.Tx) error {
 			g, e := store.Guard(db.ctx, tx, f.Credentials{Token: clerk.client.Jar.Cookies(origin)[0].Value, CSRF: clerk.csrf, Write: true})
 			if e != nil {
 				return e
@@ -266,6 +268,7 @@ func TestGroupWages331(t *testing.T) {
 		s.enroll(x)
 		s.opening(x)
 	}
+	s.checkOpeningRead(t)
 	in := v.freeze()
 	inspect := v.traceReads()
 	v.actor.call("GET", v.path+"&evaluations=true", nil, "", 200)
