@@ -6617,14 +6617,14 @@
         ],
         "format": "numbered",
         "status": "final",
-        "date": "2026-12-25",
+        "date": "2026-12-27",
         "base_commit": "8e2b932cf3efa4fe993e3a56e733b5523cb3e37f",
         "working_tree": "dirty",
         "change_description": "第四批实物取证、整组工资业务与技术规格及验证。",
         "environment": "D 固定工作树、HR91DMO、公开 PeopleBooks、隔离 PostgreSQL 18.6 与 Chromium。",
         "scope": "整组工资核算与联合验收。",
         "purpose": "review",
-        "conclusion": "五项成对方案通过。名单自动刷新及回焦已复验，第二步随 #231 合入。第三步已实测百人整组及两类待补，330 失答查回通过，331 调薪和期初更正按人隔离已复验，第四轮实施独评通过，待集成。",
+        "conclusion": "五项成对方案通过。名单自动刷新及回焦已复验，第二步随 #231 合入。第三步已实测百人整组及两类待补，330 失答查回通过，331 调薪和期初更正按人隔离已复验，第四轮实施独评通过。已复核受理至结果查询量和短段取账，待集成。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6689,6 +6689,11 @@
           },
           {
             "check": "331 第 4 轮独立评审，第三轮整改和跨域影响",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "百人至千人有统计库，核算整段、一人及五人取账访问量",
             "result": "passed",
             "evidence": "docs/verification/328-payroll-batch4.md"
           }
@@ -7016,6 +7021,726 @@
                 "size": 100,
                 "observed": 103,
                 "limit": 1632
+              }
+            ]
+          },
+          {
+            "entry": "曾选和可选评估",
+            "source": "internal/contexts/payroll/infra/postgres/group_outcome.go",
+            "test_file": "internal/bootstrap/payroll_group331_sources_integration_test.go",
+            "test": "TestGroupWages331",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_attempt 访问行数（定制及通用计划取大，人数按整组，限额按实际查询范围）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 100,
+                "observed": 36,
+                "limit": 672
+              },
+              {
+                "size": 500,
+                "observed": 36,
+                "limit": 672
+              },
+              {
+                "size": 1000,
+                "observed": 3,
+                "limit": 672
+              }
+            ]
+          },
+          {
+            "entry": "曾选和可选评估",
+            "source": "internal/contexts/payroll/infra/postgres/group_outcome.go",
+            "test_file": "internal/bootstrap/payroll_group331_sources_integration_test.go",
+            "test": "TestGroupWages331",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "income_proposal 访问行数（定制及通用计划取大，人数按整组，限额按实际查询范围）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 100,
+                "observed": 8,
+                "limit": 672
+              },
+              {
+                "size": 500,
+                "observed": 8,
+                "limit": 672
+              },
+              {
+                "size": 1000,
+                "observed": 2,
+                "limit": 672
+              }
+            ]
+          },
+          {
+            "entry": "本段领取的人员",
+            "source": "internal/contexts/payroll/infra/postgres/group_segment.go",
+            "test_file": "internal/bootstrap/payroll_group331_sources_integration_test.go",
+            "test": "TestGroupWages331",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_task_item 访问行数（定制及通用计划取大，人数按整组，限额按实际查询范围）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 96
+              },
+              {
+                "size": 100,
+                "observed": 100,
+                "limit": 3232
+              },
+              {
+                "size": 500,
+                "observed": 20,
+                "limit": 16032
+              },
+              {
+                "size": 1000,
+                "observed": 20,
+                "limit": 32032
+              }
+            ]
+          },
+          {
+            "entry": "本段计薪定义",
+            "source": "internal/contexts/payroll/infra/postgres/group_segment.go",
+            "test_file": "internal/bootstrap/payroll_group331_sources_integration_test.go",
+            "test": "TestGroupWages331",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "pay_definition 访问行数（定制及通用计划取大，人数按整组，限额按实际查询范围）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "工资任务进度",
+            "source": "internal/contexts/payroll/infra/postgres/group_work.go",
+            "test_file": "internal/bootstrap/payroll_group331_sources_integration_test.go",
+            "test": "TestGroupWages331",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_task 访问行数（定制及通用计划取大，人数按整组，限额按实际查询范围）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 96
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 3232
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 16032
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 32032
+              }
+            ]
+          },
+          {
+            "entry": "工资任务进度",
+            "source": "internal/contexts/payroll/infra/postgres/group_work.go",
+            "test_file": "internal/bootstrap/payroll_group331_sources_integration_test.go",
+            "test": "TestGroupWages331",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_task_item 访问行数（定制及通用计划取大，人数按整组，限额按实际查询范围）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 100,
+                "observed": 100,
+                "limit": 3232
+              },
+              {
+                "size": 500,
+                "observed": 500,
+                "limit": 16032
+              },
+              {
+                "size": 1000,
+                "observed": 1000,
+                "limit": 32032
+              }
+            ]
+          },
+          {
+            "entry": "本段计薪归属",
+            "source": "internal/contexts/payroll/infra/postgres/group_segment.go",
+            "test_file": "internal/bootstrap/payroll_group331_sources_integration_test.go",
+            "test": "TestGroupWages331",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "membership_revision 访问行数（定制及通用计划取大，人数按整组，限额按实际查询范围）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 3,
+                "limit": 128
+              },
+              {
+                "size": 100,
+                "observed": 101,
+                "limit": 672
+              },
+              {
+                "size": 500,
+                "observed": 505,
+                "limit": 672
+              },
+              {
+                "size": 1000,
+                "observed": 20,
+                "limit": 672
+              }
+            ]
+          },
+          {
+            "entry": "各人扣缴账及期初",
+            "source": "internal/contexts/tax/infra/postgres/group_evaluation.go",
+            "test_file": "internal/bootstrap/payroll_group331_sources_integration_test.go",
+            "test": "TestGroupWages331",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "ledger 访问行数（定制及通用计划取大，人数按整组，限额按实际查询范围）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 100,
+                "observed": 20,
+                "limit": 672
+              },
+              {
+                "size": 500,
+                "observed": 20,
+                "limit": 672
+              },
+              {
+                "size": 1000,
+                "observed": 20,
+                "limit": 672
+              }
+            ]
+          },
+          {
+            "entry": "各人扣缴账及期初",
+            "source": "internal/contexts/tax/infra/postgres/group_evaluation.go",
+            "test_file": "internal/bootstrap/payroll_group331_sources_integration_test.go",
+            "test": "TestGroupWages331",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "opening 访问行数（定制及通用计划取大，人数按整组，限额按实际查询范围）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 100,
+                "observed": 20,
+                "limit": 672
+              },
+              {
+                "size": 500,
+                "observed": 20,
+                "limit": 672
+              },
+              {
+                "size": 1000,
+                "observed": 20,
+                "limit": 672
+              }
+            ]
+          },
+          {
+            "entry": "各人扣缴账及期初",
+            "source": "internal/contexts/tax/infra/postgres/group_evaluation.go",
+            "test_file": "internal/bootstrap/payroll_group331_sources_integration_test.go",
+            "test": "TestGroupWages331",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "source_record 访问行数（定制及通用计划取大，人数按整组，限额按实际查询范围）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 16,
+                "limit": 96
+              },
+              {
+                "size": 100,
+                "observed": 40,
+                "limit": 672
+              },
+              {
+                "size": 500,
+                "observed": 40,
+                "limit": 672
+              },
+              {
+                "size": 1000,
+                "observed": 40,
+                "limit": 672
+              }
+            ]
+          },
+          {
+            "entry": "各人扣缴账及期初",
+            "source": "internal/contexts/tax/infra/postgres/group_evaluation.go",
+            "test_file": "internal/bootstrap/payroll_group331_sources_integration_test.go",
+            "test": "TestGroupWages331",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "withholding_scope 访问行数（定制及通用计划取大，人数按整组，限额按实际查询范围）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 100,
+                "observed": 20,
+                "limit": 672
+              },
+              {
+                "size": 500,
+                "observed": 20,
+                "limit": 672
+              },
+              {
+                "size": 1000,
+                "observed": 20,
+                "limit": 672
+              }
+            ]
+          },
+          {
+            "entry": "一人补算取账（本段实参子集）",
+            "source": "internal/contexts/tax/infra/postgres/group_evaluation.go",
+            "test_file": "internal/bootstrap/payroll_group331_sources_integration_test.go",
+            "test": "TestGroupWages331",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "ledger 访问行数（定制及通用计划取大，人数按整组，限额按实际查询范围）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "一人补算取账（本段实参子集）",
+            "source": "internal/contexts/tax/infra/postgres/group_evaluation.go",
+            "test_file": "internal/bootstrap/payroll_group331_sources_integration_test.go",
+            "test": "TestGroupWages331",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "opening 访问行数（定制及通用计划取大，人数按整组，限额按实际查询范围）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "一人补算取账（本段实参子集）",
+            "source": "internal/contexts/tax/infra/postgres/group_evaluation.go",
+            "test_file": "internal/bootstrap/payroll_group331_sources_integration_test.go",
+            "test": "TestGroupWages331",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "source_record 访问行数（定制及通用计划取大，人数按整组，限额按实际查询范围）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 13,
+                "limit": 64
+              },
+              {
+                "size": 100,
+                "observed": 2,
+                "limit": 64
+              },
+              {
+                "size": 500,
+                "observed": 2,
+                "limit": 64
+              },
+              {
+                "size": 1000,
+                "observed": 2,
+                "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "一人补算取账（本段实参子集）",
+            "source": "internal/contexts/tax/infra/postgres/group_evaluation.go",
+            "test_file": "internal/bootstrap/payroll_group331_sources_integration_test.go",
+            "test": "TestGroupWages331",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "withholding_scope 访问行数（定制及通用计划取大，人数按整组，限额按实际查询范围）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "核算结果与本批采用",
+            "source": "internal/contexts/payroll/infra/postgres/group_outcome.go",
+            "test_file": "internal/bootstrap/payroll_group331_sources_integration_test.go",
+            "test": "TestGroupWages331",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_adoption 访问行数（定制及通用计划取大，人数按整组，限额按实际查询范围）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 100,
+                "observed": 168,
+                "limit": 672
+              },
+              {
+                "size": 500,
+                "observed": 168,
+                "limit": 672
+              },
+              {
+                "size": 1000,
+                "observed": 42,
+                "limit": 672
+              }
+            ]
+          },
+          {
+            "entry": "核算结果与本批采用",
+            "source": "internal/contexts/payroll/infra/postgres/group_outcome.go",
+            "test_file": "internal/bootstrap/payroll_group331_sources_integration_test.go",
+            "test": "TestGroupWages331",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_attempt 访问行数（定制及通用计划取大，人数按整组，限额按实际查询范围）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 100,
+                "observed": 168,
+                "limit": 672
+              },
+              {
+                "size": 500,
+                "observed": 168,
+                "limit": 672
+              },
+              {
+                "size": 1000,
+                "observed": 42,
+                "limit": 672
+              }
+            ]
+          },
+          {
+            "entry": "核算结果与本批采用",
+            "source": "internal/contexts/payroll/infra/postgres/group_outcome.go",
+            "test_file": "internal/bootstrap/payroll_group331_sources_integration_test.go",
+            "test": "TestGroupWages331",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_task_item 访问行数（定制及通用计划取大，人数按整组，限额按实际查询范围）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 100,
+                "observed": 100,
+                "limit": 672
+              },
+              {
+                "size": 500,
+                "observed": 20,
+                "limit": 672
+              },
+              {
+                "size": 1000,
+                "observed": 20,
+                "limit": 672
+              }
+            ]
+          },
+          {
+            "entry": "核算结果中的扣缴评估",
+            "source": "internal/contexts/tax/infra/postgres/assessment_write.go",
+            "test_file": "internal/bootstrap/payroll_group331_sources_integration_test.go",
+            "test": "TestGroupWages331",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "assessment 访问行数（定制及通用计划取大，人数按整组，限额按实际查询范围）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 3,
+                "limit": 96
+              },
+              {
+                "size": 100,
+                "observed": 36,
+                "limit": 672
+              },
+              {
+                "size": 500,
+                "observed": 36,
+                "limit": 672
+              },
+              {
+                "size": 1000,
+                "observed": 3,
+                "limit": 672
+              }
+            ]
+          },
+          {
+            "entry": "核算结果中的扣缴评估",
+            "source": "internal/contexts/tax/infra/postgres/assessment_write.go",
+            "test_file": "internal/bootstrap/payroll_group331_sources_integration_test.go",
+            "test": "TestGroupWages331",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "regular_assessment 访问行数（定制及通用计划取大，人数按整组，限额按实际查询范围）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 100,
+                "observed": 8,
+                "limit": 672
+              },
+              {
+                "size": 500,
+                "observed": 8,
+                "limit": 672
+              },
+              {
+                "size": 1000,
+                "observed": 2,
+                "limit": 672
+              }
+            ]
+          },
+          {
+            "entry": "核算结果中的拟发收入",
+            "source": "internal/contexts/payroll/infra/postgres/group_outcome.go",
+            "test_file": "internal/bootstrap/payroll_group331_sources_integration_test.go",
+            "test": "TestGroupWages331",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "income_member 访问行数（定制及通用计划取大，人数按整组，限额按实际查询范围）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 4,
+                "limit": 128
+              },
+              {
+                "size": 100,
+                "observed": 36,
+                "limit": 704
+              },
+              {
+                "size": 500,
+                "observed": 36,
+                "limit": 832
+              },
+              {
+                "size": 1000,
+                "observed": 3,
+                "limit": 992
+              }
+            ]
+          },
+          {
+            "entry": "核算结果中的拟发收入",
+            "source": "internal/contexts/payroll/infra/postgres/group_outcome.go",
+            "test_file": "internal/bootstrap/payroll_group331_sources_integration_test.go",
+            "test": "TestGroupWages331",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "income_proposal 访问行数（定制及通用计划取大，人数按整组，限额按实际查询范围）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 100,
+                "observed": 8,
+                "limit": 704
+              },
+              {
+                "size": 500,
+                "observed": 8,
+                "limit": 832
+              },
+              {
+                "size": 1000,
+                "observed": 2,
+                "limit": 992
+              }
+            ]
+          },
+          {
+            "entry": "核算结果中的拟发收入",
+            "source": "internal/contexts/payroll/infra/postgres/group_outcome.go",
+            "test_file": "internal/bootstrap/payroll_group331_sources_integration_test.go",
+            "test": "TestGroupWages331",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "income_trial 访问行数（定制及通用计划取大，人数按整组，限额按实际查询范围）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 3,
+                "limit": 128
+              },
+              {
+                "size": 100,
+                "observed": 64,
+                "limit": 704
+              },
+              {
+                "size": 500,
+                "observed": 64,
+                "limit": 832
+              },
+              {
+                "size": 1000,
+                "observed": 4,
+                "limit": 992
+              }
+            ]
+          },
+          {
+            "entry": "核算结果中的拟发收入",
+            "source": "internal/contexts/payroll/infra/postgres/group_outcome.go",
+            "test_file": "internal/bootstrap/payroll_group331_sources_integration_test.go",
+            "test": "TestGroupWages331",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "trial 访问行数（定制及通用计划取大，人数按整组，限额按实际查询范围）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 3,
+                "limit": 128
+              },
+              {
+                "size": 100,
+                "observed": 36,
+                "limit": 704
+              },
+              {
+                "size": 500,
+                "observed": 36,
+                "limit": 832
+              },
+              {
+                "size": 1000,
+                "observed": 3,
+                "limit": 992
               }
             ]
           }
