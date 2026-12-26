@@ -31,14 +31,24 @@ func (op *Operator) PayrollEvaluations(ctx context.Context, people []string, yea
 		return nil, e
 	}
 	v := &evaluationSet{parent: tx, instance: op.Instance, subject: op.guard.Principal().ID, year: year, inputs: map[[2]string]p.EvaluateRequest{}}
-	rows, e := tx.Query(ctx, `SELECT l.person_id::text,w.authority_id::text,l.id::text,o.revision::text,
- coalesce((SELECT max(sequence) FROM tax.ledger_entry e WHERE (e.instance_id,e.ledger_id)=(l.instance_id,l.id)),1)
+	// Start with the distinct people in this segment. Keep the indexed
+	// lookup correlated even with a generic plan. Each result still has
+	// its own scope, dated opening and sequence. Do not hide competing
+	// openings with LIMIT or a latest-record shortcut.
+	rows, e := tx.Query(ctx, `SELECT requested.person_id::text,a.authority_id::text,a.id::text,a.revision::text,
+ coalesce((SELECT max(sequence) FROM tax.ledger_entry e WHERE (e.instance_id,e.ledger_id)=($1,a.id)),1)
+ FROM (SELECT DISTINCT unnest($2::uuid[]) AS person_id) requested
+ CROSS JOIN LATERAL (
+ SELECT w.authority_id,l.id,o.revision
  FROM tax.ledger l JOIN tax.withholding_scope w ON (w.instance_id,w.id)=(l.instance_id,l.scope_id)
  JOIN tax.opening o ON (o.instance_id,o.ledger_id)=(l.instance_id,l.id)
  JOIN tax.source_record r ON (r.instance_id,r.revision)=(o.instance_id,o.revision)
- WHERE l.instance_id=$1 AND l.person_id=ANY($2::uuid[]) AND l.income_year=$3
+ WHERE l.instance_id=$1 AND l.person_id=requested.person_id AND l.income_year=$3
  AND l.income_class='WAGES' AND l.currency='CNY' AND r.action<>'delete'
- AND NOT EXISTS(SELECT FROM tax.source_record n WHERE (n.instance_id,n.previous)=(o.instance_id,o.revision))`, op.Instance, people, y)
+ AND NOT EXISTS(SELECT FROM tax.source_record n
+ WHERE (n.instance_id,n.id,n.previous)=(r.instance_id,r.id,r.revision))
+ OFFSET 0
+ ) a`, op.Instance, people, y)
 	if e != nil {
 		return nil, e
 	}

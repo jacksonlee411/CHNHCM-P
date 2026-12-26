@@ -41,9 +41,9 @@ func (tr *taskReads331) read(q pgx.TraceQueryStartData) {
 		kind = "inputs"
 	case strings.Contains(q.SQL, "FROM payroll.definition_period") && strings.Contains(q.SQL, "id=ANY($3::uuid[])"):
 		kind = "definitions"
-	case strings.Contains(q.SQL, "FROM tax.ledger l JOIN tax.withholding_scope w") && strings.Contains(q.SQL, "l.person_id=ANY"):
+	case strings.Contains(q.SQL, "FROM tax.ledger l JOIN tax.withholding_scope w") && strings.Contains(q.SQL, "l.person_id=requested.person_id"):
 		kind = "ledgers"
-	case strings.Contains(q.SQL, "LEFT JOIN payroll.group_adoption d"):
+	case strings.Contains(q.SQL, "FROM payroll.group_task_item i") && strings.Contains(q.SQL, "FROM payroll.group_adoption d") && strings.Contains(q.SQL, "FROM payroll.group_attempt a"):
 		kind = "outcomes"
 	case strings.Contains(q.SQL, "q.id=ANY($3::uuid[]) AND q.previous_result IS NULL"):
 		kind = "pagePlans"

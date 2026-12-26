@@ -63,10 +63,21 @@ func (s *Store) groupOutcomes(ctx context.Context, u *unit, out *p.GroupRoster, 
 		lookup[member.Person] = member
 		ids = append(ids, member.Person)
 	}
+	// Read just the page. A newly populated attempt table can still
+	// have empty statistics. Keep both lookups keyed to this person so
+	// the first page cannot join every attempt to every adoption.
 	rows, e := u.tx.Query(ctx, `SELECT i.person_id::text,i.state,coalesce(a.attempt::text,''),coalesce(a.issue,''),coalesce(a.proposal_id::text,''),coalesce(a.proposal_revision::text,''),coalesce(a.tax_revision::text,''),coalesce(a.tax_member::text,'')
  FROM payroll.group_task_item i
- LEFT JOIN payroll.group_adoption d ON (d.instance_id,d.revision,d.person_id)=(i.instance_id,i.revision,i.person_id)
- LEFT JOIN payroll.group_attempt a ON (a.instance_id,a.person_id,a.attempt)=(d.instance_id,d.person_id,d.attempt)
+ LEFT JOIN LATERAL (
+ SELECT d.attempt FROM payroll.group_adoption d
+ WHERE (d.instance_id,d.revision,d.person_id)=(i.instance_id,i.revision,i.person_id)
+ OFFSET 0
+ ) d ON true
+ LEFT JOIN LATERAL (
+ SELECT a.attempt,a.issue,a.proposal_id,a.proposal_revision,a.tax_revision,a.tax_member FROM payroll.group_attempt a
+ WHERE (a.instance_id,a.person_id,a.attempt)=(i.instance_id,i.person_id,d.attempt)
+ OFFSET 0
+ ) a ON true
  WHERE i.instance_id=$1 AND i.task_id=$2 AND i.revision=$3 AND i.person_id=ANY($4::uuid[])`, s.Instance, task.Task, revision, ids)
 	if e != nil {
 		return e
