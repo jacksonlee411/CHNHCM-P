@@ -303,8 +303,19 @@ export async function rosterMenu328(initial: Page, zoomed: boolean) {
     await button('冻结名单').press('Enter');
     await expect(page.getByText('已冻结应算人员名单')).toBeVisible({ timeout: 20000 });
     if (!zoomed) await restricted328(page, sample);
-    await page.getByText('冻结记录', { exact: true }).click();
-    await page.getByRole('link', { name: /当前版/ }).press('Enter');
+    const summary = page.getByText('冻结记录', { exact: true });
+    await expect(summary).toBeVisible();
+    // A link from the collapsed list can steal the first Enter while
+    // the native disclosure opens and the history read replaces it.
+    await expect(summary.locator('..').locator('a')).toHaveCount(0);
+    await summary.press('Enter');
+    const current = page.getByRole('link', { name: /当前版/ });
+    await expect(current).toBeVisible();
+    await expect(summary).toBeFocused();
+    await current.focus();
+    await expect(current).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/[?&]rosterVersion=/);
     await expect(page.getByRole('heading', { name: '2025-07 冻结时的名单' })).toBeVisible();
     await expect(title).toBeVisible();
     await link('返回本次清点').press('Enter');

@@ -6696,6 +6696,11 @@
             "check": "百人至千人有统计库，核算整段、一人及五人取账访问量",
             "result": "passed",
             "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "桌面及原生 200% 核百人冻结记录键盘展开与返回，出勤撤回原场景两轮",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
           }
         ],
         "limitations": [

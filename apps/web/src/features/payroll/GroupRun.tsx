@@ -402,6 +402,20 @@ function GroupVisit({
     });
   }
   const history = result?.versions || [];
+  const historySummary = useRef<HTMLElement>(null);
+  const historyFocus = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!historyFocus.current) return;
+    if (historyFocus.current !== visit || list.error || denied) {
+      historyFocus.current = null;
+      return;
+    }
+    // Changing the disclosure reloads the roster. Keep the keyboard
+    // position unless the clerk moved on while the request was pending.
+    if (!result) return;
+    historyFocus.current = null;
+    if (document.activeElement === document.body) historySummary.current?.focus();
+  }, [visit, result, list.error, denied]);
   return (
     <RecordPage
       bodyLabel="整组工资核算正文"
@@ -589,29 +603,35 @@ function GroupVisit({
               <Box
                 component="details"
                 open={!!historyOpen}
-                onToggle={(e) => setHistoryOpen(e.currentTarget.open)}
+                onToggle={(e) => {
+                  const open = e.currentTarget.open;
+                  if (open === historyOpen) return;
+                  historyFocus.current = document.activeElement === historySummary.current ? visit : null;
+                  setHistoryOpen(open);
+                }}
               >
-                <summary>冻结记录</summary>
-                {history.map((v) => (
-                  <Box key={v.revision}>
-                    <Button
-                      id={'version-' + v.revision}
-                      component={Link}
-                      onClick={rememberDetailOpener}
-                      to={link({
-                        rosterVersion: v.revision,
-                        rosterPage: '',
-                        rosterFrom: params.get('rosterFrom') || String(page),
-                      })}
-                    >
-                      <time dateTime={v.recordedAt}>{recordedTime(v.recordedAt)}</time>
-                      {v.cancelled ? ' 已取消' : result.current === v.revision ? ' 当前版' : ' 原版'}
-                    </Button>
-                    <Typography variant="body2">
-                      批号 {v.runId}　版号 {v.revision}
-                    </Typography>
-                  </Box>
-                ))}
+                <summary ref={historySummary}>冻结记录</summary>
+                {historyOpen &&
+                  history.map((v) => (
+                    <Box key={v.revision}>
+                      <Button
+                        id={'version-' + v.revision}
+                        component={Link}
+                        onClick={rememberDetailOpener}
+                        to={link({
+                          rosterVersion: v.revision,
+                          rosterPage: '',
+                          rosterFrom: params.get('rosterFrom') || String(page),
+                        })}
+                      >
+                        <time dateTime={v.recordedAt}>{recordedTime(v.recordedAt)}</time>
+                        {v.cancelled ? ' 已取消' : result.current === v.revision ? ' 当前版' : ' 原版'}
+                      </Button>
+                      <Typography variant="body2">
+                        批号 {v.runId}　版号 {v.revision}
+                      </Typography>
+                    </Box>
+                  ))}
               </Box>
             )}
             {result.task && <TaskProgress value={result.task} />}
