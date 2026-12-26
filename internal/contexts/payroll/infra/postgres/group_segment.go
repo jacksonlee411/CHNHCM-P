@@ -192,6 +192,9 @@ func (s *Store) workSegment(ctx context.Context, u *unit, task currentTask, pop 
 	if e != nil {
 		return e
 	}
+	if e = s.checkReplacement(ctx, u, task, period, month, items); e != nil {
+		return e
+	}
 	writer, ok := u.guard.(a.PayrollItemWriter)
 	if !ok {
 		return missing()
@@ -238,6 +241,9 @@ func (s *Store) workSegment(ctx context.Context, u *unit, task currentTask, pop 
 	full := task.Processing
 	task.Processing = len(attempts)
 	if e = s.applyAttempts(ctx, u, task, attempts); e != nil {
+		return e
+	}
+	if e = s.rememberGroupInputs(ctx, u, period, month, attempts); e != nil {
 		return e
 	}
 	if task.Processing == full {

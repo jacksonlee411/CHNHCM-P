@@ -604,6 +604,12 @@ func TestT07ExactCurrentMigrationSetAdmission(t *testing.T) {
  EXECUTE format('ALTER TABLE payroll.candidate_trial ALTER CONSTRAINT %I NOT DEFERRABLE',fk);
  END $$`},
 		{"disabled_bonus_exclusion", "ALTER TABLE payroll.candidate_trial DISABLE TRIGGER exclude_bonus_adoption", "ALTER TABLE payroll.candidate_trial ENABLE TRIGGER exclude_bonus_adoption"},
+		{"missing_assessment_lookup", "DROP INDEX tax.regular_assessment_by_ledger", "CREATE INDEX regular_assessment_by_ledger ON tax.regular_assessment(instance_id,ledger_id,revision);"},
+		{"wrong_assessment_lookup", "DROP INDEX tax.regular_assessment_by_ledger; CREATE INDEX regular_assessment_by_ledger ON tax.regular_assessment(instance_id,revision,ledger_id)", "DROP INDEX tax.regular_assessment_by_ledger; CREATE INDEX regular_assessment_by_ledger ON tax.regular_assessment(instance_id,ledger_id,revision);"},
+		{"missing_tax_source_by_person", "DROP INDEX tax.tax_source_by_person", "CREATE INDEX tax_source_by_person ON tax.source_record(instance_id,person_id,scope_id) INCLUDE(revision);"},
+		{"missing_proof_by_enrollment", "DROP INDEX contribution.proof_by_enrollment", "CREATE INDEX proof_by_enrollment ON contribution.proof(instance_id,enrollment_id,revision);"},
+		{"missing_change_ledger", "DELETE FROM public.goose_db_version WHERE version_id=167", "INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(167,true)"},
+		{"missing_check_protection", "ALTER TABLE payroll.group_input_check DISABLE TRIGGER immutable_fact", "ALTER TABLE payroll.group_input_check ENABLE TRIGGER immutable_fact"},
 		{"missing_task_ledger", "DELETE FROM public.goose_db_version WHERE version_id=166", "INSERT INTO public.goose_db_version(version_id,is_applied) VALUES(166,true)"},
 		{"missing_attempt_protection", "ALTER TABLE payroll.group_attempt DISABLE TRIGGER immutable_fact", "ALTER TABLE payroll.group_attempt ENABLE TRIGGER immutable_fact"},
 		{"missing_task_current", "DROP INDEX payroll.group_task_open", "CREATE UNIQUE INDEX group_task_open ON payroll.group_task(instance_id,run_id) WHERE state IN ('RUNNING','PAUSED')"},

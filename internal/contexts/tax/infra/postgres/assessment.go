@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"bytes"
+	st "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	p "chnhcm.local/chnhcm/internal/contexts/tax/public"
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
@@ -14,6 +15,7 @@ import (
 )
 
 type Store struct {
+	PayrollPosts        st.StatutoryBatch
 	Instance            string
 	StatutoryPrincipals principalDirectory
 }

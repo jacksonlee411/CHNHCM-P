@@ -41,14 +41,32 @@ export function EvaluationPicker({
   );
   const cancel = () => exit.request(close);
   const { periodId, groupId, payerId, current } = roster;
-  const result = useRead(JSON.stringify([current, page]), () =>
+  const proof = roster.impact?.proof;
+  const result = useRead(JSON.stringify([current, proof, page]), () =>
     api
       .GET('/api/v1/payroll/group-runs', {
-        params: { query: { periodId, groupId, payerId, page, evaluations: true, passive: true } },
+        params: {
+          query: {
+            periodId,
+            groupId,
+            payerId,
+            page,
+            evaluations: true,
+            checkChanges: !!proof,
+            retryPerson: roster.impact?.retryPerson,
+            passive: true,
+          },
+        },
       })
       .then(unwrap),
   );
-  const data = result.data?.current === current && result.data?.canStart ? result.data : undefined;
+  const data =
+    result.data?.current === current &&
+    (proof
+      ? result.data?.impact?.proof === proof && result.data.task?.step === roster.task?.step
+      : result.data?.canStart)
+      ? result.data
+      : undefined;
   useEffect(() => {
     if (result.error || (result.data && !data)) {
       setChosen({});
@@ -78,7 +96,10 @@ export function EvaluationPicker({
         <DialogTitle id="choose-payroll-evaluations">选用已有扣缴评估</DialogTitle>
         <DialogContent dividers>
           <Stack spacing={2}>
-            <Typography>已选 {entries.length} 人。其余人员按本期资料重新核算。</Typography>
+            <Typography>
+              已选 {entries.length} 人。
+              {proof ? '仅重算已核对的受影响人员。' : '其余人员按本期资料重新核算。'}
+            </Typography>
             {result.error ? (
               <Alert severity="error">{result.error}</Alert>
             ) : !result.data ? (

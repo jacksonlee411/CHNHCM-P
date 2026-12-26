@@ -195,8 +195,7 @@ func (s *RegularStore) resolve(ctx context.Context, in p.EvaluateRequest, check 
 		return b, pending()
 	}
 	b.Plan = plan
-	day, _ := time.Parse(time.DateOnly, plan.PlannedDate)
-	window := f.Period{From: plan.PlannedDate[:4] + "-01-01", Until: day.AddDate(0, 0, 1).Format(time.DateOnly)}
+	window := withholdingEmploymentPeriod(plan.PlannedDate)
 	if !window.Valid() {
 		return b, pending()
 	}
@@ -217,8 +216,17 @@ func (s *RegularStore) resolve(ctx context.Context, in p.EvaluateRequest, check 
 	if err != nil {
 		return b, err
 	}
-	if l.Pending || l.Version != in.ExpectedVersion || l.Authority != plan.Authority || l.Person != plan.Person || l.Year != plan.PlannedDate[:4] {
+	if l.Authority != plan.Authority || l.Person != plan.Person || l.Year != plan.PlannedDate[:4] {
 		return b, pending()
+	}
+	if l.Pending || l.Version != in.ExpectedVersion {
+		// A new evaluation must still wait for the ledger. Only reassess has
+		// checked the original request and its receipt. The locked ledger has
+		// supplied every entry in order, including the original base version.
+		if check == nil || in.ExpectedVersion < 1 || in.ExpectedVersion > l.Version || l.Origin != in.OpeningRevision {
+			return b, pending()
+		}
+		return b, s.verifyLedgerChange(ctx, l, in.Ledger)
 	}
 	if l.Origin != in.OpeningRevision {
 		// Only reassess has verified the original command and its receipt.
@@ -230,13 +238,23 @@ func (s *RegularStore) resolve(ctx context.Context, in p.EvaluateRequest, check 
 		if err != nil {
 			return b, err
 		}
+		// A deleted mistaken opening may be replaced by a new record on
+		// this ledger. Require both the original record's explicit deletion
+		// and the replacement currently adopted by the same account. Neither
+		// a missing source nor a user-supplied foreign reference is sufficient.
 		var replaced bool
 		err = tx.QueryRow(ctx, `SELECT EXISTS(
  SELECT FROM tax.opening o
  JOIN tax.source_record r ON (r.instance_id,r.revision)=(o.instance_id,o.revision)
- JOIN tax.source_record h ON (h.instance_id,h.id)=(r.instance_id,r.id)
+ JOIN tax.opening current_opening ON (current_opening.instance_id,current_opening.ledger_id)=(o.instance_id,o.ledger_id)
+ JOIN tax.source_record h ON (h.instance_id,h.revision)=(current_opening.instance_id,current_opening.revision)
  WHERE o.instance_id=$1 AND o.ledger_id=$2 AND o.revision=$3
- AND h.revision=$4 AND r.kind='opening' AND r.action<>'delete' AND h.action='correct')`,
+ AND h.revision=$4 AND (r.scope_id,r.person_id)=(h.scope_id,h.person_id)
+ AND r.kind='opening' AND r.action<>'delete' AND h.kind='opening' AND h.action<>'delete'
+ AND ((h.id=r.id AND h.action='correct') OR
+      (h.id<>r.id AND EXISTS(SELECT FROM tax.source_record removed
+        WHERE (removed.instance_id,removed.id)=(r.instance_id,r.id)
+        AND removed.kind='opening' AND removed.action='delete'))))`,
 			s.Instance, l.ID, in.OpeningRevision, l.Origin).Scan(&replaced)
 		if err != nil {
 			return b, err
@@ -346,4 +364,41 @@ func (b *assessmentBasis) applyHousingLimit(c *ContributionProof) error {
 	}
 	c.Limit = limit
 	return nil
+}
+
+// An outstanding promise is not part of the confirmed prefix. Check
+// its actual adoption too, so a missing original cannot be interpreted
+// as an ordinary reason for recalculation.
+func (s *RegularStore) verifyLedgerChange(ctx context.Context, l accountState, id string) error {
+	if !l.Pending {
+		return s.verifyPriorChange(ctx, l, adoptionChanged())
+	}
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return err
+	}
+	var result string
+	err = tx.QueryRow(ctx, `SELECT min(c.result_id::text)
+ FROM tax.promise c JOIN tax.regular_assessment a USING(instance_id,revision)
+ WHERE c.instance_id=$1 AND a.ledger_id=$2
+ AND NOT EXISTS(SELECT FROM tax.ledger_entry e WHERE e.instance_id=c.instance_id AND e.commitment_id=c.id)
+ AND NOT EXISTS(SELECT FROM tax.promise_release r WHERE r.instance_id=c.instance_id AND r.commitment_id=c.id)
+ HAVING count(*)=1`, s.Instance, id).Scan(&result)
+	if err != nil {
+		return originalError(err)
+	}
+	if err = s.CheckAdoption(ctx, result); err != nil {
+		return err
+	}
+	return adoptionChanged()
+}
+
+// Both the assessment and the change check cover the tax year
+// through the planned pay day, including jobs outside the wage month.
+func withholdingEmploymentPeriod(date string) f.Period {
+	day, err := time.Parse(time.DateOnly, date)
+	if err != nil {
+		return f.Period{}
+	}
+	return f.Period{From: date[:4] + "-01-01", Until: day.AddDate(0, 0, 1).Format(time.DateOnly)}
 }

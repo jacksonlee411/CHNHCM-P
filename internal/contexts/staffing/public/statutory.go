@@ -77,3 +77,9 @@ type StatutoryTransfers interface {
 type PayrollCensus interface {
 	PayrollPopulation(context.Context, []string, foundation.Period, string) (context.Context, []StatutoryEntry, error)
 }
+
+// StatutoryBatch is the ordered equivalent of StatutoryPeriods for a
+// set of people in one statutory transaction. It grants no read access.
+type StatutoryBatch interface {
+	StatutoryBatch(context.Context, []string, foundation.Period) ([]StatutoryEntry, error)
+}

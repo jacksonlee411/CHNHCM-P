@@ -410,3 +410,5 @@ A 领取 00122，依赖 00117 的用途授权和 00118 的任期归属。X06 以
 00165 由 [D 领号](https://github.com/jacksonlee411/CHNHCM-P/commit/5e1d93a2dfa9e0d47c5a7f8bad66970fa2900d32)，依赖 00164。M10 记录常规工资整组批次、逐版应算人员、任职及归属段、操作回执。仅 upgrader 建空表及索引，不从个人试算或已封存的工资反推名单。中断回滚，已有办理不得降版清除。见 [330 第 3 节](../../docs/specs/m10/330-group-payroll-contract.md#3-名单与变动)。
 
 00166 由 [D 领号](https://github.com/jacksonlee411/CHNHCM-P/commit/1141b3e9f096aba02b18a2c7c7447ecb0e79f949)，依赖 00165。M10 按名单版记录任务、领取、个人办理、有效采用和回执。沿用个人拟发、参缴和扣缴原件。仅 upgrader 建空表及索引，失败全退。已有办理不得降版清除。见 [330 第 5 节](../../docs/specs/m10/330-group-payroll-contract.md#5-批量核算与恢复)。
+
+00167 由 [D 领号](https://github.com/jacksonlee411/CHNHCM-P/commit/fbb219b7ecc43c5a1cb5d08a5c24b74d722e7a74)，依赖 00166。M10 留存计薪依据的变动标识、重算前件与原因、全量对照及归档凭据。沿用个人和名单原件。升级不从现行资料反填原办理，缺原采用依据时列入复核。M11 增设按账查常规评估和按人查来源的两项索引，M12 按参缴登记查凭证另增一项索引。原约束和采用原号不变。仅 upgrader 前向迁移，失败全退。已有办理不得降版清除。见 [330 第 6 节](../../docs/specs/m10/330-group-payroll-contract.md#6-增量和全量)和[第 7 节](../../docs/specs/m10/330-group-payroll-contract.md#7-差异追踪和归档)。

@@ -184,7 +184,7 @@ func openRuntime(ctx context.Context, dsn, instance string, tracer pgx.QueryTrac
 	compensation.HireOffers, compensation.AcceptedQuotes = st, recruitment
 	a.PayDirectories = map[string]access.ScopeDirectory{"departments": o.PayDepartments, "grades": st.PayGrades, "plans": compensation.PayPlans}
 	a.DepartmentLineage = o.PayDepartmentLineage
-	taxes := &taxdb.Store{Instance: instance, StatutoryPrincipals: o.StatutoryTargets}
+	taxes := &taxdb.Store{PayrollPosts: st, Instance: instance, StatutoryPrincipals: o.StatutoryTargets}
 	contributions := &contribdb.Store{
 		PurposeInapplicable: org.IsStatutoryPurposeInapplicable,
 		Instance:            instance, People: persondb.StatutoryIdentities{Instance: instance},
@@ -651,7 +651,8 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint,162::bigint,163::bigint,164::bigint,165::bigint,166::bigint]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint,162::bigint,163::bigint,164::bigint,165::bigint,166::bigint,167::bigint]
+          OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint,162::bigint,163::bigint,164::bigint,165::bigint,166::bigint])
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint,162::bigint,163::bigint,164::bigint,165::bigint])
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint,162::bigint,163::bigint,164::bigint])
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint,162::bigint,163::bigint])
@@ -1506,6 +1507,11 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             WHERE (159=ANY(versions))<>EXISTS(SELECT FROM pg_attribute a WHERE a.attrelid=to_regclass('tax.tax_identity')
               AND a.attname=v.name AND a.atttypid=to_regtype(v.kind) AND NOT a.attisdropped AND NOT a.attnotnull AND NOT a.atthasdef
               AND a.attgenerated='' AND a.attidentity=''))
+          AND NOT EXISTS(SELECT FROM unnest(ARRAY['group_input_check','group_change','group_change_cause','group_comparison','group_archive']) v(name)
+            WHERE (167=ANY(versions))<>(to_regclass('payroll.'||v.name) IS NOT NULL)
+               OR (167=ANY(versions) AND NOT EXISTS(SELECT FROM pg_trigger t
+                 WHERE t.tgrelid=to_regclass('payroll.'||v.name) AND t.tgname='immutable_fact' AND t.tgenabled='O'
+                   AND t.tgfoid=to_regprocedure('payroll.immutable_fact()') AND t.tgtype=27)))
           AND NOT EXISTS(SELECT FROM unnest(ARRAY['group_task','group_task_item','group_attempt','group_adoption','group_task_receipt']) v(name)
             WHERE (166=ANY(versions))<>(to_regclass('payroll.'||v.name) IS NOT NULL)
                OR (166=ANY(versions) AND v.name IN ('group_attempt','group_task_receipt') AND NOT EXISTS(SELECT FROM pg_trigger t
@@ -1526,6 +1532,24 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             AND pg_get_indexdef(i.indexrelid)=format('CREATE UNIQUE INDEX group_run_current ON %s USING btree (instance_id, payer_id, group_id, period_id) WHERE (NOT cancelled)',i.indrelid::regclass))
           AND (165=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('payroll.group_roster_segment')
             AND attname='assignment_source' AND atttypid='uuid'::regtype AND attnotnull AND NOT attisdropped)
+          AND (167=ANY(versions))=(to_regclass('tax.regular_assessment_by_ledger') IS NOT NULL)
+          AND (NOT (167=ANY(versions)) OR EXISTS(SELECT FROM pg_index i
+            WHERE i.indexrelid=to_regclass('tax.regular_assessment_by_ledger') AND i.indrelid=to_regclass('tax.regular_assessment')
+              AND i.indisvalid AND i.indisready AND i.indislive AND NOT i.indisunique
+              AND i.indpred IS NULL AND i.indexprs IS NULL AND i.indnatts=i.indnkeyatts AND i.indnkeyatts=3
+              AND pg_get_indexdef(i.indexrelid)=format('CREATE INDEX regular_assessment_by_ledger ON %s USING btree (instance_id, ledger_id, revision)',i.indrelid::regclass)))
+          AND (167=ANY(versions))=(to_regclass('tax.tax_source_by_person') IS NOT NULL)
+          AND (NOT (167=ANY(versions)) OR EXISTS(SELECT FROM pg_index i
+            WHERE i.indexrelid=to_regclass('tax.tax_source_by_person') AND i.indrelid=to_regclass('tax.source_record')
+              AND i.indisvalid AND i.indisready AND i.indislive AND NOT i.indisunique
+              AND i.indpred IS NULL AND i.indexprs IS NULL AND i.indnatts=4 AND i.indnkeyatts=3
+              AND pg_get_indexdef(i.indexrelid)=format('CREATE INDEX tax_source_by_person ON %s USING btree (instance_id, person_id, scope_id) INCLUDE (revision)',i.indrelid::regclass)))
+          AND (167=ANY(versions))=(to_regclass('contribution.proof_by_enrollment') IS NOT NULL)
+          AND (NOT (167=ANY(versions)) OR EXISTS(SELECT FROM pg_index i
+            WHERE i.indexrelid=to_regclass('contribution.proof_by_enrollment') AND i.indrelid=to_regclass('contribution.proof')
+              AND i.indisvalid AND i.indisready AND i.indislive AND NOT i.indisunique
+              AND i.indpred IS NULL AND i.indexprs IS NULL AND i.indnatts=i.indnkeyatts AND i.indnkeyatts=3
+              AND pg_get_indexdef(i.indexrelid)=format('CREATE INDEX proof_by_enrollment ON %s USING btree (instance_id, enrollment_id, revision)',i.indrelid::regclass)))
           AND (164=ANY(versions))=(to_regclass('staffing.assignment_by_person') IS NOT NULL)
           AND (NOT (164=ANY(versions)) OR EXISTS(SELECT FROM pg_index i
             WHERE i.indexrelid=to_regclass('staffing.assignment_by_person') AND i.indrelid=to_regclass('staffing.assignment')

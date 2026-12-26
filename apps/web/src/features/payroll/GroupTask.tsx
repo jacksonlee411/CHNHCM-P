@@ -41,6 +41,18 @@ export function OutcomeDetail({
         {outcome[value.state]}
       </Typography>
       {value.issue && <Alert severity="warning">{value.issue}</Alert>}
+      {!!value.diagnostics?.length && (
+        <details>
+          <summary>查看脱敏核算过程</summary>
+          <ol>
+            {value.diagnostics.map((d) => (
+              <li key={d.step}>
+                {d.step}（按{d.unit}）　{d.reason}　{d.state}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
       {amount && (
         <>
           <Typography>
@@ -65,6 +77,7 @@ export function OutcomeDetail({
                 {title(t.assignmentId)}工资
               </Typography>
               <TrialFacts
+                matchTrial
                 value={t}
                 history
                 salaryHistory
@@ -101,12 +114,17 @@ export function TaskProgress({ value }: { value: Task }) {
 export function useTask(session: Models['Principal'], visit: string, refresh: () => void) {
   const active = useRef<symbol | undefined>(undefined);
   const interrupt = useRef(false);
+  type Verification = Models['PayrollGroupComparison'];
+  const [comparison, setComparison] = useState<Verification>();
+  const [checking, setChecking] = useState(false);
   const [running, setRunning] = useState(false);
   const [pick, setPick] = useState<string>();
   const [snapshot, setSnapshot] = useState<Task>();
   const [failed, setFailed] = useState<{ reason: string; retry?: Send }>();
   useLayoutEffect(() => {
     setPick(undefined);
+    setComparison(undefined);
+    setChecking(false);
     setRunning(false);
     setSnapshot(undefined);
     setFailed(undefined);
@@ -114,7 +132,56 @@ export function useTask(session: Models['Principal'], visit: string, refresh: ()
       active.current = undefined;
     };
   }, [visit]);
+  async function compare(roster: Roster) {
+    const { periodId, payerId, groupId, current: revision, task, impact } = roster;
+    if (active.current || !revision || !task?.step || !impact) return;
+    const stamp = Symbol();
+    active.current = stamp;
+    const valid = sessionGuard();
+    const here = () => active.current === stamp && valid();
+    interrupt.current = false;
+    setFailed(undefined);
+    setComparison(undefined);
+    setChecking(true);
+    setRunning(true);
+    let previous: string | undefined;
+    try {
+      while (here() && !interrupt.current) {
+        const ack: Verification = await api
+          .POST('/api/v1/payroll/group-runs/comparisons', {
+            params: { header: { 'X-CSRF-Token': session.csrf, 'Idempotency-Key': crypto.randomUUID() } },
+            body: {
+              periodId,
+              payerId,
+              groupId,
+              revision,
+              taskId: task.taskId,
+              step: task.step,
+              proof: impact.proof,
+              previous,
+            },
+          })
+          .then(unwrap);
+        if (!here()) return;
+        setComparison(ack);
+        if (ack.complete) break;
+        previous = ack.requestId;
+      }
+    } catch (e) {
+      if (!here()) return;
+      setComparison(undefined);
+      setFailed({ reason: message(e) });
+    } finally {
+      if (here()) {
+        active.current = undefined;
+        setRunning(false);
+        setChecking(false);
+        refresh();
+      }
+    }
+  }
   async function process(request: Send) {
+    setComparison(undefined);
     if (active.current) return;
     const stamp = Symbol();
     active.current = stamp;
@@ -170,12 +237,14 @@ export function useTask(session: Models['Principal'], visit: string, refresh: ()
       revision: roster.current,
       action,
       selections,
+      proof: action === 'changes' ? roster.impact?.proof : undefined,
+      retryPerson: action === 'changes' ? roster.impact?.retryPerson : undefined,
       taskId: roster.task?.taskId,
       step: roster.task?.step,
     };
     void process({ key: crypto.randomUUID(), body });
   }
-  const actions = (roster?: Roster) => {
+  const actions = (roster?: Roster, verified = false) => {
     if (running)
       return (
         <Button
@@ -183,22 +252,24 @@ export function useTask(session: Models['Principal'], visit: string, refresh: ()
             interrupt.current = true;
           }}
         >
-          本段完成后暂停
+          {checking ? '停止对照' : '本段完成后暂停'}
         </Button>
       );
     if (!roster) return null;
+    const affected = verified && !!roster.impact?.count;
+    const scope = affected ? roster.impact?.proof : roster.current;
     if (failed?.retry) return <Button onClick={() => void process(failed.retry!)}>按原请求续办</Button>;
     return (
       <>
-        {roster.canStart && <Button onClick={() => setPick(roster.current)}>选用已有评估</Button>}
-        {roster.canStart && pick && pick === roster.current && (
+        {(roster.canStart || affected) && <Button onClick={() => setPick(scope)}>选用已有评估</Button>}
+        {(roster.canStart || affected) && pick && pick === scope && (
           <EvaluationPicker
             key={pick}
             roster={roster}
             close={() => setPick(undefined)}
             start={(items) => {
               setPick(undefined);
-              command(roster, 'start', items);
+              command(roster, affected ? 'changes' : 'start', items);
             }}
           />
         )}
@@ -206,6 +277,14 @@ export function useTask(session: Models['Principal'], visit: string, refresh: ()
           <Button variant="contained" onClick={() => command(roster, 'start')}>
             开始核算
           </Button>
+        )}
+        {verified && (affected || roster.task?.state === 'PAUSED') && (
+          <Button variant="contained" onClick={() => command(roster, 'changes')}>
+            {affected ? '重算受影响人员' : '保留已算结果并结束重算'}
+          </Button>
+        )}
+        {verified && !affected && roster.task?.state === 'DONE' && !roster.task.incomplete && (
+          <Button onClick={() => void compare(roster)}>全量试算对照</Button>
         )}
         {roster.task?.canAdvance && (
           <Button variant="contained" onClick={() => command(roster, 'advance')}>
@@ -220,10 +299,25 @@ export function useTask(session: Models['Principal'], visit: string, refresh: ()
   return {
     running,
     actions,
+    comparison: (proof?: string) =>
+      comparison &&
+      comparison.proof === proof &&
+      comparison.complete && (
+        <Alert severity={comparison.matched ? 'success' : 'error'}>
+          {comparison.matched
+            ? '增量与全量结果一致，已核 ' + comparison.checked + ' 人'
+            : '增量与全量结果不一致，请复核计薪依据'}
+        </Alert>
+      ),
     body: (
       <>
         {failed && <Alert severity="error">{failed.reason}</Alert>}
-        {running && <LinearProgress aria-label="正在核算" />}
+        {running && <LinearProgress aria-label={checking ? '正在全量对照' : '正在核算'} />}
+        {checking && comparison && (
+          <Typography role="status">
+            已对照 {comparison.checked} 人，共 {comparison.total} 人
+          </Typography>
+        )}
         {snapshot && <TaskProgress value={snapshot} />}
       </>
     ),

@@ -30,7 +30,7 @@ func (a *API) payrollRoutes(mux *http.ServeMux) {
 		if q.Has("page") {
 			page, _ = strconv.Atoi(q.Get("page"))
 		}
-		v, e := a.Runtime.Payroll.GroupRoster(r.Context(), credentials(r), p.GroupRunQuery{Evaluations: q.Get("evaluations") == "true", Detail: q.Get("personId"), History: q.Get("history") == "true", GroupRunScope: p.GroupRunScope{Period: q.Get("periodId"), Payer: q.Get("payerId"), Group: q.Get("groupId")}, Revision: q.Get("revision"), Page: page, Passive: q.Get("passive") == "true"})
+		v, e := a.Runtime.Payroll.GroupRoster(r.Context(), credentials(r), p.GroupRunQuery{RetryPerson: q.Get("retryPerson"), Threshold: q.Get("threshold"), Archives: q.Get("archives") == "true", CheckChanges: q.Get("checkChanges") == "true", Evaluations: q.Get("evaluations") == "true", Detail: q.Get("personId"), History: q.Get("history") == "true", GroupRunScope: p.GroupRunScope{Period: q.Get("periodId"), Payer: q.Get("payerId"), Group: q.Get("groupId")}, Revision: q.Get("revision"), Page: page, Passive: q.Get("passive") == "true"})
 		respond(w, 200, v, e)
 	})
 	mux.HandleFunc("POST "+prefix+"/group-runs", func(w http.ResponseWriter, r *http.Request) {
@@ -49,6 +49,24 @@ func (a *API) payrollRoutes(mux *http.ServeMux) {
 			return
 		}
 		v, e := a.Runtime.Payroll.ChangeTask(r.Context(), credentials(r), r.Header.Get("Idempotency-Key"), in)
+		respond(w, 200, v, e)
+	})
+	mux.HandleFunc("POST "+prefix+"/group-runs/archive", func(w http.ResponseWriter, r *http.Request) {
+		var in p.GroupArchiveCommand
+		if _, e := decode(r, &in); e != nil {
+			writeError(w, e)
+			return
+		}
+		v, e := a.Runtime.Payroll.ChangeArchive(r.Context(), credentials(r), r.Header.Get("Idempotency-Key"), in)
+		respond(w, 200, v, e)
+	})
+	mux.HandleFunc("POST "+prefix+"/group-runs/comparisons", func(w http.ResponseWriter, r *http.Request) {
+		var in p.ComparisonRequest
+		if _, e := decode(r, &in); e != nil {
+			writeError(w, e)
+			return
+		}
+		v, e := a.Runtime.Payroll.CompareGroup(r.Context(), credentials(r), r.Header.Get("Idempotency-Key"), in)
 		respond(w, 200, v, e)
 	})
 	mux.HandleFunc("GET "+prefix+"/workbench", func(w http.ResponseWriter, r *http.Request) {

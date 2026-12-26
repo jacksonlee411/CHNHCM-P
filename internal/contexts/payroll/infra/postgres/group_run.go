@@ -125,14 +125,40 @@ func (s *Store) GroupRoster(ctx context.Context, cred f.Credentials, q p.GroupRu
 			out.Groups, e = s.rosterChoices(ctx, u, out.Month)
 			return e
 		}
+		if q.Threshold != "" {
+			if q.Revision != "" || q.History || q.Archives || q.CheckChanges || q.Evaluations {
+				return invalid("请单独查询相邻两期的差异")
+			}
+			return s.groupVariance(ctx, u, q, &out)
+		}
 		versions, e := s.rosterVersions(ctx, u, q.GroupRunScope)
 		if e != nil {
 			return e
 		}
 		head := headVersion(versions)
+		if q.Archives {
+			if q.Revision != "" {
+				return invalid("请先从归档恢复查阅")
+			}
+			for _, v := range versions {
+				if !v.Archived || !v.last {
+					continue
+				}
+				orig, e := s.checkOriginal(ctx, u, q.GroupRunScope, out.Month, v)
+				if e != nil {
+					return e
+				}
+				if !orig.complete() {
+					continue
+				}
+				v.CanRestore = orig.run
+				out.Versions = append(out.Versions, v.RunVersion)
+			}
+			return nil
+		}
 		if q.Revision != "" {
 			for _, v := range versions {
-				if v.Revision != q.Revision {
+				if v.Revision != q.Revision || v.Archived {
 					continue
 				}
 				orig, e := s.checkOriginal(ctx, u, q.GroupRunScope, out.Month, v)
@@ -165,6 +191,9 @@ func (s *Store) GroupRoster(ctx context.Context, cred f.Credentials, q p.GroupRu
 			// Two versions with different hashes must be checked independently,
 			// even when the people counts and the authorized counts agree.
 			for _, v := range versions {
+				if v.Archived {
+					continue
+				}
 				// Opening the full history is an explicit request. A normal
 				// refresh needs the active version and one accessible link.
 				if !q.History && !v.current && len(out.Versions) > 0 {
@@ -189,6 +218,7 @@ func (s *Store) GroupRoster(ctx context.Context, cred f.Credentials, q p.GroupRu
 					}
 				}
 				if previous.complete() {
+					v.CanArchive = v.last && v.Cancelled && previous.run
 					out.Versions = append(out.Versions, v.RunVersion)
 				}
 			}
@@ -210,7 +240,12 @@ func (s *Store) GroupRoster(ctx context.Context, cred f.Credentials, q p.GroupRu
 		if e = s.groupOutcomes(live.raw.ctx, u, &out, q.Detail, canWork, live.raw); e != nil {
 			return e
 		}
-		if out.CanStart && q.Evaluations {
+		if q.CheckChanges && canWork && out.Task != nil && out.Task.CanCheck {
+			if e = s.reviewChanges(live.raw.ctx, u, &out, live.raw, q.RetryPerson); e != nil {
+				return e
+			}
+		}
+		if (out.CanStart || out.Impact != nil) && q.Evaluations {
 			return s.groupEvaluations(live.raw.ctx, u, &out)
 		}
 		return nil
@@ -307,6 +342,8 @@ func (s *Store) ChangeRoster(ctx context.Context, cred f.Credentials, key string
 					return forbidden()
 				}
 				out = v.RunVersion
+				out.ArchiveVersion = ""
+				out.Archived = false
 				out.Cancelled = in.Action == "cancel"
 				return nil
 			}

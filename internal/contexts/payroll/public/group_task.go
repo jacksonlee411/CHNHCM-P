@@ -7,10 +7,13 @@ import (
 )
 
 type GroupTasks interface {
+	CompareGroup(context.Context, f.Credentials, string, ComparisonRequest) (ComparisonProgress, error)
 	ChangeTask(context.Context, f.Credentials, string, GroupTaskCommand) (GroupTask, error)
 }
 
 type GroupTaskCommand struct {
+	RetryPerson   string `json:"retryPerson,omitempty"`
+	Proof         string `json:"proof,omitempty"`
 	GroupRunScope `json:",inline"`
 	Action        string           `json:"action"`
 	Revision      string           `json:"revision"`
@@ -26,6 +29,7 @@ type GroupSelection struct {
 	Member     string `json:"memberId"`
 }
 type GroupTask struct {
+	CanCheck   bool   `json:"canCheck,omitempty"`
 	Task       string `json:"taskId"`
 	Step       string `json:"step,omitempty"`
 	State      string `json:"state"`
@@ -37,7 +41,15 @@ type GroupTask struct {
 	CanResume  bool   `json:"canResume,omitempty"`
 	CanPause   bool   `json:"canPause,omitempty"`
 }
+type GroupStep struct {
+	Step   string `json:"step"`
+	Unit   string `json:"unit"`
+	Reason string `json:"reason"`
+	State  string `json:"state"`
+}
 type GroupOutcome struct {
+	CanRetryTax  bool          `json:"canRetryTax,omitempty"`
+	Diagnostics  []GroupStep   `json:"diagnostics,omitempty"`
 	Net          []ItemBalance `json:"net,omitempty"`
 	IssueKind    string        `json:"issueKind,omitempty"`
 	State        string        `json:"state"`
@@ -56,4 +68,39 @@ type GroupAmounts struct {
 	Personal int64 `json:"personalCents"`
 	Tax      int64 `json:"taxCents"`
 	Net      int64 `json:"netCents"`
+}
+
+type GroupImpact struct {
+	RetryPerson string `json:"retryPerson,omitempty"`
+	Proof       string `json:"proof"`
+	Count       int    `json:"count"`
+}
+
+type GroupDifference struct {
+	Before  GroupOutcome     `json:"before"`
+	Reasons []string         `json:"reasons"`
+	Delta   *GroupAmounts    `json:"delta,omitempty"`
+	Pairs   []GroupTrialPair `json:"pairs,omitempty"`
+}
+type GroupTrialPair struct {
+	Assignment string `json:"assignmentId"`
+	Previous   string `json:"previousTrialId"`
+	Current    string `json:"currentTrialId"`
+}
+
+type ComparisonRequest struct {
+	GroupRunScope `json:",inline"`
+	Revision      string `json:"revision"`
+	Task          string `json:"taskId"`
+	Step          string `json:"step"`
+	Proof         string `json:"proof"`
+	Previous      string `json:"previous,omitempty"`
+}
+type ComparisonProgress struct {
+	Checked  int    `json:"checked"`
+	Total    int    `json:"total"`
+	Request  string `json:"requestId"`
+	Proof    string `json:"proof"`
+	Matched  bool   `json:"matched"`
+	Complete bool   `json:"complete"`
 }

@@ -510,3 +510,7 @@ func (s *Store) PayrollPopulation(ctx context.Context, people []string, period f
 	inner.Value(populationKey{}).(*payPopulation).payroll = facts
 	return inner, entries, nil
 }
+
+func (s *Store) StatutoryBatch(ctx context.Context, people []string, window f.Period) ([]st.StatutoryEntry, error) {
+	return s.statutoryPopulation(ctx, people, window, nil)
+}

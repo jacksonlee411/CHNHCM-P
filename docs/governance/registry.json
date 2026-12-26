@@ -6620,11 +6620,11 @@
         "date": "2026-12-27",
         "base_commit": "8e2b932cf3efa4fe993e3a56e733b5523cb3e37f",
         "working_tree": "dirty",
-        "change_description": "第四批实物取证、整组工资业务与技术规格及验证。",
+        "change_description": "第四批实物取证、成对规格、整组名单与核算、变动重算、差异及归档。",
         "environment": "D 固定工作树、HR91DMO、公开 PeopleBooks、隔离 PostgreSQL 18.6 与 Chromium。",
         "scope": "整组工资核算与联合验收。",
         "purpose": "review",
-        "conclusion": "五项成对方案通过。名单自动刷新及回焦已复验，第二步随 #231 合入。第三步已实测百人整组及两类待补，330 失答查回通过，331 调薪和期初更正按人隔离已复验，第四轮实施独评通过。已复核受理至结果查询量和短段取账，待集成。",
+        "conclusion": "名单和批量运行完成集成。变动重算及原件追踪已分别完成第四轮独评和定向复验。百人正常、仅补一人、共用规则影响四十人及全量对照通过。正式封存、分档性能、整版独评和原址验收仍在进行。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6706,12 +6706,37 @@
             "check": "双请求错峰交回业务单元列表前后各五次对照，原同组菜单十项",
             "result": "passed",
             "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "第三步共享浏览器校准及 #232 最终提交的集成",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "百人缺项仅补一人、共用规则改算四十人、百人调薪及期初变化后全量对照、缺勤后其余九十九人原号",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "重冻混合名单的二次更正、已选依据失效、未分配津贴及跨月扣缴账",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "跨期差额、归档及当前权限核原件",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "工资原件、扣缴账和参缴政策短段读取及定制、通用计划",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
           }
         ],
         "limitations": [
-          "同账删除误增期初再另号重建列入 SOC 待办。",
-          "手工选取大量评估的成本和扩大规模仍在核实。",
-          "增量与全量对照、差异、整组封存、末版和固定环境另验。"
+          "跨年分组有单验，受原参缴政策月份配置限制，未作跨年整链结论。",
+          "手工选取大量评估的成本与扩档证据继续核实。",
+          "第五步封存、还原、整版确认及原址复核另记。"
         ],
         "query_checks": [
           {
@@ -7751,6 +7776,2376 @@
                 "size": 1000,
                 "observed": 3,
                 "limit": 992
+              }
+            ]
+          },
+          {
+            "entry": "核对上次采用和本次依据",
+            "source": "internal/contexts/payroll/infra/postgres/group_changes.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_adoption 访问次数（整组人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 3,
+                "limit": 128
+              },
+              {
+                "size": 4,
+                "observed": 4,
+                "limit": 160
+              },
+              {
+                "size": 100,
+                "observed": 100,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "核对上次采用和本次依据",
+            "source": "internal/contexts/payroll/infra/postgres/group_changes.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_attempt 访问次数（整组人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 3,
+                "limit": 128
+              },
+              {
+                "size": 4,
+                "observed": 4,
+                "limit": 160
+              },
+              {
+                "size": 100,
+                "observed": 100,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "核对上次采用和本次依据",
+            "source": "internal/contexts/payroll/infra/postgres/group_changes.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_input_check 访问次数（整组人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 33,
+                "limit": 1088
+              },
+              {
+                "size": 4,
+                "observed": 44,
+                "limit": 1440
+              },
+              {
+                "size": 100,
+                "observed": 1100,
+                "limit": 35232
+              }
+            ]
+          },
+          {
+            "entry": "核对上次采用和本次依据",
+            "source": "internal/contexts/payroll/infra/postgres/group_changes.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_task_item 访问次数（整组人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 3,
+                "limit": 128
+              },
+              {
+                "size": 4,
+                "observed": 4,
+                "limit": 160
+              },
+              {
+                "size": 100,
+                "observed": 100,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "按批次核归档及恢复的原件",
+            "source": "internal/contexts/payroll/infra/postgres/group_archive.go",
+            "test_file": "internal/bootstrap/payroll_group333_integration_test.go",
+            "test": "TestGroupArchive333",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_attempt 访问次数（原办理记录数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 3,
+                "observed": 3,
+                "limit": 128
+              }
+            ]
+          },
+          {
+            "entry": "按批次核归档及恢复的原件",
+            "source": "internal/contexts/payroll/infra/postgres/group_archive.go",
+            "test_file": "internal/bootstrap/payroll_group333_integration_test.go",
+            "test": "TestGroupArchive333",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_task 访问次数（原办理记录数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 96
+              },
+              {
+                "size": 3,
+                "observed": 3,
+                "limit": 128
+              }
+            ]
+          },
+          {
+            "entry": "核已发布的出勤资料",
+            "source": "internal/contexts/worktime/infra/postgres/payroll_revisions.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "publication 访问次数（整组人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 1,
+                "limit": 160
+              },
+              {
+                "size": 4,
+                "observed": 1,
+                "limit": 224
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 3264
+              }
+            ]
+          },
+          {
+            "entry": "核福利登记变动",
+            "source": "internal/contexts/benefits/infra/postgres/payroll_revisions.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "enrollment 访问次数（整组人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 4,
+                "observed": 1,
+                "limit": 160
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "核对当前版已取消的试算",
+            "source": "internal/contexts/payroll/infra/postgres/group_inputs.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_adoption 访问次数（核对人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 3,
+                "observed": 3,
+                "limit": 128
+              },
+              {
+                "size": 4,
+                "observed": 4,
+                "limit": 160
+              },
+              {
+                "size": 7,
+                "observed": 7,
+                "limit": 256
+              },
+              {
+                "size": 17,
+                "observed": 17,
+                "limit": 576
+              },
+              {
+                "size": 20,
+                "observed": 20,
+                "limit": 672
+              },
+              {
+                "size": 100,
+                "observed": 100,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "核对当前版已取消的试算",
+            "source": "internal/contexts/payroll/infra/postgres/group_inputs.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_attempt 访问次数（核对人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 3,
+                "observed": 3,
+                "limit": 128
+              },
+              {
+                "size": 4,
+                "observed": 4,
+                "limit": 160
+              },
+              {
+                "size": 7,
+                "observed": 7,
+                "limit": 256
+              },
+              {
+                "size": 17,
+                "observed": 17,
+                "limit": 576
+              },
+              {
+                "size": 20,
+                "observed": 20,
+                "limit": 672
+              },
+              {
+                "size": 100,
+                "observed": 100,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "核对当前版已取消的试算",
+            "source": "internal/contexts/payroll/infra/postgres/group_inputs.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "income_trial 访问次数（核对人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 64
+              },
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 3,
+                "observed": 4,
+                "limit": 128
+              },
+              {
+                "size": 4,
+                "observed": 6,
+                "limit": 160
+              },
+              {
+                "size": 7,
+                "observed": 7,
+                "limit": 256
+              },
+              {
+                "size": 17,
+                "observed": 17,
+                "limit": 576
+              },
+              {
+                "size": 20,
+                "observed": 21,
+                "limit": 672
+              },
+              {
+                "size": 100,
+                "observed": 101,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "核对当前版已取消的试算",
+            "source": "internal/contexts/payroll/infra/postgres/group_inputs.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "trial 访问次数（核对人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 64
+              },
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 3,
+                "observed": 4,
+                "limit": 128
+              },
+              {
+                "size": 4,
+                "observed": 6,
+                "limit": 160
+              },
+              {
+                "size": 7,
+                "observed": 18,
+                "limit": 256
+              },
+              {
+                "size": 17,
+                "observed": 17,
+                "limit": 576
+              },
+              {
+                "size": 20,
+                "observed": 49,
+                "limit": 672
+              },
+              {
+                "size": 100,
+                "observed": 240,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "核待遇、津贴及奖金依据",
+            "source": "internal/contexts/compensation/infra/postgres/payroll_revisions.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "allowance_revision 访问次数（整组人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 1,
+                "limit": 160
+              },
+              {
+                "size": 4,
+                "observed": 1,
+                "limit": 224
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 3264
+              }
+            ]
+          },
+          {
+            "entry": "核待遇、津贴及奖金依据",
+            "source": "internal/contexts/compensation/infra/postgres/payroll_revisions.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "award_delivery 访问次数（整组人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 6,
+                "limit": 160
+              },
+              {
+                "size": 4,
+                "observed": 5,
+                "limit": 224
+              },
+              {
+                "size": 100,
+                "observed": 141,
+                "limit": 3264
+              }
+            ]
+          },
+          {
+            "entry": "核待遇、津贴及奖金依据",
+            "source": "internal/contexts/compensation/infra/postgres/payroll_revisions.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "bonus_grant 访问次数（整组人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 1,
+                "limit": 160
+              },
+              {
+                "size": 4,
+                "observed": 1,
+                "limit": 224
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 3264
+              }
+            ]
+          },
+          {
+            "entry": "按本次实际采用查前次差额",
+            "source": "internal/contexts/payroll/infra/postgres/group_difference.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_attempt 访问次数（整组人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 6,
+                "limit": 96
+              },
+              {
+                "size": 4,
+                "observed": 4,
+                "limit": 96
+              }
+            ]
+          },
+          {
+            "entry": "按本次实际采用查前次差额",
+            "source": "internal/contexts/payroll/infra/postgres/group_difference.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_change 访问次数（整组人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 7,
+                "limit": 64
+              },
+              {
+                "size": 4,
+                "observed": 2,
+                "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "按本次实际采用查前次差额",
+            "source": "internal/contexts/payroll/infra/postgres/group_difference.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_change_cause 访问次数（整组人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 4,
+                "observed": 1,
+                "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "按本次实际采用查前次差额",
+            "source": "internal/contexts/payroll/infra/postgres/group_difference.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_task 访问次数（整组人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 7,
+                "limit": 64
+              },
+              {
+                "size": 4,
+                "observed": 3,
+                "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "个人历次核算原件",
+            "source": "internal/contexts/payroll/infra/postgres/group_history.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_attempt 访问次数（本人办理记录数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 3,
+                "observed": 3,
+                "limit": 128
+              }
+            ]
+          },
+          {
+            "entry": "个人历次核算原件",
+            "source": "internal/contexts/payroll/infra/postgres/group_history.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_task 访问次数（本人办理记录数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 96
+              },
+              {
+                "size": 3,
+                "observed": 7,
+                "limit": 128
+              }
+            ]
+          },
+          {
+            "entry": "个人变化和共用规则的采用依据",
+            "source": "internal/contexts/payroll/infra/postgres/group_mapping.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_adoption 访问次数（整组人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 3,
+                "limit": 128
+              },
+              {
+                "size": 100,
+                "observed": 100,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "个人变化和共用规则的采用依据",
+            "source": "internal/contexts/payroll/infra/postgres/group_mapping.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_attempt 访问次数（整组人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 3,
+                "limit": 128
+              },
+              {
+                "size": 100,
+                "observed": 100,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "个人变化和共用规则的采用依据",
+            "source": "internal/contexts/payroll/infra/postgres/group_mapping.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "income_trial 访问次数（整组人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 4,
+                "limit": 160
+              },
+              {
+                "size": 100,
+                "observed": 101,
+                "limit": 3264
+              }
+            ]
+          },
+          {
+            "entry": "个人变化和共用规则的采用依据",
+            "source": "internal/contexts/payroll/infra/postgres/group_mapping.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "trial_original 访问次数（整组人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 4,
+                "limit": 160
+              },
+              {
+                "size": 100,
+                "observed": 101,
+                "limit": 3264
+              }
+            ]
+          },
+          {
+            "entry": "同段核对已采用的办理号及取消记录",
+            "source": "internal/contexts/payroll/infra/postgres/group_changes.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_adoption 访问次数（同段各次实际目标人数合计，定制及通用取大）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 3,
+                "observed": 3,
+                "limit": 128
+              },
+              {
+                "size": 4,
+                "observed": 4,
+                "limit": 160
+              },
+              {
+                "size": 6,
+                "observed": 6,
+                "limit": 224
+              },
+              {
+                "size": 8,
+                "observed": 8,
+                "limit": 288
+              },
+              {
+                "size": 14,
+                "observed": 14,
+                "limit": 480
+              },
+              {
+                "size": 34,
+                "observed": 34,
+                "limit": 1120
+              },
+              {
+                "size": 40,
+                "observed": 40,
+                "limit": 1312
+              },
+              {
+                "size": 100,
+                "observed": 100,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "同段核对已采用的办理号及取消记录",
+            "source": "internal/contexts/payroll/infra/postgres/group_changes.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_attempt 访问次数（同段各次实际目标人数合计，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 3,
+                "observed": 3,
+                "limit": 128
+              },
+              {
+                "size": 4,
+                "observed": 4,
+                "limit": 160
+              },
+              {
+                "size": 6,
+                "observed": 6,
+                "limit": 224
+              },
+              {
+                "size": 7,
+                "observed": 7,
+                "limit": 256
+              },
+              {
+                "size": 8,
+                "observed": 8,
+                "limit": 288
+              },
+              {
+                "size": 17,
+                "observed": 17,
+                "limit": 576
+              },
+              {
+                "size": 20,
+                "observed": 20,
+                "limit": 672
+              },
+              {
+                "size": 100,
+                "observed": 100,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "同段核对已采用的办理号及取消记录",
+            "source": "internal/contexts/payroll/infra/postgres/group_changes.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_change 访问次数（同段各次实际目标人数合计，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 3,
+                "observed": 3,
+                "limit": 128
+              },
+              {
+                "size": 7,
+                "observed": 7,
+                "limit": 256
+              },
+              {
+                "size": 17,
+                "observed": 17,
+                "limit": 576
+              },
+              {
+                "size": 20,
+                "observed": 20,
+                "limit": 672
+              }
+            ]
+          },
+          {
+            "entry": "同段核对已采用的办理号及取消记录",
+            "source": "internal/contexts/payroll/infra/postgres/group_changes.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "income_trial 访问次数（同段各次实际目标人数合计，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 64
+              },
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 3,
+                "observed": 4,
+                "limit": 128
+              },
+              {
+                "size": 4,
+                "observed": 6,
+                "limit": 160
+              },
+              {
+                "size": 6,
+                "observed": 8,
+                "limit": 224
+              },
+              {
+                "size": 7,
+                "observed": 7,
+                "limit": 256
+              },
+              {
+                "size": 8,
+                "observed": 12,
+                "limit": 288
+              },
+              {
+                "size": 17,
+                "observed": 17,
+                "limit": 576
+              },
+              {
+                "size": 20,
+                "observed": 21,
+                "limit": 672
+              },
+              {
+                "size": 100,
+                "observed": 101,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "同段核对已采用的办理号及取消记录",
+            "source": "internal/contexts/payroll/infra/postgres/group_changes.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "trial 访问次数（同段各次实际目标人数合计，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 64
+              },
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 3,
+                "observed": 4,
+                "limit": 128
+              },
+              {
+                "size": 4,
+                "observed": 6,
+                "limit": 160
+              },
+              {
+                "size": 6,
+                "observed": 8,
+                "limit": 224
+              },
+              {
+                "size": 7,
+                "observed": 18,
+                "limit": 256
+              },
+              {
+                "size": 8,
+                "observed": 12,
+                "limit": 288
+              },
+              {
+                "size": 17,
+                "observed": 17,
+                "limit": 576
+              },
+              {
+                "size": 20,
+                "observed": 49,
+                "limit": 672
+              },
+              {
+                "size": 100,
+                "observed": 240,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "核计薪定义和已交付收入",
+            "source": "internal/contexts/payroll/infra/postgres/group_inputs.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "adoption 访问次数（整组人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 6,
+                "limit": 160
+              },
+              {
+                "size": 4,
+                "observed": 5,
+                "limit": 224
+              },
+              {
+                "size": 100,
+                "observed": 141,
+                "limit": 3264
+              }
+            ]
+          },
+          {
+            "entry": "核计薪定义和已交付收入",
+            "source": "internal/contexts/payroll/infra/postgres/group_inputs.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "inbox 访问次数（整组人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 12,
+                "limit": 160
+              },
+              {
+                "size": 4,
+                "observed": 10,
+                "limit": 224
+              },
+              {
+                "size": 100,
+                "observed": 282,
+                "limit": 3264
+              }
+            ]
+          },
+          {
+            "entry": "核计薪定义和已交付收入",
+            "source": "internal/contexts/payroll/infra/postgres/group_inputs.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "mapping 访问次数（整组人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 4,
+                "limit": 160
+              },
+              {
+                "size": 4,
+                "observed": 2,
+                "limit": 224
+              },
+              {
+                "size": 100,
+                "observed": 4,
+                "limit": 3264
+              }
+            ]
+          },
+          {
+            "entry": "核计薪定义和已交付收入",
+            "source": "internal/contexts/payroll/infra/postgres/group_inputs.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "once_input_revision 访问次数（整组人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 1,
+                "limit": 160
+              },
+              {
+                "size": 4,
+                "observed": 1,
+                "limit": 224
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 3264
+              }
+            ]
+          },
+          {
+            "entry": "核计薪定义和已交付收入",
+            "source": "internal/contexts/payroll/infra/postgres/group_inputs.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "sealed_result 访问次数（整组人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 4,
+                "observed": 1,
+                "limit": 160
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "领取重算人员前核原号",
+            "source": "internal/contexts/payroll/infra/postgres/group_changes.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_adoption 访问次数（领取人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 3,
+                "observed": 3,
+                "limit": 128
+              },
+              {
+                "size": 7,
+                "observed": 7,
+                "limit": 256
+              },
+              {
+                "size": 17,
+                "observed": 17,
+                "limit": 576
+              },
+              {
+                "size": 20,
+                "observed": 20,
+                "limit": 672
+              }
+            ]
+          },
+          {
+            "entry": "领取重算人员前核原号",
+            "source": "internal/contexts/payroll/infra/postgres/group_changes.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_change 访问次数（领取人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 3,
+                "observed": 3,
+                "limit": 128
+              },
+              {
+                "size": 7,
+                "observed": 7,
+                "limit": 256
+              },
+              {
+                "size": 17,
+                "observed": 17,
+                "limit": 576
+              },
+              {
+                "size": 20,
+                "observed": 20,
+                "limit": 672
+              }
+            ]
+          },
+          {
+            "entry": "同额改版的计薪项目",
+            "source": "internal/contexts/payroll/infra/postgres/group_mapping.go",
+            "test_file": "internal/bootstrap/payroll_group332_rules_integration_test.go",
+            "test": "TestGroupSameMapping332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_adoption 访问次数（整组人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 3,
+                "limit": 128
+              },
+              {
+                "size": 100,
+                "observed": 100,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "同额改版的计薪项目",
+            "source": "internal/contexts/payroll/infra/postgres/group_mapping.go",
+            "test_file": "internal/bootstrap/payroll_group332_rules_integration_test.go",
+            "test": "TestGroupSameMapping332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_attempt 访问次数（整组人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 3,
+                "limit": 128
+              },
+              {
+                "size": 100,
+                "observed": 100,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "同额改版的计薪项目",
+            "source": "internal/contexts/payroll/infra/postgres/group_mapping.go",
+            "test_file": "internal/bootstrap/payroll_group332_rules_integration_test.go",
+            "test": "TestGroupSameMapping332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "income_trial 访问次数（整组人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 4,
+                "limit": 160
+              },
+              {
+                "size": 100,
+                "observed": 101,
+                "limit": 3264
+              }
+            ]
+          },
+          {
+            "entry": "同额改版的计薪项目",
+            "source": "internal/contexts/payroll/infra/postgres/group_mapping.go",
+            "test_file": "internal/bootstrap/payroll_group332_rules_integration_test.go",
+            "test": "TestGroupSameMapping332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "trial 访问次数（整组人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 4,
+                "limit": 160
+              },
+              {
+                "size": 100,
+                "observed": 101,
+                "limit": 3264
+              }
+            ]
+          },
+          {
+            "entry": "同额改版的计薪项目",
+            "source": "internal/contexts/payroll/infra/postgres/group_mapping.go",
+            "test_file": "internal/bootstrap/payroll_group332_rules_integration_test.go",
+            "test": "TestGroupSameMapping332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "trial_earning_line 访问次数（整组人数，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 32,
+                "limit": 160
+              },
+              {
+                "size": 100,
+                "observed": 101,
+                "limit": 3264
+              }
+            ]
+          },
+          {
+            "entry": "核参缴及应缴依据",
+            "source": "internal/contexts/contribution/infra/postgres/payroll_revisions.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "agency_account 访问次数（实际目标人数，每事务累计，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 10,
+                "limit": 64
+              },
+              {
+                "size": 2,
+                "observed": 4,
+                "limit": 96
+              },
+              {
+                "size": 3,
+                "observed": 30,
+                "limit": 128
+              },
+              {
+                "size": 4,
+                "observed": 40,
+                "limit": 160
+              },
+              {
+                "size": 5,
+                "observed": 2,
+                "limit": 192
+              },
+              {
+                "size": 7,
+                "observed": 4,
+                "limit": 256
+              },
+              {
+                "size": 17,
+                "observed": 4,
+                "limit": 576
+              },
+              {
+                "size": 20,
+                "observed": 4,
+                "limit": 672
+              },
+              {
+                "size": 100,
+                "observed": 2,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "核参缴及应缴依据",
+            "source": "internal/contexts/contribution/infra/postgres/payroll_revisions.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "cte.accounts 访问次数（实际目标人数，每事务累计，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 20,
+                "limit": 192
+              },
+              {
+                "size": 2,
+                "observed": 40,
+                "limit": 352
+              },
+              {
+                "size": 3,
+                "observed": 60,
+                "limit": 512
+              },
+              {
+                "size": 4,
+                "observed": 80,
+                "limit": 672
+              },
+              {
+                "size": 5,
+                "observed": 50,
+                "limit": 832
+              },
+              {
+                "size": 7,
+                "observed": 140,
+                "limit": 1152
+              },
+              {
+                "size": 17,
+                "observed": 320,
+                "limit": 2752
+              },
+              {
+                "size": 20,
+                "observed": 350,
+                "limit": 3232
+              },
+              {
+                "size": 100,
+                "observed": 1000,
+                "limit": 16032
+              }
+            ]
+          },
+          {
+            "entry": "核参缴及应缴依据",
+            "source": "internal/contexts/contribution/infra/postgres/payroll_revisions.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "cte.applicable 访问次数（实际目标人数，每事务累计，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 50,
+                "limit": 192
+              },
+              {
+                "size": 2,
+                "observed": 10,
+                "limit": 352
+              },
+              {
+                "size": 3,
+                "observed": 150,
+                "limit": 512
+              },
+              {
+                "size": 4,
+                "observed": 200,
+                "limit": 672
+              },
+              {
+                "size": 5,
+                "observed": 5,
+                "limit": 832
+              },
+              {
+                "size": 7,
+                "observed": 10,
+                "limit": 1152
+              },
+              {
+                "size": 17,
+                "observed": 10,
+                "limit": 2752
+              },
+              {
+                "size": 20,
+                "observed": 10,
+                "limit": 3232
+              },
+              {
+                "size": 100,
+                "observed": 5,
+                "limit": 16032
+              }
+            ]
+          },
+          {
+            "entry": "核参缴及应缴依据",
+            "source": "internal/contexts/contribution/infra/postgres/payroll_revisions.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "cte.contributors 访问次数（实际目标人数，每事务累计，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 4,
+                "limit": 64
+              },
+              {
+                "size": 2,
+                "observed": 8,
+                "limit": 96
+              },
+              {
+                "size": 3,
+                "observed": 12,
+                "limit": 128
+              },
+              {
+                "size": 4,
+                "observed": 16,
+                "limit": 160
+              },
+              {
+                "size": 5,
+                "observed": 10,
+                "limit": 192
+              },
+              {
+                "size": 7,
+                "observed": 28,
+                "limit": 256
+              },
+              {
+                "size": 17,
+                "observed": 64,
+                "limit": 576
+              },
+              {
+                "size": 20,
+                "observed": 70,
+                "limit": 672
+              },
+              {
+                "size": 100,
+                "observed": 200,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "核参缴及应缴依据",
+            "source": "internal/contexts/contribution/infra/postgres/payroll_revisions.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "cte.joined 访问次数（实际目标人数，每事务累计，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 30,
+                "limit": 192
+              },
+              {
+                "size": 2,
+                "observed": 60,
+                "limit": 352
+              },
+              {
+                "size": 3,
+                "observed": 90,
+                "limit": 512
+              },
+              {
+                "size": 4,
+                "observed": 120,
+                "limit": 672
+              },
+              {
+                "size": 5,
+                "observed": 75,
+                "limit": 832
+              },
+              {
+                "size": 7,
+                "observed": 210,
+                "limit": 1152
+              },
+              {
+                "size": 17,
+                "observed": 480,
+                "limit": 2752
+              },
+              {
+                "size": 20,
+                "observed": 525,
+                "limit": 3232
+              },
+              {
+                "size": 100,
+                "observed": 1500,
+                "limit": 16032
+              }
+            ]
+          },
+          {
+            "entry": "核参缴及应缴依据",
+            "source": "internal/contexts/contribution/infra/postgres/payroll_revisions.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "enrollment 访问次数（实际目标人数，每事务累计，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 10,
+                "limit": 192
+              },
+              {
+                "size": 2,
+                "observed": 20,
+                "limit": 352
+              },
+              {
+                "size": 3,
+                "observed": 30,
+                "limit": 512
+              },
+              {
+                "size": 4,
+                "observed": 40,
+                "limit": 672
+              },
+              {
+                "size": 5,
+                "observed": 25,
+                "limit": 832
+              },
+              {
+                "size": 7,
+                "observed": 70,
+                "limit": 1152
+              },
+              {
+                "size": 17,
+                "observed": 160,
+                "limit": 2752
+              },
+              {
+                "size": 20,
+                "observed": 175,
+                "limit": 3232
+              },
+              {
+                "size": 100,
+                "observed": 500,
+                "limit": 16032
+              }
+            ]
+          },
+          {
+            "entry": "核参缴及应缴依据",
+            "source": "internal/contexts/contribution/infra/postgres/payroll_revisions.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "join 访问次数（实际目标人数，每事务累计，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 40,
+                "limit": 64
+              },
+              {
+                "size": 3,
+                "observed": 120,
+                "limit": 128
+              },
+              {
+                "size": 4,
+                "observed": 160,
+                "limit": 160
+              }
+            ]
+          },
+          {
+            "entry": "核参缴及应缴依据",
+            "source": "internal/contexts/contribution/infra/postgres/payroll_revisions.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "obligation 访问次数（实际目标人数，每事务累计，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 8,
+                "limit": 64
+              },
+              {
+                "size": 2,
+                "observed": 4,
+                "limit": 96
+              },
+              {
+                "size": 3,
+                "observed": 18,
+                "limit": 128
+              },
+              {
+                "size": 4,
+                "observed": 32,
+                "limit": 160
+              },
+              {
+                "size": 5,
+                "observed": 5,
+                "limit": 192
+              },
+              {
+                "size": 7,
+                "observed": 14,
+                "limit": 256
+              },
+              {
+                "size": 17,
+                "observed": 32,
+                "limit": 576
+              },
+              {
+                "size": 20,
+                "observed": 35,
+                "limit": 672
+              },
+              {
+                "size": 100,
+                "observed": 100,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "核参缴及应缴依据",
+            "source": "internal/contexts/contribution/infra/postgres/payroll_revisions.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "policy 访问次数（实际目标人数，每事务累计，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 10,
+                "limit": 192
+              },
+              {
+                "size": 2,
+                "observed": 10,
+                "limit": 352
+              },
+              {
+                "size": 3,
+                "observed": 10,
+                "limit": 512
+              },
+              {
+                "size": 4,
+                "observed": 10,
+                "limit": 672
+              },
+              {
+                "size": 5,
+                "observed": 5,
+                "limit": 832
+              },
+              {
+                "size": 7,
+                "observed": 10,
+                "limit": 1152
+              },
+              {
+                "size": 17,
+                "observed": 10,
+                "limit": 2752
+              },
+              {
+                "size": 20,
+                "observed": 10,
+                "limit": 3232
+              },
+              {
+                "size": 100,
+                "observed": 5,
+                "limit": 16032
+              }
+            ]
+          },
+          {
+            "entry": "核参缴及应缴依据",
+            "source": "internal/contexts/contribution/infra/postgres/payroll_revisions.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "proof 访问次数（实际目标人数，每事务累计，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 10,
+                "limit": 192
+              },
+              {
+                "size": 2,
+                "observed": 20,
+                "limit": 352
+              },
+              {
+                "size": 3,
+                "observed": 30,
+                "limit": 512
+              },
+              {
+                "size": 4,
+                "observed": 40,
+                "limit": 672
+              },
+              {
+                "size": 5,
+                "observed": 25,
+                "limit": 832
+              },
+              {
+                "size": 7,
+                "observed": 70,
+                "limit": 1152
+              },
+              {
+                "size": 17,
+                "observed": 160,
+                "limit": 2752
+              },
+              {
+                "size": 20,
+                "observed": 175,
+                "limit": 3232
+              },
+              {
+                "size": 100,
+                "observed": 500,
+                "limit": 16032
+              }
+            ]
+          },
+          {
+            "entry": "核参缴及应缴依据",
+            "source": "internal/contexts/contribution/infra/postgres/payroll_revisions.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "source_record 访问次数（实际目标人数，每事务累计，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 58,
+                "limit": 512
+              },
+              {
+                "size": 2,
+                "observed": 106,
+                "limit": 992
+              },
+              {
+                "size": 3,
+                "observed": 154,
+                "limit": 1472
+              },
+              {
+                "size": 4,
+                "observed": 202,
+                "limit": 1952
+              },
+              {
+                "size": 5,
+                "observed": 125,
+                "limit": 2432
+              },
+              {
+                "size": 7,
+                "observed": 346,
+                "limit": 3392
+              },
+              {
+                "size": 17,
+                "observed": 778,
+                "limit": 8192
+              },
+              {
+                "size": 20,
+                "observed": 850,
+                "limit": 9632
+              },
+              {
+                "size": 100,
+                "observed": 2405,
+                "limit": 48032
+              }
+            ]
+          },
+          {
+            "entry": "核扣缴依据及尚未兑现的承诺",
+            "source": "internal/contexts/tax/infra/postgres/payroll_revisions.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "assessment 访问次数（实际目标人数，每事务累计，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 4,
+                "limit": 64
+              },
+              {
+                "size": 2,
+                "observed": 8,
+                "limit": 96
+              },
+              {
+                "size": 3,
+                "observed": 12,
+                "limit": 128
+              },
+              {
+                "size": 4,
+                "observed": 10,
+                "limit": 160
+              },
+              {
+                "size": 5,
+                "observed": 10,
+                "limit": 192
+              },
+              {
+                "size": 7,
+                "observed": 28,
+                "limit": 256
+              },
+              {
+                "size": 17,
+                "observed": 64,
+                "limit": 576
+              },
+              {
+                "size": 20,
+                "observed": 105,
+                "limit": 672
+              },
+              {
+                "size": 100,
+                "observed": 249,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "核扣缴依据及尚未兑现的承诺",
+            "source": "internal/contexts/tax/infra/postgres/payroll_revisions.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "cte.accounts 访问次数（实际目标人数，每事务累计，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 4,
+                "limit": 64
+              },
+              {
+                "size": 2,
+                "observed": 8,
+                "limit": 96
+              },
+              {
+                "size": 3,
+                "observed": 12,
+                "limit": 128
+              },
+              {
+                "size": 4,
+                "observed": 16,
+                "limit": 160
+              },
+              {
+                "size": 5,
+                "observed": 10,
+                "limit": 192
+              },
+              {
+                "size": 7,
+                "observed": 28,
+                "limit": 256
+              },
+              {
+                "size": 17,
+                "observed": 64,
+                "limit": 576
+              },
+              {
+                "size": 20,
+                "observed": 70,
+                "limit": 672
+              },
+              {
+                "size": 100,
+                "observed": 200,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "核扣缴依据及尚未兑现的承诺",
+            "source": "internal/contexts/tax/infra/postgres/payroll_revisions.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "cte.affected 访问次数（实际目标人数，每事务累计，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 64
+              },
+              {
+                "size": 2,
+                "observed": 4,
+                "limit": 96
+              },
+              {
+                "size": 3,
+                "observed": 6,
+                "limit": 128
+              },
+              {
+                "size": 4,
+                "observed": 8,
+                "limit": 160
+              },
+              {
+                "size": 5,
+                "observed": 5,
+                "limit": 192
+              },
+              {
+                "size": 7,
+                "observed": 14,
+                "limit": 256
+              },
+              {
+                "size": 17,
+                "observed": 32,
+                "limit": 576
+              },
+              {
+                "size": 20,
+                "observed": 35,
+                "limit": 672
+              },
+              {
+                "size": 100,
+                "observed": 100,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "核扣缴依据及尚未兑现的承诺",
+            "source": "internal/contexts/tax/infra/postgres/payroll_revisions.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "cte.sources 访问次数（实际目标人数，每事务累计，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 12,
+                "limit": 64
+              },
+              {
+                "size": 2,
+                "observed": 24,
+                "limit": 96
+              },
+              {
+                "size": 3,
+                "observed": 36,
+                "limit": 128
+              },
+              {
+                "size": 4,
+                "observed": 48,
+                "limit": 160
+              },
+              {
+                "size": 5,
+                "observed": 30,
+                "limit": 192
+              },
+              {
+                "size": 7,
+                "observed": 84,
+                "limit": 256
+              },
+              {
+                "size": 17,
+                "observed": 192,
+                "limit": 576
+              },
+              {
+                "size": 20,
+                "observed": 210,
+                "limit": 672
+              },
+              {
+                "size": 100,
+                "observed": 600,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "核扣缴依据及尚未兑现的承诺",
+            "source": "internal/contexts/tax/infra/postgres/payroll_revisions.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "cte.targets 访问次数（实际目标人数，每事务累计，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 6,
+                "limit": 64
+              },
+              {
+                "size": 2,
+                "observed": 12,
+                "limit": 96
+              },
+              {
+                "size": 3,
+                "observed": 18,
+                "limit": 128
+              },
+              {
+                "size": 4,
+                "observed": 24,
+                "limit": 160
+              },
+              {
+                "size": 5,
+                "observed": 15,
+                "limit": 192
+              },
+              {
+                "size": 7,
+                "observed": 42,
+                "limit": 256
+              },
+              {
+                "size": 17,
+                "observed": 96,
+                "limit": 576
+              },
+              {
+                "size": 20,
+                "observed": 105,
+                "limit": 672
+              },
+              {
+                "size": 100,
+                "observed": 300,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "核扣缴依据及尚未兑现的承诺",
+            "source": "internal/contexts/tax/infra/postgres/payroll_revisions.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "ledger 访问次数（实际目标人数，每事务累计，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 4,
+                "limit": 64
+              },
+              {
+                "size": 2,
+                "observed": 8,
+                "limit": 96
+              },
+              {
+                "size": 3,
+                "observed": 6,
+                "limit": 128
+              },
+              {
+                "size": 4,
+                "observed": 8,
+                "limit": 160
+              },
+              {
+                "size": 5,
+                "observed": 10,
+                "limit": 192
+              },
+              {
+                "size": 7,
+                "observed": 26,
+                "limit": 256
+              },
+              {
+                "size": 17,
+                "observed": 64,
+                "limit": 576
+              },
+              {
+                "size": 20,
+                "observed": 70,
+                "limit": 672
+              },
+              {
+                "size": 100,
+                "observed": 199,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "核扣缴依据及尚未兑现的承诺",
+            "source": "internal/contexts/tax/infra/postgres/payroll_revisions.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "ledger_entry 访问次数（实际目标人数，每事务累计，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 2,
+                "limit": 64
+              },
+              {
+                "size": 2,
+                "observed": 4,
+                "limit": 96
+              },
+              {
+                "size": 3,
+                "observed": 6,
+                "limit": 128
+              },
+              {
+                "size": 4,
+                "observed": 8,
+                "limit": 160
+              },
+              {
+                "size": 5,
+                "observed": 5,
+                "limit": 192
+              },
+              {
+                "size": 7,
+                "observed": 14,
+                "limit": 256
+              },
+              {
+                "size": 17,
+                "observed": 32,
+                "limit": 576
+              },
+              {
+                "size": 20,
+                "observed": 35,
+                "limit": 672
+              },
+              {
+                "size": 100,
+                "observed": 100,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "核扣缴依据及尚未兑现的承诺",
+            "source": "internal/contexts/tax/infra/postgres/payroll_revisions.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "promise 访问次数（实际目标人数，每事务累计，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 4,
+                "limit": 64
+              },
+              {
+                "size": 2,
+                "observed": 8,
+                "limit": 96
+              },
+              {
+                "size": 3,
+                "observed": 12,
+                "limit": 128
+              },
+              {
+                "size": 4,
+                "observed": 10,
+                "limit": 160
+              },
+              {
+                "size": 5,
+                "observed": 10,
+                "limit": 192
+              },
+              {
+                "size": 7,
+                "observed": 28,
+                "limit": 256
+              },
+              {
+                "size": 17,
+                "observed": 64,
+                "limit": 576
+              },
+              {
+                "size": 20,
+                "observed": 70,
+                "limit": 672
+              },
+              {
+                "size": 100,
+                "observed": 200,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "核扣缴依据及尚未兑现的承诺",
+            "source": "internal/contexts/tax/infra/postgres/payroll_revisions.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "regular_assessment 访问次数（实际目标人数，每事务累计，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 8,
+                "limit": 64
+              },
+              {
+                "size": 2,
+                "observed": 16,
+                "limit": 96
+              },
+              {
+                "size": 3,
+                "observed": 24,
+                "limit": 128
+              },
+              {
+                "size": 4,
+                "observed": 20,
+                "limit": 160
+              },
+              {
+                "size": 5,
+                "observed": 23,
+                "limit": 192
+              },
+              {
+                "size": 7,
+                "observed": 60,
+                "limit": 256
+              },
+              {
+                "size": 17,
+                "observed": 128,
+                "limit": 576
+              },
+              {
+                "size": 20,
+                "observed": 165,
+                "limit": 672
+              },
+              {
+                "size": 100,
+                "observed": 445,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "核扣缴依据及尚未兑现的承诺",
+            "source": "internal/contexts/tax/infra/postgres/payroll_revisions.go",
+            "test_file": "internal/bootstrap/payroll_group332_integration_test.go",
+            "test": "TestGroupRepair332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "source_record 访问次数（实际目标人数，每事务累计，定制及通用取大）",
+            "samples": [
+              {
+                "size": 1,
+                "observed": 10,
+                "limit": 192
+              },
+              {
+                "size": 2,
+                "observed": 20,
+                "limit": 288
+              },
+              {
+                "size": 3,
+                "observed": 30,
+                "limit": 384
+              },
+              {
+                "size": 4,
+                "observed": 40,
+                "limit": 480
+              },
+              {
+                "size": 5,
+                "observed": 25,
+                "limit": 576
+              },
+              {
+                "size": 7,
+                "observed": 70,
+                "limit": 768
+              },
+              {
+                "size": 17,
+                "observed": 160,
+                "limit": 1728
+              },
+              {
+                "size": 20,
+                "observed": 175,
+                "limit": 2016
+              },
+              {
+                "size": 100,
+                "observed": 500,
+                "limit": 9696
               }
             ]
           }

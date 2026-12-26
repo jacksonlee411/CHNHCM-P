@@ -17586,6 +17586,10 @@ paths:
       security: [{session: []}]
       parameters:
         - {in: query, name: evaluations, schema: {type: boolean}}
+        - {in: query, name: checkChanges, schema: {type: boolean}}
+        - {in: query, name: retryPerson, schema: {type: string, format: uuid}}
+        - {in: query, name: archives, schema: {type: boolean}}
+        - {in: query, name: threshold, schema: {type: string}}
         - {in: query, name: personId, schema: {type: string, format: uuid}}
         - {in: query, name: history, schema: {type: boolean}}
         - {in: query, name: periodId, schema: {type: string, format: uuid}}
@@ -17631,6 +17635,40 @@ paths:
         '200':
           description: 根据原请求查回的任务进度
           content: {application/json: {schema: {$ref: '#/components/schemas/PayrollGroupTask'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/group-runs/archive:
+    post:
+      operationId: changePayrollArchive
+      security: [{session: []}]
+      parameters:
+        - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+        - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/PayrollArchiveCommand'}}}
+      responses:
+        '200':
+          description: 已核原件的归档或恢复查阅记录
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollArchiveReceipt'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/group-runs/comparisons:
+    post:
+      operationId: comparePayrollGroup
+      security: [{session: []}]
+      parameters:
+        - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+        - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/PayrollGroupComparisonRequest'}}}
+      responses:
+        '200':
+          description: 对同一版全部人员独立试算和核对的进度
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollGroupComparison'}}}
         default:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
@@ -18469,6 +18507,30 @@ components:
         proposalRevision: {type: string, format: uuid}
         assessmentRevision: {type: string, format: uuid}
         memberId: {type: string, format: uuid}
+    PayrollGroupComparisonRequest:
+      type: object
+      additionalProperties: false
+      required: [periodId, payerId, groupId, revision, taskId, step, proof]
+      properties:
+        periodId: {type: string, format: uuid}
+        payerId: {type: string, format: uuid}
+        groupId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        taskId: {type: string, format: uuid}
+        step: {type: string, format: uuid}
+        proof: {type: string, pattern: '^[0-9a-f]{64}$'}
+        previous: {type: string, format: uuid}
+    PayrollGroupComparison:
+      type: object
+      additionalProperties: false
+      required: [checked, total, requestId, proof, matched, complete]
+      properties:
+        checked: {type: integer, minimum: 0}
+        total: {type: integer, minimum: 0}
+        requestId: {type: string, format: uuid}
+        proof: {type: string}
+        matched: {type: boolean}
+        complete: {type: boolean}
     PayrollGroupTaskCommand:
       type: object
       additionalProperties: false
@@ -18478,7 +18540,9 @@ components:
         payerId: {type: string, format: uuid}
         groupId: {type: string, format: uuid}
         revision: {type: string, format: uuid}
-        action: {type: string, enum: [start, advance, pause, resume]}
+        action: {type: string, enum: [start, advance, pause, resume, changes]}
+        retryPerson: {type: string, format: uuid}
+        proof: {type: string, pattern: '^[0-9a-f]{64}$'}
         taskId: {type: string, format: uuid}
         step: {type: string, format: uuid}
         selections: {type: array, items: {$ref: '#/components/schemas/PayrollGroupSelection'}}
@@ -18497,6 +18561,7 @@ components:
         canPause: {type: boolean}
         canResume: {type: boolean}
         canAdvance: {type: boolean}
+        canCheck: {type: boolean}
     PayrollGroupAmounts:
       type: object
       additionalProperties: false
@@ -18506,13 +18571,26 @@ components:
         personalCents: {type: integer, format: int64}
         taxCents: {type: integer, format: int64}
         netCents: {type: integer, format: int64}
+    PayrollGroupStep:
+      type: object
+      additionalProperties: false
+      required: [step, unit, reason, state]
+      properties:
+        step: {type: string, enum: [清点名单, 核对已封存工资, 试算工资, 核对拟发收入, 核对个人缴费, 核对个人所得税, 计算实发工资]}
+        unit: {type: string, enum: [任职, 人]}
+        reason: {type: string, enum: [计薪归属, 正式结果, 工资项目, 个人收入, 参缴义务, 扣缴评估, 个人实发]}
+        state: {type: string, enum: [待补, 已核算]}
     PayrollGroupOutcome:
       type: object
       additionalProperties: false
       required: [state]
       properties:
         state: {type: string, enum: [WAITING, PROCESSING, INCOMPLETE, CALCULATED]}
+        diagnostics:
+          type: array
+          items: {$ref: '#/components/schemas/PayrollGroupStep'}
         issueKind: {type: string, enum: [ROSTER, PREVIOUS, WAGE, INCOME, CONTRIBUTION, TAX]}
+        canRetryTax: {type: boolean}
         issue: {type: string}
         attempt: {type: string, format: uuid}
         proposalId: {type: string, format: uuid}
@@ -18532,9 +18610,69 @@ components:
         segments: {type: array, items: {$ref: '#/components/schemas/PayrollRosterSegment'}}
         evaluations: {type: array, items: {$ref: '#/components/schemas/PayrollGroupSelection'}}
         outcome: {$ref: '#/components/schemas/PayrollGroupOutcome'}
+        history:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [recordedAt, outcome]
+            properties:
+              recordedAt: {type: string, format: date-time}
+              outcome: {$ref: '#/components/schemas/PayrollGroupOutcome'}
+        causes: {type: array, items: {type: string}}
+        variance:
+          type: object
+          additionalProperties: false
+          required: [kind]
+          properties:
+            previousSegments: {type: array, items: {$ref: '#/components/schemas/PayrollRosterSegment'}}
+            kind: {type: string, enum: [ADDED, REMOVED, INCOMPLETE, DIFFERENCE]}
+            previous: {$ref: '#/components/schemas/PayrollGroupOutcome'}
+            current: {$ref: '#/components/schemas/PayrollGroupOutcome'}
+            netCents: {type: integer, format: int64}
+        difference:
+          type: object
+          additionalProperties: false
+          required: [before, reasons]
+          properties:
+            before: {$ref: '#/components/schemas/PayrollGroupOutcome'}
+            reasons: {type: array, items: {type: string}}
+            delta: {$ref: '#/components/schemas/PayrollGroupAmounts'}
+            pairs:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [assignmentId, previousTrialId, currentTrialId]
+                properties:
+                  assignmentId: {type: string, format: uuid}
+                  previousTrialId: {type: string, format: uuid}
+                  currentTrialId: {type: string, format: uuid}
         name: {type: string}
         number: {type: string}
         issue: {type: string}
+    PayrollArchiveCommand:
+      type: object
+      additionalProperties: false
+      required: [periodId, payerId, groupId, runId, revision, action]
+      properties:
+        periodId: {type: string, format: uuid}
+        payerId: {type: string, format: uuid}
+        groupId: {type: string, format: uuid}
+        runId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        action: {type: string, enum: [archive, restore]}
+        expected: {type: string, format: uuid}
+    PayrollArchiveReceipt:
+      type: object
+      additionalProperties: false
+      required: [archiveVersion, runId, records, archived, recordedAt]
+      properties:
+        archiveVersion: {type: string, format: uuid}
+        runId: {type: string, format: uuid}
+        records: {type: integer}
+        archived: {type: boolean}
+        recordedAt: {type: string, format: date-time}
     PayrollRunVersion:
       type: object
       additionalProperties: false
@@ -18544,6 +18682,10 @@ components:
         revision: {type: string, format: uuid}
         recordedAt: {type: string, format: date-time}
         cancelled: {type: boolean}
+        archived: {type: boolean}
+        canArchive: {type: boolean}
+        canRestore: {type: boolean}
+        archiveVersion: {type: string, format: uuid}
     PayrollRosterChange:
       type: object
       additionalProperties: false
@@ -18572,6 +18714,15 @@ components:
         preview: {type: string}
         changed: {type: boolean}
         task: {$ref: '#/components/schemas/PayrollGroupTask'}
+        previousMonth: {type: string}
+        impact:
+          type: object
+          additionalProperties: false
+          required: [count, proof]
+          properties:
+            count: {type: integer, minimum: 0}
+            proof: {type: string}
+            retryPerson: {type: string, format: uuid}
         canStart: {type: boolean}
         canFreeze: {type: boolean}
         canCancel: {type: boolean}

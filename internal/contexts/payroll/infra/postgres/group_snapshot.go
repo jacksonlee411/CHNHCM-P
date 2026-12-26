@@ -14,6 +14,9 @@ import (
 )
 
 type rosterVersion struct {
+	last     bool
+	manifest []byte
+	records  int
 	p.RunVersion
 	current          bool
 	digest           []byte
@@ -31,8 +34,14 @@ func rosterDigest(scope p.GroupRunScope, people []p.RosterPerson) []byte {
 }
 
 func (s *Store) rosterVersions(ctx context.Context, u *unit, q p.GroupRunScope) ([]rosterVersion, error) {
-	rows, e := u.tx.Query(ctx, `SELECT g.id::text,r.revision::text,g.cancelled,r.recorded_at,g.current_revision=r.revision AND NOT g.cancelled,r.digest,r.people,r.segments
+	rows, e := u.tx.Query(ctx, `SELECT g.id::text,r.revision::text,g.cancelled,r.recorded_at,g.current_revision=r.revision AND NOT g.cancelled,r.digest,r.people,r.segments,g.current_revision=r.revision,
+ coalesce(a.archived,false),coalesce(a.version::text,''),a.original_hash,coalesce(a.records,0)
  FROM payroll.group_run g JOIN payroll.group_roster r ON (g.instance_id,g.id)=(r.instance_id,r.run_id)
+ LEFT JOIN LATERAL (
+ SELECT a.archived,a.version,a.original_hash,a.records FROM payroll.group_archive a
+ WHERE (a.instance_id,a.run_id)=(g.instance_id,g.id) AND NOT EXISTS(
+ SELECT FROM payroll.group_archive b WHERE (b.instance_id,b.run_id,b.previous)=(a.instance_id,a.run_id,a.version))
+ ) a ON true
  WHERE g.instance_id=$1 AND g.payer_id=$2 AND g.group_id=$3 AND g.period_id=$4
  ORDER BY g.cancelled,(g.current_revision=r.revision) DESC,r.recorded_at DESC,r.revision`, s.Instance, q.Payer, q.Group, q.Period)
 	if e != nil {
@@ -40,7 +49,7 @@ func (s *Store) rosterVersions(ctx context.Context, u *unit, q p.GroupRunScope) 
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (v rosterVersion, err error) {
 		var t time.Time
-		err = r.Scan(&v.Run, &v.Revision, &v.Cancelled, &t, &v.current, &v.digest, &v.people, &v.segments)
+		err = r.Scan(&v.Run, &v.Revision, &v.Cancelled, &t, &v.current, &v.digest, &v.people, &v.segments, &v.last, &v.Archived, &v.ArchiveVersion, &v.manifest, &v.records)
 		v.RecordedAt = t.UTC().Format(time.RFC3339Nano)
 		return
 	})

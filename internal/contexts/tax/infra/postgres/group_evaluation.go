@@ -2,7 +2,7 @@ package postgres
 
 import (
 	"context"
-	"errors"
+
 	"strconv"
 
 	p "chnhcm.local/chnhcm/internal/contexts/tax/public"
@@ -32,21 +32,7 @@ func (op *Operator) PayrollEvaluations(ctx context.Context, people []string, yea
 		return nil, e
 	}
 	v := &evaluationSet{parent: tx, instance: op.Instance, subject: op.guard.Principal().ID, year: year, inputs: map[[2]string]p.EvaluateRequest{}}
-	// Even for a single correction, a prepared plan on recently analyzed
-	// tables can rescan every person's opening for each requested person.
-	// Scope the preference to this read and preserve the caller's setting.
-	var changed bool
-	e = tx.QueryRow(ctx, `SELECT CASE WHEN current_setting('enable_seqscan')::boolean
- THEN set_config('enable_seqscan','off',true)='off' ELSE false END`, pgx.QueryExecModeExec).Scan(&changed)
-	if e != nil {
-		return nil, e
-	}
-	e = v.readOpenings(ctx, people, y)
-	if changed {
-		if _, restore := tx.Exec(ctx, "SET LOCAL enable_seqscan=on"); restore != nil {
-			return nil, errors.Join(e, restore)
-		}
-	}
+	e = dbtx.IndexedRead(ctx, tx, func() error { return v.readOpenings(ctx, people, y) })
 	if e != nil {
 		return nil, e
 	}

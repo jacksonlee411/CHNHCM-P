@@ -3833,6 +3833,21 @@ type PayrollGroupAdoption struct {
 	Attempt    string
 }
 
+type PayrollGroupArchive struct {
+	InstanceID   string
+	RunID        string
+	Revision     string
+	Version      string
+	Previous     pgtype.UUID
+	SubjectID    string
+	RequestID    string
+	Archived     bool
+	Records      int32
+	OriginalHash []byte
+	RequestHash  []byte
+	RecordedAt   pgtype.Timestamptz
+}
+
 type PayrollGroupAttempt struct {
 	InstanceID       string
 	TaskID           string
@@ -3846,6 +3861,42 @@ type PayrollGroupAttempt struct {
 	ProposalRevision pgtype.UUID
 	TaxRevision      pgtype.UUID
 	TaxMember        pgtype.UUID
+}
+
+type PayrollGroupChange struct {
+	InstanceID      string
+	TaskID          string
+	PersonID        string
+	PreviousAttempt string
+	InputStamp      []byte
+}
+
+type PayrollGroupChangeCause struct {
+	InstanceID string
+	TaskID     string
+	PersonID   string
+	Family     string
+}
+
+type PayrollGroupComparison struct {
+	InstanceID  string
+	SubjectID   string
+	RequestID   string
+	TaskID      string
+	Previous    pgtype.UUID
+	RequestHash []byte
+	Inputs      []byte
+	Checked     int32
+	Matched     bool
+	RecordedAt  pgtype.Timestamptz
+}
+
+type PayrollGroupInputCheck struct {
+	InstanceID string
+	PersonID   string
+	Attempt    string
+	Family     string
+	Stamp      []byte
 }
 
 type PayrollGroupOriginal struct {
