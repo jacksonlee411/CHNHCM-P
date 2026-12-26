@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { test } from './fixtures';
 import { localConnection } from '../../scripts/local-runtime.mjs';
-import { openZoomBrowser } from './native-zoom-browser';
+import { calibrateDesktopWindow, openZoomBrowser } from './native-zoom-browser';
 export { calibrateDesktopWindow, captureDesktopWindow } from './native-zoom-browser';
 
 export function nativeZoomBrowser(headed = false, width = 1280) {
