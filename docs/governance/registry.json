@@ -6771,6 +6771,11 @@
             "check": "升级后提交核验按试算号查本次关联",
             "result": "passed",
             "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "个人退出后查两月原件的驱动、SQL、往返、来源及跨组原件回归",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
           }
         ],
         "limitations": [
@@ -10209,6 +10214,106 @@
               },
               {
                 "size": 2000,
+                "observed": 1,
+                "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "个人工资退出后查整组正式号的候选读取",
+            "source": "internal/contexts/payroll/infra/postgres/regular_settlement.go",
+            "test_file": "internal/bootstrap/payroll_joint_integration_test.go",
+            "test": "TestRegularPayrollSingle7400",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "单次访问候选行数和索引探查次数取大，规模按一个实例的人月数，百人单期最多 4 页一遍",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 101,
+                "limit": 101
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 1200,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 2000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 6000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 12000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 24000,
+                "observed": 1,
+                "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "个人工资退出后查整组正式号的成员读取",
+            "source": "internal/contexts/payroll/infra/postgres/regular_settlement.go",
+            "test_file": "internal/bootstrap/payroll_joint_integration_test.go",
+            "test": "TestRegularPayrollSingle7400",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "单次访问成员行数和索引探查次数取大，规模按一个实例的人月数，百人单期最多 4 页一遍",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 204,
+                "limit": 204
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 1200,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 2000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 6000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 12000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 24000,
                 "observed": 1,
                 "limit": 64
               }

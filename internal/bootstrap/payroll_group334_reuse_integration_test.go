@@ -41,9 +41,10 @@ func crossSeal334(t *testing.T, concurrent bool) {
 		receipt := src.actor.call("POST", groupSeal334, instruction, f.NewID(), 200)
 		return receipt["sealId"].(string)
 	}
-	a := ""
+	var a, result string
 	if !concurrent {
 		a = seal(s, in)
+		result = personalSeals334(t, s.actor, y, v.period, "", a)
 	}
 	// A fresh query from the other group creates a second, narrower roster.
 	only := *s
@@ -74,6 +75,7 @@ func crossSeal334(t *testing.T, concurrent bool) {
 	}
 	comparison, request := only.compareAll(t, args)
 	b := seal(&only, args)
+	personalSeals334(t, s.actor, y, v.period, result, a, b)
 	if a == b || x.f.scalar(`SELECT count(*) FROM payroll.group_seal_member g JOIN payroll.group_seal_member h USING(instance_id,result_id,person_id)
  WHERE g.seal_id=$1 AND h.seal_id=$2 AND g.person_id=$3`, a, b, y.sample.person) != 1 {
 		t.Fatal("两组没有引用同一笔完整工资")
@@ -104,10 +106,37 @@ func crossSeal334(t *testing.T, concurrent bool) {
 	}
 	check()
 	receipt := only.actor.call("POST", api, archive, f.NewID(), 200)
+	personalSeals334(t, s.actor, y, v.period, result, a)
 	check()
 	archive["action"], archive["expected"] = "restore", receipt["archiveVersion"]
 	restored := only.actor.call("POST", api, archive, f.NewID(), 200)
 	if restored["archived"] != false || restored["records"] != receipt["records"] {
 		t.Fatal("不能按原清单恢复查阅")
 	}
+	personalSeals334(t, s.actor, y, v.period, result, a, b)
+}
+
+func personalSeals334(t *testing.T, actor *browser, who *payrollCase, period, result string, seals ...string) string {
+	t.Helper()
+	view := actor.call("GET", payrollAPI+"/assignments/"+who.id+"/settlement?periodId="+period+"&passive=true", nil, "", 200)
+	rows, _ := view["results"].([]any)
+	if len(rows) != 1 {
+		t.Fatal("个人正式结果笔数不符", len(rows))
+	}
+	row := rows[0].(planBody)
+	id := row["id"].(string)
+	if id == "" || (result != "" && id != result) || row["personId"] != who.sample.person || row["periodId"] != period {
+		t.Fatal("个人工资原件不符")
+	}
+	regular := row["regular"].(planBody)
+	links, _ := regular["seals"].([]any)
+	if len(links) != len(seals) || (len(seals) == 0 && regular["seals"] != nil) {
+		t.Fatal("个人原件的可见整组来源数不符", len(links), len(seals))
+	}
+	for i, raw := range links {
+		if link := raw.(planBody); link["sealId"] != seals[i] || link["periodId"] != period {
+			t.Fatal("个人原件引用了错误的整组正式号", i)
+		}
+	}
+	return id
 }

@@ -100,7 +100,10 @@ func testGroupSealCase334(t *testing.T, n int, partial bool) {
 	}
 	m := s.manager
 	if partial {
+		who := v.staff[1]
+		id := personalSeals334(t, actor, who, v.period, "", result["sealId"].(string))
 		s.manager.revoke(s.sideDuty334)
+		personalSeals334(t, actor, who, v.period, id)
 		visible := actor.call("GET", s.path, nil, "", 200)
 		if visible["visible"] != float64(1) || visible["task"] != nil || visible["versions"] != nil {
 			t.Fatal("只撤兼岗权后应仅见一人")
