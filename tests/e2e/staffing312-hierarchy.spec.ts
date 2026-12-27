@@ -55,9 +55,21 @@ async function checkHierarchyReturn(page:Page,name:string) {
 
   // A new search clears the previous return target. Browser Back must
   // restore the link that opened the detail from this history entry.
+  const day=await page.getByRole('textbox',{name:/结构日期/}).inputValue();
+  const refreshed=page.waitForResponse(response=>{
+    const url=new URL(response.url());
+    return response.request().method()==='GET' && search(url) &&
+      url.searchParams.get('q')===name && url.searchParams.get('businessAt')===day;
+  });
   await page.getByRole('button',{name:'查询',exact:true}).click();
   await expect(page).toHaveURL(url=>!url.searchParams.has('focus'));
-  await row.press('Enter');
+  // Clearing focus remounts the results. The URL can change before
+  // the replacement link is ready to receive the key.
+  expect((await refreshed).status()).toBe(200);
+  await expect(row).toBeVisible();
+  await row.focus();
+  await expect(row).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(back).toBeVisible();
   await page.goBack();
   await expect(row).toBeFocused();

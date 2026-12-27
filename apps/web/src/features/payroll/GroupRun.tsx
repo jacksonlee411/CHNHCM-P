@@ -495,6 +495,9 @@ function GroupVisit({
     });
   }
   const history = result?.versions || [];
+  const archives = result && !revision && !threshold && (
+    <GroupHistory roster={result} session={session} refresh={list.invalidate} setProblem={setArchiveError} />
+  );
   const historySummary = useRef<HTMLElement>(null);
   const historyFocus = useRef<string | null>(null);
   useLayoutEffect(() => {
@@ -798,7 +801,8 @@ function GroupVisit({
                 {result.previousMonth} 至 {result.month}　实发差额至少 {threshold} 元
               </Typography>
             )}
-            {!threshold && (!revision || !!history.length) && (
+            {!history.length && archives}
+            {!threshold && !!history.length && (
               <Box
                 component="details"
                 open={!!historyOpen}
@@ -810,14 +814,7 @@ function GroupVisit({
                 }}
               >
                 <summary ref={historySummary}>冻结记录</summary>
-                {historyOpen && !revision && (
-                  <GroupHistory
-                    roster={result}
-                    session={session}
-                    refresh={list.invalidate}
-                    setProblem={setArchiveError}
-                  />
-                )}
+                {historyOpen && archives}
                 {historyOpen &&
                   history.map((v) => (
                     <Box key={v.revision}>

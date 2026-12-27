@@ -6731,6 +6731,16 @@
             "check": "工资原件、扣缴账和参缴政策短段读取及定制、通用计划",
             "result": "passed",
             "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "主管无整组冻结记录，主动查归档无可查批次，不得恢复",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "岗位上下级重新查询，实测等到当日新行、打开详情和后退归焦",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
           }
         ],
         "limitations": [
