@@ -105,6 +105,7 @@ func (s *Store) groupOutcomes(ctx context.Context, u *unit, out *p.GroupRoster, 
 			}
 			v.Issue, e = groupIssue(issue)
 			v.IssueKind = issue
+			v.CanRetryTax = canRun && out.Task != nil && out.Task.CanCheck && issue == "TAX"
 			if e != nil {
 				return e
 			}
@@ -124,6 +125,15 @@ func (s *Store) groupOutcomes(ctx context.Context, u *unit, out *p.GroupRoster, 
 	}
 	if e = s.pageOriginals(ctx, u, out, detail, population); e != nil {
 		return e
+	}
+	if e = s.groupDifference(ctx, u, out, detail, population); e != nil {
+		return e
+	}
+	if e = s.personHistory(ctx, u, out, lookup[detail], population); e != nil {
+		return e
+	}
+	if member := lookup[detail]; member != nil && member.Outcome != nil {
+		member.Outcome.Diagnostics = groupSteps(member.Outcome)
 	}
 	// The page and the progress counters should refer to the same step.
 	latest, e := s.taskHead(ctx, u, revision)
@@ -284,7 +294,7 @@ func (s *Store) groupEvaluations(ctx context.Context, u *unit, out *p.GroupRoste
 	byPerson := map[string]*p.RosterPerson{}
 	for i := range out.Members {
 		v := &out.Members[i]
-		if v.Issue == "" {
+		if v.Issue == "" && (out.Impact == nil || len(v.Causes) > 0) {
 			byPerson[v.Person] = v
 		}
 	}

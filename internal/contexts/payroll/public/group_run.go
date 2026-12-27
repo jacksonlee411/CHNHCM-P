@@ -11,8 +11,12 @@ type GroupRunScope struct {
 	Group  string `json:"groupId"`
 }
 type GroupRunQuery struct {
-	Evaluations bool
-	Detail      string
+	RetryPerson  string
+	Threshold    string
+	Archives     bool
+	CheckChanges bool
+	Evaluations  bool
+	Detail       string
 	GroupRunScope
 	Revision string
 	Page     int
@@ -56,28 +60,42 @@ type RosterSegment struct {
 	LastDay            string `json:"lastDay"`
 	Calendar           string `json:"calendarRevision,omitempty"`
 }
+type GroupAttemptHistory struct {
+	RecordedAt string       `json:"recordedAt"`
+	Outcome    GroupOutcome `json:"outcome"`
+}
 type RosterPerson struct {
-	Evaluations []GroupSelection `json:"evaluations,omitempty"`
-	Outcome     *GroupOutcome    `json:"outcome,omitempty"`
-	Person      string           `json:"personId"`
-	Name        string           `json:"name,omitempty"`
-	Number      string           `json:"number,omitempty"`
-	Issue       string           `json:"issue,omitempty"`
-	Segments    []RosterSegment  `json:"segments"`
+	History     []GroupAttemptHistory `json:"history,omitempty"`
+	Variance    *GroupVariance        `json:"variance,omitempty"`
+	Difference  *GroupDifference      `json:"difference,omitempty"`
+	Causes      []string              `json:"causes,omitempty"`
+	Evaluations []GroupSelection      `json:"evaluations,omitempty"`
+	Outcome     *GroupOutcome         `json:"outcome,omitempty"`
+	Person      string                `json:"personId"`
+	Name        string                `json:"name,omitempty"`
+	Number      string                `json:"number,omitempty"`
+	Issue       string                `json:"issue,omitempty"`
+	Segments    []RosterSegment       `json:"segments"`
 }
 type RunVersion struct {
-	Run        string `json:"runId"`
-	Revision   string `json:"revision"`
-	RecordedAt string `json:"recordedAt"`
-	Cancelled  bool   `json:"cancelled"`
+	Archived       bool   `json:"archived,omitempty"`
+	CanArchive     bool   `json:"canArchive,omitempty"`
+	CanRestore     bool   `json:"canRestore,omitempty"`
+	ArchiveVersion string `json:"archiveVersion,omitempty"`
+	Run            string `json:"runId"`
+	Revision       string `json:"revision"`
+	RecordedAt     string `json:"recordedAt"`
+	Cancelled      bool   `json:"cancelled"`
 }
 type RosterChange struct {
 	Before *RosterPerson `json:"before,omitempty"`
 	After  *RosterPerson `json:"after,omitempty"`
 }
 type GroupRoster struct {
-	Task     *GroupTask `json:"task,omitempty"`
-	CanStart bool       `json:"canStart,omitempty"`
+	PreviousMonth string       `json:"previousMonth,omitempty"`
+	Impact        *GroupImpact `json:"impact,omitempty"`
+	Task          *GroupTask   `json:"task,omitempty"`
+	CanStart      bool         `json:"canStart,omitempty"`
 
 	Periods []PayPeriod    `json:"periods,omitempty"`
 	Changes []RosterChange `json:"changes,omitempty"`
@@ -97,7 +115,31 @@ type GroupRoster struct {
 	CanCancel   bool           `json:"canCancel,omitempty"`
 }
 type GroupRuns interface {
+	ChangeArchive(context.Context, f.Credentials, string, GroupArchiveCommand) (GroupArchiveReceipt, error)
 	GroupTasks
 	GroupRoster(context.Context, f.Credentials, GroupRunQuery) (GroupRoster, error)
 	ChangeRoster(context.Context, f.Credentials, string, GroupRunCommand) (RunVersion, error)
+}
+
+type GroupVariance struct {
+	PreviousSegments []RosterSegment `json:"previousSegments,omitempty"`
+	Kind             string          `json:"kind"`
+	Previous         *GroupOutcome   `json:"previous,omitempty"`
+	Current          *GroupOutcome   `json:"current,omitempty"`
+	Net              *int64          `json:"netCents,omitempty"`
+}
+
+type GroupArchiveCommand struct {
+	GroupRunScope `json:",inline"`
+	Run           string `json:"runId"`
+	Revision      string `json:"revision"`
+	Action        string `json:"action"`
+	Expected      string `json:"expected,omitempty"`
+}
+type GroupArchiveReceipt struct {
+	Version    string `json:"archiveVersion"`
+	Run        string `json:"runId"`
+	Records    int    `json:"records"`
+	Archived   bool   `json:"archived"`
+	RecordedAt string `json:"recordedAt"`
 }

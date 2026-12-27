@@ -415,6 +415,18 @@ async function restricted328(manager: Page, sample: Awaited<ReturnType<typeof ce
     await expect(summary).toBeVisible({ timeout: 12000 });
     await expect(actor.getByText('冻结名单', { exact: true })).toHaveCount(0);
     await expect(actor.getByText('冻结记录', { exact: true })).toHaveCount(0);
+    const archives = actor.waitForResponse((r) => {
+      const url = new URL(r.url());
+      return url.pathname === '/api/v1/payroll/group-runs' && url.searchParams.get('archives') === 'true';
+    });
+    await actor.getByRole('button', { name: '查看归档记录' }).press('Enter');
+    const stored = await archives;
+    expect(stored.status()).toBe(200);
+    const past = await stored.json();
+    expect(past.versions ?? []).toEqual([]);
+    await expect(actor.getByText('没有可查的归档批次')).toBeVisible();
+    await expect(actor.getByRole('button', { name: '恢复原批查阅' })).toHaveCount(0);
+    await actor.getByRole('button', { name: '收起归档记录' }).press('Enter');
     await expect(actor.getByRole('link', { name: '下一页' })).toHaveCount(0);
     const address = actor.url();
     const table = actor.getByRole('table', { name: '应算人员' });

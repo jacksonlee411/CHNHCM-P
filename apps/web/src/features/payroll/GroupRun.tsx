@@ -14,7 +14,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { api, ApiError, sessionGuard, type Models, unwrap } from '@chnhcm/api-client';
 import { RecordPage, recordedTime } from '@chnhcm/ui';
 import { rememberDetailOpener, usePageTitle } from '../../shared/navigation';
@@ -22,6 +22,9 @@ import { message, useRead } from '../../shared/useRead';
 import { useRegularWorkspace } from './regularReads';
 import { usePayrollReturn } from './usePayrollRequests';
 import { OutcomeLabel, OutcomeDetail, TaskProgress, useTask } from './GroupTask';
+import { matchesPayrollTrial } from './TrialFacts';
+import { GroupHistory, ComparePeriods, NetChange } from './GroupHistory';
+import { ChangeReason, Difference } from './GroupChanges';
 import { GroupSourceLinks } from './GroupSourceLinks';
 import { payrollListParams } from './DeskList';
 
@@ -104,7 +107,15 @@ function Changes({ changes }: { changes: NonNullable<Roster['changes']> }) {
   );
 }
 
-function MemberList({ roster, link }: { roster: Roster; link: (params: Record<string, string>) => string }) {
+function MemberList({
+  roster,
+  link,
+  retry,
+}: {
+  retry?: (person: string) => void;
+  roster: Roster;
+  link: (params: Record<string, string>) => string;
+}) {
   const page = roster.page;
   return (
     <>
@@ -144,7 +155,9 @@ function MemberList({ roster, link }: { roster: Roster; link: (params: Record<st
               <TableRow>
                 <TableCell>人员</TableCell>
                 <TableCell>任职及计薪归属</TableCell>
-                <TableCell>{roster.task ? '核算结果' : '名单核对'}</TableCell>
+                <TableCell>
+                  {roster.previousMonth ? '相邻两期实发' : roster.task ? '核算结果' : '名单核对'}
+                </TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -170,7 +183,19 @@ function MemberList({ roster, link }: { roster: Roster; link: (params: Record<st
                     ))}
                   </TableCell>
                   <TableCell>
-                    {m.outcome ? <OutcomeLabel value={m.outcome} /> : m.issue || '已列入'}
+                    {m.variance ? (
+                      <NetChange member={m} />
+                    ) : m.outcome ? (
+                      <>
+                        <OutcomeLabel value={m.outcome} />
+                        {retry && m.outcome.canRetryTax && (
+                          <Button onClick={() => retry(m.personId)}>重新核对本人的扣缴评估</Button>
+                        )}
+                      </>
+                    ) : (
+                      m.issue || '已列入'
+                    )}
+                    <ChangeReason member={m} />
                   </TableCell>
                 </TableRow>
               ))}
@@ -190,17 +215,32 @@ type Check =
   | { id: string; status: 'frozen'; current: string }
   | { id: string; status: 'reviewed'; preview?: string; current?: string };
 
+type Review = { retryPerson?: string; id: string; task: string; step: string; proof?: string };
 export function GroupRun({ session }: { session: Session }) {
   const route = useLocation();
   const [check, setCheck] = useState<Check>();
-  return <GroupVisit key={route.key} session={session} check={check} setCheck={setCheck} />;
+  const [review, setReview] = useState<Review>();
+  return (
+    <GroupVisit
+      review={review}
+      setReview={setReview}
+      key={route.key}
+      session={session}
+      check={check}
+      setCheck={setCheck}
+    />
+  );
 }
 
 function GroupVisit({
   session,
   check,
   setCheck,
+  review,
+  setReview,
 }: {
+  review?: Review;
+  setReview: (review?: Review) => void;
   session: Session;
   check?: Check;
   setCheck: (check?: Check) => void;
@@ -237,13 +277,19 @@ function GroupVisit({
       route.state?.detailReturn?.startsWith('version-') ||
       window.history.state?.detailOpener?.startsWith('version-'),
   );
+  const threshold = params.get('compareNet') || undefined;
+  const verification = params.get('verification');
   const query = {
+    threshold,
+    checkChanges: !threshold && !revision && !!verification,
+    retryPerson:
+      !threshold && !revision && verification && review?.id === verification ? review.retryPerson : undefined,
     periodId,
     groupId,
     payerId,
     revision,
     page,
-    history: historyOpen,
+    history: !threshold && historyOpen,
     personId: person || undefined,
   };
   const list = useRead(queried && workspace.key ? visit + String(historyOpen) : undefined, () => {
@@ -263,6 +309,8 @@ function GroupVisit({
   const busy = pending || task.running;
   const [failure, setFailure] = useState<string>();
   const [notice, setNotice] = useState('');
+  const [archiveError, setArchiveError] = useState('');
+  useLayoutEffect(() => setArchiveError(''), [visit]);
   const [retry, setRetry] = useState<{ key: string; body: Command }>();
   const active = useRef(visit);
   useLayoutEffect(() => {
@@ -289,7 +337,7 @@ function GroupVisit({
     check.current === result.current
   );
   useLayoutEffect(() => {
-    if (!check || check.id !== census || busy || revision) return;
+    if (!check || check.id !== census || busy || revision || threshold) return;
     if (denied || (list.data && choices.data && !result)) {
       setCheck();
       return;
@@ -306,7 +354,52 @@ function GroupVisit({
         ? { id: check.id, status: 'reviewed', preview: result.preview, current: result.current }
         : undefined,
     );
-  }, [check, census, busy, revision, denied, list.data, choices.data, result, reviewed, setCheck]);
+  }, [check, census, busy, revision, threshold, denied, list.data, choices.data, result, reviewed, setCheck]);
+  const checkedTask = result?.task;
+  const proof = result?.impact?.proof;
+  const matches =
+    !!review &&
+    review.id === verification &&
+    review.task === checkedTask?.taskId &&
+    review.step === checkedTask.step;
+  const verified = reviewed && matches && !!proof && review?.proof === proof;
+  useLayoutEffect(() => {
+    if (!review || review.id !== verification || busy || revision) return;
+    if (
+      denied ||
+      list.error ||
+      (result && (!matches || !proof || (review.proof && review.proof !== proof)))
+    ) {
+      setReview();
+    } else if (reviewed && matches && proof && !review.proof && !list.data?.passive) {
+      setReview({ ...review, proof });
+    }
+  }, [
+    review,
+    setReview,
+    verification,
+    busy,
+    denied,
+    revision,
+    list.data,
+    list.error,
+    result,
+    reviewed,
+    matches,
+    proof,
+  ]);
+  function verify(retryPerson?: string) {
+    if (!reviewed || !checkedTask?.canCheck || !checkedTask.step) return;
+    const id = crypto.randomUUID();
+    setReview({ id, retryPerson, task: checkedTask.taskId, step: checkedTask.step });
+    const next = new URLSearchParams(params);
+    next.set('verification', id);
+    setParams(next, { replace: true, state: { detailReturn: 'group-check-changes' } });
+  }
+
+  const navigation = useNavigationType();
+  const opener: unknown =
+    route.state?.detailReturn || (navigation === 'POP' && window.history.state?.detailOpener);
   const selected = result?.members.find((m) => m.personId === person);
   const ready = !!(choices.error || (choices.data && (!queried || list.error || list.data)));
   usePayrollReturn(ready, 'roster-back');
@@ -402,6 +495,9 @@ function GroupVisit({
     });
   }
   const history = result?.versions || [];
+  const archives = result && !revision && !threshold && (
+    <GroupHistory roster={result} session={session} refresh={list.invalidate} setProblem={setArchiveError} />
+  );
   const historySummary = useRef<HTMLElement>(null);
   const historyFocus = useRef<string | null>(null);
   useLayoutEffect(() => {
@@ -431,7 +527,12 @@ function GroupVisit({
         !revision &&
         (reviewed || task.running) && (
           <>
-            {task.actions(result)}
+            {task.actions(result, verified)}
+            {result?.task?.canCheck && (
+              <Button id="group-check-changes" onClick={() => verify()}>
+                核对变动
+              </Button>
+            )}
             {result?.canFreeze && (
               <Button variant="contained" onClick={() => act('freeze')}>
                 {result.current ? '重新冻结名单' : '冻结名单'}
@@ -451,12 +552,14 @@ function GroupVisit({
           to={
             person
               ? link({ rosterPerson: '' })
-              : revision
-                ? link({ rosterVersion: '', rosterPage: params.get('rosterFrom') || '', rosterFrom: '' })
-                : path + '?' + back
+              : threshold
+                ? link({ compareNet: '', rosterPage: params.get('compareFrom') || '', compareFrom: '' })
+                : revision
+                  ? link({ rosterVersion: '', rosterPage: params.get('rosterFrom') || '', rosterFrom: '' })
+                  : path + '?' + back
           }
         >
-          {person ? '返回名单' : revision ? '返回本次清点' : '返回工资工作台'}
+          {person ? '返回名单' : threshold ? '返回本期名单' : revision ? '返回本次清点' : '返回工资工作台'}
         </Button>
       }
     >
@@ -490,6 +593,11 @@ function GroupVisit({
           </Button>
         )}
         {notice && result && <Alert severity="success">{notice}</Alert>}
+        {archiveError && (
+          <Alert severity="warning" onClose={() => setArchiveError('')}>
+            {archiveError}
+          </Alert>
+        )}
         {result && !person && !revision && !reviewed && (result.canFreeze || result.canCancel) && (
           <Alert severity="info">请重新清点并核对当前名单和批次后再办理</Alert>
         )}
@@ -497,7 +605,7 @@ function GroupVisit({
           <Alert severity="info">请按当前权限重新选择薪资组</Alert>
         )}
         {!ready && <Typography role="status">{busy ? '正在办理…' : '正在读取…'}</Typography>}
-        {!person && !revision && choices.data && (
+        {!person && !revision && !threshold && choices.data && (
           <Stack direction="row" flexWrap="wrap" gap={1.5} alignItems="center">
             <TextField
               select
@@ -563,9 +671,54 @@ function GroupVisit({
           (selected ? (
             <Box>
               <Typography variant="h6" component="h2">
+                {threshold ? result.previousMonth + ' 至 ' : ''}
                 {result.month}　{label(selected)}
               </Typography>
-              <Segments member={selected} sources />
+              {selected.variance ? (
+                <>
+                  <NetChange member={selected} />
+                  {(
+                    [
+                      ['上期', selected.variance.previous],
+                      ['本期', selected.variance.current],
+                    ] as const
+                  ).map(
+                    ([name, value]) =>
+                      value && (
+                        <Box key={name}>
+                          <Typography variant="h6" component="h3">
+                            {name}
+                          </Typography>
+                          <OutcomeDetail
+                            value={value}
+                            title={(id) => {
+                              const segments =
+                                name === '上期' ? selected.variance?.previousSegments : selected.segments;
+                              const post = segments?.find((v) => v.assignmentId === id);
+                              return post
+                                ? assignment(post) + (post.recordNumber === 0 ? '' : ' 的')
+                                : '任职';
+                            }}
+                            denied={() => {
+                              list.invalidate();
+                              choices.invalidate();
+                            }}
+                            back={(opener) => {
+                              const next = new URLSearchParams(params);
+                              next.delete('membershipRevision');
+                              next.delete('memberLine');
+                              setParams(next, { state: { detailReturn: opener } });
+                            }}
+                          />
+                        </Box>
+                      ),
+                  )}
+                </>
+              ) : (
+                <Segments member={selected} sources />
+              )}
+              <ChangeReason member={selected} />
+              <Difference member={selected} />
               {selected.outcome?.issue && result && !revision && (
                 <GroupSourceLinks member={selected} session={session} period={result.periodId} />
               )}
@@ -588,10 +741,54 @@ function GroupVisit({
                   }}
                 />
               )}
+              {selected.history?.map(({ recordedAt, outcome }) => (
+                <details
+                  key={outcome.attempt}
+                  open={outcome.trials?.some(
+                    (trial) =>
+                      matchesPayrollTrial(params, trial) ||
+                      (typeof opener === 'string' && opener.startsWith('payroll-line-' + trial.id + '-')),
+                  )}
+                >
+                  <summary>
+                    此前核算　<time dateTime={recordedAt}>{recordedTime(recordedAt)}</time>
+                  </summary>
+                  <Typography>办理号 {outcome.attempt}</Typography>
+                  <OutcomeDetail
+                    value={outcome}
+                    title={(id) => {
+                      const post = selected.segments.find((s) => s.assignmentId === id);
+                      return post ? assignment(post) + (post.recordNumber === 0 ? '' : ' 的') : '任职';
+                    }}
+                    denied={() => {
+                      list.invalidate();
+                      choices.invalidate();
+                    }}
+                    back={(opener) => {
+                      const next = new URLSearchParams(params);
+                      next.delete('membershipRevision');
+                      next.delete('memberLine');
+                      setParams(next, { state: { detailReturn: opener } });
+                    }}
+                  />
+                </details>
+              ))}
             </Box>
           ) : (
             <Alert severity="info">本页没有可查的该人员记录</Alert>
           ))}
+        {(result || list.error) && !person && !revision && queried && (
+          <ComparePeriods
+            threshold={threshold || ''}
+            start={(value) => {
+              const next = new URLSearchParams(params);
+              next.set('compareNet', value);
+              if (!threshold) next.set('compareFrom', String(page));
+              next.delete('rosterPage');
+              setParams(next);
+            }}
+          />
+        )}
         {result && !person && (
           <>
             {revision && (
@@ -599,7 +796,13 @@ function GroupVisit({
                 {result.month} 冻结时的名单
               </Typography>
             )}
-            {!!history.length && (
+            {threshold && (
+              <Typography component="h2" variant="h6">
+                {result.previousMonth} 至 {result.month}　实发差额至少 {threshold} 元
+              </Typography>
+            )}
+            {!history.length && archives}
+            {!threshold && !!history.length && (
               <Box
                 component="details"
                 open={!!historyOpen}
@@ -611,6 +814,7 @@ function GroupVisit({
                 }}
               >
                 <summary ref={historySummary}>冻结记录</summary>
+                {historyOpen && archives}
                 {historyOpen &&
                   history.map((v) => (
                     <Box key={v.revision}>
@@ -635,8 +839,18 @@ function GroupVisit({
               </Box>
             )}
             {result.task && <TaskProgress value={result.task} />}
+            {result.impact && (
+              <Alert severity={verified ? 'info' : 'warning'} role="status">
+                {verified ? '需重算 ' + result.impact.count + ' 人' : '变动范围待确认，请重新核对变动'}
+              </Alert>
+            )}
+            {verified && task.comparison(proof)}
             {result.changes && <Changes changes={result.changes} />}
-            <MemberList roster={result} link={link} />
+            <MemberList
+              roster={result}
+              link={link}
+              retry={reviewed && !revision && !busy && checkedTask?.canCheck ? verify : undefined}
+            />
           </>
         )}
       </Stack>

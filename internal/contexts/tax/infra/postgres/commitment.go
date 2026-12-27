@@ -214,13 +214,14 @@ func (s *RegularStore) reassess(ctx context.Context, a p.AssessmentRef) (assessm
 	// request lock here would invert the order used for first evaluation.
 	in := p.EvaluateRequest{Proposal: a.Proposal, Revision: a.ProposalRevision, ExpectedVersion: a.Version}
 	var original, submitted, receipt []byte
+	var postCount int
 	check := deductionCheck{revision: a.ID}
-	err = tx.QueryRow(ctx, `SELECT r.ledger_id::text,r.opening_revision::text,r.basis_digest,a.digest,c.digest,r.deduction_digest,r.exempt,r.additional,r.other_amount,r.relief
+	err = tx.QueryRow(ctx, `SELECT r.ledger_id::text,r.opening_revision::text,r.basis_digest,a.digest,c.digest,r.deduction_digest,r.exempt,r.additional,r.other_amount,r.relief,a.authority_use_count
  FROM tax.regular_assessment r
  JOIN tax.assessment a USING(instance_id,revision)
  JOIN tax.command_receipt c ON (c.instance_id,c.subject_id,c.request_id)=(a.instance_id,a.subject_id,a.request_id)
  WHERE r.instance_id=$1 AND r.revision=$2 AND c.action='evaluate' AND c.kind='assessment'
- AND c.original_id=r.revision AND c.revision=r.revision`, s.Instance, a.ID).Scan(&in.Ledger, &in.OpeningRevision, &original, &submitted, &receipt, &check.digest, &check.cumulative.Exempt, &check.cumulative.Additional, &check.cumulative.Other, &check.cumulative.Relief)
+ AND c.original_id=r.revision AND c.revision=r.revision`, s.Instance, a.ID).Scan(&in.Ledger, &in.OpeningRevision, &original, &submitted, &receipt, &check.digest, &check.cumulative.Exempt, &check.cumulative.Additional, &check.cumulative.Other, &check.cumulative.Relief, &postCount)
 	if err != nil {
 		return assessmentBasis{}, originalError(err)
 	}
@@ -233,16 +234,20 @@ func (s *RegularStore) reassess(ctx context.Context, a p.AssessmentRef) (assessm
 	if !bytes.Equal(expected, submitted) || !bytes.Equal(expected, receipt) {
 		return assessmentBasis{}, pending()
 	}
-	b, err := s.resolve(ctx, in, &check)
-	if err != nil {
-		return assessmentBasis{}, err
-	}
 	uses, err := s.assessmentSlices(ctx, a.ID)
 	if err != nil {
 		return assessmentBasis{}, err
 	}
-	if !equivalentUses(uses, b.Slices) {
+	// Missing originals never qualify for automatic recalculation.
+	if postCount == 0 || len(uses) != postCount {
 		return assessmentBasis{}, pending()
+	}
+	b, err := s.resolve(ctx, in, &check)
+	if err != nil {
+		return assessmentBasis{}, err
+	}
+	if !equivalentUses(uses, b.Slices) {
+		return assessmentBasis{}, adoptionChanged()
 	}
 	digest, err := b.digest()
 	if err != nil {

@@ -35,11 +35,16 @@ func (s *sources331) menu(t *testing.T, zoom bool, missing int) {
 	handler := api.Handler()
 	files := http.FileServer(http.Dir(dist))
 	lost := os.Getenv("CHNHCM_GROUP_MENU_LOST") == "1"
-	var freezes, starts atomic.Int32
+	var rosterCommands, starts atomic.Int32
+	loseRosterReply := func() bool {
+		// Each original command is followed by its receipt-only lookup.
+		n := rosterCommands.Add(1)
+		return n == 1 || n == 3
+	}
 	server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Lose the first transport response only after the real transaction
 		// succeeds. No request, authorization decision or reply is faked.
-		if lost && r.Method == "POST" && ((r.URL.Path == roster328 && freezes.Add(1) == 1) || (r.URL.Path == groupTasks331 && starts.Add(1) == 1)) {
+		if lost && r.Method == "POST" && ((r.URL.Path == roster328 && loseRosterReply()) || (r.URL.Path == groupTasks331 && starts.Add(1) == 1)) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, r)
 			if rec.Code != 200 {
@@ -70,12 +75,15 @@ func (s *sources331) menu(t *testing.T, zoom bool, missing int) {
 	ctx, cancel := context.WithTimeout(db.ctx, 12*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "node", "../../tests/e2e/payroll-group331.mjs", server.URL)
-	data, e := json.Marshal(map[string]any{"login": "statutory331", "password": s.loginPassword, "count": len(s.staff), "missing": missing, "zoom": zoom, "lost": lost})
+	data, e := json.Marshal(map[string]any{"login": "statutory331", "password": s.loginPassword, "count": len(s.staff), "missing": missing, "zoom": zoom, "lost": lost, "changes": t.Name() == "TestGroupMenu332"})
 	must(t, e)
 	cmd.Stdin = bytes.NewReader(data)
 	output, e := cmd.CombinedOutput()
 	t.Log(strings.TrimSpace(string(output)))
 	must(t, e)
+	if lost && rosterCommands.Load() != 4 {
+		t.Fatal("冻结、取消及原号查回次数不符")
+	}
 }
 func TestGroupMenu331(t *testing.T) {
 	n := 100
@@ -124,7 +132,15 @@ func TestGroupMenu331(t *testing.T) {
 	s.menu(t, os.Getenv("CHNHCM_GROUP_MENU_ZOOM") == "1", len(pending))
 	v.actor.client.Timeout = 22 * time.Second
 	got := v.actor.call("GET", v.path, nil, "", 200)
-	v.checkAmounts(t, v.actor, planBody{"revision": got["current"]}, pending)
+	revision := got["current"]
+	if os.Getenv("CHNHCM_GROUP_MENU_LOST") == "1" {
+		versions := got["versions"].([]any)
+		if len(versions) != 1 || versions[0].(planBody)["cancelled"] != true || got["canCancel"] == true || got["canStart"] == true {
+			t.Fatal("取消查回后批次或权限不符")
+		}
+		revision = versions[0].(planBody)["revision"]
+	}
+	v.checkAmounts(t, v.actor, planBody{"revision": revision}, pending)
 	if v.primary.f.scalar("SELECT count(*) FROM payroll.group_task") != 1 ||
 		v.primary.f.scalar("SELECT count(*) FROM payroll.group_roster") != 1 ||
 		v.primary.f.scalar("SELECT count(*) FROM payroll.group_attempt") != n {

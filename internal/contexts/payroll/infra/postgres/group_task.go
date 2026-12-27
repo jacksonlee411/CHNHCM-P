@@ -17,25 +17,34 @@ import (
 type currentTask struct {
 	p.GroupTask
 	actor, revision string
+	replacing       bool
 }
 
 func (v currentTask) projection(u *unit, canRun bool) p.GroupTask {
 	r := v.GroupTask
+	r.CanCheck = canRun && v.canCheckChanges()
 	r.CanPause = canRun && v.State == "RUNNING"
 	r.CanResume = canRun && v.State == "PAUSED"
 	r.CanAdvance = r.CanPause && v.actor == u.subject
-	if !r.CanPause && !r.CanResume {
+	if !r.CanPause && !r.CanResume && !(canRun && v.State == "DONE") {
 		r.Step = ""
 	}
 	return r
 }
 func validTask(in p.GroupTaskCommand) bool {
+	if in.RetryPerson != "" && (in.Action != "changes" || !f.ValidID(in.RetryPerson)) {
+		return false
+	}
 	if !validGroupScope(in.GroupRunScope) || !f.ValidID(in.Revision) {
 		return false
 	}
 	switch in.Action {
-	case "start":
-		if in.Task != "" || in.Step != "" {
+	case "start", "changes":
+		if in.Action == "changes" {
+			if !f.ValidID(in.Task) || !f.ValidID(in.Step) || len(in.Proof) != 64 {
+				return false
+			}
+		} else if in.Task != "" || in.Step != "" || in.Proof != "" {
 			return false
 		}
 		seen := map[string]bool{}
@@ -47,7 +56,7 @@ func validTask(in p.GroupTaskCommand) bool {
 		}
 		return true
 	case "advance", "pause", "resume":
-		return f.ValidID(in.Task) && f.ValidID(in.Step) && len(in.Selections) == 0
+		return in.Proof == "" && f.ValidID(in.Task) && f.ValidID(in.Step) && len(in.Selections) == 0
 	default:
 		return false
 	}
@@ -132,12 +141,39 @@ func (s *Store) ChangeTask(ctx context.Context, cred f.Credentials, key string, 
 			return e
 		}
 		next := f.NewID()
-		if in.Action == "start" {
-			if current.Task != "" {
+		if in.Action == "start" || in.Action == "changes" {
+			var delta groupDelta
+			if in.Action == "changes" {
+				if !current.canCheckChanges() || current.Task != in.Task || current.Step != in.Step {
+					return staleTask()
+				}
+				delta, e = s.changedGroup(live.raw.ctx, u, head.Revision, q.Period, month, live.raw)
+				if e != nil {
+					return e
+				}
+				if !delta.includeTaxRetry(in.RetryPerson) {
+					return staleTask()
+				}
+				if current.State == "DONE" && len(delta.prior) != head.people || delta.proof != in.Proof || len(delta.reasons) == 0 && current.State == "DONE" {
+					return conflict("影响范围已变化或没有需重算的人员，请重新核对")
+				}
+				if current.State == "PAUSED" {
+					if e = s.stopGroupTask(ctx, u, head.Revision); e != nil {
+						return e
+					}
+				}
+			} else if current.Task != "" {
 				return staleTask()
 			}
 			current = currentTask{GroupTask: p.GroupTask{Task: f.NewID(), State: "RUNNING"}, actor: u.subject, revision: head.Revision}
-			if e = s.submitGroupTask(ctx, u, head, current, next, q.Period, in.Selections); e != nil {
+			if e = s.submitGroupTask(ctx, u, head, current, next, q.Period, in.Selections, in.Action == "changes"); e != nil {
+				return e
+			}
+			if in.Action == "changes" {
+				if e = s.applyChanges(ctx, u, current, delta); e != nil {
+					return e
+				}
+			} else if e = s.carryAttempts(live.raw.ctx, u, head, current, q.Period, month, live.raw); e != nil {
 				return e
 			}
 		} else {
@@ -178,7 +214,7 @@ func (s *Store) ChangeTask(ctx context.Context, cred f.Credentials, key string, 
 			}
 		}
 		prior := in.Step
-		if prior == "" {
+		if prior == "" || in.Action == "changes" {
 			prior = next
 		}
 		tag, e := u.tx.Exec(ctx, `UPDATE payroll.group_task SET state=$5,step=$6,actor=$7 WHERE instance_id=$1 AND id=$2 AND revision=$3 AND step=$4`, s.Instance, current.Task, head.Revision, prior, current.State, next, current.actor)
@@ -241,4 +277,11 @@ func (s *Store) taskRights(u *unit, r checkedRoster) (bool, error) {
 		}
 	}
 	return true, nil
+}
+
+// A source may change again between submission and calculation. Pausing
+// keeps the completed replacements and lets a user inspect a fresh scope.
+// Replacing the unfinished instruction invalidates its previous step.
+func (v currentTask) canCheckChanges() bool {
+	return v.State == "DONE" || v.State == "PAUSED" && v.replacing
 }

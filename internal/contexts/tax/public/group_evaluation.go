@@ -22,3 +22,10 @@ type EvaluationTarget struct {
 type PayrollAssessmentReader interface {
 	PayrollAssessments(context.Context, []string) (map[string]AssessmentRef, error)
 }
+
+// PayrollComparison compares two authorized, regular assessments in M11.
+// Each new proposal has its own member IDs. M10 compares the underlying
+// members and supplies their two corresponding lists, in business order.
+type PayrollComparison interface {
+	EquivalentPayroll(context.Context, string, string, []string, []string) (bool, error)
+}

@@ -8963,6 +8963,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/group-runs/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changePayrollArchive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/group-runs/comparisons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["comparePayrollGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/workbench": {
         parameters: {
             query?: never;
@@ -9743,6 +9775,32 @@ export interface components {
             /** Format: uuid */
             memberId: string;
         };
+        PayrollGroupComparisonRequest: {
+            /** Format: uuid */
+            periodId: string;
+            /** Format: uuid */
+            payerId: string;
+            /** Format: uuid */
+            groupId: string;
+            /** Format: uuid */
+            revision: string;
+            /** Format: uuid */
+            taskId: string;
+            /** Format: uuid */
+            step: string;
+            proof: string;
+            /** Format: uuid */
+            previous?: string;
+        };
+        PayrollGroupComparison: {
+            checked: number;
+            total: number;
+            /** Format: uuid */
+            requestId: string;
+            proof: string;
+            matched: boolean;
+            complete: boolean;
+        };
         PayrollGroupTaskCommand: {
             /** Format: uuid */
             periodId: string;
@@ -9753,7 +9811,10 @@ export interface components {
             /** Format: uuid */
             revision: string;
             /** @enum {string} */
-            action: "start" | "advance" | "pause" | "resume";
+            action: "start" | "advance" | "pause" | "resume" | "changes";
+            /** Format: uuid */
+            retryPerson?: string;
+            proof?: string;
             /** Format: uuid */
             taskId?: string;
             /** Format: uuid */
@@ -9774,6 +9835,7 @@ export interface components {
             canPause?: boolean;
             canResume?: boolean;
             canAdvance?: boolean;
+            canCheck?: boolean;
         };
         PayrollGroupAmounts: {
             /** Format: int64 */
@@ -9785,11 +9847,23 @@ export interface components {
             /** Format: int64 */
             netCents: number;
         };
+        PayrollGroupStep: {
+            /** @enum {string} */
+            step: "清点名单" | "核对已封存工资" | "试算工资" | "核对拟发收入" | "核对个人缴费" | "核对个人所得税" | "计算实发工资";
+            /** @enum {string} */
+            unit: "任职" | "人";
+            /** @enum {string} */
+            reason: "计薪归属" | "正式结果" | "工资项目" | "个人收入" | "参缴义务" | "扣缴评估" | "个人实发";
+            /** @enum {string} */
+            state: "待补" | "已核算";
+        };
         PayrollGroupOutcome: {
             /** @enum {string} */
             state: "WAITING" | "PROCESSING" | "INCOMPLETE" | "CALCULATED";
+            diagnostics?: components["schemas"]["PayrollGroupStep"][];
             /** @enum {string} */
             issueKind?: "ROSTER" | "PREVIOUS" | "WAGE" | "INCOME" | "CONTRIBUTION" | "TAX";
+            canRetryTax?: boolean;
             issue?: string;
             /** Format: uuid */
             attempt?: string;
@@ -9813,9 +9887,63 @@ export interface components {
             segments: components["schemas"]["PayrollRosterSegment"][];
             evaluations?: components["schemas"]["PayrollGroupSelection"][];
             outcome?: components["schemas"]["PayrollGroupOutcome"];
+            history?: {
+                /** Format: date-time */
+                recordedAt: string;
+                outcome: components["schemas"]["PayrollGroupOutcome"];
+            }[];
+            causes?: string[];
+            variance?: {
+                previousSegments?: components["schemas"]["PayrollRosterSegment"][];
+                /** @enum {string} */
+                kind: "ADDED" | "REMOVED" | "INCOMPLETE" | "DIFFERENCE";
+                previous?: components["schemas"]["PayrollGroupOutcome"];
+                current?: components["schemas"]["PayrollGroupOutcome"];
+                /** Format: int64 */
+                netCents?: number;
+            };
+            difference?: {
+                before: components["schemas"]["PayrollGroupOutcome"];
+                reasons: string[];
+                delta?: components["schemas"]["PayrollGroupAmounts"];
+                pairs?: {
+                    /** Format: uuid */
+                    assignmentId: string;
+                    /** Format: uuid */
+                    previousTrialId: string;
+                    /** Format: uuid */
+                    currentTrialId: string;
+                }[];
+            };
             name?: string;
             number?: string;
             issue?: string;
+        };
+        PayrollArchiveCommand: {
+            /** Format: uuid */
+            periodId: string;
+            /** Format: uuid */
+            payerId: string;
+            /** Format: uuid */
+            groupId: string;
+            /** Format: uuid */
+            runId: string;
+            /** Format: uuid */
+            revision: string;
+            /** @enum {string} */
+            action: "archive" | "restore";
+            /** Format: uuid */
+            expected?: string;
+        };
+        PayrollArchiveReceipt: {
+            /** Format: uuid */
+            archiveVersion: string;
+            /** Format: uuid */
+            runId: string;
+            records: number;
+            archived: boolean;
+            /** Format: date-time */
+            recordedAt: string;
         };
         PayrollRunVersion: {
             /** Format: uuid */
@@ -9825,6 +9953,11 @@ export interface components {
             /** Format: date-time */
             recordedAt: string;
             cancelled: boolean;
+            archived?: boolean;
+            canArchive?: boolean;
+            canRestore?: boolean;
+            /** Format: uuid */
+            archiveVersion?: string;
         };
         PayrollRosterChange: {
             before?: components["schemas"]["PayrollRosterPerson"];
@@ -9850,6 +9983,13 @@ export interface components {
             preview?: string;
             changed?: boolean;
             task?: components["schemas"]["PayrollGroupTask"];
+            previousMonth?: string;
+            impact?: {
+                count: number;
+                proof: string;
+                /** Format: uuid */
+                retryPerson?: string;
+            };
             canStart?: boolean;
             canFreeze?: boolean;
             canCancel?: boolean;
@@ -42552,6 +42692,10 @@ export interface operations {
         parameters: {
             query?: {
                 evaluations?: boolean;
+                checkChanges?: boolean;
+                retryPerson?: string;
+                archives?: boolean;
+                threshold?: string;
                 personId?: string;
                 history?: boolean;
                 periodId?: string;
@@ -42646,6 +42790,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PayrollGroupTask"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    changePayrollArchive: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollArchiveCommand"];
+            };
+        };
+        responses: {
+            /** @description 已核原件的归档或恢复查阅记录 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollArchiveReceipt"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    comparePayrollGroup: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollGroupComparisonRequest"];
+            };
+        };
+        responses: {
+            /** @description 对同一版全部人员独立试算和核对的进度 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollGroupComparison"];
                 };
             };
             /** @description Unavailable */

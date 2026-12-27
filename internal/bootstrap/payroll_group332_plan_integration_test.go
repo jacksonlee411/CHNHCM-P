@@ -1,0 +1,184 @@
+//go:build integration
+
+package bootstrap_test
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+
+	paydb "chnhcm.local/chnhcm/internal/contexts/payroll/infra/postgres"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func newChangesProfile332() *changesProfile332 {
+	return &changesProfile332{social: dependencyTrace332{social: true}, segmentProfile331: segmentProfile331{counts: map[string]int{}}, captures: map[string]pgx.TraceQueryStartData{}}
+}
+
+type changesProfile332 struct {
+	previous previousTrace332
+	// The fixtures know the number of attempts before the request.
+	// Use those counts, never the plan's actual output, to set the bounds.
+	archiveSize, personAttempts int
+	tax, social                 dependencyTrace332
+	segmentProfile331
+	captures map[string]pgx.TraceQueryStartData
+}
+
+func (tr *changesProfile332) TraceQueryStart(ctx context.Context, c *pgx.Conn, q pgx.TraceQueryStartData) context.Context {
+	tr.capture(q)
+	return tr.segmentProfile331.TraceQueryStart(ctx, c, q)
+}
+func (tr *changesProfile332) TraceBatchQuery(ctx context.Context, c *pgx.Conn, q pgx.TraceBatchQueryData) {
+	tr.capture(pgx.TraceQueryStartData{SQL: q.SQL, Args: q.Args})
+	tr.trace326.TraceBatchQuery(ctx, c, q)
+}
+func (tr *changesProfile332) capture(q pgx.TraceQueryStartData) {
+	tr.tax.take(q)
+	tr.social.take(q)
+	tr.previous.take(q)
+	var name string
+	switch {
+	case strings.Contains(q.SQL, "a.attempt IS DISTINCT FROM nullif("):
+		name = "history"
+	case strings.Contains(q.SQL, "ARRAY(SELECT r.family FROM payroll.group_change_cause r"):
+		name = "difference"
+	case strings.Contains(q.SQL, "SELECT a.task_id::text,a.person_id::text,a.attempt::text,a.issue") && strings.Contains(q.SQL, "t.revision=$2 ORDER BY 1,2"):
+		name = "archive"
+	case strings.Contains(q.SQL, "SELECT family,stamp FROM payroll.group_input_check"):
+		name = "adopted"
+	case strings.Contains(q.SQL, "WITH scope(person_id,definition_id,from_day,until_day)"):
+		name = "program"
+	case strings.Contains(q.SQL, "FROM worktime.publication") && strings.Contains(q.SQL, "assignment_id=ANY($2::uuid[])"):
+		name = "attendance"
+	case strings.Contains(q.SQL, "FROM benefits.enrollment e JOIN benefits.enrollment_revision r") && strings.Contains(q.SQL, "e.person_id=ANY($2::uuid[])"):
+		name = "benefits"
+	case strings.Contains(q.SQL, "FROM compensation.award_delivery") && strings.Contains(q.SQL, "UNION ALL SELECT pay_assignment::text"):
+		name = "compensation"
+	case strings.Contains(q.SQL, "FROM payroll.group_adoption d") && strings.Contains(q.SQL, "FROM payroll.trial_earning_line"):
+		name = "rules"
+	case strings.Contains(q.SQL, "SELECT d.person_id::text,i.assignment_id::text,t.watermark"):
+		name = "original"
+	default:
+		return
+	}
+	tr.lock.Lock()
+	defer tr.lock.Unlock()
+	// The first read can precede the correction. Exercise the final
+	// detail explicitly selected by the clerk in both history fixtures.
+	if _, ok := tr.captures[name]; !ok || name == "history" || name == "difference" {
+		q.Args = slices.Clone(q.Args)
+		tr.captures[name] = q
+	}
+}
+
+func (s *sources331) traceChanges332(t *testing.T, label string, attempts int) func() {
+	t.Helper()
+	db := s.primary.f
+	original := db.runtime.Payroll.(*paydb.Store)
+	prev := original.Pool
+	tr := newChangesProfile332()
+	if label == "archive" {
+		tr.archiveSize = attempts
+	} else {
+		tr.personAttempts = attempts
+	}
+	cfg := prev.Config()
+	cfg.ConnConfig.Tracer = tr
+	pool, e := pgxpool.NewWithConfig(db.ctx, cfg)
+	must(t, e)
+	original.Pool = pool
+	return func() {
+		original.Pool = prev
+		pool.Close()
+		if !t.Failed() {
+			s.plans332(t, prev, tr, label)
+		}
+	}
+}
+
+// Re-plan read-only queries with the exact argument vectors captured on
+// the original driver. The isolated database retains both sets of attempts.
+// No command, procedure, or ledger update is ever replayed here.
+func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfile332, label string) {
+	if tr.archiveSize == 0 {
+		tr.tax.verify(t, s, pool, label)
+		tr.social.verify(t, s, pool, label)
+		tr.previous.verify(t, s, pool, label)
+	}
+	ctx := s.primary.f.ctx
+	n, posts := len(s.staff), len(s.staff)+len(s.extra)
+	checks := map[string]map[string]int{
+		"adopted":      {"group_adoption": n, "group_attempt": n, "group_task_item": n, "group_input_check": n * 11},
+		"program":      {"calculation_program_period": posts, "once_input_revision": posts, "adoption": posts, "inbox": posts, "sealed_result": n, "mapping": posts},
+		"attendance":   {"publication": posts},
+		"benefits":     {"enrollment": n, "enrollment_revision": n},
+		"compensation": {"award_delivery": posts, "allowance_revision": posts, "bonus_grant": posts},
+	}
+	if label == "impact"+fmt.Sprint(n) {
+		checks["rules"] = map[string]int{"group_adoption": n, "group_attempt": n, "income_trial": posts, "trial": posts, "trial_earning_line": posts}
+	} else if label != "impactProgram" && strings.HasPrefix(label, "impact") && label != "impact0" {
+		// The program itself is an input. Only check the wage watermark
+		// when the change is attributed to a delivered wage revision.
+		checks["original"] = map[string]int{"group_adoption": n, "group_attempt": n, "income_trial": posts, "trial_original": posts}
+	}
+
+	if tr.archiveSize > 0 {
+		checks = map[string]map[string]int{"archive": {"group_attempt": tr.archiveSize, "group_task": tr.archiveSize}}
+	}
+	if tr.personAttempts > 0 {
+		checks["history"] = map[string]int{"group_attempt": tr.personAttempts, "group_task": tr.personAttempts}
+		checks["difference"] = map[string]int{"group_attempt": 2, "group_change": 1, "group_change_cause": 1, "group_task": 1}
+	}
+	tx, e := pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	must(t, e)
+	defer tx.Rollback(ctx)
+	tr.lock.Lock()
+	queries := maps.Clone(tr.captures)
+	tr.lock.Unlock()
+	for _, key := range slices.Sorted(maps.Keys(checks)) {
+		q, found := queries[key]
+		if !found || len(q.Args) == 0 || q.Args[0] != s.primary.f.instance {
+			t.Errorf("未捕获 %s 实际读取 %s", label, key)
+			continue
+		}
+		args := make([]string, len(q.Args))
+		for i := range args {
+			args[i] = fmt.Sprintf("$%d", i+1)
+		}
+		explain := func() error {
+			name := "group332_" + key
+			_, e := tx.Exec(ctx, "PREPARE "+name+" AS "+q.SQL)
+			must(t, e)
+			for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
+				_, e = tx.Exec(ctx, "SET LOCAL plan_cache_mode="+mode)
+				must(t, e)
+				for _, table := range slices.Sorted(maps.Keys(checks[key])) {
+					rows, e := tx.Query(ctx, "EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) EXECUTE "+name+"("+strings.Join(args, ",")+")", append([]any{pgx.QueryExecModeSimpleProtocol}, q.Args...)...)
+					must(t, e)
+					visits, count, loops := measurePlan326(t, rows, table, nil)
+					limit := 32 * (checks[key][table] + 1)
+					t.Logf("%s plan n=%d provider=%s table=%s mode=%s visits=%.2f rows=%.2f loops=%d limit=%d", label, n, key, table, mode, visits, count, loops, limit)
+					if (key == "adopted" || key == "history" || key == "difference" || key == "archive" || key == "original" || key == "rules") && count == 0 {
+						t.Error("未核到非空的办理资料", key, table, mode)
+					}
+					if visits > float64(limit) {
+						t.Error("单次依赖读取超限", key, table, mode, visits, limit)
+					}
+				}
+			}
+			_, e = tx.Exec(ctx, "DEALLOCATE "+name)
+			return e
+		}
+		if key == "original" || key == "rules" || key == "adopted" {
+			must(t, dbtx.IndexedRead(ctx, tx, explain))
+		} else {
+			must(t, explain())
+		}
+	}
+}

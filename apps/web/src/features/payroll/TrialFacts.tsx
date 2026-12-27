@@ -102,6 +102,7 @@ type DetailProps = {
   value: Models['PayrollTrial'];
   history: boolean;
   deferFocus?: boolean;
+  matchTrial?: boolean;
   backFromMembership: (opener?: string) => void;
   canCancel: boolean;
   cancel: () => void;
@@ -111,11 +112,17 @@ type DetailProps = {
   replay?: { run: () => void; notice?: string };
   onSourceDenied: () => void;
 };
-export function TrialFacts({ value, history, backFromMembership, canCancel, cancel, showOriginal, salaryHistory = history, replay, onSourceDenied, deferFocus }: DetailProps) {
+// A line can retain the same membership and number across multiple trials.
+export function matchesPayrollTrial(params:URLSearchParams,value:DetailProps['value']) {
+  return [['assignment',value.assignmentId],['period',value.periodId],['trial',value.id]]
+    .every(([key,id]) => params.getAll(key).length === 1 && params.get(key)===id);
+}
+export function TrialFacts({ value, history, backFromMembership, canCancel, cancel, showOriginal, salaryHistory = history, replay, onSourceDenied, deferFocus, matchTrial }: DetailProps) {
   const { key: visit, state } = useLocation(),
     navigation = useNavigationType(),
     [params] = useSearchParams();
-  const membership = params.get('membershipRevision');
+  const target = !matchTrial || matchesPayrollTrial(params,value);
+  const membership = target ? params.get('membershipRevision') : null;
   const originalLine = params.get('memberLine');
   const matches = membership && params.getAll('membershipRevision').length === 1 && params.getAll('memberLine').length <= 1
     ? value.lines.filter((line, index) => line.member?.membershipRevision === membership && (originalLine === null || originalLine === String(originalNumber(line, index) - 1)))
@@ -130,7 +137,7 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
   const focused = useRef<{ visit: string; trial: string; target?: HTMLElement } | null>(null);
   const prefix = 'payroll-line-' + value.id + '-';
   useLayoutEffect(() => {
-    if (deferFocus || focused.current?.visit === visit && focused.current.trial === value.id) return;
+    if ((deferFocus && !(matchTrial && membership)) || focused.current?.visit === visit && focused.current.trial === value.id) return;
     focused.current = { visit, trial: value.id };
     const saved: unknown = navigation === 'POP' ? window.history.state?.detailOpener : state?.membershipOpener;
     if ((navigation === 'POP' || state?.payrollMembershipReturn) && document.activeElement !== document.body) return;
@@ -143,7 +150,7 @@ export function TrialFacts({ value, history, backFromMembership, canCancel, canc
       focused.current.target = target;
       target.focus();
     }
-  }, [visit, value.id, navigation, prefix, state, deferFocus]);
+  }, [visit, value.id, navigation, prefix, state, deferFocus, matchTrial, membership]);
   // Source links on preceding lines can appear after the page restores its
   // offset. Follow only the initial focus, until the user takes over.
   const waitingForHistory = salaryHistory === null;

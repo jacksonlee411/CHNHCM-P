@@ -17,26 +17,26 @@ const groupSegmentSize = 20
 
 func (s *Store) taskHead(ctx context.Context, u *unit, revision string) (v currentTask, e error) {
 	v.revision = revision
-	e = u.tx.QueryRow(ctx, `SELECT t.id::text,t.state,t.step::text,t.actor::text,
+	e = u.tx.QueryRow(ctx, `SELECT t.id::text,t.state,t.step::text,t.actor::text,t.mode='CHANGES' OR EXISTS(SELECT 1 FROM payroll.group_change c WHERE c.instance_id=t.instance_id AND c.task_id=t.id),
  x.waiting,x.processing,x.incomplete,x.calculated
- FROM (SELECT instance_id,id,state,step,actor FROM payroll.group_task
+ FROM (SELECT instance_id,id,state,step,actor,mode FROM payroll.group_task
  WHERE instance_id=$1 AND revision=$2 ORDER BY started_at DESC,id DESC LIMIT 1) t
  CROSS JOIN LATERAL (
  SELECT count(*) FILTER (WHERE state='WAITING') waiting,count(*) FILTER (WHERE state='PROCESSING') processing,
  count(*) FILTER (WHERE state='INCOMPLETE') incomplete,count(*) FILTER (WHERE state='CALCULATED') calculated
- FROM payroll.group_task_item i WHERE (i.instance_id,i.task_id)=(t.instance_id,t.id)) x`, s.Instance, revision).Scan(&v.Task, &v.State, &v.Step, &v.actor, &v.Waiting, &v.Processing, &v.Incomplete, &v.Calculated)
+ FROM payroll.group_task_item i WHERE (i.instance_id,i.task_id)=(t.instance_id,t.id)) x`, s.Instance, revision).Scan(&v.Task, &v.State, &v.Step, &v.actor, &v.replacing, &v.Waiting, &v.Processing, &v.Incomplete, &v.Calculated)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return currentTask{}, nil
 	}
 	return
 }
 
-func (s *Store) submitGroupTask(ctx context.Context, u *unit, head rosterVersion, current currentTask, next, period string, selections []p.GroupSelection) error {
+func (s *Store) submitGroupTask(ctx context.Context, u *unit, head rosterVersion, current currentTask, next, period string, selections []p.GroupSelection, changes bool) error {
 	if len(selections) > head.people {
 		return invalid("请核对指定评估的人员和名单版")
 	}
 	_, e := u.tx.Exec(ctx, `INSERT INTO payroll.group_task(instance_id,id,run_id,revision,state,mode,actor,step,subject_id)
- VALUES($1,$2,$3,$4,'RUNNING','FULL',$5,$6,$5)`, s.Instance, current.Task, head.Run, head.Revision, u.subject, next)
+ VALUES($1,$2,$3,$4,'RUNNING',CASE WHEN $7 THEN 'CHANGES' ELSE 'FULL' END,$5,$6,$5)`, s.Instance, current.Task, head.Run, head.Revision, u.subject, next, changes)
 	if e != nil {
 		return e
 	}
