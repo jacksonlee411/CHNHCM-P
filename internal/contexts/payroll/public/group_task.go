@@ -48,6 +48,7 @@ type GroupStep struct {
 	State  string `json:"state"`
 }
 type GroupOutcome struct {
+	Result       string        `json:"resultId,omitempty"`
 	CanRetryTax  bool          `json:"canRetryTax,omitempty"`
 	Diagnostics  []GroupStep   `json:"diagnostics,omitempty"`
 	Net          []ItemBalance `json:"net,omitempty"`

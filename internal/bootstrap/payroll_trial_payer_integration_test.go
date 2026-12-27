@@ -87,10 +87,12 @@ func TestTrialPayerAdmission140(t *testing.T) {
 	}
 	_, err = pool.Exec(ctx, "ALTER TABLE payroll.trial_attribution_segment ENABLE TRIGGER immutable_fact")
 	must(t, err)
+	interruptPayerUpgrade328(t, pool)
 	for range 2 {
 		must(t, bootstrap.Migrate(ctx, pool, migrations.Files))
 		must(t, bootstrap.CheckCurrentStorage(ctx, pool))
 	}
+	checkCandidateLookup328(t, pool, instance)
 	must(t, pool.QueryRow(ctx, read, instance, old).Scan(&after))
 	if after != frozen {
 		t.Fatal("old attribution changed")

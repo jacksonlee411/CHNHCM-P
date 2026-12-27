@@ -18,11 +18,15 @@ import (
 	"time"
 
 	"chnhcm.local/chnhcm/internal/bootstrap"
+	f "chnhcm.local/chnhcm/internal/foundation"
 )
 
 // This supplementary desktop lane shares its isolated payroll database
 // with the HTTP assertions below. Credentials are never passed in argv.
 func (s *sources331) menu(t *testing.T, zoom bool, missing int) {
+	s.menuVisit(t, zoom, missing, t.Name())
+}
+func (s *sources331) menuVisit(t *testing.T, zoom bool, missing int, page string) {
 	t.Helper()
 	db := s.primary.f
 	dist, e := filepath.Abs("../../apps/web/dist")
@@ -34,14 +38,33 @@ func (s *sources331) menu(t *testing.T, zoom bool, missing int) {
 	api := &bootstrap.API{Runtime: db.runtime, Origin: "http://" + server.Listener.Addr().String(), InsecureLocal: true}
 	handler := api.Handler()
 	files := http.FileServer(http.Dir(dist))
-	lost := os.Getenv("CHNHCM_GROUP_MENU_LOST") == "1"
+	lost := t.Name() == "TestGroupMenu331" && os.Getenv("CHNHCM_GROUP_MENU_LOST") == "1"
 	var rosterCommands, starts atomic.Int32
 	loseRosterReply := func() bool {
 		// Each original command is followed by its receipt-only lookup.
 		n := rosterCommands.Add(1)
 		return n == 1 || n == 3
 	}
+	var cutoff string
+	withdraw := make(chan chan struct{})
+	if page == "TestGroupMenuCut334" {
+		cutoff = "/test-" + f.NewID()
+	}
 	server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if cutoff != "" && r.URL.Path == cutoff && r.Method == "POST" {
+			done := make(chan struct{})
+			select {
+			case withdraw <- done:
+			case <-r.Context().Done():
+				return
+			}
+			select {
+			case <-done:
+				w.WriteHeader(http.StatusNoContent)
+			case <-r.Context().Done():
+			}
+			return
+		}
 		// Lose the first transport response only after the real transaction
 		// succeeds. No request, authorization decision or reply is faked.
 		if lost && r.Method == "POST" && ((r.URL.Path == roster328 && loseRosterReply()) || (r.URL.Path == groupTasks331 && starts.Add(1) == 1)) {
@@ -75,10 +98,29 @@ func (s *sources331) menu(t *testing.T, zoom bool, missing int) {
 	ctx, cancel := context.WithTimeout(db.ctx, 12*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "node", "../../tests/e2e/payroll-group331.mjs", server.URL)
-	data, e := json.Marshal(map[string]any{"login": "statutory331", "password": s.loginPassword, "count": len(s.staff), "missing": missing, "zoom": zoom, "lost": lost, "changes": t.Name() == "TestGroupMenu332"})
+	data, e := json.Marshal(map[string]any{"login": "statutory331", "password": s.loginPassword, "count": len(s.staff), "missing": missing, "zoom": zoom, "lost": lost, "changes": page == "TestGroupMenu332", "cutoff": cutoff, "seal": page == "TestGroupMenu334" || cutoff != "", "months": page == "TestGroupAdjacentMonths334"})
 	must(t, e)
 	cmd.Stdin = bytes.NewReader(data)
-	output, e := cmd.CombinedOutput()
+	var output []byte
+	if cutoff == "" {
+		output, e = cmd.CombinedOutput()
+	} else {
+		finished := make(chan error, 1)
+		go func() {
+			data, e := cmd.CombinedOutput()
+			output = data
+			finished <- e
+		}()
+		select {
+		case done := <-withdraw:
+			s.manager.revoke(s.sideDuty334)
+			close(done)
+			e = <-finished
+		case e = <-finished:
+			t.Log(strings.TrimSpace(string(output)))
+			t.Fatal("未触发兼岗撤权", e)
+		}
+	}
 	t.Log(strings.TrimSpace(string(output)))
 	must(t, e)
 	if lost && rosterCommands.Load() != 4 {

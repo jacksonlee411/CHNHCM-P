@@ -43,6 +43,9 @@ func cpu326() int64 {
 // opened on a separate physical copy. Keep old arms in the disposable
 // container so no live database is dropped, and never flush shared caches.
 func (x *payrollCase) snapshot326(name string, restore bool) {
+	x.copyFixture326(name, restore, "")
+}
+func (x *payrollCase) copyFixture326(name string, restore bool, dump string) {
 	t, ctx := x.t, x.f.ctx
 	cfg := x.f.admin.Config()
 	if x.f.container == nil || cfg.ConnConfig.Database != "chnhcm" {
@@ -70,8 +73,22 @@ func (x *payrollCase) snapshot326(name string, restore bool) {
 	}
 	_, e = ctl.Exec(ctx, "ALTER DATABASE chnhcm RENAME TO "+pgx.Identifier{"used_" + f.NewID()}.Sanitize())
 	must(t, e)
-	_, e = ctl.Exec(ctx, "CREATE DATABASE chnhcm TEMPLATE "+template)
-	must(t, e)
+	if dump == "" {
+		_, e = ctl.Exec(ctx, "CREATE DATABASE chnhcm TEMPLATE "+template)
+		must(t, e)
+	} else {
+		if dump != "full334" && dump != "gap334" && dump != "missingTrials334" {
+			t.Fatal("unknown disposable database copy")
+		}
+		_, e = ctl.Exec(ctx, "CREATE DATABASE chnhcm TEMPLATE template0")
+		must(t, e)
+		code, _, err := x.f.container.Exec(ctx, []string{"pg_restore", "--exit-on-error", "-U", "postgres", "-d", "chnhcm", "/tmp/" + dump})
+		must(t, err)
+		if code != 0 {
+			t.Fatal("恢复隔离副本失败", code)
+		}
+		x.f.analyzePayrollCopy328()
+	}
 	// Restoring a template can reuse the same immutable dictionary ID
 	// for different contents. All pools are idle and draft cleanup has
 	// stopped. Never carry material from the previous copy into this one.
@@ -940,4 +957,21 @@ func (x *payrollCase) fullSelection327(t *testing.T, m *queryManager, staff []*p
 	check("撤权", read(m.clerk, 1, search), nil)
 	sent++
 	check("撤权后首组", read(other, 1, ""), staff[:20])
+}
+
+// A logical pg_dump may omit optimizer statistics. Verify the new copy
+// before its first application request. Template copies preserve stats.
+func (db *fixture) analyzePayrollCopy328() {
+	db.t.Helper()
+	if db.container == nil || db.admin.Config().ConnConfig.Database != "chnhcm" {
+		db.t.Fatal("仅限整组工资的临时还原库")
+	}
+	start := time.Now()
+	db.exec("ANALYZE")
+	for _, table := range []string{"grant_assignment", "grant_revision", "policy_version"} {
+		if db.scalar("SELECT count(*) FROM pg_stats WHERE schemaname='access' AND tablename=$1", table) == 0 {
+			db.t.Fatal("还原库未取得授权统计", table)
+		}
+	}
+	db.t.Log("逻辑还原后更新统计并核三张授权表", time.Since(start))
 }

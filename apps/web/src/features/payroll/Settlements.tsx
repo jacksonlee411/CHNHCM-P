@@ -99,8 +99,35 @@ function SettlementAmounts({ v, selection }: { v: Models['WageSettlement']; sele
     if (opener && details.current?.contains(document.getElementById(opener))) details.current.open = true;
   }, [navigation, route.key, route.state, v.id]);
   const rememberSource = (event: MouseEvent<HTMLElement>) => rememberSelection(event, selection, v.id, v.month);
+  // Reopen the original employee only for this result and its exact
+  // payroll group. The destination always rechecks current access.
+  function groupTarget(group: Models['PayrollGroupSealLink']) {
+    const source = route.state?.groupSource;
+    const prior = new URLSearchParams(source?.result === v.id ? source.search : '');
+    const same = prior.get('groupId') === group.groupId && prior.get('payerId') === group.payerId &&
+      (prior.get('groupPeriod') || prior.get('period')) === group.periodId &&
+      prior.get('rosterPerson') === v.personId &&
+      (!prior.has('rosterVersion') || prior.get('rosterVersion') === group.revision);
+    const query = same ? prior : new URLSearchParams();
+    query.set('groupRun', '1');
+    query.set('groupPeriod', group.periodId);
+    query.set('payerId', group.payerId);
+    query.set('groupId', group.groupId);
+    query.set('rosterVersion', group.revision);
+    query.set('census', group.revision);
+    return {
+      to: '/payroll/workbench?' + query,
+      state: same ? { detailReturn: 'payroll-group-result-' + v.id } : undefined,
+    };
+  }
   return (
     <>
+      {v.regular?.seals?.map(group=>(
+        <ObjectDetailField key={group.sealId} label="整组正式号">
+          <Button component={Link} id={'payroll-group-seal-' + group.sealId} onClick={rememberSource}
+            {...groupTarget(group)}>{group.sealId}</Button>
+        </ObjectDetailField>
+      ))}
       {v.regular ? <RegularTotals data={v.regular} proposed={selection === 'candidate'} /> : <>
       <ObjectDetailField label="应计毛薪">{yuan(v.grossCents)}</ObjectDetailField>
       <ObjectDetailField label={selection === 'candidate' ? '个人拟扣' : '个人实扣'}>{yuan(v.contribution.amountCents)}</ObjectDetailField>

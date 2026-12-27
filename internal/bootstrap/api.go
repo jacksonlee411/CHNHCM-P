@@ -152,6 +152,10 @@ func (a *API) Handler() http.Handler {
 			}
 		}
 		budget := 10 * time.Second
+		if r.Method == "POST" && r.URL.Path == "/api/v1/payroll/group-runs/seal" {
+			budget = 25 * time.Minute
+			_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(budget + 5*time.Second))
+		}
 		// Department selection resolve performs the same complete guarded
 		// capture as start/export. Submission-result and BU resolve retain
 		// their existing shorter budget.

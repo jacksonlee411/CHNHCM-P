@@ -505,15 +505,14 @@ func (s *Store) verifyPayrollLines(ctx context.Context, original p.AllocationRes
 // values. A different valid record on the second read is not proof of a
 // change. Check only the live inputs, never impose currency on an original.
 func (s *Store) verifyCurrentLine(ctx context.Context, b p.Obligation, l p.ObligationLine) error {
-	tx, err := dbtx.Require(ctx)
-	if err != nil {
-		return err
-	}
-	var valid bool
-	err = tx.QueryRow(ctx, `WITH live AS (
+	return s.verifyCurrentLines(ctx, b, []p.ObligationLine{l})
+}
+
+func (s *Store) verifyCurrentLines(ctx context.Context, b p.Obligation, lines []p.ObligationLine) error {
+	const query = `WITH live AS (
  SELECT r.id,r.revision,r.category FROM contribution.source_record r
  WHERE r.instance_id=$1 AND r.authority_id=$2 AND r.period @> daterange($3::date,$4::date,'[)')
- AND r.revision IN ($5,$6,$7,nullif($8,'')::uuid) AND `+currentRecord+`
+ AND r.revision IN ($5,$6,$7,nullif($8,'')::uuid) AND ` + currentRecord + `
  )
  SELECT EXISTS (
  SELECT FROM live er
@@ -535,16 +534,11 @@ func (s *Store) verifyCurrentLine(ctx context.Context, b p.Obligation, l p.Oblig
  AND (SELECT coalesce(sum(c.cents) FILTER(WHERE c.source_kind='payroll'),0)=$26
  AND coalesce(sum(c.cents) FILTER(WHERE c.source_kind='other'),0)=$27
  AND coalesce(sum(c.cents) FILTER(WHERE c.source_kind='reservation'),0)=$28
- FROM contribution.collection c WHERE c.instance_id=$1 AND c.obligation_id=$25))`,
-		s.Instance, b.Authority, l.Period.From, l.Period.Until, l.EnrollmentVersion, l.AccountVersion, l.PolicyVersion, l.Proof.Revision,
-		l.Policy, l.Enrollment, l.Account, b.Person, b.Assignment, l.Kind, b.Region, l.Proof.ID, l.Proof.Status, l.Proof.AmountCents,
-		l.Proof.Origin, l.Proof.Event, l.Proof.Line, l.Proof.SourceVersion, l.Proof.BusinessDay, l.Proof.PaidOn,
-		l.ID, l.PayrollCents, l.CollectedCents, l.ReservedCents, l.DeclaredCents, l.EmployeeBPS, l.EmployerBPS, l.Transferred).Scan(&valid)
-	if err != nil {
-		return dependencyFailure(err)
-	}
-	if !valid {
-		return verificationFailure{}
-	}
-	return nil
+ FROM contribution.collection c WHERE c.instance_id=$1 AND c.obligation_id=$25))`
+	return s.checkQuoteLines(ctx, b.Authority, lines, query, func(l p.ObligationLine) []any {
+		return []any{s.Instance, b.Authority, l.Period.From, l.Period.Until, l.EnrollmentVersion, l.AccountVersion, l.PolicyVersion, l.Proof.Revision,
+			l.Policy, l.Enrollment, l.Account, b.Person, b.Assignment, l.Kind, b.Region, l.Proof.ID, l.Proof.Status, l.Proof.AmountCents,
+			l.Proof.Origin, l.Proof.Event, l.Proof.Line, l.Proof.SourceVersion, l.Proof.BusinessDay, l.Proof.PaidOn,
+			l.ID, l.PayrollCents, l.CollectedCents, l.ReservedCents, l.DeclaredCents, l.EmployeeBPS, l.EmployerBPS, l.Transferred}
+	}, func() error { return verificationFailure{} })
 }

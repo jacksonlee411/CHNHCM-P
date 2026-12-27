@@ -51,6 +51,15 @@ func (a *API) payrollRoutes(mux *http.ServeMux) {
 		v, e := a.Runtime.Payroll.ChangeTask(r.Context(), credentials(r), r.Header.Get("Idempotency-Key"), in)
 		respond(w, 200, v, e)
 	})
+	mux.HandleFunc("POST "+prefix+"/group-runs/seal", func(w http.ResponseWriter, r *http.Request) {
+		var in p.GroupSealCommand
+		if _, e := decode(r, &in); e != nil {
+			writeError(w, e)
+			return
+		}
+		v, e := a.Runtime.Payroll.SealGroup(r.Context(), credentials(r), r.Header.Get("Idempotency-Key"), in)
+		respond(w, 200, v, e)
+	})
 	mux.HandleFunc("POST "+prefix+"/group-runs/archive", func(w http.ResponseWriter, r *http.Request) {
 		var in p.GroupArchiveCommand
 		if _, e := decode(r, &in); e != nil {

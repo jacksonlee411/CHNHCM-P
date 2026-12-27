@@ -24,11 +24,14 @@ func roster331(t *testing.T, n int) *batch331 {
 	return pair331(t, n, "12000", "8000", "2025-07-01")
 }
 func pair331(t *testing.T, n int, main, extra, sideFrom string) *batch331 {
+	return pairCalendar334(t, n, main, extra, sideFrom, "2025-07-25", "当月发薪")
+}
+func pairCalendar334(t *testing.T, n int, main, extra, sideFrom, payDay, basis string) *batch331 {
 	x := jointPayrollBand(t, "合成人员0001", "25000")
 	x.mapping(1, "")
 	x.group = x.group326("G1")
 	v := &batch331{actor: x.b, primary: x, staff: []*payrollCase{x}}
-	v.period = x.memberCalendar(x.group, "2025-07", "2025-07-25", "当月发薪", "")["periodId"].(string)
+	v.period = x.memberCalendar(x.group, "2025-07", payDay, basis, "")["periodId"].(string)
 	v.path = roster328 + "?periodId=" + v.period + "&payerId=" + x.sample.entity + "&groupId=" + x.group["id"].(string)
 	start := "2025-01-01"
 	x.membership(x.group, start, "本组主岗", "")
@@ -57,15 +60,7 @@ func (v *batch331) extend(n int) {
 			dep["effectiveDate"] = "2024-01-01"
 			office.sample.dep = x.b.call("POST", "/api/v1/departments", dep, f.NewID(), 201)["departmentId"].(string)
 		}
-		y := office.hire326(i)
-		y.f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT $1,$2,$3,unnest(ARRAY['read','history','first','adjust','correct','withdraw','use'])", y.f.instance, y.b.subject, y.id)
-		y.pay = "/api/v1/compensation/assignments/" + y.id + "/base-pay"
-		path := "/api/v1/assignments/" + y.id
-		version := y.b.call("GET", path+"?businessAt=2024-01-01", nil, "", 200)
-		if version["state"].(planBody)["grade"] == nil {
-			y.b.call("POST", path+"/grade-records", planBody{"businessDate": "2024-01-01", "expectedSourceVersion": version["sourceVersion"], "grade": x.grade, "notice": "合成职级"}, f.NewID(), 200)
-		}
-		y.membership(x.group, "2025-01-01", "本组主岗", "")
+		y, _ := v.newHire331(i, "2025-01-01")
 		if i%100 == 1 {
 			y.award("FIRST", "2025-01-01", "12000", nil)
 			side := y.additionalGradedPost("2025-07-01", x.grade)
@@ -152,4 +147,19 @@ func (v *batch331) finish331(in, task planBody) (planBody, int) {
 		v.primary.t.Fatal("未在完整人数内办结")
 	}
 	return task, steps
+}
+
+func (v *batch331) newHire331(i int, from string) (*payrollCase, planBody) {
+	x, office := v.primary, v.office
+	y := office.hire326(i)
+	y.f.exec("INSERT INTO access.fixture_base_pay_grant(instance_id,principal_id,assignment_id,action) SELECT $1,$2,$3,unnest(ARRAY['read','history','first','adjust','correct','withdraw','use'])", y.f.instance, y.b.subject, y.id)
+	y.pay = "/api/v1/compensation/assignments/" + y.id + "/base-pay"
+	path := "/api/v1/assignments/" + y.id
+	version := y.b.call("GET", path+"?businessAt=2024-01-01", nil, "", 200)
+	if version["state"].(planBody)["grade"] == nil {
+		y.b.call("POST", path+"/grade-records", planBody{"businessDate": "2024-01-01", "expectedSourceVersion": version["sourceVersion"], "grade": x.grade, "notice": "合成职级"}, f.NewID(), 200)
+	}
+	membership := y.membership(x.group, from, "本组主岗", "")
+
+	return y, membership
 }

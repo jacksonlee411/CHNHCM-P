@@ -78,6 +78,7 @@ type RosterPerson struct {
 	Segments    []RosterSegment       `json:"segments"`
 }
 type RunVersion struct {
+	Seal           string `json:"sealId,omitempty"`
 	Archived       bool   `json:"archived,omitempty"`
 	CanArchive     bool   `json:"canArchive,omitempty"`
 	CanRestore     bool   `json:"canRestore,omitempty"`
@@ -92,6 +93,7 @@ type RosterChange struct {
 	After  *RosterPerson `json:"after,omitempty"`
 }
 type GroupRoster struct {
+	CanSeal       bool         `json:"canSeal,omitempty"`
 	PreviousMonth string       `json:"previousMonth,omitempty"`
 	Impact        *GroupImpact `json:"impact,omitempty"`
 	Task          *GroupTask   `json:"task,omitempty"`
@@ -115,6 +117,7 @@ type GroupRoster struct {
 	CanCancel   bool           `json:"canCancel,omitempty"`
 }
 type GroupRuns interface {
+	SealGroup(context.Context, f.Credentials, string, GroupSealCommand) (GroupSealReceipt, error)
 	ChangeArchive(context.Context, f.Credentials, string, GroupArchiveCommand) (GroupArchiveReceipt, error)
 	GroupTasks
 	GroupRoster(context.Context, f.Credentials, GroupRunQuery) (GroupRoster, error)
@@ -142,4 +145,27 @@ type GroupArchiveReceipt struct {
 	Records    int    `json:"records"`
 	Archived   bool   `json:"archived"`
 	RecordedAt string `json:"recordedAt"`
+}
+
+type GroupSealCommand struct {
+	GroupRunScope `json:",inline"`
+	Revision      string `json:"revision"`
+	Task          string `json:"taskId"`
+	Step          string `json:"step"`
+	Proof         string `json:"proof"`
+	ReceiptOnly   bool   `json:"receiptOnly,omitempty"`
+}
+type GroupSealReceipt struct {
+	ID         string `json:"sealId"`
+	Run        string `json:"runId"`
+	Revision   string `json:"revision"`
+	RecordedAt string `json:"recordedAt"`
+	People     int    `json:"people"`
+}
+
+type GroupSealLink struct {
+	GroupRunScope
+	ID       string `json:"sealId"`
+	Run      string `json:"runId"`
+	Revision string `json:"revision"`
 }

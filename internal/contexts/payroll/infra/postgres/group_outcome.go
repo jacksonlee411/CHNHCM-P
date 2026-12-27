@@ -135,6 +135,20 @@ func (s *Store) groupOutcomes(ctx context.Context, u *unit, out *p.GroupRoster, 
 	if member := lookup[detail]; member != nil && member.Outcome != nil {
 		member.Outcome.Diagnostics = groupSteps(member.Outcome)
 	}
+	for _, original := range out.Versions {
+		if original.Revision != revision || original.Seal == "" {
+			continue
+		}
+		links, e := s.originalSeals(ctx, u, rosterVersion{RunVersion: original}, out.Period, ids)
+		if e != nil {
+			return e
+		}
+		for _, row := range out.Members {
+			if row.Outcome != nil && row.Outcome.Amounts != nil {
+				row.Outcome.Result = links[row.Person]
+			}
+		}
+	}
 	// The page and the progress counters should refer to the same step.
 	latest, e := s.taskHead(ctx, u, revision)
 	if e != nil {

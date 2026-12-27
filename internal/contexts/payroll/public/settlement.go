@@ -34,6 +34,7 @@ type Capability struct {
 	Allowed bool `json:"allowed"`
 }
 type RegularSettlement struct {
+	Seals        []GroupSealLink       `json:"seals,omitempty"`
 	Proposal     string                `json:"proposalId"`
 	Revision     string                `json:"proposalRevision"`
 	Assessment   string                `json:"assessmentRevision,omitempty"`

@@ -126,6 +126,12 @@ func (s *Store) CompareGroup(ctx context.Context, cred f.Credentials, key string
 		if found, e := lookup(key, false); e != nil || found {
 			return e
 		}
+		// A second group may have reused all formal results. Its input
+		// proof can stay valid across seal. Replay existing receipts only:
+		// a new comparison would alter the archived originals.
+		if head.Seal != "" || head.Archived {
+			return comparisonExpired()
+		}
 		if in.Previous != "" {
 			if _, e = lookup(in.Previous, true); e != nil {
 				return e
@@ -167,7 +173,18 @@ func (s *Store) CompareGroup(ctx context.Context, cred f.Credentials, key string
 				return e
 			}
 			if h.ID != "" {
-				return comparisonExpired()
+				// A complete recalculation of this person also has to retain the
+				// exact payment. A second copy must never create a new assessment.
+				_, ok, e := s.retainedWage(ctx, &originalUnit, prior.item, h)
+				if e != nil {
+					return e
+				}
+				if !ok {
+					return comparisonExpired()
+				}
+				out.Checked++
+				out.Matched = true
+				continue
 			}
 			if e = s.adoptEvaluated(ctx, &originalUnit, &prior, h, item.Segments[0].PayDate); e != nil {
 				if IsIncomeSourceChanged(e) {

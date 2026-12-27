@@ -35,8 +35,9 @@ func rosterDigest(scope p.GroupRunScope, people []p.RosterPerson) []byte {
 
 func (s *Store) rosterVersions(ctx context.Context, u *unit, q p.GroupRunScope) ([]rosterVersion, error) {
 	rows, e := u.tx.Query(ctx, `SELECT g.id::text,r.revision::text,g.cancelled,r.recorded_at,g.current_revision=r.revision AND NOT g.cancelled,r.digest,r.people,r.segments,g.current_revision=r.revision,
- coalesce(a.archived,false),coalesce(a.version::text,''),a.original_hash,coalesce(a.records,0)
+ coalesce(a.archived,false),coalesce(a.version::text,''),a.original_hash,coalesce(a.records,0),coalesce(seal.id::text,'')
  FROM payroll.group_run g JOIN payroll.group_roster r ON (g.instance_id,g.id)=(r.instance_id,r.run_id)
+ LEFT JOIN payroll.group_seal seal ON (seal.instance_id,seal.revision)=(r.instance_id,r.revision)
  LEFT JOIN LATERAL (
  SELECT a.archived,a.version,a.original_hash,a.records FROM payroll.group_archive a
  WHERE (a.instance_id,a.run_id)=(g.instance_id,g.id) AND NOT EXISTS(
@@ -49,7 +50,7 @@ func (s *Store) rosterVersions(ctx context.Context, u *unit, q p.GroupRunScope) 
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (v rosterVersion, err error) {
 		var t time.Time
-		err = r.Scan(&v.Run, &v.Revision, &v.Cancelled, &t, &v.current, &v.digest, &v.people, &v.segments, &v.last, &v.Archived, &v.ArchiveVersion, &v.manifest, &v.records)
+		err = r.Scan(&v.Run, &v.Revision, &v.Cancelled, &t, &v.current, &v.digest, &v.people, &v.segments, &v.last, &v.Archived, &v.ArchiveVersion, &v.manifest, &v.records, &v.Seal)
 		v.RecordedAt = t.UTC().Format(time.RFC3339Nano)
 		return
 	})

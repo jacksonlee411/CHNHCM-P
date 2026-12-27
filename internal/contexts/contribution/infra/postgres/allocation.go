@@ -134,9 +134,9 @@ func (s *Store) quote(ctx context.Context, in p.QuoteRequest, personVersion *str
 		l.Status, l.Proof = current.Status, current.Proof
 		l.PayrollCents, l.CollectedCents, l.ReservedCents = current.PayrollCents, current.CollectedCents, current.ReservedCents
 		l.AvailableCents, l.ExcessCents = current.AvailableCents, current.ExcessCents
-		if e = s.verifyCurrentLine(ctx, q.Obligation, *l); e != nil {
-			return zero, e
-		}
+	}
+	if e = s.verifyCurrentLines(ctx, q.Obligation, q.Lines); e != nil {
+		return zero, e
 	}
 	if e = s.retained(ctx, head.Person, a.personVersion); e != nil {
 		return zero, e

@@ -28,9 +28,11 @@ import (
 // employment, enrollment, payment, identity and opening records.
 type sources331 struct {
 	pool             *pgxpool.Pool
+	sideDuty334      string
 	runDuty, runRole string
 	manager          *queryManager
 	*batch331
+	through                             string
 	management                          *managementFixture
 	social                              *contribdb.Store
 	with                                func(statutoryAction327) error
@@ -49,12 +51,13 @@ type rate331 struct {
 func rates331() []rate331 {
 	return []rate331{{"social", "pension", 800, 1600}, {"social", "medical", 200, 900}, {"social", "unemployment", 50, 50}, {"social", "injury", 0, 20}, {"housing", "housing", 500, 500}}
 }
-func (v *batch331) setup() *sources331 {
+func (v *batch331) setup() *sources331 { return v.setupUntil("2025-08-01") }
+func (v *batch331) setupUntil(through string) *sources331 {
 	x := v.primary
 	t, db, id, entity, day := x.t, x.f, f.NewID, x.sample.entity, "2025-07-01"
 	t.Helper()
 	store := db.runtime.Payroll.(*paydb.Store)
-	s := &sources331{pool: db.runtime.Pool, batch331: v, social: store.Contributions.(*contribdb.Store), accounts: map[string]c.Source{}}
+	s := &sources331{pool: db.runtime.Pool, batch331: v, through: through, social: store.Contributions.(*contribdb.Store), accounts: map[string]c.Source{}}
 	pwd := id()
 	_, e := bootstrap.RecoverManagement(db.ctx, db.admin, db.instance, a.RecoveryCommand{Instance: db.instance, Request: id(), Operation: "bootstrap", Login: "security", Password: pwd, Reason: "整组净薪联验", Operator: "合成实例管理", MaxProxyDays: new(7)})
 	must(t, e)
@@ -153,7 +156,7 @@ func (v *batch331) setup() *sources331 {
 	s.manager = manager
 	s.runRole = manager.payrollRole("整组核算", "payroll.run")
 	s.runDuty = manager.issue326(s.runRole, x.group)
-	if len(v.staff) > 10 {
+	if len(v.staff) > 10 || through == "2025-09-01" {
 		// For capacity fixtures, use the same real directed grants as a
 		// migrated assignment. This is setup only. Every timed request still
 		// resolves its actual X03 rows and applies the ordinary payroll checks.
@@ -165,7 +168,10 @@ func (v *batch331) setup() *sources331 {
 				name := fmt.Sprintf("合成人员%04d", i+1)
 				manager.grantMatching(role, who.id, "duty", nil, name)
 				if i == 0 {
-					manager.grantMatching(role, v.side.id, "duty", nil, name)
+					sideGrant := manager.grantMatching(role, v.side.id, "duty", nil, name)
+					if purpose == "employment" {
+						s.sideDuty334 = sideGrant
+					}
 				}
 			}
 		}
@@ -191,7 +197,14 @@ func (s *sources331) grantStaff(offset int) {
 }
 func (s *sources331) save(kind string, input c.SourceValue) (row c.Source) {
 	s.primary.t.Helper()
-	input.Period = f.Period{From: "2025-07-01", Until: "2025-08-01"}
+	input.Period = f.Period{From: "2025-07-01", Until: s.through}
+	if kind == "proof" {
+		if input.Proof.BusinessDay[:7] == "2025-07" {
+			input.Period.Until = "2025-08-01"
+		} else {
+			input.Period.From = "2025-08-01"
+		}
+	}
 	input.Authority = s.primary.sample.entity
 	must(s.primary.t, s.with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
 		var e error
@@ -210,11 +223,12 @@ func (s *sources331) saveTax(kind string, input tax.SourceValue) (row tax.Source
 	}))
 	return
 }
-func (s *sources331) enroll(x *payrollCase) {
+func (s *sources331) enroll(x *payrollCase) { s.enrollMonths(x, "2025-07") }
+func (s *sources331) enrollMonths(x *payrollCase, months ...string) {
 	x.t.Helper()
 	var source string
 	must(x.t, s.with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
-		rows, e := s.social.Posts.StatutoryPeriods(ctx, x.sample.person, f.Period{From: "2025-07-01", Until: "2025-08-01"})
+		rows, e := s.social.Posts.StatutoryPeriods(ctx, x.sample.person, f.Period{From: "2025-07-01", Until: s.through})
 		if e != nil {
 			return e
 		}
@@ -229,32 +243,50 @@ func (s *sources331) enroll(x *payrollCase) {
 		return nil
 	}))
 	var revisions []string
+	registrations := map[string]c.Source{}
 	for _, item := range rates331() {
 		acct := s.accounts[item.scheme]
 		reg := s.save("enrollment", c.SourceValue{Enrollment: &c.EnrollmentInput{Account: acct.ID, AccountVersion: acct.Revision, Person: x.sample.person, Assignment: x.id, AssignmentSource: source, Kind: item.kind, Eligibility: "enrolled", IncomeYear: 2024, Declared: new(int64(1000000))}})
 		revisions = append(revisions, reg.Revision)
-		if item.employee > 0 {
-			s.save("proof", c.SourceValue{Proof: &c.ProofInput{Enrollment: reg.ID, EnrollmentVersion: reg.Revision, Origin: "synthetic", Event: f.NewID(), Line: item.kind, Version: f.NewID(), Status: "paid", BusinessDay: "2025-07-23", Amount: new(int64(item.employee * 100))}})
-		}
+		registrations[item.kind] = reg
 	}
-	must(x.t, s.with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
-		view, e := s.social.Determine(ctx, g, c.DetermineRequest{RequestID: f.NewID(), Assignment: x.id, Month: "2025-07", Enrollments: revisions})
-		if e != nil {
-			return e
+	for _, month := range months {
+		for _, item := range rates331() {
+			reg := registrations[item.kind]
+			if item.employee > 0 {
+				s.save("proof", c.SourceValue{Proof: &c.ProofInput{Enrollment: reg.ID, EnrollmentVersion: reg.Revision, Origin: "synthetic", Event: f.NewID(), Line: item.kind, Version: f.NewID(), Status: "paid", BusinessDay: month + "-23", Amount: new(int64(item.employee * 100))}})
+			}
 		}
-		if len(view.Items) != 5 {
-			return fmt.Errorf("未核齐五项参缴义务")
-		}
-		return nil
-	}))
+		must(x.t, s.with(func(ctx context.Context, g a.Guard, _ *taxdb.Operator) error {
+			view, e := s.social.Determine(ctx, g, c.DetermineRequest{RequestID: f.NewID(), Assignment: x.id, Month: month, Enrollments: revisions})
+			if e != nil {
+				return e
+			}
+			if len(view.Items) != 5 {
+				return fmt.Errorf("未核齐五项参缴义务")
+			}
+			return nil
+		}))
+	}
 }
-func (s *sources331) opening(x *payrollCase) tax.Source {
+func (s *sources331) opening(x *payrollCase) tax.Source { return s.openThrough(x, 6) }
+func (s *sources331) openThrough(x *payrollCase, last int) tax.Source {
+	return s.openBeforePay(x, last, false)
+}
+func (s *sources331) openBeforePay(x *payrollCase, last int, separateJuly bool) tax.Source {
 	scope, person := s.registration.Scope, x.sample.person
 	s.saveTax("identity", tax.SourceValue{Scope: scope, Person: person, Identity: &tax.Identity{Assignment: x.id, Registration: s.registration.Revision, Residence: "resident", Method: "monthly", Evidence: "TEST"}})
 	s.saveTax("deduction", tax.SourceValue{Scope: scope, Person: person, Deduction: &tax.Deduction{Category: "none", Item: "none", Beneficiary: person, Proof: f.NewID(), Revision: "1", Share: 10000, Amount: new(int64)}})
-	opening := &tax.Opening{Origin: "TAX06-" + person[:8], Through: "2025-06"}
-	for i := 1; i <= 6; i++ {
+	opening := &tax.Opening{Origin: "TAX06-" + person[:8], Through: fmt.Sprintf("2025-%02d", last)}
+	for i := 1; i <= last; i++ {
 		opening.Months = append(opening.Months, tax.OpeningMonth{Month: fmt.Sprintf("2025-%02d", i), Line: strconv.Itoa(i), Employed: new(true), Income: new(int64(800000)), Exempt: new(int64), Expenses: new(int64(500000)), Special: new(int64(155000)), Additional: new(int64), Other: new(int64), Relief: new(int64), Withheld: new(int64(4350))})
+	}
+	// July pay issued in August uses the July contribution proof. Do not
+	// include that same deduction in the last month of the opening.
+	if separateJuly {
+		lastMonth := &opening.Months[6]
+		lastMonth.Special = new(int64)
+		lastMonth.Withheld = new(int64(9000))
 	}
 	return s.saveTax("opening", tax.SourceValue{Scope: scope, Person: person, Opening: opening})
 }
@@ -284,6 +316,10 @@ func TestGroupWages331(t *testing.T) {
 }
 
 func (v *batch331) checkAmounts(t *testing.T, who *browser, in planBody, pending map[string]string) map[string]string {
+	t.Helper()
+	return v.checkAmountsAt(t, who, in, pending, 0)
+}
+func (v *batch331) checkAmountsAt(t *testing.T, who *browser, in planBody, pending map[string]string, formal int) map[string]string {
 	t.Helper()
 	expected := map[string]int{}
 	for i, member := range v.staff {
@@ -371,8 +407,8 @@ func (v *batch331) checkAmounts(t *testing.T, who *browser, in planBody, pending
 	if len(got) != len(expected) {
 		t.Fatal("实得与应算人数不一致")
 	}
-	if v.primary.f.scalar("SELECT count(*) FROM payroll.regular_candidate") != 0 || v.primary.f.scalar("SELECT count(*) FROM payroll.regular_seal") != 0 {
-		t.Fatal("核算提前产生可单办候选或正式件")
+	if v.primary.f.scalar("SELECT count(*) FROM payroll.regular_candidate") != formal || v.primary.f.scalar("SELECT count(*) FROM payroll.regular_seal") != formal {
+		t.Fatal("个人工资候选或正式件数量与当前办理阶段不符", formal)
 	}
 	return got
 }

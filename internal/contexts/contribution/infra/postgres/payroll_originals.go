@@ -13,10 +13,11 @@ import (
 type setupKey struct{}
 type quoteKey struct{}
 type payrollSetup struct {
-	tx       pgx.Tx
-	instance string
-	accounts map[[2]string]record
-	uses     map[useKey][]org.LegalAdoption
+	tx        pgx.Tx
+	instance  string
+	accounts  map[[2]string]record
+	originals map[[3]string]record
+	uses      map[useKey][]org.LegalAdoption
 }
 type useKey struct {
 	revision, role string
@@ -35,7 +36,7 @@ func (s *Store) WithPayrollOriginals(ctx context.Context) context.Context {
 	if e != nil {
 		return ctx
 	}
-	return context.WithValue(ctx, setupKey{}, &payrollSetup{tx: tx, instance: s.Instance, accounts: map[[2]string]record{}, uses: map[useKey][]org.LegalAdoption{}})
+	return context.WithValue(ctx, setupKey{}, &payrollSetup{tx: tx, instance: s.Instance, originals: map[[3]string]record{}, accounts: map[[2]string]record{}, uses: map[useKey][]org.LegalAdoption{}})
 }
 
 // Enter only after sourceLock. Writers acquire that same authority
@@ -48,6 +49,12 @@ func (s *Store) lockedQuote(ctx context.Context, authority string) context.Conte
 	tx, e := dbtx.Require(ctx)
 	if e != nil {
 		return ctx
+	}
+	// A seal runs in its owning transaction, with no child rollback.
+	// The same source lock is held until commit. Children can share only
+	// what they publish on a successful release.
+	if tx == setup.tx {
+		return context.WithValue(ctx, quoteKey{}, &payrollQuote{setup: setup, tx: tx, authority: authority, retain: func(f func()) { f() }, local: map[[2]string]record{}})
 	}
 	save, ok := tx.(interface {
 		IsSavepointOf(pgx.Tx) bool
@@ -102,4 +109,29 @@ func (s *Store) quoteAccount(ctx context.Context, id string) (record, error) {
 		q.retain(func() { q.setup.accounts[key] = snapshot })
 	}
 	return v, e
+}
+
+// A payroll seal checks the same original enrollment and evidence
+// through the quote, assessment and deduction. Clone their mutable
+// inputs. Selection of current records and permission checks stay live.
+func copyPayrollSource(in record) record {
+	if in.Enrollment != nil {
+		v := *in.Enrollment
+		if v.Declared != nil {
+			d := *v.Declared
+			v.Declared = &d
+		}
+		in.Enrollment = &v
+	}
+	if in.Proof != nil {
+		v := *in.Proof
+		if v.Amount != nil {
+			a := *v.Amount
+			v.Amount = &a
+		}
+		in.Proof = &v
+	}
+	in.adopted = slices.Clone(in.adopted)
+	in.employerUses = slices.Clone(in.employerUses)
+	return in
 }

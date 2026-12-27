@@ -47,15 +47,19 @@ func (s *Store) proposal(ctx context.Context, id, revision string) (proposalStat
 	if err != nil {
 		return v, err
 	}
-	rows, err := tx.Query(ctx, `SELECT payroll.trial_original_result(t.instance_id,t.id),t.status,t.period_id::text
+	prepared := s.sealPlan(ctx, tx, id, revision)
+	projection := "payroll.trial_original_result(t.instance_id,t.id)"
+	if prepared != nil {
+		projection = "t.id::text"
+	}
+	rows, err := tx.Query(ctx, `SELECT `+projection+`,t.status,t.period_id::text
  FROM payroll.income_trial i JOIN payroll.trial t ON (i.instance_id,i.trial_id,i.assignment_id)=(t.instance_id,t.id,t.assignment_id)
  WHERE i.instance_id=$1 AND i.proposal_id=$2 ORDER BY i.position`, s.Instance, id)
 	if err != nil {
 		return v, err
 	}
 	v.Original, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (p.Trial, error) {
-		var trial p.Trial
-		e := row.Scan(&trial, &trial.Status, &trial.PeriodID)
+		trial, e := prepared.readTrial(row)
 		v.Trials = append(v.Trials, trial.ID)
 		return trial, e
 	})

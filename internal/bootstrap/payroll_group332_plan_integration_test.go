@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	paydb "chnhcm.local/chnhcm/internal/contexts/payroll/infra/postgres"
@@ -21,7 +22,8 @@ func newChangesProfile332() *changesProfile332 {
 }
 
 type changesProfile332 struct {
-	previous previousTrace332
+	assessments, liveLines atomic.Int64
+	previous               previousTrace332
 	// The fixtures know the number of attempts before the request.
 	// Use those counts, never the plan's actual output, to set the bounds.
 	archiveSize, personAttempts int
@@ -35,6 +37,12 @@ func (tr *changesProfile332) TraceQueryStart(ctx context.Context, c *pgx.Conn, q
 	return tr.segmentProfile331.TraceQueryStart(ctx, c, q)
 }
 func (tr *changesProfile332) TraceBatchQuery(ctx context.Context, c *pgx.Conn, q pgx.TraceBatchQueryData) {
+	switch {
+	case strings.HasPrefix(q.SQL, "SELECT EXISTS(SELECT FROM contribution.obligation_line AS item"):
+		tr.assessments.Add(1)
+	case strings.HasPrefix(q.SQL, "WITH live AS (") && strings.Contains(q.SQL, "FROM contribution.source_record r"):
+		tr.liveLines.Add(1)
+	}
 	tr.capture(pgx.TraceQueryStartData{SQL: q.SQL, Args: q.Args})
 	tr.trace326.TraceBatchQuery(ctx, c, q)
 }
@@ -106,6 +114,13 @@ func (s *sources331) traceChanges332(t *testing.T, label string, attempts int) f
 // the original driver. The isolated database retains both sets of attempts.
 // No command, procedure, or ledger update is ever replayed here.
 func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfile332, label string) {
+	if label == "seal334" {
+		original, live := tr.assessments.Load(), tr.liveLines.Load()
+		t.Logf("seal334 batched contribution lines original=%d live=%d", original, live)
+		if expected := int64(len(s.staff) * 5); original < expected || original%expected != 0 || live != original {
+			t.Errorf("sealed payroll must check every person's five contribution items, got %d original and %d current", original, live)
+		}
+	}
 	if tr.archiveSize == 0 {
 		tr.tax.verify(t, s, pool, label)
 		tr.social.verify(t, s, pool, label)
@@ -140,6 +155,20 @@ func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfi
 	defer tx.Rollback(ctx)
 	tr.lock.Lock()
 	queries := maps.Clone(tr.captures)
+	// Count the initial read too. A one-request seal with one signed-in
+	// clerk must not fetch the entire attribution set again per employee.
+	if label == "seal334" {
+		grants := 0
+		for q, c := range tr.counts {
+			if strings.Contains(q, "name: ReadGrants ") {
+				grants += c
+			}
+		}
+		t.Logf("seal334 n=%d grant_reads=%d", n, grants)
+		if grants != 1 {
+			t.Error("一笔整组封存应当按同一经办人读取一次完整授权，逐次复核目标")
+		}
+	}
 	tr.lock.Unlock()
 	for _, key := range slices.Sorted(maps.Keys(checks)) {
 		q, found := queries[key]

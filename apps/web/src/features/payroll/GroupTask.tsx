@@ -4,6 +4,9 @@ import { api, ApiError, sessionGuard, type Models, unwrap } from '@chnhcm/api-cl
 import { message } from '../../shared/useRead';
 import { cents } from './settlementAmount';
 import { EvaluationPicker } from './EvaluationPicker';
+import { Link, useLocation, useNavigationType } from 'react-router-dom';
+import { rememberDetailOpener } from '../../shared/navigation';
+import { settlementLink } from './SettlementForm';
 import { TrialFacts } from './TrialFacts';
 
 type Task = Models['PayrollGroupTask'];
@@ -35,6 +38,14 @@ export function OutcomeDetail({
   back: (opener?: string) => void;
 }) {
   const amount = value.amounts;
+  const route = useLocation(),
+    navigation = useNavigationType();
+  const official = useRef<HTMLDetailsElement>(null);
+  const originalId = 'payroll-group-result-' + value.resultId;
+  useLayoutEffect(() => {
+    const opener = route.state?.detailReturn || (navigation === 'POP' && window.history.state?.detailOpener);
+    if (value.resultId && opener === originalId && official.current) official.current.open = true;
+  }, [route.key, route.state, navigation, originalId, value.resultId]);
   return (
     <Stack spacing={1} sx={{ mt: 2 }}>
       <Typography variant="h6" component="h3">
@@ -64,8 +75,31 @@ export function OutcomeDetail({
               {title(line.assignmentId)}实发 {cents(line.cents)} 元
             </Typography>
           ))}
-          <details>
+          <details ref={official}>
             <summary>本次采用的原件</summary>
+            {value.resultId && value.trials?.[0] && (
+              <div>
+                <Link
+                  id={originalId}
+                  onClick={rememberDetailOpener}
+                  state={{
+                    fromPayroll: true,
+                    returnLabel: '返回整组工资核算',
+                    groupSource: { search: route.search, result: value.resultId },
+                  }}
+                  to={settlementLink(
+                    {
+                      assignment: value.trials[0].assignmentId,
+                      period: value.trials[0].periodId,
+                      result: value.resultId,
+                    },
+                    'results',
+                  )}
+                >
+                  个人正式号 {value.resultId}
+                </Link>
+              </div>
+            )}
             <div>拟发收入 {value.proposalId}</div>
             <div>拟发修订 {value.proposalRevision}</div>
             <div>扣缴评估 {value.assessmentRevision}</div>

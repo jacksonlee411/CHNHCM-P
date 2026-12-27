@@ -172,7 +172,8 @@ func (s *Store) checkUnchanged(ctx context.Context, u *unit, pop groupPopulation
 		return false, e
 	}
 	if head.ID != "" {
-		return false, nil
+		_, ok, e := s.retainedWage(ctx, &local, item, head)
+		return ok, e
 	}
 	if e = s.adoptEvaluated(ctx, &local, &v, head, m.Segments[0].PayDate); e != nil {
 		if IsIncomeSourceChanged(e) {

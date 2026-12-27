@@ -1,0 +1,57 @@
+//go:build integration && accesscapacity
+
+package bootstrap_test
+
+import (
+	"testing"
+	"time"
+
+	f "chnhcm.local/chnhcm/internal/foundation"
+)
+
+func TestGroupCapacity334(t *testing.T) {
+	n := capacity332(t, "CHNHCM_GROUP_SEAL_CAPACITY")
+	s := fixture332(t, n)
+	s.addSeal()
+	in, before := s.computed332(t)
+	db := s.primary.f
+	cmd := s.reviewSeal(t, in, true)
+	var id string
+	s.series332(t, "seal334", time.Duration(10+n)*time.Second, func(r *commands332) {
+		s.actor.client.Timeout = 26 * time.Minute
+		response := r.call(t, s.actor, "POST", groupSeal334, cmd)
+		id, _ = response["sealId"].(string)
+		if !f.ValidID(id) || response["people"] != float64(n) || response["revision"] != in["revision"] {
+			t.Fatal("整组正式件不符")
+		}
+		r.checked++
+	}, func() {
+		for table, want := range map[string]int{"payroll.group_seal": 1, "payroll.group_seal_member": n, "payroll.settlement_candidate": n, "payroll.sealed_result": n, "payroll.regular_seal": n, "payroll.balance_batch": n, "payroll.payable": n + n/100, "payroll.settlement_outbox": n, "tax.promise": n, "contribution.deduction": n, "contribution.regular_adoption": n, "contribution.settlement_outbox": n} {
+			if db.scalar("SELECT count(*) FROM "+table) != want {
+				t.Fatal("正式件数错误", table, want)
+			}
+		}
+		rows, e := db.admin.Query(db.ctx, `SELECT d.person_id::text,d.attempt::text
+ FROM payroll.group_seal_member d
+ JOIN payroll.sealed_result r ON (r.instance_id,r.id,r.person_id)=(d.instance_id,d.result_id,d.person_id)
+ JOIN payroll.candidate_original c ON (c.instance_id,c.candidate_id)=(r.instance_id,r.candidate_id)
+ WHERE d.instance_id=$1 AND d.seal_id=$2 AND d.revision=$3 AND r.period_id=$4
+ AND c.gross_cents=2000000 AND c.net_cents=1804650 AND c.tax_amount_cents=40350 AND c.contribution_amount_cents=155000`, db.instance, id, in["revision"], s.period)
+		must(t, e)
+		defer rows.Close()
+		seen := map[string]bool{}
+		for rows.Next() {
+			var person, attempt string
+			must(t, rows.Scan(&person, &attempt))
+			if seen[person] || before[person] != attempt {
+				t.Fatal("正式结果采用人员或办理号不符")
+			}
+			seen[person] = true
+		}
+		must(t, rows.Err())
+		if len(seen) != n {
+			t.Fatal("存在漏人或金额不符")
+		}
+		s.actor.client.Timeout = 22 * time.Second
+	})
+}

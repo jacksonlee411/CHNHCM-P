@@ -39,10 +39,12 @@ func (gate *bonusFinal327) mark(ctx context.Context, q string) context.Context {
 		}
 		// checkSeparate also invokes its callback once before the domain
 		// writes. Only the final call from the owning transaction counts.
+		// Payroll owns this callback in sessionFor. Compensation owns it
+		// in withActivity when a prior grant is corrected.
 		if strings.HasSuffix(frame.Function, ".checkSeparate") {
 			return ctx
 		}
-		if callback && strings.HasSuffix(frame.File, "/postgres/store.go") && (strings.Contains(frame.Function, ".withSession.") || strings.Contains(frame.Function, ".withActivity.")) {
+		if callback && strings.HasSuffix(frame.File, "/postgres/store.go") && (strings.Contains(frame.Function, ".sessionFor.") || strings.Contains(frame.Function, ".withActivity.")) {
 			gate.samples.Add(1)
 			return context.WithValue(ctx, bonusFinalKey327{}, gate)
 		}
