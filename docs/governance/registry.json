@@ -6776,6 +6776,11 @@
             "check": "个人退出后查两月原件的驱动、SQL、往返、来源及跨组原件回归",
             "result": "passed",
             "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "共用规则变化核对原件及百人明细访问，重放计划计入索引探查及真实底表",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
           }
         ],
         "limitations": [
@@ -10316,6 +10321,146 @@
                 "size": 24000,
                 "observed": 1,
                 "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "工资方案变化核对实际底表",
+            "source": "internal/contexts/payroll/infra/postgres/group_inputs.go",
+            "test_file": "internal/bootstrap/payroll_group332_shared_integration_test.go",
+            "test": "TestGroupSharedRule332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "calculation_program 访问次数（人数，计入复查、循环和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 4,
+                "observed": 6,
+                "limit": 224
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 3264
+              }
+            ]
+          },
+          {
+            "entry": "工资方案变化核对实际底表",
+            "source": "internal/contexts/payroll/infra/postgres/group_inputs.go",
+            "test_file": "internal/bootstrap/payroll_group332_shared_integration_test.go",
+            "test": "TestGroupSharedRule332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "calculation_program_revision 访问次数（人数，计入复查、循环和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 4,
+                "observed": 2,
+                "limit": 224
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 3264
+              }
+            ]
+          },
+          {
+            "entry": "共同规则核对历史工资项目及原件",
+            "source": "internal/contexts/payroll/infra/postgres/group_mapping.go",
+            "test_file": "internal/bootstrap/payroll_group332_rules_integration_test.go",
+            "test": "TestGroupSameMapping332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_adoption 访问次数（人数，计入复查、循环和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 3,
+                "limit": 128
+              },
+              {
+                "size": 100,
+                "observed": 100,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "共同规则核对历史工资项目及原件",
+            "source": "internal/contexts/payroll/infra/postgres/group_mapping.go",
+            "test_file": "internal/bootstrap/payroll_group332_rules_integration_test.go",
+            "test": "TestGroupSameMapping332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_attempt 访问次数（人数，计入复查、循环和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 3,
+                "limit": 128
+              },
+              {
+                "size": 100,
+                "observed": 100,
+                "limit": 3232
+              }
+            ]
+          },
+          {
+            "entry": "共同规则核对历史工资项目及原件",
+            "source": "internal/contexts/payroll/infra/postgres/group_mapping.go",
+            "test_file": "internal/bootstrap/payroll_group332_rules_integration_test.go",
+            "test": "TestGroupSameMapping332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "income_trial 访问次数（人数，计入复查、循环和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 4,
+                "limit": 160
+              },
+              {
+                "size": 100,
+                "observed": 101,
+                "limit": 3264
+              }
+            ]
+          },
+          {
+            "entry": "共同规则核对历史工资项目及原件",
+            "source": "internal/contexts/payroll/infra/postgres/group_mapping.go",
+            "test_file": "internal/bootstrap/payroll_group332_rules_integration_test.go",
+            "test": "TestGroupSameMapping332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "trial 访问次数（人数，计入复查、循环和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 4,
+                "limit": 160
+              },
+              {
+                "size": 100,
+                "observed": 202,
+                "limit": 3264
+              }
+            ]
+          },
+          {
+            "entry": "共同规则核对历史工资项目及原件",
+            "source": "internal/contexts/payroll/infra/postgres/group_mapping.go",
+            "test_file": "internal/bootstrap/payroll_group332_rules_integration_test.go",
+            "test": "TestGroupSameMapping332",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "trial_earning_line 访问次数（人数，计入复查、循环和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 3,
+                "observed": 4,
+                "limit": 160
+              },
+              {
+                "size": 100,
+                "observed": 252,
+                "limit": 3264
               }
             ]
           }

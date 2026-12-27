@@ -53,7 +53,10 @@ func (s *Store) changedMappings(ctx context.Context, u *unit, revision string) (
  JOIN LATERAL (
    SELECT component_id,mapping_revision,"from",until,allowance_present,bonus_present
    FROM payroll.trial_earning_line
-   WHERE (instance_id,trial_id)=(i.instance_id,i.trial_id) AND mapping_revision IS NOT NULL OFFSET 0
+   -- The component/date index also starts with instance_id. Match the
+   -- trial key and check the non-null instance on every returned line.
+   WHERE trial_id=i.trial_id AND instance_id IS NOT DISTINCT FROM i.instance_id
+     AND mapping_revision IS NOT NULL OFFSET 0
  ) l ON true
  WHERE d.instance_id=$1 AND d.revision=$2`, func(row pgx.CollectableRow) (v used, err error) {
 		err = row.Scan(&v.person, &v.component, &v.revision, &v.from, &v.until, &v.other, &v.recheck)

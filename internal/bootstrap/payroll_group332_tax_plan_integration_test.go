@@ -166,6 +166,7 @@ func (r *dependencyTrace332) verify(t *testing.T, s *sources331, pool *pgxpool.P
 // rows and removals as per-loop averages. Include empty probes and bitmap
 // child searches. Keep CTE rescans and join discards visible independently.
 type readNode332 struct {
+	Index     string        `json:"Index Name"`
 	Kind      string        `json:"Node Type"`
 	Table     string        `json:"Relation Name"`
 	CTE       string        `json:"CTE Name"`
