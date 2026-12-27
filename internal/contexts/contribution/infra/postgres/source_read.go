@@ -79,6 +79,14 @@ func (s *Store) record(ctx context.Context, kind, id, rev string) (record, error
 	if e != nil {
 		return r, e
 	}
+	source, _ := ctx.Value(setupKey{}).(*payrollSetup)
+	reuse := rev != "" && (kind == "enrollment" || kind == "proof") && source != nil && source.tx == tx && source.instance == s.Instance
+	key := [3]string{kind, id, rev}
+	if reuse {
+		if v, ok := source.originals[key]; ok {
+			return copyPayrollSource(v), nil
+		}
+	}
 	r.kind = kind
 	e = tx.QueryRow(ctx, `SELECT id::text,revision::text,coalesce(previous::text,''),operation,subject_id::text,authority_id::text,
  lower(period)::text,coalesce(upper(period)::text,''),to_jsonb(recorded_at)#>>'{}'
@@ -134,6 +142,9 @@ func (s *Store) record(ctx context.Context, kind, id, rev string) (record, error
 	}
 	if e != nil {
 		return record{}, dependencyFailure(e)
+	}
+	if reuse && r.Revision == rev && r.Capabilities == nil {
+		source.originals[key] = copyPayrollSource(r)
 	}
 	return r, nil
 }

@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	paydb "chnhcm.local/chnhcm/internal/contexts/payroll/infra/postgres"
@@ -21,7 +22,8 @@ func newChangesProfile332() *changesProfile332 {
 }
 
 type changesProfile332 struct {
-	previous previousTrace332
+	assessments, liveLines atomic.Int64
+	previous               previousTrace332
 	// The fixtures know the number of attempts before the request.
 	// Use those counts, never the plan's actual output, to set the bounds.
 	archiveSize, personAttempts int
@@ -35,6 +37,12 @@ func (tr *changesProfile332) TraceQueryStart(ctx context.Context, c *pgx.Conn, q
 	return tr.segmentProfile331.TraceQueryStart(ctx, c, q)
 }
 func (tr *changesProfile332) TraceBatchQuery(ctx context.Context, c *pgx.Conn, q pgx.TraceBatchQueryData) {
+	switch {
+	case strings.HasPrefix(q.SQL, "SELECT EXISTS(SELECT FROM contribution.obligation_line AS item"):
+		tr.assessments.Add(1)
+	case strings.HasPrefix(q.SQL, "WITH live AS (") && strings.Contains(q.SQL, "FROM contribution.source_record r"):
+		tr.liveLines.Add(1)
+	}
 	tr.capture(pgx.TraceQueryStartData{SQL: q.SQL, Args: q.Args})
 	tr.trace326.TraceBatchQuery(ctx, c, q)
 }
@@ -106,6 +114,13 @@ func (s *sources331) traceChanges332(t *testing.T, label string, attempts int) f
 // the original driver. The isolated database retains both sets of attempts.
 // No command, procedure, or ledger update is ever replayed here.
 func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfile332, label string) {
+	if label == "seal334" {
+		original, live := tr.assessments.Load(), tr.liveLines.Load()
+		t.Logf("seal334 batched contribution lines original=%d live=%d", original, live)
+		if expected := int64(len(s.staff) * 5); original < expected || original%expected != 0 || live != original {
+			t.Errorf("sealed payroll must check every person's five contribution items, got %d original and %d current", original, live)
+		}
+	}
 	if tr.archiveSize == 0 {
 		tr.tax.verify(t, s, pool, label)
 		tr.social.verify(t, s, pool, label)
@@ -113,9 +128,10 @@ func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfi
 	}
 	ctx := s.primary.f.ctx
 	n, posts := len(s.staff), len(s.staff)+len(s.extra)
+	// calculation_program_period is a view. EXPLAIN reports its revision table.
 	checks := map[string]map[string]int{
 		"adopted":      {"group_adoption": n, "group_attempt": n, "group_task_item": n, "group_input_check": n * 11},
-		"program":      {"calculation_program_period": posts, "once_input_revision": posts, "adoption": posts, "inbox": posts, "sealed_result": n, "mapping": posts},
+		"program":      {"calculation_program": posts, "calculation_program_revision": posts, "once_input_revision": posts, "adoption": posts, "inbox": posts, "sealed_result": n, "mapping": posts},
 		"attendance":   {"publication": posts},
 		"benefits":     {"enrollment": n, "enrollment_revision": n},
 		"compensation": {"award_delivery": posts, "allowance_revision": posts, "bonus_grant": posts},
@@ -140,6 +156,20 @@ func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfi
 	defer tx.Rollback(ctx)
 	tr.lock.Lock()
 	queries := maps.Clone(tr.captures)
+	// Count the initial read too. A one-request seal with one signed-in
+	// clerk must not fetch the entire attribution set again per employee.
+	if label == "seal334" {
+		grants := 0
+		for q, c := range tr.counts {
+			if strings.Contains(q, "name: ReadGrants ") {
+				grants += c
+			}
+		}
+		t.Logf("seal334 n=%d grant_reads=%d", n, grants)
+		if grants != 1 {
+			t.Error("一笔整组封存应当按同一经办人读取一次完整授权，逐次复核目标")
+		}
+	}
 	tr.lock.Unlock()
 	for _, key := range slices.Sorted(maps.Keys(checks)) {
 		q, found := queries[key]
@@ -158,17 +188,30 @@ func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfi
 			for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
 				_, e = tx.Exec(ctx, "SET LOCAL plan_cache_mode="+mode)
 				must(t, e)
+				// Check all tables against one execution of the observed read.
+				var plan []struct {
+					Root readNode332 `json:"Plan"`
+				}
+				e = tx.QueryRow(ctx, "EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) EXECUTE "+name+"("+strings.Join(args, ",")+")", append([]any{pgx.QueryExecModeSimpleProtocol}, q.Args...)...).Scan(&plan)
+				must(t, e)
+				if len(plan) != 1 {
+					t.Fatal("工资依赖读取计划数", key, len(plan))
+				}
+				reads := map[string]planRead332{}
+				plan[0].Root.logScans332(t)
+				plan[0].Root.collect(reads)
 				for _, table := range slices.Sorted(maps.Keys(checks[key])) {
-					rows, e := tx.Query(ctx, "EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) EXECUTE "+name+"("+strings.Join(args, ",")+")", append([]any{pgx.QueryExecModeSimpleProtocol}, q.Args...)...)
-					must(t, e)
-					visits, count, loops := measurePlan326(t, rows, table, nil)
+					read, ok := reads[table]
+					if !ok {
+						t.Error("未找到工资依赖表", key, table, mode)
+					}
 					limit := 32 * (checks[key][table] + 1)
-					t.Logf("%s plan n=%d provider=%s table=%s mode=%s visits=%.2f rows=%.2f loops=%d limit=%d", label, n, key, table, mode, visits, count, loops, limit)
-					if (key == "adopted" || key == "history" || key == "difference" || key == "archive" || key == "original" || key == "rules") && count == 0 {
+					t.Logf("%s plan n=%d provider=%s table=%s mode=%s visits=%.2f rows=%.2f loops=%d limit=%d removed=%.2f searches=%d", label, n, key, table, mode, read.visits, read.rows, read.loops, limit, read.removed, read.searches)
+					if (key == "adopted" || key == "history" || key == "difference" || key == "archive" || key == "original" || key == "rules") && read.rows == 0 {
 						t.Error("未核到非空的办理资料", key, table, mode)
 					}
-					if visits > float64(limit) {
-						t.Error("单次依赖读取超限", key, table, mode, visits, limit)
+					if read.visits > float64(limit) {
+						t.Error("单次依赖读取超限", key, table, mode, read.visits, limit)
 					}
 				}
 			}
@@ -180,5 +223,14 @@ func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfi
 		} else {
 			must(t, explain())
 		}
+	}
+}
+
+func (node readNode332) logScans332(t *testing.T) {
+	if node.Table != "" || node.Index != "" || node.Rejected != 0 {
+		t.Logf("plan %s table=%s rows=%.2f loops=%d hit=%d read=%d estimated=%d index=%s searches=%d filter=%.2f recheck=%.2f join=%.2f", node.Kind, node.Table, node.Rows, node.Loops, node.Hits, node.Reads, node.Estimated, node.Index, node.Searches, node.Removed, node.Rechecked, node.Rejected)
+	}
+	for _, child := range node.Children {
+		child.logScans332(t)
 	}
 }

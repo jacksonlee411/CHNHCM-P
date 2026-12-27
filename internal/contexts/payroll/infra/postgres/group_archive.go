@@ -45,7 +45,19 @@ func (s *Store) ChangeArchive(ctx context.Context, cred f.Credentials, key strin
 			}
 			history = append(history, v)
 		}
-		if head.Revision != in.Revision || !head.Cancelled {
+		if head.Revision != in.Revision {
+			return missing()
+		}
+		if !head.Cancelled && head.Seal == "" {
+			// A clerk with access to only part of a previously known batch
+			// must get the same refusal whether or not a colleague sealed it.
+			orig, e := s.checkOriginal(ctx, u, in.GroupRunScope, month, head)
+			if e != nil {
+				return e
+			}
+			if !orig.run || !orig.complete() {
+				return forbidden()
+			}
 			return missing()
 		}
 		n, manifest, e := s.archiveOriginals(ctx, u, in.GroupRunScope, month, history)
@@ -100,6 +112,23 @@ func (s *Store) archiveOriginals(ctx context.Context, u *unit, scope p.GroupRunS
 			byID[m.Person] = m
 		}
 		refs = append(refs, version.Revision)
+		if version.Seal != "" {
+			ids := make([]string, len(orig.visible))
+			for i, row := range orig.visible {
+				ids[i] = row.Person
+			}
+			results, e := s.originalSeals(ctx, u, version, scope.Period, ids)
+			if e != nil {
+				return 0, nil, e
+			}
+			if e = s.checkSealCandidates(ctx, u, version.Seal, len(ids)); e != nil {
+				return 0, nil, e
+			}
+			refs = append(refs, version.Seal)
+			for _, id := range ids {
+				refs = append(refs, results[id])
+			}
+		}
 		rows, e := u.tx.Query(ctx, `SELECT a.task_id::text,a.person_id::text,a.attempt::text,a.issue,coalesce(a.proposal_id::text,''),coalesce(a.proposal_revision::text,''),
   coalesce(a.tax_revision::text,''),coalesce(a.tax_member::text,'')
   FROM payroll.group_attempt a JOIN payroll.group_task t ON (t.instance_id,t.id)=(a.instance_id,a.task_id)

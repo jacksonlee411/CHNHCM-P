@@ -133,7 +133,7 @@ func (s *Store) ChangeTask(ctx context.Context, cred f.Credentials, key string, 
 			return forbidden()
 		}
 		head := headVersion(versions)
-		if head.Revision != in.Revision || !bytes.Equal(head.digest, live.digest) {
+		if head.Seal != "" || head.Revision != in.Revision || !bytes.Equal(head.digest, live.digest) {
 			return conflict("应算人员或计薪归属已变化，请核实名单版")
 		}
 		current, e := s.taskHead(ctx, u, head.Revision)

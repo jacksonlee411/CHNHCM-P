@@ -62,7 +62,7 @@ func requirePurposeEntityRead(ctx context.Context, u *unit, enterprise string) e
 	return nil
 }
 
-func (s *Store) purpose(ctx context.Context, c f.Credentials, id, action string, write bool, fn func(*purposeUnit) error) error {
+func (s *Store) purpose(ctx context.Context, c f.Credentials, id, action string, write bool, group access.Guard, fn func(*purposeUnit) error) error {
 	if !f.ValidID(id) {
 		return f.Fail(400, "M02_INVALID_INPUT", "法律实体标识无效")
 	}
@@ -96,6 +96,21 @@ func (s *Store) purpose(ctx context.Context, c f.Credentials, id, action string,
 		}
 		return err
 	}
+	if group != nil {
+		tx, e := dbtx.Require(ctx)
+		if e != nil {
+			return e
+		}
+		if write || action != "check" || group.Principal().InstanceID != s.Instance || !f.ValidID(group.Principal().ID) {
+			return f.Fail(403, "ACCESS_DENIED", "当前操作不可用")
+		}
+		if e = group.ValidateUse(); e != nil {
+			return e
+		}
+		s.historyCatalog.Enter()
+		defer s.historyCatalog.Leave()
+		return run(&unit{tx: tx, instance: s.Instance, catalog: &s.historyCatalog, guard: group}, true)
+	}
 	return s.withPurposeUnit(ctx, c, write, run)
 }
 func (s *Store) withPurposeUnit(ctx context.Context, c f.Credentials, write bool, run func(*unit, bool) error) error {
@@ -111,7 +126,7 @@ func (s *Store) withPurposeUnit(ctx context.Context, c f.Credentials, write bool
 	return s.withUnit(ctx, c, write, func(u *unit) error { return run(u, write) })
 }
 func (s *Store) Purposes(ctx context.Context, c f.Credentials, id, version string) (v f.DatedRules[org.LegalPurpose], err error) {
-	err = s.purpose(ctx, c, id, "read", false, func(u *purposeUnit) error {
+	err = s.purpose(ctx, c, id, "read", false, nil, func(u *purposeUnit) error {
 		hist, e := access.RuleAllowed(ctx, u.guard, u.enterprise.ID, "legalpurpose.history.read")
 		if e != nil {
 			return e
@@ -265,7 +280,7 @@ func (s *Store) DeletePurpose(ctx context.Context, c f.Credentials, id, submissi
 }
 
 func (s *Store) savePurpose(ctx context.Context, c f.Credentials, id, submission, expected string, input any, prepare func(*purposeUnit, []org.LegalPurpose) ([]org.LegalPurpose, bool, error)) (v f.RuleReceipt, err error) {
-	err = s.purpose(ctx, c, id, "maintain", true, func(u *purposeUnit) error {
+	err = s.purpose(ctx, c, id, "maintain", true, nil, func(u *purposeUnit) error {
 		var e error
 		v, e = u.Store.Save(ctx, u.guard.Principal().ID, submission, expected, input, func(rows []org.LegalPurpose) ([]org.LegalPurpose, bool, error) {
 			next, changed, e := prepare(u, rows)
@@ -338,10 +353,19 @@ func (s *Store) ResolvePurpose(ctx context.Context, c f.Credentials, submission 
 }
 
 func (s *Store) CheckPurpose(ctx context.Context, c f.Credentials, id string, in org.PurposeCheck) (out []org.LegalAdoption, err error) {
+	return s.checkedPurpose(ctx, c, nil, id, in)
+}
+func (s *Store) CheckGroupPurpose(ctx context.Context, g access.Guard, id string, in org.PurposeCheck) ([]org.LegalAdoption, error) {
+	if g == nil {
+		return nil, f.Fail(403, "ACCESS_DENIED", "当前操作不可用")
+	}
+	return s.checkedPurpose(ctx, f.Credentials{}, g, id, in)
+}
+func (s *Store) checkedPurpose(ctx context.Context, c f.Credentials, group access.Guard, id string, in org.PurposeCheck) (out []org.LegalAdoption, err error) {
 	if in.BU != "" && !f.ValidID(in.BU) || in.Location != "" && !f.ValidID(in.Location) {
 		return nil, f.Fail(400, "M02_INVALID_INPUT", "绑定标识无效")
 	}
-	err = s.purpose(ctx, c, id, "check", false, func(u *purposeUnit) error {
+	err = s.purpose(ctx, c, id, "check", false, group, func(u *purposeUnit) error {
 		_, locked := dbtx.From(ctx)
 		var e error
 		out, e = u.resolvePurpose(ctx, in, locked)

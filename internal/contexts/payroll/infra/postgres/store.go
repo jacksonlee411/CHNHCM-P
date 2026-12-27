@@ -181,7 +181,10 @@ func (s *Store) withinReceipt(ctx context.Context, cred f.Credentials, action st
 }
 
 func (s *Store) withSession(ctx context.Context, cred f.Credentials, action string, passive bool, fn func(context.Context, *unit) error) error {
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	return s.sessionFor(ctx, cred, action, passive, 20*time.Second, fn)
+}
+func (s *Store) sessionFor(ctx context.Context, cred f.Credentials, action string, passive bool, budget time.Duration, fn func(context.Context, *unit) error) error {
+	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	parent := ctx
 	var replay *membershipReplay

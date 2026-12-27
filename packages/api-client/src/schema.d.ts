@@ -8979,6 +8979,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/group-runs/seal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sealPayrollGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/group-runs/comparisons": {
         parameters: {
             query?: never;
@@ -9857,10 +9873,54 @@ export interface components {
             /** @enum {string} */
             state: "待补" | "已核算";
         };
+        PayrollGroupSealCommand: {
+            /** Format: uuid */
+            periodId: string;
+            /** Format: uuid */
+            payerId: string;
+            /** Format: uuid */
+            groupId: string;
+            /** Format: uuid */
+            revision: string;
+            /** Format: uuid */
+            taskId: string;
+            /** Format: uuid */
+            step: string;
+            proof: string;
+            /** @description 仅查本人原请求的回执，未找到时不发起封存 */
+            receiptOnly?: boolean;
+        };
+        PayrollGroupSealReceipt: {
+            /** Format: uuid */
+            sealId: string;
+            /** Format: uuid */
+            runId: string;
+            /** Format: uuid */
+            revision: string;
+            /** Format: date-time */
+            recordedAt: string;
+            people: number;
+        };
+        PayrollGroupSealLink: {
+            /** Format: uuid */
+            sealId: string;
+            /** Format: uuid */
+            runId: string;
+            /** Format: uuid */
+            revision: string;
+            /** Format: uuid */
+            periodId: string;
+            /** Format: uuid */
+            groupId: string;
+            /** Format: uuid */
+            payerId: string;
+        };
         PayrollGroupOutcome: {
             /** @enum {string} */
             state: "WAITING" | "PROCESSING" | "INCOMPLETE" | "CALCULATED";
             diagnostics?: components["schemas"]["PayrollGroupStep"][];
+            /** Format: uuid */
+            resultId?: string;
             /** @enum {string} */
             issueKind?: "ROSTER" | "PREVIOUS" | "WAGE" | "INCOME" | "CONTRIBUTION" | "TAX";
             canRetryTax?: boolean;
@@ -9955,6 +10015,8 @@ export interface components {
             cancelled: boolean;
             archived?: boolean;
             canArchive?: boolean;
+            /** Format: uuid */
+            sealId?: string;
             canRestore?: boolean;
             /** Format: uuid */
             archiveVersion?: string;
@@ -9991,6 +10053,7 @@ export interface components {
                 retryPerson?: string;
             };
             canStart?: boolean;
+            canSeal?: boolean;
             canFreeze?: boolean;
             canCancel?: boolean;
         };
@@ -11171,6 +11234,7 @@ export interface components {
             memberId?: string;
             /** Format: uuid */
             commitmentId?: string;
+            seals?: components["schemas"]["PayrollGroupSealLink"][];
             /** Format: uuid */
             reverses?: string;
             /** Format: date */
@@ -42826,6 +42890,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PayrollArchiveReceipt"];
+                };
+            };
+            /** @description Unavailable */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    sealPayrollGroup: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollGroupSealCommand"];
+            };
+        };
+        responses: {
+            /** @description 当次封存的整组原号 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollGroupSealReceipt"];
                 };
             };
             /** @description Unavailable */

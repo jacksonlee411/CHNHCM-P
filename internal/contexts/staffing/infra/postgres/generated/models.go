@@ -4028,6 +4028,29 @@ type PayrollGroupRun struct {
 	Cancelled       bool
 }
 
+type PayrollGroupSeal struct {
+	InstanceID string
+	ID         string
+	RunID      string
+	Revision   string
+	TaskID     string
+	Step       string
+	SubjectID  string
+	RequestID  string
+	Payload    []byte
+	People     int32
+	RecordedAt pgtype.Timestamptz
+}
+
+type PayrollGroupSealMember struct {
+	InstanceID string
+	SealID     string
+	Revision   string
+	PersonID   string
+	Attempt    string
+	ResultID   string
+}
+
 type PayrollGroupTask struct {
 	InstanceID string
 	ID         string

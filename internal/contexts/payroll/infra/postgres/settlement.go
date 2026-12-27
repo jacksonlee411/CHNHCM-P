@@ -423,7 +423,7 @@ func (s *Store) snapshot(ctx context.Context, u *unit, person, month, period str
 				if basis.role == "contribution" && basis.assignment != t.Assignment {
 					continue
 				}
-				facts, e := s.Purposes.CheckPurpose(ctx, u.cred, basis.entity, org.PurposeCheck{Role: basis.role, Period: line.Period, BU: post.BU, Location: post.Location})
+				facts, e := s.checkPaymentPurpose(ctx, u, basis.entity, org.PurposeCheck{Role: basis.role, Period: line.Period, BU: post.BU, Location: post.Location})
 				if e != nil {
 					return out, e
 				}

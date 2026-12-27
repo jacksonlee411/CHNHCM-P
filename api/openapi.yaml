@@ -17655,6 +17655,23 @@ paths:
         default:
           description: Unavailable
           content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  /api/v1/payroll/group-runs/seal:
+    post:
+      operationId: sealPayrollGroup
+      security: [{session: []}]
+      parameters:
+        - {in: header, name: X-CSRF-Token, required: true, schema: {type: string}}
+        - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/PayrollGroupSealCommand'}}}
+      responses:
+        '200':
+          description: 当次封存的整组原号
+          content: {application/json: {schema: {$ref: '#/components/schemas/PayrollGroupSealReceipt'}}}
+        default:
+          description: Unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
   /api/v1/payroll/group-runs/comparisons:
     post:
       operationId: comparePayrollGroup
@@ -18580,6 +18597,40 @@ components:
         unit: {type: string, enum: [任职, 人]}
         reason: {type: string, enum: [计薪归属, 正式结果, 工资项目, 个人收入, 参缴义务, 扣缴评估, 个人实发]}
         state: {type: string, enum: [待补, 已核算]}
+    PayrollGroupSealCommand:
+      type: object
+      additionalProperties: false
+      required: [periodId, payerId, groupId, revision, taskId, step, proof]
+      properties:
+        periodId: {type: string, format: uuid}
+        payerId: {type: string, format: uuid}
+        groupId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        taskId: {type: string, format: uuid}
+        step: {type: string, format: uuid}
+        proof: {type: string, pattern: '^[0-9a-f]{64}$'}
+        receiptOnly: {type: boolean, description: 仅查本人原请求的回执，未找到时不发起封存}
+    PayrollGroupSealReceipt:
+      type: object
+      additionalProperties: false
+      required: [sealId, runId, revision, recordedAt, people]
+      properties:
+        sealId: {type: string, format: uuid}
+        runId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        recordedAt: {type: string, format: date-time}
+        people: {type: integer}
+    PayrollGroupSealLink:
+      type: object
+      additionalProperties: false
+      required: [periodId, payerId, groupId, revision, runId, sealId]
+      properties:
+        sealId: {type: string, format: uuid}
+        runId: {type: string, format: uuid}
+        revision: {type: string, format: uuid}
+        periodId: {type: string, format: uuid}
+        groupId: {type: string, format: uuid}
+        payerId: {type: string, format: uuid}
     PayrollGroupOutcome:
       type: object
       additionalProperties: false
@@ -18589,6 +18640,7 @@ components:
         diagnostics:
           type: array
           items: {$ref: '#/components/schemas/PayrollGroupStep'}
+        resultId: {type: string, format: uuid}
         issueKind: {type: string, enum: [ROSTER, PREVIOUS, WAGE, INCOME, CONTRIBUTION, TAX]}
         canRetryTax: {type: boolean}
         issue: {type: string}
@@ -18684,6 +18736,7 @@ components:
         cancelled: {type: boolean}
         archived: {type: boolean}
         canArchive: {type: boolean}
+        sealId: {type: string, format: uuid}
         canRestore: {type: boolean}
         archiveVersion: {type: string, format: uuid}
     PayrollRosterChange:
@@ -18724,6 +18777,7 @@ components:
             proof: {type: string}
             retryPerson: {type: string, format: uuid}
         canStart: {type: boolean}
+        canSeal: {type: boolean}
         canFreeze: {type: boolean}
         canCancel: {type: boolean}
     PayrollDesk:
@@ -19812,6 +19866,7 @@ components:
         assessmentRevision: {type: string, format: uuid}
         memberId: {type: string, format: uuid}
         commitmentId: {type: string, format: uuid}
+        seals: {type: array, items: {$ref: '#/components/schemas/PayrollGroupSealLink'}}
         reverses: {type: string, format: uuid}
         plannedPaymentDate: {type: string, format: date}
         current: {$ref: '#/components/schemas/RegularAmounts'}

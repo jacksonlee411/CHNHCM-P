@@ -33,6 +33,7 @@ type groupAttempt struct {
 	item      groupItem
 	id, issue string
 	result    regularCandidate
+	retained  bool
 }
 
 func (s *Store) scheduled(ctx context.Context, u *unit, task currentTask, roster []p.RosterPerson) ([]groupItem, error) {
@@ -66,6 +67,9 @@ func (s *Store) scheduled(ctx context.Context, u *unit, task currentTask, roster
 // The statement after the waits sees the new heads. The configuration lock
 // protects calendars, memberships and definitions throughout this segment.
 func (s *Store) segmentInputs(ctx context.Context, u *unit, pop groupPopulation, work []groupItem, period, month string) (*payrollSegment, error) {
+	return s.loadGroupInputs(ctx, u, pop, work, period, month, true)
+}
+func (s *Store) loadGroupInputs(ctx context.Context, u *unit, pop groupPopulation, work []groupItem, period, month string, evaluating bool) (*payrollSegment, error) {
 	b := &payrollSegment{period: period, month: month, span: monthPeriod(month), calendars: pop.calendars, definitions: map[string]p.Definition{}, memberships: map[string][]membershipWindow{}}
 	var keys, people []string
 	posts, definitions := map[string]bool{}, map[string]bool{}
@@ -141,6 +145,9 @@ func (s *Store) segmentInputs(ctx context.Context, u *unit, pop groupPopulation,
 	})
 	if e = u.tx.SendBatch(ctx, &batch).Close(); e != nil {
 		return nil, e
+	}
+	if !evaluating {
+		return b, nil
 	}
 	if s.RegularTax == nil {
 		return nil, missing()
@@ -263,7 +270,16 @@ func (s *Store) computeMember(ctx context.Context, u *unit, v *groupAttempt) err
 		if e = s.checkSealedOriginal(ctx, u, head); e != nil {
 			return e
 		}
-		v.issue = "PREVIOUS"
+		ref, ok, e := s.retainedWage(ctx, u, w, head)
+		if e != nil {
+			return e
+		}
+		if !ok {
+			v.issue = "PREVIOUS"
+			return nil
+		}
+		v.retained = true
+		v.result = ref
 		return nil
 	}
 	posts := map[string]int{}

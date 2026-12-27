@@ -319,6 +319,8 @@ func (x *payrollCase) checkExitMonths327(store *paydb.Store, user f.Credentials,
 	cfg.MaxConns, cfg.MinConns = 1, 0
 	tr := new(departmentTrace327)
 	rounds := departmentProbe327(cfg.ConnConfig, tr)
+	source := &sourceProbe334{departmentTrace327: tr}
+	cfg.ConnConfig.Tracer = source
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	must(t, err)
 	defer pool.Close()
@@ -385,6 +387,7 @@ func (x *payrollCase) checkExitMonths327(store *paydb.Store, user f.Credentials,
 		}
 		assertPaymentUnchanged(t, db, before)
 	}
+	source.check(t, store.Pool)
 }
 
 // The tax source is locked only after the payroll desk has already

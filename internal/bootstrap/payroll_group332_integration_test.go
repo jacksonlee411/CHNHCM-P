@@ -30,6 +30,9 @@ func TestGroupRepair332(t *testing.T) {
 	if os.Getenv("CHNHCM_GROUP_CORRECT_100") == "1" {
 		n = 100
 	}
+	repairOne332(t, n, nil)
+}
+func repairOne332(t *testing.T, n int, beforeRepair func(*sources331, planBody)) (*sources331, planBody) {
 	v := roster331(t, n)
 	s := v.setup()
 	for i, x := range v.staff {
@@ -44,6 +47,9 @@ func TestGroupRepair332(t *testing.T) {
 	in := v.freeze()
 	v.finish331(in, v.step(in, nil, "start"))
 	initial := v.checkAmounts(t, v.actor, in, map[string]string{id: "核对本期工资核定、来源和试算"})
+	if beforeRepair != nil {
+		beforeRepair(s, in)
+	}
 	if n == 3 {
 		defer s.traceChanges332(t, "impact1", 3)()
 	}
@@ -126,4 +132,5 @@ func TestGroupRepair332(t *testing.T) {
 		t.Fatal("未找到经办人有权查阅的重算差异")
 	}
 	t.Logf("332 补一人并只重算此人 %d 人，核对与重算用时 %s", n, elapsed)
+	return s, in
 }

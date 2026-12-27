@@ -54,11 +54,13 @@ func TestPayrollGroupRoster328(t *testing.T) {
 }
 
 // Only for disposable fresh integration fixtures with no group history.
-const beforeChange328 = `DROP INDEX tax.tax_source_by_person; DROP INDEX contribution.proof_by_enrollment; DROP INDEX tax.regular_assessment_by_ledger; DROP TABLE payroll.group_archive,payroll.group_comparison,payroll.group_change_cause,payroll.group_change,payroll.group_input_check;
+var beforeSeal328 = beforeLookup328 + `DROP TABLE payroll.group_seal_member,payroll.group_seal;
+DELETE FROM public.goose_db_version WHERE version_id=168; `
+var beforeChange328 = beforeSeal328 + `DROP INDEX tax.tax_source_by_person; DROP INDEX contribution.proof_by_enrollment; DROP INDEX tax.regular_assessment_by_ledger; DROP TABLE payroll.group_archive,payroll.group_comparison,payroll.group_change_cause,payroll.group_change,payroll.group_input_check;
 DELETE FROM public.goose_db_version WHERE version_id=167; `
-const beforeTask328 = beforeChange328 + `DROP TABLE payroll.group_task_receipt,payroll.group_adoption,payroll.group_attempt,payroll.group_task_item,payroll.group_task;
+var beforeTask328 = beforeChange328 + `DROP TABLE payroll.group_task_receipt,payroll.group_adoption,payroll.group_attempt,payroll.group_task_item,payroll.group_task;
 DELETE FROM public.goose_db_version WHERE version_id=166; `
-const beforeGroup328 = beforeTask328 + `DROP TABLE payroll.group_roster_receipt,payroll.group_roster_segment,payroll.group_roster_member,payroll.group_roster,payroll.group_run;
+var beforeGroup328 = beforeTask328 + `DROP TABLE payroll.group_roster_receipt,payroll.group_roster_segment,payroll.group_roster_member,payroll.group_roster,payroll.group_run;
 DELETE FROM public.goose_db_version WHERE version_id=165; `
 
 func TestPayrollGroupHundred328(t *testing.T) {

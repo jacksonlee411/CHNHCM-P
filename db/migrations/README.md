@@ -412,3 +412,7 @@ A 领取 00122，依赖 00117 的用途授权和 00118 的任期归属。X06 以
 00166 由 [D 领号](https://github.com/jacksonlee411/CHNHCM-P/commit/1141b3e9f096aba02b18a2c7c7447ecb0e79f949)，依赖 00165。M10 按名单版记录任务、领取、个人办理、有效采用和回执。沿用个人拟发、参缴和扣缴原件。仅 upgrader 建空表及索引，失败全退。已有办理不得降版清除。见 [330 第 5 节](../../docs/specs/m10/330-group-payroll-contract.md#5-批量核算与恢复)。
 
 00167 由 [D 领号](https://github.com/jacksonlee411/CHNHCM-P/commit/fbb219b7ecc43c5a1cb5d08a5c24b74d722e7a74)，依赖 00166。M10 留存计薪依据的变动标识、重算前件与原因、全量对照及归档凭据。沿用个人和名单原件。升级不从现行资料反填原办理，缺原采用依据时列入复核。M11 增设按账查常规评估和按人查来源的两项索引，M12 按参缴登记查凭证另增一项索引。原约束和采用原号不变。仅 upgrader 前向迁移，失败全退。已有办理不得降版清除。见 [330 第 6 节](../../docs/specs/m10/330-group-payroll-contract.md#6-增量和全量)和[第 7 节](../../docs/specs/m10/330-group-payroll-contract.md#7-差异追踪和归档)。
+
+00168 由 [D 领号](https://github.com/jacksonlee411/CHNHCM-P/commit/a2309c2a54f8ee95e6e49ef8dde6de3332998e9c)，依赖 00167。M10 保存同组正式封存回执和逐人采用关系。保留个人原有结算原件和已采用的办理号。不得将旧的个人封存倒填为一次整组办理。见 [330 第 8 节](../../docs/specs/m10/330-group-payroll-contract.md#8-封存与交接)。
+
+00169 由 [D 领号](https://github.com/jacksonlee411/CHNHCM-P/commit/fb98e5896207a3e7e36ac360f5bc7306ed9254dc)，依赖 00168。M10 增设按试算号查候选关联的非唯一索引。支付依据的提交核验先核是否涉及本次关联，保留多行、跨期、已有原件和实际采用校验。两次迁移均只由 upgrader 前向执行，不降版清除历史。见 [328 验证记录](../../docs/verification/328-payroll-batch4.md#919-普通核算的支付依据提交)。

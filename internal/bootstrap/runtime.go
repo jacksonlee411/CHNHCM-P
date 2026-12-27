@@ -651,7 +651,9 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
 	// exact current applied set. Only the upgrader admits the same-model prefix
 	// for explicit migrations; 00016 converts only location address representation.
 	e := p.QueryRow(ctx, `SELECT EXISTS(SELECT FROM organization.storage_contract WHERE singleton AND contract='m02-compact-5') AND
-     (SELECT (versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint,162::bigint,163::bigint,164::bigint,165::bigint,166::bigint,167::bigint]
+     (SELECT (versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint,162::bigint,163::bigint,164::bigint,165::bigint,166::bigint,167::bigint,168::bigint,169::bigint]
+          OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint,162::bigint,163::bigint,164::bigint,165::bigint,166::bigint,167::bigint,168::bigint])
+          OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint,162::bigint,163::bigint,164::bigint,165::bigint,166::bigint,167::bigint])
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint,162::bigint,163::bigint,164::bigint,165::bigint,166::bigint])
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint,162::bigint,163::bigint,164::bigint,165::bigint])
           OR ($1 AND versions=ARRAY(SELECT generate_series(1,140)::bigint)||ARRAY[159::bigint,160::bigint,161::bigint,162::bigint,163::bigint,164::bigint])
@@ -1507,6 +1509,11 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             WHERE (159=ANY(versions))<>EXISTS(SELECT FROM pg_attribute a WHERE a.attrelid=to_regclass('tax.tax_identity')
               AND a.attname=v.name AND a.atttypid=to_regtype(v.kind) AND NOT a.attisdropped AND NOT a.attnotnull AND NOT a.atthasdef
               AND a.attgenerated='' AND a.attidentity=''))
+          AND NOT EXISTS(SELECT FROM unnest(ARRAY['group_seal','group_seal_member']) v(name)
+            WHERE (168=ANY(versions))<>(to_regclass('payroll.'||v.name) IS NOT NULL)
+               OR (168=ANY(versions) AND NOT EXISTS(SELECT FROM pg_trigger t
+                 WHERE t.tgrelid=to_regclass('payroll.'||v.name) AND t.tgname='immutable_fact' AND t.tgenabled='O'
+                   AND t.tgfoid=to_regprocedure('payroll.immutable_fact()') AND t.tgtype=27)))
           AND NOT EXISTS(SELECT FROM unnest(ARRAY['group_input_check','group_change','group_change_cause','group_comparison','group_archive']) v(name)
             WHERE (167=ANY(versions))<>(to_regclass('payroll.'||v.name) IS NOT NULL)
                OR (167=ANY(versions) AND NOT EXISTS(SELECT FROM pg_trigger t
@@ -1532,6 +1539,12 @@ func checkStorage(ctx context.Context, p *pgxpool.Pool, pending ...bool) error {
             AND pg_get_indexdef(i.indexrelid)=format('CREATE UNIQUE INDEX group_run_current ON %s USING btree (instance_id, payer_id, group_id, period_id) WHERE (NOT cancelled)',i.indrelid::regclass))
           AND (165=ANY(versions))=EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('payroll.group_roster_segment')
             AND attname='assignment_source' AND atttypid='uuid'::regtype AND attnotnull AND NOT attisdropped)
+          AND (169=ANY(versions))=(to_regclass('payroll.candidate_trial_by_trial') IS NOT NULL)
+          AND (NOT (169=ANY(versions)) OR EXISTS(SELECT FROM pg_index i
+            WHERE i.indexrelid=to_regclass('payroll.candidate_trial_by_trial') AND i.indrelid=to_regclass('payroll.candidate_trial')
+              AND i.indisvalid AND i.indisready AND i.indislive AND NOT i.indisunique
+              AND i.indpred IS NULL AND i.indexprs IS NULL AND i.indnatts=i.indnkeyatts AND i.indnkeyatts=2
+              AND pg_get_indexdef(i.indexrelid)=format('CREATE INDEX candidate_trial_by_trial ON %s USING btree (instance_id, trial_id)',i.indrelid::regclass)))
           AND (167=ANY(versions))=(to_regclass('tax.regular_assessment_by_ledger') IS NOT NULL)
           AND (NOT (167=ANY(versions)) OR EXISTS(SELECT FROM pg_index i
             WHERE i.indexrelid=to_regclass('tax.regular_assessment_by_ledger') AND i.indrelid=to_regclass('tax.regular_assessment')
@@ -1621,7 +1634,8 @@ BEGIN RAISE EXCEPTION 'immutable payroll fact' USING ERRCODE='55000'; END $immut
             ('payroll.trial_attribution_segment','mark_adoption',7,'payroll.mark_trial_payer_writer()',
              '345c280a21980c10aded643fb98f5bacb1a2453b244bab82c8a20fab15fe86ea'),
             ('payroll.trial_attribution_segment','require_adoption',5,'payroll.require_trial_payer_adoption()',
-             'b36d33042585e866ed4cfadda06b6467c967c5864e7608b2e41489a8418c46f0'),
+             CASE WHEN 169=ANY(versions) THEN 'a7eb92723635dc576502a7f7b05308af8c17c76841058dbb72dc02939a45fcca'
+                  ELSE 'b36d33042585e866ed4cfadda06b6467c967c5864e7608b2e41489a8418c46f0' END),
             ('payroll.trial_payer_adoption','complete_adoption',5,'payroll.complete_trial_payer_adoption()',
              '406b2810055cb3321629b6274dd861bd6bdc910078f6fa79bb458288491c3ca0')
           ) v(rel,trig,kind,proc,body) WHERE (140=ANY(versions))<>EXISTS (

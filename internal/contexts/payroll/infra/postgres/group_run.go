@@ -210,7 +210,7 @@ func (s *Store) GroupRoster(ctx context.Context, cred f.Credentials, q p.GroupRu
 					previousRun = previous.run
 					if previous.complete() {
 						out.Current = v.Revision
-						out.CanCancel = previous.run && (live.run || len(live.raw.members) == 0)
+						out.CanCancel = head.Seal == "" && previous.run && (live.run || len(live.raw.members) == 0)
 						if !bytes.Equal(v.digest, live.digest) {
 							out.Changed = true
 							out.Changes = compareRoster(previous.raw.members, live.raw.members)
@@ -218,11 +218,11 @@ func (s *Store) GroupRoster(ctx context.Context, cred f.Credentials, q p.GroupRu
 					}
 				}
 				if previous.complete() {
-					v.CanArchive = v.last && v.Cancelled && previous.run
+					v.CanArchive = v.last && (v.Cancelled || v.Seal != "") && previous.run
 					out.Versions = append(out.Versions, v.RunVersion)
 				}
 			}
-			if live.run && previousRun {
+			if live.run && previousRun && head.Seal == "" {
 				out.Preview = hex.EncodeToString(previewToken(live.digest, versions))
 				out.CanFreeze = head.Revision == "" || out.Changed
 			}
@@ -231,7 +231,7 @@ func (s *Store) GroupRoster(ctx context.Context, cred f.Credentials, q p.GroupRu
 			return e
 		}
 		canWork := false
-		if out.Current != "" && !out.Changed && live.run {
+		if head.Seal == "" && out.Current != "" && !out.Changed && live.run {
 			canWork, e = s.taskRights(u, live)
 			if e != nil {
 				return e
@@ -242,6 +242,12 @@ func (s *Store) GroupRoster(ctx context.Context, cred f.Credentials, q p.GroupRu
 		}
 		if q.CheckChanges && canWork && out.Task != nil && out.Task.CanCheck {
 			if e = s.reviewChanges(live.raw.ctx, u, &out, live.raw, q.RetryPerson); e != nil {
+				return e
+			}
+		}
+		if out.Impact != nil && out.Impact.Count == 0 && out.Task.State == "DONE" && out.Task.Calculated == head.people {
+			out.CanSeal, e = s.maySeal(u, live)
+			if e != nil {
 				return e
 			}
 		}
@@ -342,6 +348,7 @@ func (s *Store) ChangeRoster(ctx context.Context, cred f.Credentials, key string
 					return forbidden()
 				}
 				out = v.RunVersion
+				out.Seal = ""
 				out.ArchiveVersion = ""
 				out.Archived = false
 				out.Cancelled = in.Action == "cancel"
@@ -365,6 +372,9 @@ func (s *Store) ChangeRoster(ctx context.Context, cred f.Credentials, key string
 			if !orig.run {
 				return forbidden()
 			}
+		}
+		if head.Seal != "" {
+			return sealedGroup()
 		}
 		if head.Revision != in.Expected {
 			return conflict("名单已更新，请重新核对")

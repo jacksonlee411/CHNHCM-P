@@ -31,6 +31,7 @@ import { payrollListParams } from './DeskList';
 type Person = Models['PayrollRosterPerson'];
 type Roster = Models['PayrollGroupRoster'];
 type Command = Models['PayrollRosterCommand'];
+type SealRequest = { current: () => boolean; key: string; body: Models['PayrollGroupSealCommand'] };
 type Session = Models['Principal'];
 const endpoint = '/api/v1/payroll/group-runs';
 const path = '/payroll/workbench';
@@ -300,23 +301,28 @@ function GroupVisit({
       .then(unwrap)
       .then((roster) => ({ roster, passive }));
   });
-  const [pending, setBusy] = useState(false);
+  const [pending, setBusy] = useState<boolean | 'seal' | 'lookup'>(false);
   const task = useTask(session, visit, () => {
     setNotice('');
     list.invalidate();
     choices.invalidate();
   });
-  const busy = pending || task.running;
+  const busy = !!pending || task.running;
   const [failure, setFailure] = useState<string>();
   const [notice, setNotice] = useState('');
   const [archiveError, setArchiveError] = useState('');
   useLayoutEffect(() => setArchiveError(''), [visit]);
   const [retry, setRetry] = useState<{ key: string; body: Command }>();
+  const [lostSeal, setLostSeal] = useState<SealRequest>();
+  const [mySeal, setMySeal] = useState<string>();
   const active = useRef(visit);
   useLayoutEffect(() => {
     active.current = visit;
+    // Refreshing current rights clears visible results, but it does not
+    // cancel a seal in this route or discard its private lookup key.
+    setMySeal(undefined);
     setRetry(undefined);
-    setBusy(false);
+    setBusy((value) => (value === 'seal' || value === 'lookup' ? value : false));
     setFailure(undefined);
     setNotice('');
   }, [visit]);
@@ -483,6 +489,73 @@ function GroupVisit({
       }
     }
   }
+  const sealed = result?.versions?.find((item) => item.revision === (revision || result.current))?.sealId;
+  async function seal() {
+    if (
+      busy ||
+      !verified ||
+      !result?.canSeal ||
+      !checkedTask?.step ||
+      !proof ||
+      !result.current ||
+      !periodId ||
+      !payerId ||
+      !groupId
+    )
+      return;
+    await submitSeal(
+      {
+        current: sessionGuard(),
+        key: crypto.randomUUID(),
+        body: {
+          periodId,
+          payerId,
+          groupId,
+          revision: result.current,
+          taskId: checkedTask.taskId,
+          step: checkedTask.step,
+          proof,
+        },
+      },
+      false,
+    );
+  }
+  async function submitSeal(request: SealRequest, receiptOnly: boolean) {
+    if (busy || !request.current()) return;
+    // GroupVisit is remounted on a different route, account or instance.
+    const here = () => mounted.current && request.current();
+    setBusy(receiptOnly ? 'lookup' : 'seal');
+    setFailure(undefined);
+    setNotice('');
+    setReview();
+    setRetry(undefined);
+    setMySeal(undefined);
+    setLostSeal(undefined);
+    try {
+      const answer = await api
+        .POST('/api/v1/payroll/group-runs/seal', {
+          params: { header: { 'Idempotency-Key': request.key, 'X-CSRF-Token': session.csrf } },
+          body: receiptOnly ? { ...request.body, receiptOnly: true } : request.body,
+        })
+        .then(unwrap);
+      if (here() && receiptOnly) setMySeal(answer.sealId);
+    } catch (e) {
+      if (!here()) return;
+      if (!(e instanceof ApiError) || !e.status || e.status === 408 || e.status >= 500) {
+        setLostSeal(request);
+        setFailure('未收到封存结果，请查回本人本次办理的回执。');
+      } else if (receiptOnly && e.status === 404) {
+        setFailure('未查到本人本次办理的回执，请核对本批结果。');
+      } else setFailure(message(e));
+    } finally {
+      if (here()) {
+        setBusy(false);
+        setCheck(undefined);
+        list.invalidate();
+        choices.invalidate();
+      }
+    }
+  }
   function act(action: Command['action']) {
     if (!result) return;
     void send({
@@ -528,6 +601,11 @@ function GroupVisit({
         (reviewed || task.running) && (
           <>
             {task.actions(result, verified)}
+            {verified && result?.canSeal && (
+              <Button variant="contained" onClick={() => void seal()}>
+                正式封存本组工资
+              </Button>
+            )}
             {result?.task?.canCheck && (
               <Button id="group-check-changes" onClick={() => verify()}>
                 核对变动
@@ -592,7 +670,19 @@ function GroupVisit({
             {reviewed ? '同号重试' : '查回原答'}
           </Button>
         )}
-        {notice && result && <Alert severity="success">{notice}</Alert>}
+        {lostSeal?.current() &&
+          !denied &&
+          result?.task?.calculated !== undefined &&
+          lostSeal.body.revision === result.current && (
+            <Button onClick={() => void submitSeal(lostSeal, true)}>查回本人封存回执</Button>
+          )}
+        {mySeal && mySeal === sealed && result?.task?.calculated !== undefined && (
+          <Alert severity="success">已查回本人本次封存回执</Alert>
+        )}
+        {notice && result && !sealed && <Alert severity="success">{notice}</Alert>}
+        {sealed && result?.task?.calculated !== undefined && (
+          <Alert severity="success">已正式封存 {result.task.calculated} 人的工资</Alert>
+        )}
         {archiveError && (
           <Alert severity="warning" onClose={() => setArchiveError('')}>
             {archiveError}
@@ -604,7 +694,11 @@ function GroupVisit({
         {queried && !busy && choices.data && list.data && !result && (
           <Alert severity="info">请按当前权限重新选择薪资组</Alert>
         )}
-        {!ready && <Typography role="status">{busy ? '正在办理…' : '正在读取…'}</Typography>}
+        {(!ready || busy) && (
+          <Typography role="status">
+            {pending === 'seal' ? '正在封存本组工资，请稍候。' : busy ? '正在办理…' : '正在读取…'}
+          </Typography>
+        )}
         {!person && !revision && !threshold && choices.data && (
           <Stack direction="row" flexWrap="wrap" gap={1.5} alignItems="center">
             <TextField
@@ -838,6 +932,7 @@ function GroupVisit({
                   ))}
               </Box>
             )}
+            {sealed && <Typography>整组正式号 {sealed}</Typography>}
             {result.task && <TaskProgress value={result.task} />}
             {result.impact && (
               <Alert severity={verified ? 'info' : 'warning'} role="status">

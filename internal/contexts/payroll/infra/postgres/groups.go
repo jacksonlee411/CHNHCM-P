@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"bytes"
+	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -690,7 +691,7 @@ func (s *Store) payerForAssignment(ctx context.Context, u *unit, term st.PayAssi
 			end = state.NextChange
 		}
 		if state.Active {
-			facts, e := s.Purposes.CheckPurpose(ctx, u.cred, payer, org.PurposeCheck{Period: f.Period{From: day, Until: end}, Role: "payroll", BU: state.BU, Location: state.Location})
+			facts, e := s.checkPaymentPurpose(ctx, u, payer, org.PurposeCheck{Period: f.Period{From: day, Until: end}, Role: "payroll", BU: state.BU, Location: state.Location})
 			if e != nil {
 				return nil, e
 			}
@@ -780,4 +781,20 @@ func payerAdoptions(sources []org.LegalAdoption) []p.PayerAdoption {
 		out = append(out, p.PayerAdoption(v))
 	}
 	return out
+}
+
+// groupPurposeChecks repeats a legal-purpose check on behalf of the
+// authenticated payroll operation. This still checks both the entity
+// and each dated target against the caller's permissions.
+type groupPurposeChecks interface {
+	CheckGroupPurpose(context.Context, access.Guard, string, org.PurposeCheck) ([]org.LegalAdoption, error)
+}
+
+func (s *Store) checkPaymentPurpose(ctx context.Context, u *unit, payer string, in org.PurposeCheck) ([]org.LegalAdoption, error) {
+	if u.segment != nil {
+		if reader, ok := s.Purposes.(groupPurposeChecks); ok {
+			return reader.CheckGroupPurpose(ctx, u.guard, payer, in)
+		}
+	}
+	return s.Purposes.CheckPurpose(ctx, u.cred, payer, in)
 }

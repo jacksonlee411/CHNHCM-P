@@ -17,13 +17,33 @@ type regularCandidate struct {
 }
 
 func (s *Store) regularLink(ctx context.Context, u *unit, id string) (regularCandidate, error) {
-	var c regularCandidate
-	err := u.tx.QueryRow(ctx, `SELECT proposal_id::text,proposal_revision::text,tax_revision::text,tax_member::text,contribution_revision::text,deduction_line::text
- FROM payroll.regular_candidate WHERE instance_id=$1 AND candidate_id=$2`, s.Instance, id).Scan(&c.proposal, &c.revision, &c.assessment, &c.member, &c.contribution, &c.deduction)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return regularCandidate{}, nil
-	}
+	c, _, err := s.regularLinkWithSource(ctx, u, id, nil)
 	return c, err
+}
+
+// An existing personal result may be adopted by a group later. A negative
+// answer only skips the source lookup for this projection, never a later read.
+// For reversals the candidate belongs to the original, the result to the reversal.
+func (s *Store) regularLinkWithSource(ctx context.Context, u *unit, id string, result *p.Settlement) (regularCandidate, bool, error) {
+	const fields = `SELECT proposal_id::text,proposal_revision::text,tax_revision::text,tax_member::text,contribution_revision::text,deduction_line::text`
+	const source = `,EXISTS(SELECT FROM payroll.group_seal_member WHERE instance_id=$1 AND result_id=$3)`
+	const candidate = `
+ FROM payroll.regular_candidate WHERE instance_id=$1 AND candidate_id=$2`
+	var c regularCandidate
+	var linked bool
+	var row pgx.Row
+	dest := []any{&c.proposal, &c.revision, &c.assessment, &c.member, &c.contribution, &c.deduction}
+	if result != nil && result.State == "SEALED" {
+		row = u.tx.QueryRow(ctx, fields+source+candidate, s.Instance, id, result.ID)
+		dest = append(dest, &linked)
+	} else {
+		row = u.tx.QueryRow(ctx, fields+candidate, s.Instance, id)
+	}
+	err := row.Scan(dest...)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return regularCandidate{}, false, nil
+	}
+	return c, linked, err
 }
 
 type regularReview struct {
@@ -121,6 +141,11 @@ func (s *Store) prepareRegular(ctx context.Context, u *unit, assignment, person 
 	if err != nil {
 		return p.Settlement{}, err
 	}
+	c.deduction = f.NewID()
+	return s.persistRegularCandidate(ctx, u, r, c)
+}
+func (s *Store) persistRegularCandidate(ctx context.Context, u *unit, r regularReview, c regularCandidate) (p.Settlement, error) {
+	var err error
 	v := r.Settlement
 	v.ID, v.State, v.Operator, v.Time = f.NewID(), "PENDING", u.operator, time.Now().UTC().Format(time.RFC3339Nano)
 	v.Candidate = v.ID
@@ -128,7 +153,7 @@ func (s *Store) prepareRegular(ctx context.Context, u *unit, assignment, person 
 		return v, err
 	}
 	_, err = u.tx.Exec(ctx, `INSERT INTO payroll.regular_candidate(instance_id,candidate_id,proposal_id,proposal_revision,tax_revision,tax_member,contribution_revision,deduction_line)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, s.Instance, v.ID, c.proposal, c.revision, c.assessment, c.member, r.plan.Contribution, f.NewID())
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, s.Instance, v.ID, c.proposal, c.revision, c.assessment, c.member, r.plan.Contribution, c.deduction)
 	return v, err
 }
 
@@ -156,6 +181,10 @@ func (s *Store) confirmRegular(ctx context.Context, u *unit, assignment string, 
 	if !same {
 		return v, notRegular()
 	}
+	return s.commitRegular(ctx, u, v, head, c, r)
+}
+func (s *Store) commitRegular(ctx context.Context, u *unit, v, head p.Settlement, c regularCandidate, r regularReview) (p.Settlement, error) {
+	var err error
 	v.ID, v.State, v.Operator, v.Time = f.NewID(), "SEALED", u.operator, time.Now().UTC().Format(time.RFC3339Nano)
 	if _, err = u.tx.Exec(ctx, insertSeal, s.Instance, v.ID, v.Period, v.Person, v.Candidate, v.Previous, v); err != nil {
 		return v, err
@@ -226,7 +255,7 @@ func (s *Store) confirmRegular(ctx context.Context, u *unit, assignment string, 
 // The existing normalized settlement original remains authoritative for
 // amounts. Project the separate regular links only after payroll access.
 func (s *Store) regularProjection(ctx context.Context, u *unit, v *p.Settlement) (bool, error) {
-	c, err := s.regularLink(ctx, u, v.Candidate)
+	c, linked, err := s.regularLinkWithSource(ctx, u, v.Candidate, v)
 	if err != nil {
 		return false, err
 	}
@@ -242,7 +271,7 @@ func (s *Store) regularProjection(ctx context.Context, u *unit, v *p.Settlement)
 		if err != nil {
 			return false, err
 		}
-		c, err = s.regularLink(ctx, u, original)
+		c, linked, err = s.regularLinkWithSource(ctx, u, original, v)
 		if err != nil {
 			return false, err
 		}
@@ -270,6 +299,12 @@ func (s *Store) regularProjection(ctx context.Context, u *unit, v *p.Settlement)
 	}
 	ref.Current = p.RegularAmounts{Gross: v.GrossDelta, Personal: personal, Tax: v.GrossDelta - personal - v.NetDelta, Net: v.NetDelta}
 	ref.Month = p.RegularAmounts{Gross: v.GrossCents, Personal: v.GrossCents - v.NetCents - v.Tax.Amount, Tax: v.Tax.Amount, Net: v.NetCents}
+	if linked {
+		ref.Seals, err = s.sourceSeals(ctx, u, *v)
+		if err != nil {
+			return false, err
+		}
+	}
 	v.Regular = ref
 	// Wage read access does not confer either set of statutory source rights.
 	v.Tax = restrictBasis(v.Tax, false)

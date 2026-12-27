@@ -67,7 +67,7 @@ try {
   await capture('desk');
   await link('整组工资核算').press('Enter');
   stage = '应算人员';
-  await choose('#group-period', '2025-07');
+  await choose('#group-period', config.months ? '2025-08' : '2025-07');
   await choose('#group-payer');
   await choose('#group-choice', 'G1薪资组');
   await page.keyboard.press('Tab');
@@ -76,7 +76,249 @@ try {
   await expect(
     page.getByRole('heading', { name: '可见 ' + count + ' 人 · ' + (count + 1) + ' 岗' }),
   ).toBeVisible({ timeout: 15000 });
-  if (config.changes) {
+  if (config.months) {
+    stage = '相邻两期实发差额';
+    const input = page.getByLabel(/实发差额至少/);
+    await input.fill('97');
+    await button('与上期对照').press('Enter');
+    const compare = page.getByRole('table').locator('tbody tr');
+    await expect(page.getByRole('heading', { name: /2025-07 至 2025-08/ })).toBeVisible({ timeout: 15000 });
+    await expect(compare).toHaveCount(4);
+    for (const key of ['本期新增', '本期移出', '应算未成', '实发差额'])
+      await expect(compare.filter({ hasText: key })).toHaveCount(1);
+    const diff = compare.filter({ hasText: '实发差额' });
+    await expect(diff).toContainText('97.00 元');
+    await expect(diff).toContainText('18,143.50 元');
+    await expect(diff).toContainText('18,046.50 元');
+    await capture(zoom ? 'compare-months-zoom' : 'compare-months');
+    await diff.getByRole('link').first().press('Enter');
+    await expect(page.getByText('主岗实发 18,143.50 元', { exact: true })).toBeVisible({ timeout: 15000 });
+    const memberships = page.getByRole('link', { name: '查看归组原件', exact: true });
+    const first = new URL(await memberships.first().getAttribute('href'), page.url());
+    const last = new URL(await memberships.last().getAttribute('href'), page.url());
+    expect(first.searchParams.get('trial')).not.toBe(last.searchParams.get('trial'));
+    expect(first.searchParams.get('period')).not.toBe(last.searchParams.get('period'));
+    expect(first.searchParams.get('membershipRevision')).toBe(last.searchParams.get('membershipRevision'));
+    await memberships.last().press('Enter');
+    await expect(page.getByRole('heading', { name: '计薪归属原件' })).toHaveCount(1, { timeout: 15000 });
+    await expect(
+      page.getByText(
+        last.searchParams.get('trial') + '/' + (Number(last.searchParams.get('memberLine')) + 1),
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await capture(zoom ? 'month-source-zoom' : 'month-source');
+    await page.getByText('返回工资试算', { exact: true }).press('Enter');
+    await expect(memberships.last()).toBeVisible({ timeout: 15000 });
+    await link('返回名单').press('Enter');
+    await expect(input).toHaveValue('97');
+    await input.fill('97.01');
+    await button('与上期对照').press('Enter');
+    await expect(compare).toHaveCount(3, { timeout: 15000 });
+    await expect(diff).toHaveCount(0);
+    await link('返回本期名单').press('Enter');
+    await expect(button('核对变动')).toBeVisible({ timeout: 15000 });
+    console.log('两期差异、门槛及原件返回通过', zoom ? 200 : 100);
+  } else if (config.seal) {
+    stage = '办理整组封存';
+    await expect(button('正式封存本组工资')).toHaveCount(0);
+    await button('核对变动').press('Enter');
+    await expect(page.getByText('需重算 0 人', { exact: true })).toBeVisible();
+    await capture(zoom ? 'seal-before-zoom' : 'seal-before');
+    async function revokeSide() {
+      const result = await page.request.post(new URL(config.cutoff, page.url()).href);
+      expect(result.status()).toBe(204);
+    }
+    if (config.cutoff && zoom) {
+      await page.route(
+        '**/payroll/group-runs/seal',
+        async (route) => {
+          const response = await route.fetch({ timeout: 45000 });
+          expect(response.status()).toBe(200);
+          await revokeSide();
+          await route.fulfill({ response });
+        },
+        { times: 1 },
+      );
+    }
+    async function changeTabs() {
+      const path = page.url();
+      const allowBlur = async (target) => {
+        const cdp = await page.context().newCDPSession(target);
+        await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+        await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+      };
+      await allowBlur(page);
+      const other = await page.context().newPage();
+      await allowBlur(other);
+      try {
+        await other.bringToFront();
+        await expect.poll(() => other.evaluate(() => document.hasFocus())).toBe(true);
+        await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(false);
+        const reload = page.waitForResponse(
+          (r) => new URL(r.url()).pathname === '/api/v1/payroll/workspace' && r.ok(),
+        );
+        await page.bringToFront();
+        await reload;
+        await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(true);
+        await expect(page).toHaveURL(path);
+      } finally {
+        await other.close();
+      }
+    }
+    const loseReply = count === 3 && !config.cutoff && zoom;
+    let lostKey;
+    if (loseReply) {
+      await page.route(
+        '**/payroll/group-runs/seal',
+        async (route) => {
+          lostKey = await route.request().headerValue('idempotency-key');
+          expect(lostKey).toBeTruthy();
+          const response = await route.fetch({ timeout: 45000 });
+          expect(response.status()).toBe(200);
+          await changeTabs();
+          console.log('封存已提交，答复到达前切换标签回原页');
+          await route.abort('failed');
+        },
+        { times: 1 },
+      );
+    }
+    const submittedAt = performance.now();
+    await button('正式封存本组工资').press('Enter');
+    if (count === 100) {
+      await expect(page.getByText('正在封存本组工资，请稍候。', { exact: true })).toBeVisible();
+      await expect(button('正式封存本组工资')).toHaveCount(0);
+      await capture('seal-pending');
+    }
+    if (config.cutoff) {
+      if (!zoom) {
+        await expect(page.getByText('已正式封存 3 人的工资', { exact: true })).toBeVisible({
+          timeout: 45000,
+        });
+        await revokeSide();
+      }
+      await expect(page.getByText('可见 2 人 · 2 岗', { exact: true })).toBeVisible({ timeout: 45000 });
+      await expect(page.getByText(/已正式封存|整组正式号|个人正式号/)).toHaveCount(0);
+      await expect(button('取消本批')).toHaveCount(0);
+      await expect(button('正式封存本组工资')).toHaveCount(0);
+      await capture(zoom ? 'withheld-before-reply' : 'withheld-after-poll');
+      console.log(
+        '兼岗撤权后仅显示两名可见人员，无整组回执和总人数',
+        zoom ? '撤权后收到旧回执' : '回执后轮询',
+      );
+    } else {
+      await expect(page.getByText('已正式封存 ' + count + ' 人的工资', { exact: true })).toBeVisible({
+        timeout: Math.max(45000, (10 + count) * 1000),
+      });
+      console.log('从封存到显示正式回执', count, Math.round(performance.now() - submittedAt), '毫秒');
+      await expect(button('取消本批')).toHaveCount(0);
+      await expect(button('正式封存本组工资')).toHaveCount(0);
+      const official = page.getByText(/^整组正式号 /);
+      await expect(official).toBeVisible();
+      const seal = (await official.innerText()).split(' ').at(-1);
+      expect(seal).toMatch(/^[a-f0-9-]{36}$/);
+      if (loseReply) {
+        await expect(button('查回本人封存回执')).toBeVisible();
+        await changeTabs();
+        console.log('丢答后再次切换标签，回到原页');
+        const observed = page.waitForResponse(
+          (r) =>
+            r.url().endsWith('/payroll/group-runs/seal') && r.request().postDataJSON().receiptOnly === true,
+        );
+        await button('查回本人封存回执').press('Enter');
+        const recovered = await observed;
+        expect(await recovered.request().headerValue('idempotency-key')).toBe(lostKey);
+        expect(recovered.status()).toBe(200);
+        expect((await recovered.json()).sealId).toBe(seal);
+        await expect(page.getByText('已查回本人本次封存回执', { exact: true })).toBeVisible();
+        await expect(official).toContainText(seal);
+        console.log('完成封存后丢弃回执，仅按本人原请求号查回同一正式件');
+      }
+      await capture(zoom ? 'seal-after-zoom' : 'seal-after');
+      if (count === 100) {
+        await link('下一页').press('Enter');
+        await expect(page.getByText('第 2 页', { exact: true })).toBeVisible();
+      }
+      const worker =
+        count === 100
+          ? page.getByRole('link', { name: /合成人员/ }).nth(2)
+          : page.getByRole('link', { name: /合成人员0001/ });
+      const workerId = await worker.getAttribute('id');
+      await worker.press('Enter');
+      await page.getByText('查看脱敏核算过程', { exact: true }).press('Enter');
+      await expect(page.getByText(/计算实发工资（按人）/)).toBeVisible();
+      await page.getByText('本次采用的原件', { exact: true }).press('Enter');
+      const individual = page.getByRole('link', { name: /个人正式号/ });
+      await expect(individual).toBeVisible();
+      stage = '整组与个人正式原件互查';
+      await capture(zoom ? 'seal-first-zoom' : 'seal-first');
+      await individual.press('Enter');
+      const origin = page.getByRole('link', { name: seal, exact: true });
+      const opened = Date.now();
+      await expect(origin).toBeVisible({ timeout: 25000 });
+      console.log('从个人结果核对整组原号，等候毫秒', Date.now() - opened);
+      const chosen = await origin.getAttribute('href');
+      const detail = new URL(chosen, page.url()).searchParams;
+      expect('roster-' + detail.get('rosterPerson')).toBe(workerId);
+      if (count === 100) expect(detail.get('rosterPage')).toBe('2');
+      await button('返回整组工资核算').press('Enter');
+      await expect(individual).toBeFocused();
+      await individual.press('Enter');
+      await expect(origin).toBeVisible();
+      await page.goBack();
+      await expect(individual).toBeFocused();
+      await individual.press('Enter');
+      await origin.press('Enter');
+      await expect(individual).toBeFocused();
+      await link('返回名单').press('Enter');
+      await expect(page.locator('#' + workerId)).toBeFocused();
+      if (count === 100) await expect(page.getByText('第 2 页', { exact: true })).toBeVisible();
+      console.log('个人正式原件、页面返回、浏览器后退和整组正式号均回原人原页');
+      await expect(link('返回本次清点')).toBeVisible();
+      await expect(official).toContainText(seal);
+      await link('返回本次清点').press('Enter');
+      stage = '归档和恢复';
+      await expect(link('返回工资工作台')).toBeVisible();
+      await expect(page.locator('details[open] > summary').filter({ hasText: '冻结记录' })).toBeVisible();
+      if (count === 3) {
+        // Simulate an outdated form. The live server must refuse the
+        // submitted previous version and the page must retain the error.
+        await page.route(
+          '**/payroll/group-runs/archive',
+          (route) =>
+            route.continue({
+              postData: JSON.stringify({ ...route.request().postDataJSON(), expected: crypto.randomUUID() }),
+            }),
+          { times: 1 },
+        );
+        const denied = page.waitForResponse((r) => r.url().endsWith('/payroll/group-runs/archive'));
+        await page.getByRole('button', { name: /归档 .*的已封存批次/ }).press('Enter');
+        expect((await denied).status()).toBe(409);
+        expect(failures).toEqual([409]);
+        failures.pop();
+        await expect(page.getByRole('button', { name: /归档 .*的已封存批次/ })).toBeEnabled({
+          timeout: 25000,
+        });
+        await expect(page.getByText('归档状态已变化，请重新核对')).toBeVisible();
+      }
+      await page.getByRole('button', { name: /归档 .*的已封存批次/ }).press('Enter');
+      await expect(page.getByRole('button', { name: /归档 .*的已封存批次/ })).toHaveCount(0, {
+        timeout: 25000,
+      });
+      await button('查看归档记录').press('Enter');
+      await expect(button('恢复原批查阅')).toBeVisible();
+      await capture(zoom ? 'archives-zoom' : 'archives');
+      await button('恢复原批查阅').press('Enter');
+      await expect(button('恢复原批查阅')).toHaveCount(0, { timeout: 25000 });
+      const archiveAgain = page.getByRole('button', { name: /归档 .*的已封存批次/ });
+      await expect(archiveAgain).toBeVisible({ timeout: 25000 });
+      await button('查看归档记录').press('Enter');
+      await expect(page.getByText('没有可查的归档批次', { exact: true })).toBeVisible();
+      await expect(official).toContainText(seal);
+      await expect(button('取消本批')).toHaveCount(0);
+      console.log('整组封存、个人原件、诊断和归档恢复通过', zoom ? 200 : 100);
+    }
+  } else if (config.changes) {
     stage = '核对变动';
     const employee = page.getByRole('link', { name: /合成人员0002/ });
     const rows = page.getByRole('table', { name: '应算人员' }).locator('tbody tr');
@@ -108,37 +350,42 @@ try {
     await button('核对变动').press('Enter');
     await expect(page.getByText('需重算 0 人', { exact: true })).toBeVisible({ timeout: 15000 });
     await button('全量试算对照').press('Enter');
-    await expect(page.getByText('增量与全量结果一致，已核 3 人')).toBeVisible({ timeout: 45000 });
+    await expect(page.getByText('增量与全量结果一致，已核 ' + count + ' 人')).toBeVisible({
+      timeout: Math.max(45000, count * 3000),
+    });
     await capture('equal');
-    if (count===3) {
-      stage='从冻结记录查此前核算';
-      const summary=page.locator('summary').filter({hasText:'冻结记录'});
-      await expect(summary).toBeVisible({timeout:15000});
-      if (!(await summary.evaluate(node=>node.parentElement.open))) await summary.press('Enter');
-      await page.getByRole('link',{name:/当前版/}).press('Enter');
-      await expect(link('返回本次清点')).toBeVisible({timeout:15000});
+    if (count === 3) {
+      stage = '从冻结记录查此前核算';
+      const summary = page.locator('summary').filter({ hasText: '冻结记录' });
+      await expect(summary).toBeVisible({ timeout: 15000 });
+      if (!(await summary.evaluate((node) => node.parentElement.open))) await summary.press('Enter');
+      await page.getByRole('link', { name: /当前版/ }).press('Enter');
+      await expect(link('返回本次清点')).toBeVisible({ timeout: 15000 });
       await employee.press('Enter');
-    stage='此前核算原件和键盘返回';
-    const historic=page.locator('summary').filter({hasText:'此前核算'}).first();
-    await historic.press('Enter');
-    const groupOrigin=historic.locator('..').getByRole('link',{name:'查看归组原件',exact:true}).first();
-    const originId=await groupOrigin.getAttribute('id');
-    await groupOrigin.press('Enter');
-    const title=page.getByRole('heading',{name:'计薪归属原件',exact:true});
-    await expect(title).toHaveCount(1,{timeout:15000});
-    await expect(title).toBeFocused();
-    await capture('previous-source');
-    await page.getByText('返回工资试算',{exact:true}).press('Enter');
-    await expect(page.locator('#'+originId)).toBeFocused({timeout:15000});
-    await page.locator('#'+originId).press('Enter');
-    await expect(title).toBeVisible({timeout:15000});
-    await page.goBack();
-    await expect(page.locator('#'+originId)).toBeFocused({timeout:15000});
-    console.log("此前核算 · 原件定位及两种键盘返回通过");
+      stage = '此前核算原件和键盘返回';
+      const historic = page.locator('summary').filter({ hasText: '此前核算' }).first();
+      await historic.press('Enter');
+      const groupOrigin = historic
+        .locator('..')
+        .getByRole('link', { name: '查看归组原件', exact: true })
+        .first();
+      const originId = await groupOrigin.getAttribute('id');
+      await groupOrigin.press('Enter');
+      const title = page.getByRole('heading', { name: '计薪归属原件', exact: true });
+      await expect(title).toHaveCount(1, { timeout: 15000 });
+      await expect(title).toBeFocused();
+      await capture('previous-source');
+      await page.getByText('返回工资试算', { exact: true }).press('Enter');
+      await expect(page.locator('#' + originId)).toBeFocused({ timeout: 15000 });
+      await page.locator('#' + originId).press('Enter');
+      await expect(title).toBeVisible({ timeout: 15000 });
+      await page.goBack();
+      await expect(page.locator('#' + originId)).toBeFocused({ timeout: 15000 });
+      console.log('此前核算 · 原件定位及两种键盘返回通过');
       await link('返回名单').press('Enter');
-      await expect(employee).toBeFocused({timeout:15000});
+      await expect(employee).toBeFocused({ timeout: 15000 });
       await link('返回本次清点').press('Enter');
-      await expect(page.getByRole('link',{name:/当前版/})).toBeFocused({timeout:15000});
+      await expect(page.getByRole('link', { name: /当前版/ })).toBeFocused({ timeout: 15000 });
     }
     console.log('核对变动、仅重算一人、原件差异和全量对照通过', zoom ? 200 : 100);
   } else {
