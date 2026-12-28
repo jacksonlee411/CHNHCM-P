@@ -6617,14 +6617,14 @@
         ],
         "format": "numbered",
         "status": "final",
-        "date": "2026-12-27",
+        "date": "2026-12-28",
         "base_commit": "8e2b932cf3efa4fe993e3a56e733b5523cb3e37f",
         "working_tree": "dirty",
         "change_description": "第四批实物取证、成对规格、整组名单、核算、变动重算、差异、归档与正式封存。",
         "environment": "D 固定工作树、HR91DMO、公开 PeopleBooks、隔离 PostgreSQL 18.6 与 Chromium。",
         "scope": "整组工资核算与联合验收。",
         "purpose": "review",
-        "conclusion": "百人整组核算、待补后仅重算一人、共用规则变化、全量对照、相邻两期和双人争封已核到实库及正常菜单的适用场景。各范围已用四轮，正在核最终分档、同版确认及固定入口。",
+        "conclusion": "百人整组业务、四档名单、核算、补算和封存、固定原址已分项实测。新建 384 配置解决原两千人封存锁容量不足。旧累计选人原回环并行度 4 两千人部分授权仍超时。整版确认另记。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6781,12 +6781,47 @@
             "check": "共用规则变化核对原件及百人明细访问，重放计划计入索引探查及真实底表",
             "result": "passed",
             "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "4380 日常薪酬原库升级复查 34 个旧号，4588 手工原库办理两人整组工资和受限查询",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "四档清点、冻结及查回共 212 笔，另验原工作台 40 笔",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "四档整组核算、受影响人员及增量重算，同题逐人查验 4,320 页",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "原参数两千人封存失败回退后无残留。新建实例锁参数 384，四档正式封存各四轮通过",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "本地启动脚本单元测试及两套隔离库复启，原参数、容器及卷保留",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "384 配置实库 13 项及四项浏览器复验，重算、封存、回执、恢复和撤权",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "旧累计选人原回环 Go 并行度 1 四档和并行度 4 临时库网桥宿主映射地址两千人",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
           }
         ],
         "limitations": [
           "跨年分组单独验证，跨年整链受原参缴政策月份配置限制。",
-          "单次诊断不作独占计时，按第六步核四档性能。",
-          "同版确认、固定库升级及旧原件复核按实际验证记录。"
+          "隔离库本机实测，固定旧库未扩容。跨机延迟、不同组大批并行及长事务等候仍待按适用条件复查。",
+          "第 11.4 节旧累计选人，原回环并行度 4 两千人末尾可见仍有 503。千人全员仍未达到两秒优化目标，见 #218。"
         ],
         "query_checks": [
           {
@@ -10341,6 +10376,21 @@
                 "size": 100,
                 "observed": 1,
                 "limit": 3264
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 16192
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 32352
+              },
+              {
+                "size": 2000,
+                "observed": 1,
+                "limit": 64672
               }
             ]
           },
@@ -10361,6 +10411,21 @@
                 "size": 100,
                 "observed": 1,
                 "limit": 3264
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 16192
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 32352
+              },
+              {
+                "size": 2000,
+                "observed": 1,
+                "limit": 64672
               }
             ]
           },
@@ -10381,6 +10446,21 @@
                 "size": 100,
                 "observed": 100,
                 "limit": 3232
+              },
+              {
+                "size": 500,
+                "observed": 500,
+                "limit": 16032
+              },
+              {
+                "size": 1000,
+                "observed": 1000,
+                "limit": 32032
+              },
+              {
+                "size": 2000,
+                "observed": 2000,
+                "limit": 64032
               }
             ]
           },
@@ -10401,6 +10481,21 @@
                 "size": 100,
                 "observed": 100,
                 "limit": 3232
+              },
+              {
+                "size": 500,
+                "observed": 500,
+                "limit": 16032
+              },
+              {
+                "size": 1000,
+                "observed": 1000,
+                "limit": 32032
+              },
+              {
+                "size": 2000,
+                "observed": 2000,
+                "limit": 64032
               }
             ]
           },
@@ -10421,6 +10516,21 @@
                 "size": 100,
                 "observed": 101,
                 "limit": 3264
+              },
+              {
+                "size": 500,
+                "observed": 505,
+                "limit": 16192
+              },
+              {
+                "size": 1000,
+                "observed": 1010,
+                "limit": 32352
+              },
+              {
+                "size": 2000,
+                "observed": 2020,
+                "limit": 64672
               }
             ]
           },
@@ -10441,6 +10551,21 @@
                 "size": 100,
                 "observed": 202,
                 "limit": 3264
+              },
+              {
+                "size": 500,
+                "observed": 1399,
+                "limit": 16192
+              },
+              {
+                "size": 1000,
+                "observed": 2963,
+                "limit": 32352
+              },
+              {
+                "size": 2000,
+                "observed": 5967,
+                "limit": 64672
               }
             ]
           },
@@ -10461,6 +10586,21 @@
                 "size": 100,
                 "observed": 252,
                 "limit": 3264
+              },
+              {
+                "size": 500,
+                "observed": 1400,
+                "limit": 16192
+              },
+              {
+                "size": 1000,
+                "observed": 2965,
+                "limit": 32352
+              },
+              {
+                "size": 2000,
+                "observed": 6011,
+                "limit": 64672
               }
             ]
           }

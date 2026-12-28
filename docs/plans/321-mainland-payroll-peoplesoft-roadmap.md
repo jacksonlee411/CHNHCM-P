@@ -2,6 +2,8 @@
 
 **2026-12-25 接续。** 第二、四阶段[性能专项已分项交付](https://github.com/jacksonlee411/CHNHCM-P/issues/218#issuecomment-8064801783)。第四批按 [328 整组核算实施计划](328-payroll-batch4.md)执行，属于 327 第五阶段。
 
+**第四批进展。** [#234](https://github.com/jacksonlee411/CHNHCM-P/pull/234) 已合入整组正式封存。百人正常和一人待补、共同规则变化、补算和并发结果见[第四批验收](../verification/328-payroll-batch4.md)。[原库复验](../verification/328-payroll-batch4.md#105-保留两套原库分别更新和重查)与[四档实测](../verification/328-payroll-batch4.md#11-第六步整版实测)分开。既有累计查询的部分授权曾超时，两千人原参数下封存曾失败，保留首败和实测条件。
+
 ## 1 交付目标和起点
 
 **2026-12-24 进度。** 工资前三批功能已交付。第三批的[验收结果和保留事项](../verification/327-unified-delivery.md#182-第三批功能核对)按适用条件分别记录。性能专项后续单办，第四批未开始。

@@ -92,6 +92,10 @@ D 负责下列各步。先在 #218 核版本、前置及预计交件时间。首
 
 第六步按[四档预算](../verification/328-payroll-batch4.md#813-扩档前的增量与封存验证安排)核最终版本、分档耗时和锁等待。保留[百人增量和封存首败](../verification/328-payroll-batch4.md#814-百人增量和封存的第一次隔离计时)、各项定向复验和未测限制。整版确认纳入各范围的第五轮。原址已经[停机备份](../verification/328-payroll-batch4.md#93-保护固定环境)并按原构建复启。[4380 原件及 4588 手工样本](../verification/328-payroll-batch4.md#10-固定入口与扩档准备)已作升级前核对，升级后另验。
 
+[#234](https://github.com/jacksonlee411/CHNHCM-P/pull/234) 合入 `86bdda5ae`，D 已在两处[原库复验](../verification/328-payroll-batch4.md#105-保留两套原库分别更新和重查)，分别核旧 34 件和两人整组办理。第六步[四档实测](../verification/328-payroll-batch4.md#11-第六步整版实测)完成 212 笔名单、核算及重算和整组正式封存。两千人在原锁容量下封存失败，回退后 12 张表无残留。保留旧库参数，新建库按实测设置共享锁容量后重跑四档。另按[同一原题](327-unified-delivery.md#767-第四批验收发现的两项性能问题)继续处理累计查询的两千人部分授权超时。
+
+[分项实测及专项独评](../verification/328-payroll-batch4.md#117-性能改动的独评及复查范围)已核四档整组办理、两千人封存容量及原库保护。原累计选人两千人原回环并行度 4 仍有超时。保留[各条件实测及失败](../verification/328-payroll-batch4.md#114-旧入口两千人首败和处置)，见 [#218](https://github.com/jacksonlee411/CHNHCM-P/issues/218#issuecomment-8144183964)。整组清点独立核应算集合。按五项业务结果进行最后同版确认。
+
 中断时记录最后通过的提交、未提交工作、首败、已用轮次、下一项及环境保留原因。
 
 <a id="start"></a>

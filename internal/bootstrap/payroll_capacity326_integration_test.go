@@ -694,6 +694,7 @@ func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant st
 				observer.wire.Store(0)
 				observer.save.Store(0)
 				observer.drop.Store(0)
+				observer.restart.Store(0)
 				observer.release.Store(0)
 				observer.txTime.Store(0)
 			}
@@ -715,7 +716,7 @@ func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant st
 			if observer != nil {
 				used := cpu326() - cpu
 				runtime.ReadMemStats(&b)
-				details = fmt.Sprintf("sql=%d tx_ms=%.3f saved=%d discarded=%d released=%d cpu_us=%d alloc_B=%d heap_B=%d calls=%d posts=%d", observer.sql.Load(), float64(observer.txTime.Load())/1e6, observer.save.Load(), observer.drop.Load(), observer.release.Load(), used, b.TotalAlloc-a.TotalAlloc, b.HeapAlloc, observer.calls.Load(), observer.positions.Load())
+				details = fmt.Sprintf("sql=%d tx_ms=%.3f saved=%d discarded=%d released=%d restarted=%d cpu_us=%d alloc_B=%d heap_B=%d calls=%d posts=%d", observer.sql.Load(), float64(observer.txTime.Load())/1e6, observer.save.Load(), observer.drop.Load(), observer.release.Load(), observer.restart.Load(), used, b.TotalAlloc-a.TotalAlloc, b.HeapAlloc, observer.calls.Load(), observer.positions.Load())
 			}
 			mu.Lock()
 			w, firstByte := wrote, first
@@ -753,13 +754,20 @@ func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant st
 					observer.checkDepartments327(t, depth)
 				}
 				saved, discarded := observer.save.Load(), observer.drop.Load()
+				started := saved + observer.restart.Load()
 				if variant == "sparse" || variant == "last" {
 					n := int64(count)
 					jobs := int64(1)
 					if mode == "balance" {
 						jobs += int64(count - want)
 					}
-					if observer.jobPairs.Load() != jobs || observer.inside.Load() != jobs-1 || observer.paired.Load() != int64(want-1) || observer.calls.Load() > 4*n+125 || observer.wire.Load() > 4*n+170 {
+					// Each rejected physical trial before the first visible
+					// person starts one fresh subtransaction at the same level.
+					if observer.restart.Load() != jobs-1 {
+						t.Fatalf("重启子事务 %d，预期 %d", observer.restart.Load(), jobs-1)
+					}
+					trips := 4*n - (jobs - 1)
+					if observer.jobPairs.Load() != jobs || observer.inside.Load() != jobs-1 || observer.paired.Load() != int64(want-1) || observer.calls.Load() > trips+125 || observer.wire.Load() > trips+170 {
 						t.Fatalf("末尾获准人员取锁或复核错误，职务 %d/%d、试读内 %d、已移交 %d、驱动 %d、往返 %d", observer.jobPairs.Load(), jobs, observer.inside.Load(), observer.paired.Load(), observer.calls.Load(), observer.wire.Load())
 					}
 					details += fmt.Sprintf(" job_pairs=%d trial_pairs=%d parent_pairs=%d", observer.jobPairs.Load(), observer.inside.Load(), observer.paired.Load())
@@ -775,7 +783,7 @@ func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant st
 					}
 				}
 				details += fmt.Sprintf(" trials=%d retained=%d exchanges=%d", observer.trials.Load(), observer.retained.Load(), observer.wire.Load())
-				if observer.trials.Load() != int64(count) || observer.retained.Load() != int64(want) || observer.release.Load() != saved || saved < 1 || discarded < 0 || discarded > int64(count-want)+1 || saved-discarded < 1 || saved-discarded > int64(want)+1 {
+				if observer.trials.Load() != int64(count) || observer.retained.Load() != int64(want) || observer.release.Load() != saved || saved < 1 || discarded < 0 || discarded > int64(count-want)+1 || started-discarded < 1 || started-discarded > int64(want)+1 {
 					t.Fatalf("候选数与保存点不一致 page=%d sample=%d ms=%.3f %s", page, i, ms, details)
 				}
 			}

@@ -82,17 +82,44 @@ func (g rosterProbe327) ReadCandidate(ctx context.Context, fn func(context.Conte
 	return g.CandidateReader.ReadCandidate(ctx, fn)
 }
 
-func (g rosterProbe327) ReadRosterCandidate(ctx context.Context, fn func(context.Context, a.Guard) (bool, error)) error {
-	var keep bool
-	e := g.CandidateReader.(a.RosterCandidateReader).ReadRosterCandidate(ctx, func(inner context.Context, c a.Guard) (bool, error) {
-		ok, e := fn(inner, c)
+// Observe a rejection after the previous guards have finished and before
+// the next read. Retained rows are observed at the actual handoff.
+func observeRoster328(ctx context.Context, reader a.CandidateReader, count int, read func(context.Context, a.Guard, int) (bool, error), publish func(int) error, after func(bool) error) error {
+	pending := false
+	flush := func() error {
+		if !pending {
+			return nil
+		}
+		pending = false
+		return after(false)
+	}
+	err := reader.(a.RosterCandidateReader).ReadRosterCandidates(ctx, count, func(c context.Context, g a.Guard, i int) (bool, error) {
+		if e := flush(); e != nil {
+			return false, e
+		}
+		ok, e := read(c, g, i)
+		pending = !ok && e == nil
+		return ok, e
+	}, func(i int) error {
+		if e := after(true); e != nil {
+			return e
+		}
+		return publish(i)
+	})
+	if err != nil {
+		return err
+	}
+	return flush()
+}
+
+func (g rosterProbe327) ReadRosterCandidates(ctx context.Context, count int, read func(context.Context, a.Guard, int) (bool, error), publish func(int) error) error {
+	return observeRoster328(ctx, g.CandidateReader, count, func(inner context.Context, c a.Guard, i int) (bool, error) {
+		ok, e := read(inner, c, i)
 		if e == nil && ok && g.trace.beforeRelease != nil {
 			e = g.trace.beforeRelease(inner)
 		}
-		keep = ok
 		return ok, e
-	})
-	if e == nil {
+	}, publish, func(keep bool) error {
 		if g.trace.afterTrial != nil {
 			if err := g.trace.afterTrial(ctx, keep); err != nil {
 				return err
@@ -102,8 +129,8 @@ func (g rosterProbe327) ReadRosterCandidate(ctx context.Context, fn func(context
 		if keep {
 			g.trace.retained.Add(1)
 		}
-	}
-	return e
+		return nil
+	})
 }
 
 type trace326 struct {
@@ -118,7 +145,7 @@ type trace326 struct {
 	census, placement, identity                                            atomic.Pointer[pgx.TraceBatchQueryData]
 	versions, bindings                                                     atomic.Pointer[pgx.TraceQueryStartData]
 
-	sql, calls, positions, save, drop, release, txStart, txTime atomic.Int64
+	sql, calls, positions, save, drop, release, restart, txStart, txTime atomic.Int64
 }
 
 func (t *trace326) TraceQueryStart(ctx context.Context, c *pgx.Conn, q pgx.TraceQueryStartData) context.Context {
@@ -140,7 +167,7 @@ func (t *trace326) TraceQueryStart(ctx context.Context, c *pgx.Conn, q pgx.Trace
 	}
 	ctx = context.WithValue(ctx, timing326{}, operation326{queryClass326(q.SQL), n, time.Now()})
 	t.calls.Add(1)
-	t.sql.Add(1)
+	t.sql.Add(int64(n))
 	switch {
 	case q.SQL == "begin":
 		t.txStart.Store(time.Now().UnixNano())
@@ -148,12 +175,12 @@ func (t *trace326) TraceQueryStart(ctx context.Context, c *pgx.Conn, q pgx.Trace
 		t.save.Add(1)
 	case q.SQL == "release savepoint x03_candidate":
 		t.release.Add(1)
-	case q.SQL == "rollback to savepoint x03_candidate; release savepoint x03_candidate":
-		t.sql.Add(1)
+	case n == 2:
 		t.drop.Add(1)
 		t.release.Add(1)
 	case q.SQL == "rollback to savepoint x03_candidate":
 		t.drop.Add(1)
+		t.restart.Add(1)
 	case q.SQL == "commit":
 		return context.WithValue(ctx, commit326{}, t.txStart.Load())
 	}
@@ -718,9 +745,9 @@ func assertRosterTrials327(t *testing.T, tr *trace326, n int, maxPersonal int64)
 	tr.mu.Unlock()
 	t.Log("人数、完成试读、保留人数、会话、保存点、释放、回退、驱动、SQL、协议往返", n, tr.trials.Load(), tr.retained.Load(), sessions, tr.save.Load(), tr.release.Load(), tr.drop.Load(), tr.calls.Load(), tr.sql.Load(), tr.wire.Load())
 	payers := tr.payers.Load()
-	personal := tr.save.Load() - payers
+	personal := tr.save.Load() + tr.restart.Load() - payers
 	t.Log("主体保存点、人员保存点", payers, personal)
-	if tr.trials.Load() != int64(n) || tr.retained.Load() != 1 || sessions < n+1 || payers < 1 || payers > 2 || personal < 1 || personal > maxPersonal || tr.save.Load() != tr.release.Load() || tr.drop.Load() != tr.save.Load()-2 {
+	if tr.trials.Load() != int64(n) || tr.retained.Load() != 1 || sessions < n+1 || payers < 1 || payers > 2 || personal < 1 || personal > maxPersonal || tr.save.Load() != tr.release.Load() || tr.drop.Load() != tr.save.Load()+tr.restart.Load()-2 {
 		t.Fatal("同职务单人可见时的保存点或候选数量不符")
 	}
 }

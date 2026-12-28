@@ -12,9 +12,15 @@ import (
 func TestGroupCapacity334(t *testing.T) {
 	n := capacity332(t, "CHNHCM_GROUP_SEAL_CAPACITY")
 	s := fixture332(t, n)
+	db := s.primary.f
+	locks := db.scalar("SELECT current_setting('max_locks_per_transaction')::int")
+	connections := db.scalar("SELECT current_setting('max_connections')::int")
+	t.Logf("seal334 database locks=%d connections=%d", locks, connections)
+	if locks != 384 || connections != 100 {
+		t.Fatal("封存容量数据库设置与本地新库不符")
+	}
 	s.addSeal()
 	in, before := s.computed332(t)
-	db := s.primary.f
 	cmd := s.reviewSeal(t, in, true)
 	var id string
 	s.series332(t, "seal334", time.Duration(10+n)*time.Second, func(r *commands332) {

@@ -505,47 +505,36 @@ func (s *Store) balanceChoices(ctx context.Context, u *unit, q p.RegularBrowse) 
 	// The parent holds payroll/config across all candidates. A group
 	// projection is independent of the assignment's access decision.
 	u.choiceGroups = make(map[choiceGroupKey][]groupWindow)
-	readPerson := reader.ReadCandidate
-	if rr, ok := reader.(a.RosterCandidateReader); ok {
-		readPerson = rr.ReadRosterCandidate
-		u.choiceShares = &choiceShareReader{parent: u.tx}
-	}
-	for _, c := range people {
-		person, posts := c.person, c.posts
-		if len(posts) == 0 {
-			continue
-		}
-		var items []p.RegularChoice
-		err := readPerson(ctx, func(inner context.Context, g a.Guard) (bool, error) {
-			tx, err := dbtx.Require(inner)
-			if err != nil {
-				return false, err
-			}
-			trial := *u
-			trial.tx, trial.guard = tx, g
-			if direct {
-				trial.choiceRevision = c.monthRevision
-			}
-			items, err = s.balancePerson(inner, &trial, q, person, span, posts)
-			return len(items) > 0, err
-		})
+	people = slices.DeleteFunc(people, func(c candidate) bool { return len(c.posts) == 0 })
+	var items []p.RegularChoice
+	read := func(inner context.Context, g a.Guard, i int) (bool, error) {
+		tx, err := dbtx.Require(inner)
 		if err != nil {
-			return nil, err
+			return false, err
 		}
-		if len(items) == 0 {
-			continue
+		c := people[i]
+		trial := *u
+		trial.tx, trial.guard = tx, g
+		if direct {
+			trial.choiceRevision = c.monthRevision
 		}
+		items, err = s.balancePerson(inner, &trial, q, c.person, span, c.posts)
+		return len(items) > 0, err
+	}
+	publish := func(index int) error {
+		person, posts := people[index].person, people[index].posts
+		var err error
 		// The child has been released and all permits retained. Authenticate
 		// the directory on the outer transaction, never on a discarded reader.
 		if name == nil {
 			name, err = s.CandidateDirectory(ctx, u.cred)
 			if err != nil {
-				return nil, rightsFailure(err)
+				return rightsFailure(err)
 			}
 		}
 		summary, show, err := name(person)
 		if err != nil {
-			return nil, rightsFailure(err)
+			return rightsFailure(err)
 		}
 		for i := range items {
 			item := &items[i]
@@ -565,6 +554,26 @@ func (s *Store) balanceChoices(ctx context.Context, u *unit, q p.RegularBrowse) 
 			}
 		}
 		out = append(out, items...)
+		return nil
+	}
+	if rr, ok := reader.(a.RosterCandidateReader); ok {
+		u.choiceShares = &choiceShareReader{parent: u.tx}
+		if err := rr.ReadRosterCandidates(ctx, len(people), read, publish); err != nil {
+			return nil, err
+		}
+		return out, nil
+	}
+	for index := range people {
+		if err := reader.ReadCandidate(ctx, func(inner context.Context, g a.Guard) (bool, error) {
+			return read(inner, g, index)
+		}); err != nil {
+			return nil, err
+		}
+		if len(items) > 0 {
+			if err := publish(index); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return out, nil
 }

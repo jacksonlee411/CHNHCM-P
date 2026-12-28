@@ -146,22 +146,32 @@ func TestPayrollCandidateBoundary326(t *testing.T) {
 	}
 	// The ordinary and delayed savepoint paths must independently
 	// release only the discarded employee's locks.
-	for i, read := range []func(context.Context, func(context.Context, a.Guard) (bool, error)) error{
-		reader.ReadCandidate, g.(a.RosterCandidateReader).ReadRosterCandidate,
-	} {
+	for i := range 2 {
 		base := int64(32600 + i*10)
 		lock(tx, base)
-		for _, key := range []int64{base + 1, base + 2, base + 3} {
-			must(t, read(ctx, func(inner context.Context, child a.Guard) (bool, error) {
-				save, e := dbtx.Require(inner)
-				must(t, e)
-				if save == tx || child == g {
-					t.Fatal("候选共用父事务或可变状态")
-				}
-				lock(save, base)
-				lock(save, key)
-				return key != base+2, nil
+		visit := func(inner context.Context, child a.Guard, index int) (bool, error) {
+			save, e := dbtx.Require(inner)
+			must(t, e)
+			if save == tx || child == g {
+				t.Fatal("候选共用父事务或可变状态")
+			}
+			lock(save, base)
+			lock(save, base+1+int64(index))
+			return index != 1, nil
+		}
+		if i == 0 {
+			for j := range 3 {
+				must(t, reader.ReadCandidate(ctx, func(inner context.Context, child a.Guard) (bool, error) { return visit(inner, child, j) }))
+			}
+		} else {
+			var published []int
+			must(t, g.(a.RosterCandidateReader).ReadRosterCandidates(ctx, 3, visit, func(j int) error {
+				published = append(published, j)
+				return nil
 			}))
+			if len(published) != 2 || published[0] != 0 || published[1] != 2 {
+				t.Fatal("保留人员不符", published)
+			}
 		}
 		must(t, g.ValidateUse())
 		for _, id := range []int64{base, base + 1, base + 2, base + 3} {
@@ -171,6 +181,37 @@ func TestPayrollCandidateBoundary326(t *testing.T) {
 				t.Fatal("保存点锁错误", id, free)
 			}
 		}
+	}
+	// The roster savepoint shadows an outer point of the same name.
+	// Consecutive rejections must drop only the preceding person's locks.
+	free := func(key int64) bool {
+		var available bool
+		must(t, x.f.admin.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock($1::bigint)", key).Scan(&available))
+		return available
+	}
+	_, err = tx.Exec(ctx, "savepoint x03_candidate")
+	must(t, err)
+	lock(tx, 32640)
+	must(t, g.(a.RosterCandidateReader).ReadRosterCandidates(ctx, 3, func(inner context.Context, child a.Guard, k int) (bool, error) {
+		trial, e := dbtx.Require(inner)
+		must(t, e)
+		key := int64(32641 + k)
+		if free(32640) || (k > 0 && !free(key-1)) {
+			t.Fatal("候选锁未独立回退", k)
+		}
+		lock(trial, key)
+		if free(key) {
+			t.Fatal("候选锁未持有", k)
+		}
+		return false, nil
+	}, func(int) error { return errors.New("排除者不应查姓名") }))
+	if !free(32643) || free(32640) {
+		t.Fatal("末人回退影响外层")
+	}
+	_, err = tx.Exec(ctx, "rollback to savepoint x03_candidate; release savepoint x03_candidate")
+	must(t, err)
+	if !free(32640) || free(32600) {
+		t.Fatal("外层同名保存点被覆盖或误释放")
 	}
 	cause := errors.New("synthetic last read failure")
 	err = reader.ReadCandidate(ctx, func(context.Context, a.Guard) (bool, error) { return false, cause })

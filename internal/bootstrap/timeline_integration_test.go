@@ -84,6 +84,11 @@ func freshWithProbe(t *testing.T, start string, capturePredecessor bool, probe p
 	must(t, e)
 	password := foundation.NewID() + foundation.NewID()
 	command := []string{"postgres", "-c", "synchronous_commit=on", "-c", "timezone=UTC"}
+	// Match the new local PostgreSQL cluster for the long, atomic seal.
+	// Keep other capacity baselines on their original cluster settings.
+	if t.Name() == "TestGroupCapacity334" {
+		command = append(command, "-c", "max_locks_per_transaction=384")
+	}
 	if t.Name() == "TestFreshQueryRules327" {
 		command = append(command, "-c", "autovacuum=off")
 	}
@@ -123,6 +128,9 @@ func freshWithProbe(t *testing.T, start string, capturePredecessor bool, probe p
 		u := url.URL{Scheme: "postgres", User: url.UserPassword(user, pass), Host: endpoint, Path: "/chnhcm", RawQuery: "sslmode=disable"}
 		return u.String()
 	}
+	if t.Name() == "TestAccessCapacity326" && os.Getenv("D326_DB_TRANSPORT") == "host-port" {
+		endpoint = localPublishedEndpoint326(t, ctx, c, host, port.Port(), dsn("postgres", password))
+	}
 	admin, e := pgxpool.New(ctx, dsn("postgres", password))
 	must(t, e)
 	t.Cleanup(admin.Close)
@@ -161,6 +169,70 @@ func freshWithProbe(t *testing.T, start string, capturePredecessor bool, probe p
 	t.Cleanup(f.server.Close)
 	must(t, f.runtime.Ready(ctx))
 	return f
+}
+
+// Compare two local routes to the same published port, never a supplied
+// endpoint. This is only for the disposable Linux capacity fixture.
+func localPublishedEndpoint326(t *testing.T, ctx context.Context, c tc.Container, host, port, original string) string {
+	t.Helper()
+	if (host != "localhost" && host != "127.0.0.1") || port == "5432" {
+		t.Fatal("需要本机临时数据库的随机映射端口")
+	}
+	info, err := c.Inspect(ctx)
+	must(t, err)
+	if info.NetworkSettings == nil {
+		t.Fatal("无法核实临时库网络")
+	}
+	bridge := info.NetworkSettings.Networks["bridge"]
+	if bridge == nil || !bridge.Gateway.IsPrivate() || !bridge.Gateway.Is4() {
+		t.Fatal("未找到本机 Docker 网桥网关")
+	}
+	gateway := bridge.Gateway.String()
+	device, err := net.InterfaceByName("docker0")
+	must(t, err)
+	addresses, err := device.Addrs()
+	must(t, err)
+	local, published := false, false
+	for _, addr := range addresses {
+		ip, _, err := net.ParseCIDR(addr.String())
+		if err == nil && ip.String() == gateway {
+			local = true
+		}
+	}
+	for key, bindings := range info.NetworkSettings.Ports {
+		if key.Port() != "5432" || key.Proto() != "tcp" {
+			continue
+		}
+		for _, binding := range bindings {
+			if binding.HostIP.String() == "0.0.0.0" && binding.HostPort == port {
+				published = true
+			}
+		}
+	}
+	if !local || !published {
+		t.Fatal("无法核实本机网卡及对应发布端口")
+	}
+	identity := func(address string) string {
+		cfg, err := pgx.ParseConfig(original)
+		must(t, err)
+		cfg.Host, cfg.Fallbacks = address, nil
+		db, err := pgx.ConnectConfig(ctx, cfg)
+		must(t, err)
+		defer db.Close(ctx)
+		ip, actual, err := net.SplitHostPort(db.PgConn().Conn().RemoteAddr().String())
+		must(t, err)
+		if actual != port || (address == gateway && ip != gateway) || (address == host && !net.ParseIP(ip).IsLoopback()) {
+			t.Fatal("实际连接与核定的本机地址或发布端口不一致")
+		}
+		var id string
+		must(t, db.QueryRow(ctx, "SELECT system_identifier::text FROM pg_control_system()").Scan(&id))
+		return id
+	}
+	if identity(host) != identity(gateway) {
+		t.Fatal("两个地址对应不同数据库实例")
+	}
+	t.Log("同一临时库和宿主机发布端口，采用本机网桥地址")
+	return net.JoinHostPort(gateway, port)
 }
 func (f *fixture) login(name, password string) *browser {
 	f.t.Helper()

@@ -17,6 +17,7 @@ type rosterTx struct {
 	// Read only during this trial. New paths stay with the child guard.
 	lockedPaths map[[2]string][]string
 	sample      *rosterSession
+	reserved    bool // an empty savepoint, without any reads by this guard
 	started     bool
 	closed      bool
 	failure     error
@@ -31,7 +32,9 @@ func (r *rosterTx) start(ctx context.Context) error {
 		return r.failure
 	}
 	if !r.started {
-		_, r.failure = r.point.Tx.Exec(ctx, "savepoint x03_candidate")
+		if !r.reserved {
+			_, r.failure = r.point.Tx.Exec(ctx, "savepoint x03_candidate")
+		}
 		r.started = r.failure == nil
 	}
 	return r.failure
