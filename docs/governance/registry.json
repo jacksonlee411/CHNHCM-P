@@ -3102,11 +3102,11 @@
       "scope": "Actions 门禁、影响范围、分片与复用、每次交付成本，以及一次性 runner 试点的责任、观察窗口和收益判定。高风险数据库读取的性能证据和用例核对。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-26",
-        "reviewer": "独立评审者 rules5_review，未参与编写、实施或整改",
-        "scope": "全量预检核浏览器入口、权重、分片计划及首败保留。见第 6.15 节首轮整改与第 2 轮独评。上次第 15 节评审见 docs/verification/327-unified-delivery.md 第 7.61 节。",
+        "date": "2026-12-29",
+        "reviewer": "独立评审者 check_commit，未参与编写、实施或整改",
+        "scope": "第 4.1 节计划归档的路径、双端模式和混合范围，方案及实施两轮通过。上次全量前置的浏览器清单评审见 docs/verification/328-payroll-batch4.md 第 6.15 节。",
         "result": "accepted",
-        "evidence": "docs/verification/328-payroll-batch4.md"
+        "evidence": "docs/verification/327-unified-delivery.md"
       },
       "execution_status": null,
       "superseded_by": [],
@@ -12414,7 +12414,7 @@
         "working_tree": "dirty",
         "change_description": "按授权、任职、归组分摊与试读拆分人员选择成本，对照名单、原件、失败及恢复。主动纠正多余的验收限制，区分个人查询对照与正式计时。 记录主线复验失败、地点列表返回、三份授权查回与即时授权预览。",
         "environment": "D 固定工作树、本地隔离 PostgreSQL、GitHub 正式作业及文档检查。",
-        "scope": "第一阶段交付、第二阶段排查和整改、第三批结案与原址复验、第四阶段权限与工资查询，第五阶段第四批整组工资。",
+        "scope": "第一阶段交付、第二阶段排查和整改、第三批结案与原址复验、第四阶段权限与工资查询，第五阶段第四批整组工资及归档选测复核。",
         "purpose": "governance",
         "conclusion": "第二阶段按第 19 节分列已整改、保留与未覆盖场景。第四阶段按分档、业务条件、响应时限分列结论，不外推至整组核算或五千人。第五阶段按 328 的适用范围交接。保留原累计选人超时。未实施第六阶段。",
         "evidence_access": "repository",
@@ -12776,6 +12776,11 @@
           },
           {
             "check": "第五阶段百人核算、按人补算、共同规则变更、全量对照、并发封存及原址菜单复验，见第 20 节",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 20.2 节原计划和归档位置的文件模式、选测分类与代码混改，84 项通过，含选择器的候选仍选全量",
             "result": "passed",
             "evidence": "docs/verification/327-unified-delivery.md"
           }
