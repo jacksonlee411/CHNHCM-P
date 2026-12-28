@@ -28,6 +28,26 @@ class ImpactTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(self.select(path)['scope'], 'full')
 
+    def test_only_numbered_plan_files_directly_in_the_plan_archive_are_documents(self):
+        archive = 'docs/archive/plans/'
+        plan = archive + '328-payroll-batch4.md'
+        moved = self.select('docs/plans/328-payroll-batch4.md', plan, 'docs/governance/registry.json')
+        self.assertEqual((moved['scope'], moved['integration_shards'], moved['browser_shards']), ('docs', 0, 0))
+        for name in ('notes.md', '328-draft.md.py', '328-UPPER.md', '32-short.md', '328-.md',
+                     '328-a--b.md', 'data/328-input.md', 'sub/328-other.md', '../328-other.md'):
+            with self.subTest(name=name):
+                self.assertEqual(self.select(archive + name)['scope'], 'full')
+        for path in ('docs/archive/adr/001-other.md', 'docs/archive/328-other.md',
+                     'scripts/ci_candidate.py', 'scripts/ci_impact.py', 'unmapped.txt'):
+            with self.subTest(path=path):
+                self.assertEqual(self.select(plan, path)['scope'], 'full')
+        product = 'apps/web/src/features/organization/Countries.tsx'
+        mixed, alone = self.select(plan, product), self.select(product)
+        self.assertEqual(mixed['scope'], 'selected')
+        for key in impact.SELECTION_KEYS:
+            if key != 'reason':
+                self.assertEqual(mixed[key], alone[key])
+
     def test_project_skill_descriptions_and_companion_files(self):
         review = '.agents/skills/chnhcm-p-review/SKILL.md'
         testing = '.agents/skills/chnhcm-p-testing/SKILL.md'

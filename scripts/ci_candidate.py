@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import tempfile
 
-from ci_impact import docs_path, passive_evidence, project_skill_entry
+from ci_impact import docs_path, numbered_plan, passive_evidence, project_skill_entry
 
 ROOT = Path(__file__).resolve().parents[1]
 SHA = re.compile(r'^[0-9a-f]{40}$')
@@ -35,7 +35,8 @@ def changed_paths(base, head, root=ROOT, *, env=None):
         modes = set(metadata[1:].split()[:2])
         if modes - {b'000000', b'100644', b'100755'}:
             regular = False
-        if b'100755' in modes and (project_skill_entry(PurePosixPath(path)) or passive_evidence(path, ())):
+        if b'100755' in modes and (numbered_plan(path) or project_skill_entry(PurePosixPath(path))
+                                   or passive_evidence(path, ())):
             regular = False
     return paths, regular
 

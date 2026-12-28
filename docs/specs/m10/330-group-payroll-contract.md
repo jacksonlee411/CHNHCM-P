@@ -2,7 +2,7 @@
 
 ## 1 适用范围
 
-[登记表](../../governance/registry.json) · [329 业务及来源](329-group-payroll-rules.md) · [328 计划](../../plans/328-payroll-batch4.md) · [取证与实施结果](../../verification/328-payroll-batch4.md)
+[登记表](../../governance/registry.json) · [329 业务及来源](329-group-payroll-rules.md) · [328 计划](../../archive/plans/328-payroll-batch4.md) · [取证与实施结果](../../verification/328-payroll-batch4.md)
 
 321 第四批由 D 统一写入和接测。下文与 329 共用 M10-BR 编号。起点 `8e2b932cf`。这是实施合同，实测另记。现有 [Desk](../../../internal/contexts/payroll/infra/postgres/desk.go) 对获权、有输入或原件的任职分页，[RunBatch](../../../internal/contexts/payroll/infra/postgres/trial.go) 要求同人，[个人封存](../../../internal/contexts/payroll/infra/postgres/regular_settlement.go) 以人期为单位。三者均保留原用途。M10 增加跨人的批号、名单版、任务、个人原件索引和整组正式关联，既有个人明细仍只有一套。
 

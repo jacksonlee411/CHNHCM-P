@@ -1,6 +1,6 @@
 # 工资第四批实施计划核查
 
-[登记表](../governance/registry.json) · [328 实施计划](../plans/328-payroll-batch4.md) · [总单 #218](https://github.com/jacksonlee411/CHNHCM-P/issues/218)
+[登记表](../governance/registry.json) · [328 实施计划](../archive/plans/328-payroll-batch4.md) · [总单 #218](https://github.com/jacksonlee411/CHNHCM-P/issues/218)
 
 ## 1 受评对象与基线
 
