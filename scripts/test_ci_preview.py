@@ -132,6 +132,49 @@ class PreviewTests(unittest.TestCase):
         (self.root / 'link').symlink_to('notes.md')
         self.assertEqual(self.report()['current']['reason'], 'empty diff or file mode requires full coverage')
 
+    def test_plan_archive_checks_the_original_and_destination_git_modes(self):
+        source = 'docs/plans/328-payroll-batch4.md'
+        archive = 'docs/archive/plans/328-payroll-batch4.md'
+        self.write(source, 'Plan')
+        self.git('add', source)
+        self.git('commit', '-qm', 'plan')
+        self.base = self.git('rev-parse', 'HEAD')
+        original, moved = self.root / source, self.root / archive
+        moved.parent.mkdir(parents=True)
+        original.rename(moved)
+        self.assertEqual(self.report()['current']['scope'], 'docs')
+        moved.chmod(0o755)
+        self.assertEqual(self.report()['current']['scope'], 'full')
+        moved.chmod(0o644)
+        self.git('add', '-A')
+        self.git('commit', '-qm', 'archive')
+        head = self.git('rev-parse', 'HEAD')
+        self.assertEqual(selection_for(self.base, head, self.root)['scope'], 'docs')
+        self.base = head
+        moved.write_text('Updated plan')
+        self.assertEqual(self.report()['current']['scope'], 'docs')
+        moved.unlink()
+        moved.symlink_to('../../../api/openapi.yaml')
+        self.assertEqual(self.report()['current']['scope'], 'full')
+        moved.unlink()
+        self.git('update-index', '--add', '--cacheinfo', f'160000,{head},{archive}')
+        self.assertEqual(selection_for(head, self.git('write-tree'), self.root)['scope'], 'full')
+        for path in (original, moved):
+            with self.subTest(path=path.name, directory=path.parent):
+                path.write_text('Plan')
+                path.chmod(0o755)
+                self.git('add', '-A')
+                self.git('commit', '-qm', 'executable plan')
+                self.base = self.git('rev-parse', 'HEAD')
+                path.chmod(0o644)
+                self.assertEqual(self.report()['current']['scope'], 'full')
+                path.unlink()
+                self.assertEqual(self.report()['current']['scope'], 'full')
+                if path == original:
+                    moved.write_text('Plan')
+                    self.assertEqual(self.report()['current']['scope'], 'full')
+                    moved.unlink()
+
     def test_skill_entry_modes_in_worktree_and_committed_diffs(self):
         name = '.agents/skills/chnhcm-p-example/SKILL.md'
         self.write(name, '---\nname: chnhcm-p-example\ndescription: Example\n---\n')

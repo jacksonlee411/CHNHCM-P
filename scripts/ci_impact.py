@@ -16,12 +16,17 @@ def project_skill_entry(path):
             and SKILL_NAME.fullmatch(path.parent.name) is not None)
 
 
+def numbered_plan(path):
+    # 014 keeps the plan's filename when moving it into the archive.
+    return re.fullmatch(r'docs/(?:archive/)?plans/[0-9]{3}-[a-z0-9]+(?:-[a-z0-9]+)*\.md', path) is not None
+
+
 def docs_path(path):
     if path in {'AGENTS.md', 'README.md', '.github/workflows/README.md', 'docs/.ignore',
                 'docs/governance/registry.json', 'docs/assets/inventory.json'}:
         return True
     p = PurePosixPath(path)
-    if project_skill_entry(p):
+    if project_skill_entry(p) or numbered_plan(path):
         return True
     return (p.suffix == '.md' and len(p.parts) >= 2 and p.parts[0] == 'docs'
             and (len(p.parts) == 2 or p.parts[1] in {'adr', 'governance', 'guides', 'plans', 'specs', 'templates', 'verification'})
