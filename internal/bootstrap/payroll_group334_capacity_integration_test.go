@@ -54,6 +54,7 @@ func TestGroupCapacity334(t *testing.T) {
 		}
 		r.checked++
 	}, func() {
+		s.checkCollections334(t, id)
 		for table, want := range map[string]int{"payroll.group_seal": 1, "payroll.group_seal_member": n, "payroll.settlement_candidate": n, "payroll.sealed_result": n, "payroll.regular_seal": n, "payroll.balance_batch": n, "payroll.payable": n + n/100, "payroll.settlement_outbox": n, "tax.promise": n, "contribution.deduction": n, "contribution.regular_adoption": n, "contribution.settlement_outbox": n} {
 			if db.scalar("SELECT count(*) FROM "+table) != want {
 				t.Fatal("正式件数错误", table, want)
@@ -82,4 +83,53 @@ func TestGroupCapacity334(t *testing.T) {
 		}
 		s.actor.client.Timeout = 22 * time.Second
 	})
+}
+
+// Observe only the API transactions on the isolated diagnostic database.
+// The first and last observations bound a minimum hold time, not the
+// acquisition and release instants. Several locks can share one object.
+func (s *sources331) sampleSealLocks334(t *testing.T) func() {
+	db := s.primary.f
+	stop, done := make(chan struct{}), make(chan struct{})
+	const q = `SELECT count(*) FILTER(WHERE l.granted),count(*) FILTER(WHERE l.granted AND l.locktype='advisory'),
+ count(*) FILTER(WHERE NOT l.granted) FROM pg_locks l JOIN pg_stat_activity a USING(pid)
+ WHERE a.datname=current_database() AND a.usename='chnhcm_api' AND a.xact_start IS NOT NULL`
+	var first, last time.Time
+	var samples, peak, advisory, waiting int
+	go func() {
+		defer close(done)
+		timer := time.NewTicker(250 * time.Millisecond)
+		defer timer.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-timer.C:
+				var held, adv, w int
+				if err := db.admin.QueryRow(db.ctx, q).Scan(&held, &adv, &w); err != nil {
+					t.Error(err)
+					return
+				}
+				now := time.Now()
+				samples++
+				peak, advisory, waiting = max(peak, held), max(advisory, adv), max(waiting, w)
+				if adv > 0 {
+					if first.IsZero() {
+						first = now
+					}
+					last = now
+				}
+			}
+		}
+	}()
+	return func() {
+		close(stop)
+		<-done
+		var remaining, adv, w int
+		must(t, db.admin.QueryRow(db.ctx, q).Scan(&remaining, &adv, &w))
+		t.Logf("seal334 locks n=%d samples=%d peak=%d advisory=%d waiting=%d observed_hold=%s after=%d", len(s.staff), samples, peak, advisory, waiting, last.Sub(first), remaining)
+		if !t.Failed() && (advisory == 0 || !last.After(first) || adv != 0 || w != 0) {
+			t.Error("未观测到封存持锁或结束后仍持有咨询锁")
+		}
+	}
 }

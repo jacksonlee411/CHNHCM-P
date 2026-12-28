@@ -77,9 +77,14 @@ func testGroupSealCase334(t *testing.T, n int, partial bool) {
 	if count("payroll.group_seal") != 0 || count("payroll.settlement_candidate") != 0 {
 		t.Fatal("查本人原答产生新封存")
 	}
-	start := time.Now()
-	result := actor.call("POST", groupSeal334, cmd, key, 200)
-	t.Log("334 封存人数和用时", n, time.Since(start))
+	var result planBody
+	func() {
+		defer s.traceChanges332(t, "seal334", 0)()
+		start := time.Now()
+		result = actor.call("POST", groupSeal334, cmd, key, 200)
+		t.Log("334 封存人数和用时", n, time.Since(start))
+	}()
+	s.checkCollections334(t, result["sealId"].(string))
 	if !f.ValidID(result["sealId"].(string)) || result["revision"] != in["revision"] || result["people"] != float64(n) {
 		t.Fatal("正式结果没有完整对应应算名单版")
 	}
@@ -146,5 +151,27 @@ func checkWithheld334(t *testing.T, actor *browser, cmd planBody, original strin
 				t.Error("原答状态外泄", lookup, kind, code, len(r))
 			}
 		}
+	}
+}
+
+// Check each person's links to the five assessed obligations, including
+// the item with no employee charge. Only the four charged lines may debit.
+func (s *sources331) checkCollections334(t *testing.T, seal string) {
+	t.Helper()
+	db := s.primary.f
+	actual := db.scalar(`SELECT count(*) FROM (
+ SELECT m.person_id FROM payroll.group_seal_member m
+ JOIN contribution.deduction d USING(instance_id,result_id,person_id)
+ JOIN contribution.adoption_line a USING(instance_id,result_id)
+ JOIN contribution.obligation_line l ON (l.instance_id,l.obligation_id,l.revision,l.summary_revision)=(a.instance_id,a.obligation_id,a.revision,d.source_revision)
+ LEFT JOIN contribution.collection c ON (c.instance_id,c.id,c.revision,c.movement_id)=(a.instance_id,a.allocation_id,a.revision,a.result_id)
+ LEFT JOIN contribution.proof p ON (p.instance_id,p.revision,p.enrollment_version)=(a.instance_id,a.proof_version,l.enrollment_version)
+ WHERE m.instance_id=$1 AND m.seal_id=$2 AND NOT a.carried
+ GROUP BY m.person_id HAVING count(*)=5 AND count(c.id)=4
+ AND count(*) FILTER(WHERE c.source_kind='payroll' AND c.cents=l.employee_cents AND p.amount_cents=c.cents AND p.revision=l.proof_version)=4
+ AND count(*) FILTER(WHERE l.employee_cents=0 AND a.allocation_id IS NULL AND a.proof_version IS NULL)=1
+ AND sum(c.cents)=155000) matched`, db.instance, seal)
+	if actual != len(s.staff) {
+		t.Fatal("五项应缴、四笔实扣及其凭证原件不符", actual, len(s.staff))
 	}
 }

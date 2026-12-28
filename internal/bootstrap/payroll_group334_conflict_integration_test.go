@@ -87,7 +87,7 @@ func TestGroupConflict334(t *testing.T) {
 	// a person. A late failure in any ledger must also roll back that receipt.
 	facts := func() map[string]int {
 		out := map[string]int{}
-		for _, table := range []string{"payroll.group_seal", "payroll.group_seal_member", "payroll.settlement_candidate", "payroll.sealed_result", "payroll.regular_seal", "payroll.regular_candidate", "payroll.regular_allocation", "payroll.balance_batch", "payroll.balance_entry", "payroll.settlement_outbox", "payroll.payable", "tax.promise", "tax.promise_payee", "tax.commitment", "tax.settlement_outbox", "contribution.deduction", "contribution.collection", "contribution.settlement_outbox", "contribution.regular_adoption"} {
+		for _, table := range []string{"payroll.group_seal", "payroll.group_seal_member", "payroll.settlement_candidate", "payroll.sealed_result", "payroll.regular_seal", "payroll.regular_candidate", "payroll.regular_allocation", "payroll.balance_batch", "payroll.balance_entry", "payroll.settlement_outbox", "payroll.payable", "tax.promise", "tax.promise_payee", "tax.commitment", "tax.settlement_outbox", "contribution.deduction", "contribution.collection", "contribution.adoption_line", "contribution.settlement_outbox", "contribution.regular_adoption"} {
 			out[table] = db.scalar("SELECT count(*) FROM " + table)
 		}
 		return out
@@ -105,7 +105,7 @@ func TestGroupConflict334(t *testing.T) {
   PERFORM nextval('public.fault_334');
   RAISE EXCEPTION '334 isolated fault';
  END $$`)
-		for i, table := range []string{"payroll.group_seal", "payroll.sealed_result", "tax.promise", "contribution.collection", "payroll.balance_batch", "payroll.settlement_outbox", "payroll.group_seal_member"} {
+		for i, table := range []string{"payroll.group_seal", "payroll.regular_candidate", "payroll.sealed_result", "tax.promise", "contribution.collection", "contribution.adoption_line", "payroll.balance_batch", "payroll.settlement_outbox", "payroll.group_seal_member"} {
 			db.exec("CREATE TRIGGER reject_334 AFTER INSERT ON " + table + " FOR EACH ROW EXECUTE FUNCTION public.reject_334()")
 			status, _, e := s.actor.response("POST", groupSeal334, cmd, key)
 			must(t, e)

@@ -142,19 +142,25 @@ func (s *Store) prepareRegular(ctx context.Context, u *unit, assignment, person 
 		return p.Settlement{}, err
 	}
 	c.deduction = f.NewID()
-	return s.persistRegularCandidate(ctx, u, r, c)
+	return s.persistRegularCandidate(ctx, u, r, c, false)
 }
-func (s *Store) persistRegularCandidate(ctx context.Context, u *unit, r regularReview, c regularCandidate) (p.Settlement, error) {
-	var err error
+func (s *Store) persistRegularCandidate(ctx context.Context, u *unit, r regularReview, c regularCandidate, seal bool) (p.Settlement, error) {
 	v := r.Settlement
 	v.ID, v.State, v.Operator, v.Time = f.NewID(), "PENDING", u.operator, time.Now().UTC().Format(time.RFC3339Nano)
 	v.Candidate = v.ID
-	if _, err = u.tx.Exec(ctx, insertCandidate, s.Instance, v.ID, v.Period, v.Person, v); err != nil {
-		return v, err
-	}
-	_, err = u.tx.Exec(ctx, `INSERT INTO payroll.regular_candidate(instance_id,candidate_id,proposal_id,proposal_revision,tax_revision,tax_member,contribution_revision,deduction_line)
+	var batch pgx.Batch
+	batch.Queue(insertCandidate, s.Instance, v.ID, v.Period, v.Person, v)
+	batch.Queue(`INSERT INTO payroll.regular_candidate(instance_id,candidate_id,proposal_id,proposal_revision,tax_revision,tax_member,contribution_revision,deduction_line)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, s.Instance, v.ID, c.proposal, c.revision, c.assessment, c.member, r.plan.Contribution, c.deduction)
-	return v, err
+	if seal {
+		return v, u.tx.SendBatch(ctx, &batch).Close()
+	}
+	for _, q := range batch.QueuedQueries {
+		if _, err := u.tx.Exec(ctx, q.SQL, q.Arguments...); err != nil {
+			return v, err
+		}
+	}
+	return v, nil
 }
 
 func (s *Store) confirmRegular(ctx context.Context, u *unit, assignment string, v, head p.Settlement, c regularCandidate) (p.Settlement, error) {

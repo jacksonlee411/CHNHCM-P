@@ -205,7 +205,9 @@ type PayrollQuoter interface {
 }
 
 // PayrollOriginals limits reuse of shared setup originals to one group
-// transaction. It carries no people, entitlements or access decisions.
+// transaction. It carries no entitlements or access decisions.
 type PayrollOriginals interface {
 	WithPayrollOriginals(context.Context) context.Context
+	// Only when sealing the entire group without per-person savepoints.
+	WithSealOriginals(context.Context) context.Context
 }

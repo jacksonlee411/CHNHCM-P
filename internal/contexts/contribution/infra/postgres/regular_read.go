@@ -56,7 +56,7 @@ func (s *Store) proof(ctx context.Context, l p.ObligationLine, rev string, curre
 	if r.Revision != rev {
 		return p.Proof{}, incompleteSource{}
 	}
-	if e = s.matchRecord(ctx, r); e != nil {
+	if e = s.matchQuotedProof(ctx, r); e != nil {
 		return p.Proof{}, e
 	}
 	v := r.Proof

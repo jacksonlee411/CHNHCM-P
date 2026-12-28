@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -145,11 +146,20 @@ func (s *sources331) observe332(t *testing.T, label string, run func(*commands33
 	defer pool.Close()
 	store.Pool = pool
 	defer func() { store.Pool = original }()
+	finish := func() {}
+	if label == "seal334" {
+		finish = sync.OnceFunc(s.sampleSealLocks334(t))
+		defer finish()
+	}
 	wait := x.observeWaits326()
 	r := new(commands332)
 	start := time.Now()
 	run(r)
 	elapsed := time.Since(start)
+	finish()
+	if label == "seal334" && tr.wire.Load() > int64(452*len(s.staff)+500) {
+		t.Error("封存往返超限", tr.wire.Load())
+	}
 	samples, waiting := wait()
 	tr.reconcile(t, false)
 	s.plans332(t, original, tr, label)

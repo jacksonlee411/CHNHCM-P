@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	p "chnhcm.local/chnhcm/internal/contexts/contribution/public"
+	f "chnhcm.local/chnhcm/internal/foundation"
 	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 )
@@ -59,7 +60,7 @@ func TestPayrollQuoteLineChecks(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tx := &quoteTestTx{mismatch: tc.mismatch, fail: tc.fail, closeErr: tc.closeErr}
-			ctx := s.lockedQuote(s.WithPayrollOriginals(dbtx.With(t.Context(), tx)), q.Obligation.Authority)
+			ctx := s.lockedQuote(s.WithPayrollOriginals(dbtx.With(t.Context(), tx)), q.Obligation.Authority, q.Obligation.Person)
 			err := s.matchAssessment(ctx, q)
 			if tc.name == "absent" {
 				if err == nil || err.Error() != missing().Error() {
@@ -80,7 +81,7 @@ func TestPayrollQuoteLineChecks(t *testing.T) {
 	}
 	t.Run("live mismatch", func(t *testing.T) {
 		tx := &quoteTestTx{mismatch: 4}
-		ctx := s.lockedQuote(s.WithPayrollOriginals(dbtx.With(t.Context(), tx)), q.Obligation.Authority)
+		ctx := s.lockedQuote(s.WithPayrollOriginals(dbtx.With(t.Context(), tx)), q.Obligation.Authority, q.Obligation.Person)
 		err := s.verifyCurrentLines(ctx, q.Obligation, q.Lines)
 		if !errors.As(err, new(verificationFailure)) || tx.reads != 4 || tx.closed != 1 || tx.sent == nil || tx.sent.Len() != 5 {
 			t.Fatalf("live verification: %v", err)
@@ -101,7 +102,7 @@ func TestPayrollQuoteLineChecks(t *testing.T) {
 				ctx = s.WithPayrollOriginals(ctx)
 			}
 			if path != "unlocked" {
-				ctx = s.lockedQuote(ctx, q.Obligation.Authority)
+				ctx = s.lockedQuote(ctx, q.Obligation.Authority, q.Obligation.Person)
 			}
 			switch path {
 			case "other authority":
@@ -119,4 +120,56 @@ func TestPayrollQuoteLineChecks(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSealEvidenceVerification(t *testing.T) {
+	s := &Store{Instance: f.NewID()}
+	tx := &quoteTestTx{mismatch: 1}
+	ctx := s.WithSealOriginals(dbtx.With(t.Context(), tx))
+	var v record
+	v.ID, v.kind, v.Action, v.Revision = f.NewID(), "proof", "create", f.NewID()
+	v.Authority, v.person, v.account = f.NewID(), f.NewID(), f.NewID()
+	amount := int64(12500)
+	v.Proof = &p.ProofInput{Enrollment: f.NewID(), EnrollmentVersion: f.NewID(), Amount: &amount}
+	setup := ctx.Value(setupKey{}).(*payrollSetup)
+	key := [3]string{"proof", "", v.Revision}
+	setup.originals[key] = copyPayrollSource(v)
+	locked := s.lockedQuote(ctx, v.Authority, v.person)
+	if err := s.matchQuotedProof(locked, v); !errors.As(err, new(incompleteSource)) {
+		t.Fatal("接受了原件不符的凭证", err)
+	}
+	for range 2 {
+		if err := s.matchQuotedProof(locked, copyPayrollSource(v)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if tx.reads != 2 {
+		t.Fatal("首次失败后须重查，成功且相同才可复用", tx.reads)
+	}
+	check := func(c context.Context, store *Store, db *quoteTestTx, r record) {
+		t.Helper()
+		before := db.reads
+		if err := store.matchQuotedProof(c, r); err != nil || db.reads != before+1 {
+			t.Fatal("不应复用", err, db.reads, before)
+		}
+	}
+	amount++
+	check(locked, s, tx, v)
+	amount--
+	other := new(quoteTestTx)
+	check(dbtx.With(locked, other), s, other, v)
+	check(locked, &Store{Instance: f.NewID()}, tx, v)
+	check(ctx, s, tx, v)
+	check(s.lockedQuote(ctx, f.NewID(), v.person), s, tx, v)
+	check(s.lockedQuote(ctx, v.Authority, f.NewID()), s, tx, v)
+	child := context.WithValue(dbtx.With(ctx, other), quoteKey{}, &payrollQuote{setup: setup, tx: other, authority: v.Authority, person: v.person})
+	check(child, s, other, v)
+	segment := s.WithPayrollOriginals(ctx)
+	segment.Value(setupKey{}).(*payrollSetup).originals[key] = copyPayrollSource(v)
+	for range 2 {
+		check(s.lockedQuote(segment, v.Authority, v.person), s, tx, v)
+	}
+	v.Action = "delete"
+	setup.originals[key] = copyPayrollSource(v)
+	check(locked, s, tx, v)
 }
