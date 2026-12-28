@@ -6479,7 +6479,7 @@
     {
       "id": "CHNHCM-328",
       "title": "工资第四批整组核算实施计划",
-      "path": "docs/plans/328-payroll-batch4.md",
+      "path": "docs/archive/plans/328-payroll-batch4.md",
       "owner_branch": "wt-dev-d",
       "owner_role": "D 统一实施、验证与集成",
       "owner": null,
@@ -6502,16 +6502,23 @@
       "scope": "落实 321 第四批和 327 第五阶段。从薪资组应算名单、异常补算、变更重算到整组封存与同版验收。区分名单查询、核算和封存的性能要求。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-25",
-        "reviewer": "独立评审者 rules5_review，未参与编写、实施或整改",
-        "scope": "普通交付的五轮上限、处置授权及登记。治理实施第一轮独评通过。上次审阅见 docs/verification/328-payroll-batch4-plan-review.md。",
+        "date": "2026-12-28",
+        "reviewer": "独立评审者 final328a、final328b、final328c，未参与编写、实施或整改",
+        "scope": "第 13.1 节第五轮同版联合独评。名单和差异通过，核算、补算、封存及整版附整改条件。第 13、14 节列明 D 按原条件逐项核实及性能专项独评。原计划评审见 docs/verification/328-payroll-batch4-plan-review.md，五轮规则见 docs/verification/003-soc-review.md。",
         "result": "accepted",
-        "evidence": "docs/verification/003-soc-review.md"
+        "evidence": "docs/verification/328-payroll-batch4.md"
       },
-      "execution_status": "in_progress",
+      "execution_status": "completed",
       "superseded_by": [],
-      "closure": null,
-      "archive": null
+      "closure": {
+        "date": "2026-12-29",
+        "reason": "327 第五阶段完成。第四批百人整组核算、补算和封存、分档复验、整版确认及两处原库交接的证据及限制见第四批验收记录。"
+      },
+      "archive": {
+        "date": "2026-12-29",
+        "previous_path": "docs/plans/328-payroll-batch4.md",
+        "reason": "第 8 节核明执行条款及承接。329、330 保留业务及技术合同，321 和 327 持有后续批次与复查范围，017 持有固定原址。"
+      }
     },
     {
       "id": "CHNHCM-329",
@@ -6539,9 +6546,9 @@
       "scope": "第四批整组应算、办理、补算及封存的业务事实与独立验收样本。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-25",
-        "reviewer": "独立评审者 plan_review328，未参与编写、实施或整改",
-        "scope": "第四批五项业务结果的成对方案首轮独评，受评 dcfc0429b。按已列条件修正评估、固定工资和候选隔离，D 已核对。名单实施 713948871 第二轮有两项必改。9b6723851 第三轮复评通过，其他范围仍各一轮。",
+        "date": "2026-12-28",
+        "reviewer": "独立评审者 final328a、final328b、final328c，未参与编写、实施或整改",
+        "scope": "第 13.1 节第五轮同版联合独评。名单和差异通过，核算、补算、封存及整版附整改条件。第 13、14 节列明 D 按原条件逐项核实及性能专项独评。",
         "result": "accepted",
         "evidence": "docs/verification/328-payroll-batch4.md"
       },
@@ -6576,9 +6583,9 @@
       "scope": "第四批整组名单、批量核算、差异与封存的跨域端口、事务、权限及性能验证。",
       "format": "numbered",
       "review": {
-        "date": "2026-12-25",
-        "reviewer": "独立评审者 plan_review328，未参与编写、实施或整改",
-        "scope": "第四批五项业务结果的成对方案首轮独评，受评 dcfc0429b。按已列条件修正评估、固定工资和候选隔离，D 已核对。名单实施 713948871 第二轮有两项必改。9b6723851 第三轮复评通过，其他范围仍各一轮。",
+        "date": "2026-12-28",
+        "reviewer": "独立评审者 final328a、final328b、final328c，未参与编写、实施或整改",
+        "scope": "第 13.1 节第五轮同版联合独评。名单和差异通过，核算、补算、封存及整版附整改条件。第 13、14 节列明 D 按原条件逐项核实及性能专项独评。",
         "result": "accepted",
         "evidence": "docs/verification/328-payroll-batch4.md"
       },
@@ -6624,7 +6631,7 @@
         "environment": "D 固定工作树、HR91DMO、公开 PeopleBooks、隔离 PostgreSQL 18.6 与 Chromium。",
         "scope": "整组工资核算与联合验收。",
         "purpose": "review",
-        "conclusion": "第五轮同版核对后修复跨组福利扣款和发薪顺序问题。百人补算、争封和个人入口隔离通过，金额页及封存四档复验通过。旧累计选人与封存期间撤权的限制仍保留。",
+        "conclusion": "按第五轮所列条件逐项核实，第四批适用范围通过。主线 4d783fe5f，4380、4588 保留原库更新，原件和分权复验通过。旧累计选人和封存中撤权限制保留。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6861,12 +6868,28 @@
             "check": "第 13.6 节整改后四档金额明细两遍 360 页、正式封存计时 16 笔、逐表 1788 项实测",
             "result": "passed",
             "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "第五轮整改后的七项定向实库回归、百人双档菜单、正式回执及撤权复验",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "第 14 节候选和合并主线的检查、实派分片及使用依据",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "第 14 节两处原址核旧件及原两人整组正式结果，按当前权限从菜单查回，摘要不变",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
           }
         ],
         "limitations": [
           "跨年分组单独验证，跨年整链受原参缴政策月份配置限制。",
           "隔离库本机实测，固定旧库未扩容。跨机延迟、不同组大批并行及长事务等候仍待按适用条件复查。",
-          "第 11.4 节旧累计选人，原回环并行度 4 两千人末尾可见仍有 503。千人全员仍未达到两秒优化目标，见 #218。"
+          "第 11.4 节旧累计选人，原回环并行度 4 两千人末尾可见仍有 503。千人全员仍未达到两秒优化目标，见 #218。",
+          "封存先取得锁时撤权可能需重试。千人、两千人封存用时波动和第 13.7 节待办由 D 按条件复查。"
         ],
         "query_checks": [
           {
@@ -12386,14 +12409,14 @@
         ],
         "format": "numbered",
         "status": "draft",
-        "date": "2026-12-25",
+        "date": "2026-12-29",
         "base_commit": "7ae1dea8017109a1cfc81c9e2542b152f6c165e1",
         "working_tree": "dirty",
         "change_description": "按授权、任职、归组分摊与试读拆分人员选择成本，对照名单、原件、失败及恢复。主动纠正多余的验收限制，区分个人查询对照与正式计时。 记录主线复验失败、地点列表返回、三份授权查回与即时授权预览。",
         "environment": "D 固定工作树、本地隔离 PostgreSQL、GitHub 正式作业及文档检查。",
-        "scope": "第一阶段交付、第二阶段排查和整改、第三批结案与原址复验、第四阶段权限与工资查询。",
+        "scope": "第一阶段交付、第二阶段排查和整改、第三批结案与原址复验、第四阶段权限与工资查询，第五阶段第四批整组工资。",
         "purpose": "governance",
-        "conclusion": "第二阶段按第 19 节分列已整改、保留与未覆盖场景。第四阶段按分档、业务条件、响应时限分列结论，不外推至整组核算或五千人。",
+        "conclusion": "第二阶段按第 19 节分列已整改、保留与未覆盖场景。第四阶段按分档、业务条件、响应时限分列结论，不外推至整组核算或五千人。第五阶段按 328 的适用范围交接。保留原累计选人超时。未实施第六阶段。",
         "evidence_access": "repository",
         "results": [
           {
@@ -12748,6 +12771,11 @@
           },
           {
             "check": "兼岗查转正原件在两种迟回和正常操作下核实通知、地址、当次修订、返回焦点及撤权拒绝",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第五阶段百人核算、按人补算、共同规则变更、全量对照、并发封存及原址菜单复验，见第 20 节",
             "result": "passed",
             "evidence": "docs/verification/327-unified-delivery.md"
           }

@@ -1,8 +1,8 @@
 # CHNHCM-321 中国大陆薪酬 PeopleSoft 对标实施路线图
 
-**2026-12-25 接续。** 第二、四阶段[性能专项已分项交付](https://github.com/jacksonlee411/CHNHCM-P/issues/218#issuecomment-8064801783)。第四批按 [328 整组核算实施计划](328-payroll-batch4.md)执行，属于 327 第五阶段。
+**2026-12-25 接续。** 第二、四阶段[性能专项已分项交付](https://github.com/jacksonlee411/CHNHCM-P/issues/218#issuecomment-8064801783)。第四批按 [328 整组核算实施计划](../archive/plans/328-payroll-batch4.md)执行，属于 327 第五阶段。
 
-**第四批进展。** [#234](https://github.com/jacksonlee411/CHNHCM-P/pull/234) 已合入整组正式封存。百人正常和一人待补、共同规则变化、补算和并发结果见[第四批验收](../verification/328-payroll-batch4.md)。[原库复验](../verification/328-payroll-batch4.md#105-保留两套原库分别更新和重查)与[四档实测](../verification/328-payroll-batch4.md#11-第六步整版实测)分开。既有累计查询的部分授权曾超时，两千人原参数下封存曾失败，保留首败和实测条件。
+**2026-12-29 第四批交接。** [#236](https://github.com/jacksonlee411/CHNHCM-P/pull/236) 合入后完成[百人业务、四档实测与两处原址交接](../verification/328-payroll-batch4.md#14-第四批交接)。见 [327 第五阶段](327-unified-delivery.md#769-第四批整组核算交接)。旧累计选人少数可见仍有超时，未启动更大规模验证和工资第五批。
 
 ## 1 交付目标和起点
 

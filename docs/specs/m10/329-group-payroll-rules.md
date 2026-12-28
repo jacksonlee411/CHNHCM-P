@@ -2,7 +2,7 @@
 
 ## 1 谁在何处办理
 
-[登记](../../governance/registry.json) · [321 第四批](../../plans/321-mainland-payroll-peoplesoft-roadmap.md) · [328 实施顺序](../../plans/328-payroll-batch4.md) · [330 配套技术规格](330-group-payroll-contract.md) · [38 项来源与证据](../../verification/328-payroll-batch4.md#3-第四批逐项来源和去向)
+[登记](../../governance/registry.json) · [321 第四批](../../plans/321-mainland-payroll-peoplesoft-roadmap.md) · [328 实施顺序](../../archive/plans/328-payroll-batch4.md) · [330 配套技术规格](330-group-payroll-contract.md) · [38 项来源与证据](../../verification/328-payroll-batch4.md#3-第四批逐项来源和去向)
 
 D 统一负责。工资核算员从「工资 → 工资核算 → 工资工作台 → 整组核算」选择薪资责任主体、薪资组和工资期，核清应算人员，冻结名单，核算并补齐异常。具备封存权限的经办人另行封存。主管看获权差异，工资、参缴及税务经办人按各自职责回查原件。沿用[归组与日历](221-award-delivery-adoption.md#pay-groups)、[个人试算](230-payroll-rules-and-once-input-contract.md)、[常规工资及税费](324-regular-net-pay-joint-scenarios.md)。第四批增加整组办理，原任职查询继续按工资输入或旧试算列行，不能充当应算名册。
 
