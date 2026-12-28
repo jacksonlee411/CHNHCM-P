@@ -17,6 +17,7 @@ type rosterTx struct {
 	// Read only during this trial. New paths stay with the child guard.
 	lockedPaths map[[2]string][]string
 	sample      *rosterSession
+	follow      func(*pgx.Batch, string, string, string)
 	reserved    bool // an empty savepoint, without any reads by this guard
 	started     bool
 	closed      bool
@@ -73,9 +74,23 @@ func (r *rosterTx) SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults
 	return r.point.SendBatch(ctx, b)
 }
 
-// Only these trials support the ordered lock and publication batch.
-func (r *rosterTx) SendRosterBatch(ctx context.Context, b *pgx.Batch) error {
-	return r.SendBatch(ctx, b).Close()
+// A caller may attach one read to the first authorized job lookup on this
+// trial. Never carry the pending operation to another savepoint or person.
+func (r *rosterTx) OnRosterJob(fn func(*pgx.Batch, string, string, string)) {
+	if !r.closed && !r.started {
+		r.follow = fn
+	}
+}
+
+func (r *rosterTx) SendRosterBatch(ctx context.Context, b *pgx.Batch, assignment, day, until string) error {
+	if err := r.start(ctx); err != nil {
+		return err
+	}
+	if appendRead := r.follow; appendRead != nil {
+		r.follow = nil
+		appendRead(b, assignment, day, until)
+	}
+	return r.point.SendBatch(ctx, b).Close()
 }
 
 // No nested transactions, raw connections, copies or large objects are

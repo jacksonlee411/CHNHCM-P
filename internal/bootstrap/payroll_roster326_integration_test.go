@@ -134,6 +134,8 @@ func (g rosterProbe327) ReadRosterCandidates(ctx context.Context, count int, rea
 }
 
 type trace326 struct {
+	joinedJobs                                                             atomic.Int64
+	joinedShare                                                            atomic.Pointer[pgx.TraceQueryStartData]
 	beforeRelease                                                          func(context.Context) error
 	afterTrial                                                             func(context.Context, bool) error
 	inside, jobPairs                                                       atomic.Int64
@@ -189,7 +191,14 @@ func (t *trace326) TraceQueryStart(ctx context.Context, c *pgx.Conn, q pgx.Trace
 
 // A pipeline sends multiple statements in one driver call. Count it
 // separately so fewer calls cannot be mistaken for fewer SQL statements.
-func (t *trace326) TraceBatchStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceBatchStartData) context.Context {
+func (t *trace326) TraceBatchStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceBatchStartData) context.Context {
+	queries := data.Batch.QueuedQueries
+	if len(queries) == 4 && queryClass326(queries[0].SQL) == "advisory" && queryClass326(queries[1].SQL) == "job" && queryClass326(queries[2].SQL) == "membership" && queryClass326(queries[3].SQL) == "session" {
+		t.joinedJobs.Add(1)
+		if t.joinedShare.Load() == nil {
+			t.joinedShare.Store(&pgx.TraceQueryStartData{SQL: queries[2].SQL, Args: append([]any(nil), queries[2].Arguments...)})
+		}
+	}
 	t.calls.Add(1)
 	return context.WithValue(ctx, timing326{}, operation326{"batch", 0, time.Now()})
 }
@@ -776,6 +785,10 @@ func (tr *trace326) checkShares327(t *testing.T, expected, direct int) {
 func (x *payrollCase) sharePlan327(t *testing.T, tr *trace326, count int) {
 	t.Helper()
 	q := tr.share.Load()
+	if joined := tr.joinedShare.Load(); joined != nil {
+		t.Log("核同批发送的分摊查询", tr.joinedJobs.Load())
+		q = joined
+	}
 	if q == nil || len(q.Args) != 4 {
 		t.Fatal("未取得分摊查询")
 	}
@@ -863,7 +876,7 @@ func TestPayrollRosterHandoff327(t *testing.T) {
 		if direct > 0 {
 			expected = 1
 		}
-		if tr.jobPairs.Load() != 3-paired || tr.inside.Load() != expected {
+		if tr.jobPairs.Load() != 3-paired || tr.inside.Load() != expected || tr.joinedJobs.Load() != expected {
 			t.Fatal("职务锁读取或本人保存点复核次数错误")
 		}
 		t.Log("按修订号、试读、保留、同批复核会话、人员保存点、回退", direct, tr.trials.Load(), tr.retained.Load(), tr.paired.Load(), tr.save.Load()-tr.payers.Load(), tr.drop.Load())
@@ -978,20 +991,81 @@ func (tr *trace326) checkDepartments327(t *testing.T, expected int) {
 // Hold the job row, then queue a real correction followed by a roster read.
 // The writer holds the advisory lock before waiting on the row. The reader
 // must take its snapshot of the job after that writer commits.
+// Everyone can read assignments. Only the last person has a pay group
+// whose accumulator is visible. Grow the rejected prefix on the same roster.
+func TestPayrollRosterLeading327(t *testing.T) {
+	root := jointPayrollNamed(t, "合成人员0000")
+	people := []*payrollCase{root}
+	names := map[string]string{root.sample.person: "合成人员0000"}
+	for i := 1; i < 84; i++ {
+		x := root.hire326(i)
+		people = append(people, x)
+		names[x.sample.person] = fmt.Sprintf("合成人员%04d", i)
+	}
+	sort326(people)
+	first, last := people[0], people[len(people)-1]
+	a, b := first.group326("HIDDEN"), first.group326("VISIBLE")
+	first.membership(a, may326, "五月", "")
+	last.membership(b, may326, "五月", "")
+	m := first.periodClerkFor(names[first.sample.person])
+	m.employment326(last)
+	read := m.payrollRole("工资查阅", "payroll.read")
+	m.issue326(read, a)
+	m.issue326(read, b)
+	m.issue326(m.payrollRole("累计查阅", "payroll.accumulator.read"), b)
+	next := 1
+	for _, n := range []int{20, 84} {
+		for ; next < n-1; next++ {
+			people[next].membership(a, may326, "五月", "")
+			m.employment326(people[next])
+		}
+		before := root.ledger("")
+		tr := new(trace326)
+		func() {
+			defer root.observe326(tr)()
+			m.expectMay326(root.sample.entity, 1, "", last)
+		}()
+		tr.reconcile(t, false)
+		assertRosterTrials327(t, tr, n, int64(n))
+		tr.checkShares327(t, n, n)
+		if tr.joinedJobs.Load() != int64(n-1) || tr.jobPairs.Load() != int64(n) || tr.restart.Load() != int64(n-1) || tr.wire.Load() > int64(2*n+170) || !maps.Equal(before, root.ledger("")) {
+			t.Fatal("可见人员靠后时的读取、回退或往返不符", n, tr.joinedJobs.Load(), tr.wire.Load())
+		}
+		root.sharePlan327(t, tr, n)
+	}
+}
+
 func TestPayrollRosterJob327(t *testing.T) {
-	x := jointPayrollNamed(t, "合成职务更正")
-	group := x.group326("JOB327")
-	x.membership(group, may326, "五月", "")
-	m := x.newPeriodClerk()
-	m.issue326(m.payrollRole("查工资", "payroll.read"), group)
+	root := jointPayrollNamed(t, "合成人员0000")
+	staff := staffing307{t, root.f, root.b}
+	alternate := *root
+	alternate.sample.job = staff.create("job", "J327", staff.create("jobfamily", "F327", "")["id"].(string))["id"].(string)
+	people := []*payrollCase{root, alternate.hire326(1)}
+	names := map[string]string{root.sample.person: "合成人员0000", people[1].sample.person: "合成人员0001"}
+	sort326(people)
+	first, x := people[0], people[1]
+	other, group := x.group326("FIRST327"), x.group326("JOB327")
+	first.membership(other, may326, "五月", "")
+	revision := x.membership(group, may326, "五月", "")["revision"].(string)
+	m := first.periodClerkFor(names[first.sample.person])
+	m.employment326(x)
+	read := m.payrollRole("查工资", "payroll.read")
+	m.issue326(read, other)
+	m.issue326(read, group)
 	m.issue326(m.payrollRole("查累计", "payroll.accumulator.read"), group)
 	job := "/api/v1/jobs/" + x.sample.job
 	detail := x.b.call("GET", job, nil, "", 200)
 	old := detail["selectedRecord"].(planBody)
 	store := x.f.runtime.Payroll.(*paydb.Store)
-	evidence := postEvidence326{store.Assignments, make(chan st.PayAssignment, 16)}
-	store.Assignments = evidence
+	evidence := postEvidence326{store.Assignments, make(chan st.PayAssignment, 64)}
+	store.Assignments = struct {
+		postEvidence326
+		st.IndividualPayReader
+	}{evidence, evidence.PayAssignments.(st.IndividualPayReader)}
 	defer func() { store.Assignments = evidence.PayAssignments }()
+	tr := new(trace326)
+	stop := x.observe326(tr)
+	defer stop()
 	ctx := x.f.ctx
 	hold, err := x.f.admin.Begin(ctx)
 	must(t, err)
@@ -1028,17 +1102,69 @@ func TestPayrollRosterJob327(t *testing.T) {
 		}
 	}
 	current := x.b.call("GET", job, nil, "", 200)
-	if len(evidence.read) == 0 {
-		t.Fatal("未读取任职")
+	if len(evidence.read) != 2 || tr.joinedJobs.Load() != 1 {
+		t.Fatal("第二人的职务与分摊未同批读取", len(evidence.read), tr.joinedJobs.Load())
 	}
 	for len(evidence.read) > 0 {
 		post := <-evidence.read
+		if post.Assignment == first.id {
+			continue
+		}
 		if post.Assignment != x.id || post.JobSource == locked || post.JobSource != current["headSourceVersion"] || post.JobRevision == old["revision"] || post.JobRevision != current["selectedRecord"].(planBody)["revision"] {
 			t.Fatal("等锁后未读到已提交的职务更正")
 		}
 	}
 	t.Log("确认职务更正等待行锁、工资名册等待更正，取锁后查得新版本和新修订")
 	m.expectMay326(x.sample.entity, 1, "", x)
+	staff.add("job", current, "ADD", "2025-05-16", map[string]any{"name": "薪资管理专员"}, 200)
+	for len(evidence.read) > 0 {
+		<-evidence.read
+	}
+	m.expectMay326(x.sample.entity, 1, "", x)
+	if len(evidence.read) != 3 {
+		t.Fatal("月中职务变化未复核", len(evidence.read))
+	}
+	<-evidence.read
+	early, late := <-evidence.read, <-evidence.read
+	if early.Assignment != x.id || late.Assignment != x.id || early.NextChange != "2025-05-16" || early.JobRevision == late.JobRevision {
+		t.Fatal("未按月中职务生效日期核对两段")
+	}
+
+	// Change only projections in this disposable database. A missing
+	// publication on day one or an inactive second record takes priority
+	// over the bad share, even if the share was read with the first job.
+	path := payrollAPI + "/choices?purpose=person&businessAt=" + may326 + "&payerId=" + x.sample.entity
+	shares := "CREATE OR REPLACE VIEW payroll.membership_share AS SELECT instance_id,revision,position1,member_count,group_id,employer_id,CASE WHEN revision='" + revision + "'::uuid THEN NULL ELSE percent END AS percent,legal_count FROM payroll.saved_share327"
+	x.f.exec("ALTER TABLE payroll.membership_share RENAME TO saved_share327; " + shares + "; GRANT SELECT ON payroll.membership_share TO chnhcm_app")
+	check := func(code int, days int) {
+		t.Helper()
+		before := tr.joinedJobs.Load()
+		for len(evidence.read) > 0 {
+			<-evidence.read
+		}
+		actual := m.clerk.call("GET", path, nil, "", code)
+		if tr.joinedJobs.Load() != before+1 || actual["items"] != nil || code == 409 && actual["message"] != "归组比例无效" || len(evidence.read) != days+1 {
+			t.Fatal("第二人未按日核对或首错不符", actual["code"], len(evidence.read))
+		}
+		original := store.BalancePosts
+		defer func() { store.BalancePosts = original }()
+		store.BalancePosts = oneByOne326{original, original, original.(st.InactiveAssignments)}
+		if separate := m.clerk.call("GET", path, nil, "", code); !maps.Equal(actual, separate) || tr.joinedJobs.Load() != before+1 {
+			t.Fatal("单独发送与合并发送的首错不符")
+		}
+	}
+	check(409, 2)
+	x.f.exec("ALTER VIEW staffing.job_published_head RENAME TO saved_job327; CREATE VIEW staffing.job_published_head AS SELECT * FROM staffing.saved_job327 WHERE id<>'" + x.sample.job + "'::uuid; GRANT SELECT ON staffing.job_published_head TO chnhcm_app")
+	check(404, 0)
+	x.f.exec(`CREATE OR REPLACE VIEW staffing.job_published_head AS SELECT instance_id,enterprise_id,id,code,source_id,source_no,first_date,
+ CASE WHEN id='` + x.sample.job + `'::uuid THEN jsonb_set(publication,'{records,-1,type}','"DEACTIVATE"') ELSE publication END AS publication FROM staffing.saved_job327`)
+	check(404, 1)
+	// A structural share error arises during row decoding, before
+	// allocation. Its result must wait for the same second-day check.
+	x.f.exec("CREATE OR REPLACE VIEW payroll.membership_share AS SELECT instance_id,revision,position1,member_count,group_id,employer_id,percent,legal_count FROM payroll.saved_share327 WHERE revision<>'" + revision + "'::uuid")
+	check(404, 1)
+	x.f.exec("DROP VIEW payroll.membership_share; ALTER TABLE payroll.saved_share327 RENAME TO membership_share")
+	check(404, 1)
 }
 
 // The first trial was rejected. The next is allowed but still owns its
@@ -1075,7 +1201,7 @@ func (x *payrollCase) expireRoster327(m *queryManager) {
 	waitForBlockedTransaction(t, x.f, hold.Conn().PgConn().PID())
 	var live bool
 	must(t, hold.QueryRow(ctx, "SELECT clock_timestamp()<$1::timestamptz", deadline).Scan(&live))
-	if !live || tr.inside.Load() != 1 || tr.paired.Load() != 0 {
+	if !live || tr.joinedJobs.Load() != 1 || tr.inside.Load() != 1 || tr.paired.Load() != 0 {
 		t.Fatal("须在本人试读取样后、会话到期前等待")
 	}
 	_, e = hold.Exec(ctx, "SELECT pg_sleep_until($1::timestamptz)", deadline)

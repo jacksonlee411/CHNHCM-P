@@ -116,10 +116,7 @@ func (s *Store) grantPublication(ctx context.Context, tx pgx.Tx, t access.TermId
 	if err != nil {
 		return false, err
 	}
-	publication, err := s.publishedPayJob(ctx, tx, ent.ID, job)
-	if err == nil {
-		err = applyPublishedJob(&st.PayAssignment{}, publication, day)
-	}
+	_, err = s.publishedPayJob(ctx, tx, ent.ID, &st.PayAssignment{Job: job}, day)
 	if errors.Is(err, st.PayAssignmentUnpublished) {
 		return false, nil
 	}

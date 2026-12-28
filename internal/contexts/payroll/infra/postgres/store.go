@@ -92,6 +92,7 @@ type unit struct {
 	choiceGroups               map[choiceGroupKey][]groupWindow
 	choiceShares               *choiceShareReader
 	choiceRevision             string
+	choiceRead                 *choiceProjection
 	allowanceCatalogs          map[f.Period]*allowanceCatalog
 	restrictedAllowances       map[allowanceDecisionKey]bool
 	guard                      a.Guard

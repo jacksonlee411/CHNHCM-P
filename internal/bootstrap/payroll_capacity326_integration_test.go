@@ -548,6 +548,9 @@ func TestAccessCapacity326(t *testing.T) {
 							series[observe].verified += samples327(observe, size(index), variant) * ((len(visible) + 19) / 20)
 							if observe && index == 1 && round == 1 {
 								x.explainRoster326(t, m, observer, size(index))
+								if (variant == "sparse" || variant == "last") && denial == "balance" {
+									x.sharePlan327(t, observer, size(index))
+								}
 								if variant == "base" {
 									x.explainAssignment327(t, observer, size(index))
 									x.sharePlan327(t, observer, size(index))
@@ -686,6 +689,7 @@ func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant st
 				observer.paired.Store(0)
 				observer.inside.Store(0)
 				observer.jobPairs.Store(0)
+				observer.joinedJobs.Store(0)
 				observer.sql.Store(0)
 				observer.calls.Store(0)
 				observer.positions.Store(0)
@@ -766,8 +770,8 @@ func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant st
 					if observer.restart.Load() != jobs-1 {
 						t.Fatalf("重启子事务 %d，预期 %d", observer.restart.Load(), jobs-1)
 					}
-					trips := 4*n - (jobs - 1)
-					if observer.jobPairs.Load() != jobs || observer.inside.Load() != jobs-1 || observer.paired.Load() != int64(want-1) || observer.calls.Load() > trips+125 || observer.wire.Load() > trips+170 {
+					trips := 2 * n
+					if observer.joinedJobs.Load() != jobs-1 || observer.jobPairs.Load() != jobs || observer.inside.Load() != jobs-1 || observer.paired.Load() != int64(want-1) || observer.calls.Load() > trips+125 || observer.wire.Load() > trips+170 {
 						t.Fatalf("末尾获准人员取锁或复核错误，职务 %d/%d、试读内 %d、已移交 %d、驱动 %d、往返 %d", observer.jobPairs.Load(), jobs, observer.inside.Load(), observer.paired.Load(), observer.calls.Load(), observer.wire.Load())
 					}
 					details += fmt.Sprintf(" job_pairs=%d trial_pairs=%d parent_pairs=%d", observer.jobPairs.Load(), observer.inside.Load(), observer.paired.Load())
@@ -891,7 +895,9 @@ func (x *payrollCase) fullSelection327(t *testing.T, m *queryManager, staff []*p
 		total++
 	}
 	if len(staff) >= 100 && os.Getenv("D326_OBSERVE") != "1" {
-		warm = 10
+		// Keep the ten original repetitions and make the extra hundred
+		// full-access observations reproducible on the same binary.
+		warm = samples327(false, len(staff), "base") - 1
 		total += warm
 	}
 	defer func() {
@@ -915,9 +921,18 @@ func (x *payrollCase) fullSelection327(t *testing.T, m *queryManager, staff []*p
 	last := (len(staff) + 19) / 20
 	sent++
 	check("首查", read(m.clerk, 1, ""), staff)
+	var extra []time.Duration
 	for i := 0; i < warm; i++ {
 		sent++
-		check("预热后", read(m.clerk, 1, ""), staff)
+		r := read(m.clerk, 1, "")
+		check("预热后", r, staff)
+		if i >= 10 {
+			extra = append(extra, r.elapsed)
+		}
+	}
+	if len(extra) == 100 && checked == sent {
+		slices.Sort(extra)
+		t.Logf("full n=%d repeat=100 p50=%s p95=%s max=%s", len(staff), extra[49], extra[94], extra[99])
 	}
 	sent++
 	check("末页", read(m.clerk, last, ""), staff)
