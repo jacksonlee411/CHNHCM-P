@@ -9,6 +9,33 @@ import (
 	"slices"
 )
 
+// Personal includes both statutory contributions and benefit deductions.
+// Use the unprojected trial originals so the viewer's access to benefit
+// details cannot change either the statutory check or the net allocation.
+func (plan *proposalState) personalContribution() (int64, error) {
+	amount := plan.Personal
+	if amount < 0 {
+		return 0, missing()
+	}
+	for _, trial := range plan.Original {
+		for _, line := range trial.Lines {
+			if cost := line.Benefit; cost != nil {
+				if cost.Cents <= 0 || cost.Cents > amount {
+					return 0, missing()
+				}
+				amount -= cost.Cents
+			}
+		}
+	}
+	return amount, nil
+}
+
+func (plan *proposalState) matchesSealedAmounts(head *p.Settlement) bool {
+	contribution, err := plan.personalContribution()
+	return err == nil && contribution == head.Contribution.Amount && plan.ContributionAssignment == head.Contribution.Assignment &&
+		plan.Gross == head.GrossCents && plan.Gross-plan.Personal-head.Tax.Amount == head.NetCents
+}
+
 // A prior result is never a credit for part of a person's pay. Require
 // the same full regular proposal and an intact, current adoption in all
 // three ledgers. Read-only verification under the person-period lock.
@@ -39,7 +66,7 @@ func (s *Store) retainedWage(ctx context.Context, u *unit, item groupItem, head 
 		return none, false, e
 	}
 	if plan.Previous != head.Previous || plan.Person != head.Person || plan.Period != head.Period || plan.Contribution != ref.contribution ||
-		plan.Personal != head.Contribution.Amount || plan.Gross != head.GrossCents || plan.Gross-plan.Personal-head.Tax.Amount != head.NetCents {
+		!plan.matchesSealedAmounts(&head) {
 		return none, false, missing()
 	}
 	posts := map[string]bool{}

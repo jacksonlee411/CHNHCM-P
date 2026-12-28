@@ -107,4 +107,4 @@ func TestGroupPersonalRace334(t *testing.T) {
 	s.compete334(t, y.sample.person, cmd, other.actor, base+"confirm", confirm)
 }
 
-func TestGroupOverlap334(t *testing.T) { crossSeal334(t, true) }
+func TestGroupOverlap334(t *testing.T) { crossSeal334(t, true, false) }

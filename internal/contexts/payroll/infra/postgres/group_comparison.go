@@ -204,7 +204,7 @@ func (s *Store) CompareGroup(ctx context.Context, cred f.Credentials, key string
 				unit.guard, unit.tx, unit.segment = guard, tx, b
 				inner = withDeskPeriods(inner, &unit)
 				lockedDeskPeriods(inner, &unit).groups = maps.Clone(pop.groups)
-				fresh := groupAttempt{item: item, id: f.NewID()}
+				fresh := groupAttempt{item: item, id: f.NewID(), terms: prior.terms}
 				if e = s.computeMember(inner, &unit, &fresh); e != nil {
 					return false, e
 				}

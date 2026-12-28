@@ -29,7 +29,8 @@ type changesProfile332 struct {
 	archiveSize, personAttempts int
 	tax, social                 dependencyTrace332
 	segmentProfile331
-	captures map[string]pgx.TraceQueryStartData
+	captures       map[string]pgx.TraceQueryStartData
+	bundles, pages []pgx.TraceQueryStartData
 }
 
 func (tr *changesProfile332) TraceQueryStart(ctx context.Context, c *pgx.Conn, q pgx.TraceQueryStartData) context.Context {
@@ -52,6 +53,16 @@ func (tr *changesProfile332) capture(q pgx.TraceQueryStartData) {
 	tr.previous.take(q)
 	var name string
 	switch {
+	case strings.HasPrefix(q.SQL, "SELECT q.person_id::text,q.id::text,q.revision::text,q.assignment_id::text,") && strings.Contains(q.SQL, "q.id=ANY($3::uuid[])"):
+		name = "outcome"
+	case strings.HasPrefix(q.SQL, "SELECT q.id::text,q.revision::text,q.person_id::text,q.assignment_id::text,i.trial_id::text,") && strings.Contains(q.SQL, "q.id=ANY($3::uuid[])"):
+		name = "bundle"
+	case strings.Contains(q.SQL, "FROM payroll.group_seal_member m JOIN payroll.group_seal z") && strings.Contains(q.SQL, "m.result_id=$2"):
+		name = "links"
+	case strings.Contains(q.SQL, "SELECT m.person_id::text,m.result_id::text") && strings.Contains(q.SQL, "JOIN payroll.regular_candidate c"):
+		name = "page"
+	case strings.Contains(q.SQL, "WITH chosen AS MATERIALIZED") && strings.Contains(q.SQL, "FROM payroll.candidate_trial t JOIN chosen c"):
+		name = "restore"
 	case strings.Contains(q.SQL, "a.attempt IS DISTINCT FROM nullif("):
 		name = "history"
 	case strings.Contains(q.SQL, "ARRAY(SELECT r.family FROM payroll.group_change_cause r"):
@@ -77,6 +88,19 @@ func (tr *changesProfile332) capture(q pgx.TraceQueryStartData) {
 	}
 	tr.lock.Lock()
 	defer tr.lock.Unlock()
+	if name == "bundle" || name == "outcome" {
+		q.Args = slices.Clone(q.Args)
+		if len(q.Args) == 3 {
+			if ids, ok := q.Args[2].([]string); ok {
+				q.Args[2] = slices.Clone(ids)
+			}
+		}
+		if name == "bundle" {
+			tr.bundles = append(tr.bundles, q)
+		} else {
+			tr.pages = append(tr.pages, q)
+		}
+	}
 	// The first read can precede the correction. Exercise the final
 	// detail explicitly selected by the clerk in both history fixtures.
 	if _, ok := tr.captures[name]; !ok || name == "history" || name == "difference" {
@@ -105,6 +129,10 @@ func (s *sources331) traceChanges332(t *testing.T, label string, attempts int) f
 		original.Pool = prev
 		pool.Close()
 		if !t.Failed() {
+			if label == "official334" {
+				checkSealReads334(t, prev, tr.captures)
+				return
+			}
 			s.plans332(t, prev, tr, label)
 		}
 	}
@@ -121,7 +149,7 @@ func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfi
 			t.Errorf("sealed payroll must check every person's five contribution items, got %d original and %d current", original, live)
 		}
 	}
-	if tr.archiveSize == 0 {
+	if tr.archiveSize == 0 && label != "pages334" {
 		tr.tax.verify(t, s, pool, label)
 		tr.social.verify(t, s, pool, label)
 		tr.previous.verify(t, s, pool, label)
@@ -156,6 +184,8 @@ func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfi
 	defer tx.Rollback(ctx)
 	tr.lock.Lock()
 	queries := maps.Clone(tr.captures)
+	bundles := slices.Clone(tr.bundles)
+	pages := slices.Clone(tr.pages)
 	// Count the initial read too. A one-request seal with one signed-in
 	// clerk must not fetch the entire attribution set again per employee.
 	if label == "seal334" {
@@ -171,6 +201,42 @@ func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfi
 		}
 	}
 	tr.lock.Unlock()
+	if label == "seal334" || label == "pages334" {
+		width, prefix, reads := 64, "bundle", bundles
+		if label == "pages334" {
+			width, prefix, reads = 20, "outcome", pages
+			checks = map[string]map[string]int{}
+		}
+		// Replay every actual block, including a short final one. The bound
+		// includes only one trial per proposal even for multi-job payees.
+		seen := map[string]bool{}
+		for i, q := range reads {
+			if len(q.Args) != 3 || q.Args[1] != s.period {
+				t.Fatal("拟发期间不符")
+			}
+			ids, ok := q.Args[2].([]string)
+			if !ok || len(ids) != min(width, n-len(seen)) || len(ids) == 0 {
+				t.Fatal("清点或封存分段人数不符", i, len(ids))
+			}
+			for _, id := range ids {
+				if seen[id] {
+					t.Fatal("重复读取拟发")
+				}
+				seen[id] = true
+			}
+			key := fmt.Sprintf("%s%d", prefix, i+1)
+			q.Args = slices.Clone(q.Args)
+			q.Args[2] = "{" + strings.Join(ids, ",") + "}"
+			queries[key] = q
+			checks[key] = map[string]int{"income_proposal": 2 * len(ids), "income_trial": 2 * len(ids), "trial": 2 * len(ids)}
+			if label == "pages334" {
+				checks[key]["income_member"] = 2 * len(ids)
+			}
+		}
+		if len(seen) != n {
+			t.Fatal("拟发数与人数不符", len(seen), n)
+		}
+	}
 	for _, key := range slices.Sorted(maps.Keys(checks)) {
 		q, found := queries[key]
 		if !found || len(q.Args) == 0 || q.Args[0] != s.primary.f.instance {
@@ -206,8 +272,11 @@ func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfi
 						t.Error("未找到工资依赖表", key, table, mode)
 					}
 					limit := 32 * (checks[key][table] + 1)
+					if label == "pages334" {
+						limit = 16 * (checks[key][table] + 1)
+					}
 					t.Logf("%s plan n=%d provider=%s table=%s mode=%s visits=%.2f rows=%.2f loops=%d limit=%d removed=%.2f searches=%d", label, n, key, table, mode, read.visits, read.rows, read.loops, limit, read.removed, read.searches)
-					if (key == "adopted" || key == "history" || key == "difference" || key == "archive" || key == "original" || key == "rules") && read.rows == 0 {
+					if (label == "pages334" || strings.HasPrefix(key, "bundle") || key == "adopted" || key == "history" || key == "difference" || key == "archive" || key == "original" || key == "rules") && read.rows == 0 {
 						t.Error("未核到非空的办理资料", key, table, mode)
 					}
 					if read.visits > float64(limit) {
@@ -218,7 +287,7 @@ func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfi
 			_, e = tx.Exec(ctx, "DEALLOCATE "+name)
 			return e
 		}
-		if key == "original" || key == "rules" || key == "adopted" {
+		if label == "pages334" || strings.HasPrefix(key, "bundle") || key == "original" || key == "rules" || key == "adopted" {
 			must(t, dbtx.IndexedRead(ctx, tx, explain))
 		} else {
 			must(t, explain())

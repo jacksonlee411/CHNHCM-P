@@ -6617,14 +6617,14 @@
         ],
         "format": "numbered",
         "status": "final",
-        "date": "2026-12-28",
+        "date": "2026-12-29",
         "base_commit": "8e2b932cf3efa4fe993e3a56e733b5523cb3e37f",
         "working_tree": "dirty",
         "change_description": "第四批实物取证、成对规格、整组名单、核算、变动重算、差异、归档与正式封存。",
         "environment": "D 固定工作树、HR91DMO、公开 PeopleBooks、隔离 PostgreSQL 18.6 与 Chromium。",
         "scope": "整组工资核算与联合验收。",
         "purpose": "review",
-        "conclusion": "百人整组业务、四档名单、核算、补算和封存、固定原址已分项实测。新建 384 配置解决原两千人封存锁容量不足。旧累计选人原回环并行度 4 两千人部分授权仍超时。整版确认另记。",
+        "conclusion": "第五轮同版核对后修复跨组福利扣款和发薪顺序问题。百人补算、争封和个人入口隔离通过，金额页及封存四档复验通过。旧累计选人与封存期间撤权的限制仍保留。",
         "evidence_access": "repository",
         "results": [
           {
@@ -6814,6 +6814,51 @@
           },
           {
             "check": "旧累计选人原回环 Go 并行度 1 四档和并行度 4 临时库网桥宿主映射地址两千人",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "第五轮首败，跨组沿用含福利工资和已选第二发薪顺序的全量对照",
+            "result": "failed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "第五轮整改后的跨组福利扣款、第二发薪顺序及评估变动",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "金额明细与封存原件批读，大表、短表访问量首败详见第 13.4 节",
+            "result": "failed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "正式结果和金额明细五条查询，八档背景记录及两类执行计划 448 项",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "百人整版两次复查，实际金额页来源明细 1015/656、第二次最高 1140/656，封存计时已核但整例失败",
+            "result": "failed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "百人补一人、两人并发封存一件、原生两种视口、撤权重试、正式工资及归档恢复",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "姓名、原号、金额现权核对及 100 人零变动与同额换版、个人入口三处拒办",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "按拟发号定位后 448 项及百人逐页、64 人和 36 人两段封存复验",
+            "result": "passed",
+            "evidence": "docs/verification/328-payroll-batch4.md"
+          },
+          {
+            "check": "第 13.6 节整改后四档金额明细两遍 360 页、正式封存计时 16 笔、逐表 1788 项实测",
             "result": "passed",
             "evidence": "docs/verification/328-payroll-batch4.md"
           }
@@ -10601,6 +10646,1616 @@
                 "size": 2000,
                 "observed": 6011,
                 "limit": 64672
+              }
+            ]
+          },
+          {
+            "entry": "核对金额和岗位原件",
+            "source": "internal/contexts/payroll/infra/postgres/group_outcome.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "income_proposal 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 2,
+                "limit": 112
+              },
+              {
+                "size": 500,
+                "observed": 2,
+                "limit": 112
+              },
+              {
+                "size": 1000,
+                "observed": 2,
+                "limit": 112
+              },
+              {
+                "size": 1200,
+                "observed": 2,
+                "limit": 112
+              },
+              {
+                "size": 2000,
+                "observed": 2,
+                "limit": 112
+              },
+              {
+                "size": 6000,
+                "observed": 2,
+                "limit": 112
+              },
+              {
+                "size": 12000,
+                "observed": 2,
+                "limit": 112
+              },
+              {
+                "size": 24000,
+                "observed": 2,
+                "limit": 112
+              }
+            ]
+          },
+          {
+            "entry": "核对金额和岗位原件",
+            "source": "internal/contexts/payroll/infra/postgres/group_outcome.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "income_trial 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 500,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 1000,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 1200,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 2000,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 6000,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 12000,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 24000,
+                "observed": 4,
+                "limit": 112
+              }
+            ]
+          },
+          {
+            "entry": "核对金额和岗位原件",
+            "source": "internal/contexts/payroll/infra/postgres/group_outcome.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "trial 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 500,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 1000,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 1200,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 2000,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 6000,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 12000,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 24000,
+                "observed": 4,
+                "limit": 112
+              }
+            ]
+          },
+          {
+            "entry": "核对金额和岗位原件",
+            "source": "internal/contexts/payroll/infra/postgres/group_outcome.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "income_member 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 2,
+                "limit": 112
+              },
+              {
+                "size": 500,
+                "observed": 3,
+                "limit": 112
+              },
+              {
+                "size": 1000,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 1200,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 2000,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 6000,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 12000,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 24000,
+                "observed": 4,
+                "limit": 112
+              }
+            ]
+          },
+          {
+            "entry": "核对金额，仅本次拟发有来源明细",
+            "source": "internal/contexts/payroll/infra/postgres/group_outcome.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "income_proposal 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 2,
+                "limit": 112
+              },
+              {
+                "size": 500,
+                "observed": 2,
+                "limit": 112
+              },
+              {
+                "size": 1000,
+                "observed": 2,
+                "limit": 112
+              },
+              {
+                "size": 1200,
+                "observed": 2,
+                "limit": 112
+              },
+              {
+                "size": 2000,
+                "observed": 2,
+                "limit": 112
+              },
+              {
+                "size": 6000,
+                "observed": 2,
+                "limit": 112
+              },
+              {
+                "size": 12000,
+                "observed": 2,
+                "limit": 112
+              },
+              {
+                "size": 24000,
+                "observed": 2,
+                "limit": 112
+              }
+            ]
+          },
+          {
+            "entry": "核对金额，仅本次拟发有来源明细",
+            "source": "internal/contexts/payroll/infra/postgres/group_outcome.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "income_trial 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 500,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 1000,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 1200,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 2000,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 6000,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 12000,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 24000,
+                "observed": 4,
+                "limit": 112
+              }
+            ]
+          },
+          {
+            "entry": "核对金额，仅本次拟发有来源明细",
+            "source": "internal/contexts/payroll/infra/postgres/group_outcome.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "trial 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 500,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 1000,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 1200,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 2000,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 6000,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 12000,
+                "observed": 4,
+                "limit": 112
+              },
+              {
+                "size": 24000,
+                "observed": 4,
+                "limit": 112
+              }
+            ]
+          },
+          {
+            "entry": "核对金额，仅本次拟发有来源明细",
+            "source": "internal/contexts/payroll/infra/postgres/group_outcome.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "income_member 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 2,
+                "limit": 112
+              },
+              {
+                "size": 500,
+                "observed": 2,
+                "limit": 112
+              },
+              {
+                "size": 1000,
+                "observed": 2,
+                "limit": 112
+              },
+              {
+                "size": 1200,
+                "observed": 2,
+                "limit": 112
+              },
+              {
+                "size": 2000,
+                "observed": 2,
+                "limit": 112
+              },
+              {
+                "size": 6000,
+                "observed": 2,
+                "limit": 112
+              },
+              {
+                "size": 12000,
+                "observed": 2,
+                "limit": 112
+              },
+              {
+                "size": 24000,
+                "observed": 2,
+                "limit": 112
+              }
+            ]
+          },
+          {
+            "entry": "正式封存前按段取拟发试算",
+            "source": "internal/contexts/payroll/infra/postgres/group_proposal_inputs.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "income_proposal 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 2,
+                "limit": 224
+              },
+              {
+                "size": 500,
+                "observed": 2,
+                "limit": 224
+              },
+              {
+                "size": 1000,
+                "observed": 2,
+                "limit": 224
+              },
+              {
+                "size": 1200,
+                "observed": 2,
+                "limit": 224
+              },
+              {
+                "size": 2000,
+                "observed": 2,
+                "limit": 224
+              },
+              {
+                "size": 6000,
+                "observed": 2,
+                "limit": 224
+              },
+              {
+                "size": 12000,
+                "observed": 2,
+                "limit": 224
+              },
+              {
+                "size": 24000,
+                "observed": 2,
+                "limit": 224
+              }
+            ]
+          },
+          {
+            "entry": "正式封存前按段取拟发试算",
+            "source": "internal/contexts/payroll/infra/postgres/group_proposal_inputs.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "income_trial 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 4,
+                "limit": 224
+              },
+              {
+                "size": 500,
+                "observed": 4,
+                "limit": 224
+              },
+              {
+                "size": 1000,
+                "observed": 4,
+                "limit": 224
+              },
+              {
+                "size": 1200,
+                "observed": 4,
+                "limit": 224
+              },
+              {
+                "size": 2000,
+                "observed": 4,
+                "limit": 224
+              },
+              {
+                "size": 6000,
+                "observed": 4,
+                "limit": 224
+              },
+              {
+                "size": 12000,
+                "observed": 4,
+                "limit": 224
+              },
+              {
+                "size": 24000,
+                "observed": 4,
+                "limit": 224
+              }
+            ]
+          },
+          {
+            "entry": "正式封存前按段取拟发试算",
+            "source": "internal/contexts/payroll/infra/postgres/group_proposal_inputs.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "trial 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 4,
+                "limit": 224
+              },
+              {
+                "size": 500,
+                "observed": 4,
+                "limit": 224
+              },
+              {
+                "size": 1000,
+                "observed": 4,
+                "limit": 224
+              },
+              {
+                "size": 1200,
+                "observed": 4,
+                "limit": 224
+              },
+              {
+                "size": 2000,
+                "observed": 4,
+                "limit": 224
+              },
+              {
+                "size": 6000,
+                "observed": 4,
+                "limit": 224
+              },
+              {
+                "size": 12000,
+                "observed": 4,
+                "limit": 224
+              },
+              {
+                "size": 24000,
+                "observed": 4,
+                "limit": 224
+              }
+            ]
+          },
+          {
+            "entry": "个人正式件追溯所属组",
+            "source": "internal/contexts/payroll/infra/postgres/group_seal_read.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_seal_member 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 103,
+                "limit": 128
+              },
+              {
+                "size": 500,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 1000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 1200,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 2000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 6000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 12000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 24000,
+                "observed": 2,
+                "limit": 128
+              }
+            ]
+          },
+          {
+            "entry": "个人正式件追溯所属组",
+            "source": "internal/contexts/payroll/infra/postgres/group_seal_read.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_seal 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 102,
+                "limit": 128
+              },
+              {
+                "size": 500,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 1000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 1200,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 2000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 6000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 12000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 24000,
+                "observed": 2,
+                "limit": 128
+              }
+            ]
+          },
+          {
+            "entry": "个人正式件追溯所属组",
+            "source": "internal/contexts/payroll/infra/postgres/group_seal_read.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_run 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 500,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 1000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 1200,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 2000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 6000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 12000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 24000,
+                "observed": 2,
+                "limit": 128
+              }
+            ]
+          },
+          {
+            "entry": "封存后按页取正式结果",
+            "source": "internal/contexts/payroll/infra/postgres/group_seal_read.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_seal_member 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 103,
+                "limit": 160
+              },
+              {
+                "size": 500,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 1000,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 1200,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 2000,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 6000,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 12000,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 24000,
+                "observed": 2,
+                "limit": 160
+              }
+            ]
+          },
+          {
+            "entry": "封存后按页取正式结果",
+            "source": "internal/contexts/payroll/infra/postgres/group_seal_read.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_adoption 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 103,
+                "limit": 160
+              },
+              {
+                "size": 500,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 1000,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 1200,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 2000,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 6000,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 12000,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 24000,
+                "observed": 2,
+                "limit": 160
+              }
+            ]
+          },
+          {
+            "entry": "封存后按页取正式结果",
+            "source": "internal/contexts/payroll/infra/postgres/group_seal_read.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_attempt 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 500,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 1000,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 1200,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 2000,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 6000,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 12000,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 24000,
+                "observed": 2,
+                "limit": 160
+              }
+            ]
+          },
+          {
+            "entry": "封存后按页取正式结果",
+            "source": "internal/contexts/payroll/infra/postgres/group_seal_read.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "sealed_result 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 102,
+                "limit": 160
+              },
+              {
+                "size": 500,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 1000,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 1200,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 2000,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 6000,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 12000,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 24000,
+                "observed": 2,
+                "limit": 160
+              }
+            ]
+          },
+          {
+            "entry": "封存后按页取正式结果",
+            "source": "internal/contexts/payroll/infra/postgres/group_seal_read.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "regular_seal 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 102,
+                "limit": 160
+              },
+              {
+                "size": 500,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 1000,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 1200,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 2000,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 6000,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 12000,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 24000,
+                "observed": 2,
+                "limit": 160
+              }
+            ]
+          },
+          {
+            "entry": "封存后按页取正式结果",
+            "source": "internal/contexts/payroll/infra/postgres/group_seal_read.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "regular_candidate 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 500,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 1000,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 1200,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 2000,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 6000,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 12000,
+                "observed": 2,
+                "limit": 160
+              },
+              {
+                "size": 24000,
+                "observed": 2,
+                "limit": 160
+              }
+            ]
+          },
+          {
+            "entry": "恢复前核正式候选与采用明细",
+            "source": "internal/contexts/payroll/infra/postgres/group_seal_read.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "group_seal_member 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 103,
+                "limit": 128
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 1200,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 2000,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 6000,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 12000,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 24000,
+                "observed": 1,
+                "limit": 128
+              }
+            ]
+          },
+          {
+            "entry": "恢复前核正式候选与采用明细",
+            "source": "internal/contexts/payroll/infra/postgres/group_seal_read.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "sealed_result 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 1200,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 2000,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 6000,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 12000,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 24000,
+                "observed": 1,
+                "limit": 128
+              }
+            ]
+          },
+          {
+            "entry": "恢复前核正式候选与采用明细",
+            "source": "internal/contexts/payroll/infra/postgres/group_seal_read.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "regular_seal 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 102,
+                "limit": 128
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 1200,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 2000,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 6000,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 12000,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 24000,
+                "observed": 1,
+                "limit": 128
+              }
+            ]
+          },
+          {
+            "entry": "恢复前核正式候选与采用明细",
+            "source": "internal/contexts/payroll/infra/postgres/group_seal_read.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "candidate_original 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 1200,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 2000,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 6000,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 12000,
+                "observed": 1,
+                "limit": 128
+              },
+              {
+                "size": 24000,
+                "observed": 1,
+                "limit": 128
+              }
+            ]
+          },
+          {
+            "entry": "恢复前核正式候选与采用明细",
+            "source": "internal/contexts/payroll/infra/postgres/group_seal_read.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "candidate_trial 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 104,
+                "limit": 128
+              },
+              {
+                "size": 500,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 1000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 1200,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 2000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 6000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 12000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 24000,
+                "observed": 2,
+                "limit": 128
+              }
+            ]
+          },
+          {
+            "entry": "恢复前核正式候选与采用明细",
+            "source": "internal/contexts/payroll/infra/postgres/group_seal_read.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "income_trial 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 104,
+                "limit": 128
+              },
+              {
+                "size": 500,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 1000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 1200,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 2000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 6000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 12000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 24000,
+                "observed": 2,
+                "limit": 128
+              }
+            ]
+          },
+          {
+            "entry": "恢复前核正式候选与采用明细",
+            "source": "internal/contexts/payroll/infra/postgres/group_seal_read.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "candidate_earning 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 104,
+                "limit": 128
+              },
+              {
+                "size": 500,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 1000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 1200,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 2000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 6000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 12000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 24000,
+                "observed": 2,
+                "limit": 128
+              }
+            ]
+          },
+          {
+            "entry": "恢复前核正式候选与采用明细",
+            "source": "internal/contexts/payroll/infra/postgres/group_seal_read.go",
+            "test_file": "internal/bootstrap/payroll_group334_reuse_integration_test.go",
+            "test": "TestGroupCrossSeal334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "candidate_net 访问次数（额外记录数，计入循环、过滤、重查和索引探查，定制及通用取大）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 104,
+                "limit": 128
+              },
+              {
+                "size": 500,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 1000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 1200,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 2000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 6000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 12000,
+                "observed": 2,
+                "limit": 128
+              },
+              {
+                "size": 24000,
+                "observed": 2,
+                "limit": 128
+              }
+            ]
+          },
+          {
+            "entry": "金额列表逐页读取",
+            "source": "internal/contexts/payroll/infra/postgres/group_outcome.go",
+            "test_file": "internal/bootstrap/payroll_group334_capacity_integration_test.go",
+            "test": "TestGroupCapacity334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "income_proposal 总访问量（人数，每页或每段取定制及通用较大值后相加，另逐笔断言）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 100,
+                "limit": 3280
+              },
+              {
+                "size": 500,
+                "observed": 500,
+                "limit": 16400
+              },
+              {
+                "size": 1000,
+                "observed": 1000,
+                "limit": 32800
+              },
+              {
+                "size": 2000,
+                "observed": 2000,
+                "limit": 65600
+              }
+            ]
+          },
+          {
+            "entry": "金额列表逐页读取",
+            "source": "internal/contexts/payroll/infra/postgres/group_outcome.go",
+            "test_file": "internal/bootstrap/payroll_group334_capacity_integration_test.go",
+            "test": "TestGroupCapacity334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "income_trial 总访问量（人数，每页或每段取定制及通用较大值后相加，另逐笔断言）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 101,
+                "limit": 3280
+              },
+              {
+                "size": 500,
+                "observed": 505,
+                "limit": 16400
+              },
+              {
+                "size": 1000,
+                "observed": 1010,
+                "limit": 32800
+              },
+              {
+                "size": 2000,
+                "observed": 2020,
+                "limit": 65600
+              }
+            ]
+          },
+          {
+            "entry": "金额列表逐页读取",
+            "source": "internal/contexts/payroll/infra/postgres/group_outcome.go",
+            "test_file": "internal/bootstrap/payroll_group334_capacity_integration_test.go",
+            "test": "TestGroupCapacity334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "trial 总访问量（人数，每页或每段取定制及通用较大值后相加，另逐笔断言）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 101,
+                "limit": 3280
+              },
+              {
+                "size": 500,
+                "observed": 505,
+                "limit": 16400
+              },
+              {
+                "size": 1000,
+                "observed": 1010,
+                "limit": 32800
+              },
+              {
+                "size": 2000,
+                "observed": 2020,
+                "limit": 65600
+              }
+            ]
+          },
+          {
+            "entry": "金额列表逐页读取",
+            "source": "internal/contexts/payroll/infra/postgres/group_outcome.go",
+            "test_file": "internal/bootstrap/payroll_group334_capacity_integration_test.go",
+            "test": "TestGroupCapacity334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "income_member 总访问量（人数，每页或每段取定制及通用较大值后相加，另逐笔断言）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 100,
+                "limit": 3280
+              },
+              {
+                "size": 500,
+                "observed": 881,
+                "limit": 16400
+              },
+              {
+                "size": 1000,
+                "observed": 1900,
+                "limit": 32800
+              },
+              {
+                "size": 2000,
+                "observed": 3939,
+                "limit": 65600
+              }
+            ]
+          },
+          {
+            "entry": "封存前逐段读取拟发与试算",
+            "source": "internal/contexts/payroll/infra/postgres/group_proposal_inputs.go",
+            "test_file": "internal/bootstrap/payroll_group334_capacity_integration_test.go",
+            "test": "TestGroupCapacity334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "income_proposal 总访问量（人数，每页或每段取定制及通用较大值后相加，另逐笔断言）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 100,
+                "limit": 6464
+              },
+              {
+                "size": 500,
+                "observed": 500,
+                "limit": 32256
+              },
+              {
+                "size": 1000,
+                "observed": 1000,
+                "limit": 64512
+              },
+              {
+                "size": 2000,
+                "observed": 2000,
+                "limit": 129024
+              }
+            ]
+          },
+          {
+            "entry": "封存前逐段读取拟发与试算",
+            "source": "internal/contexts/payroll/infra/postgres/group_proposal_inputs.go",
+            "test_file": "internal/bootstrap/payroll_group334_capacity_integration_test.go",
+            "test": "TestGroupCapacity334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "income_trial 总访问量（人数，每页或每段取定制及通用较大值后相加，另逐笔断言）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 102,
+                "limit": 6464
+              },
+              {
+                "size": 500,
+                "observed": 510,
+                "limit": 32256
+              },
+              {
+                "size": 1000,
+                "observed": 1016,
+                "limit": 64512
+              },
+              {
+                "size": 2000,
+                "observed": 2036,
+                "limit": 129024
+              }
+            ]
+          },
+          {
+            "entry": "封存前逐段读取拟发与试算",
+            "source": "internal/contexts/payroll/infra/postgres/group_proposal_inputs.go",
+            "test_file": "internal/bootstrap/payroll_group334_capacity_integration_test.go",
+            "test": "TestGroupCapacity334",
+            "evidence": "docs/verification/328-payroll-batch4.md",
+            "metric": "trial 总访问量（人数，每页或每段取定制及通用较大值后相加，另逐笔断言）",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 101,
+                "limit": 6464
+              },
+              {
+                "size": 500,
+                "observed": 505,
+                "limit": 32256
+              },
+              {
+                "size": 1000,
+                "observed": 1010,
+                "limit": 64512
+              },
+              {
+                "size": 2000,
+                "observed": 2020,
+                "limit": 129024
               }
             ]
           }

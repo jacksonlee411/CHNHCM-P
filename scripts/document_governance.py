@@ -405,7 +405,7 @@ def query_check_errors(root, report, reports):
         test = check.get('test')
         if not (file and file.is_file() and file.name.endswith('_test.go')
                 and isinstance(test, str) and re.fullmatch(r'Test[A-Z0-9_]\w*', test)
-                and re.search(rf'(?m)^func {test}\(\w+ \*testing\.T\) \{{', file.read_text(encoding='utf-8'))):
+                and re.search(rf'(?m)^func {test}\(\w+ \*testing\.T\)[ \t]+\{{', file.read_text(encoding='utf-8'))):
             errors.append(f'{prefix}: missing Go regression test')
         samples = check.get('samples')
         if not isinstance(samples, list) or len(samples) < 2:

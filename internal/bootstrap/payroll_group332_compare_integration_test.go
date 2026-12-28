@@ -12,6 +12,19 @@ import (
 
 const groupComparison332 = roster328 + "/comparisons"
 
+func TestGroupSelectedOrder332(t *testing.T) {
+	s, _, ref, selected := chosenOrder331(t, 2)
+	in := s.freeze()
+	in["selections"] = selected
+	s.finish331(in, s.actor.call("POST", groupTasks331, in, f.NewID(), 200))
+	s.checkAmounts(t, s.actor, in, nil)
+	original := s.person332(t, in["revision"].(string), s.staff[1].sample.person)["outcome"].(planBody)
+	if original["assessmentRevision"] != ref.ID {
+		t.Fatal("未采用选定的第二顺序扣缴评估")
+	}
+	s.compareAll(t, in)
+}
+
 func (s *sources331) compareAll(t *testing.T, in planBody) (planBody, string) {
 	t.Helper()
 	start := time.Now()

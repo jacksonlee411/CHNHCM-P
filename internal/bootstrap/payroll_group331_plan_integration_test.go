@@ -137,6 +137,8 @@ func (v *batch331) traceReads() func() {
 			if c.key == "ledgers" {
 				q.Args = slices.Clone(q.Args)
 				q.Args[1] = q.Args[1].([]string)[:c.count]
+			}
+			if c.key == "ledgers" || c.key == "pagePlans" {
 				must(t, tx.QueryRow(ctx, "SELECT current_setting('enable_seqscan')::boolean").Scan(&restore))
 				_, e = tx.Exec(ctx, "SET LOCAL enable_seqscan=off")
 				must(t, e)

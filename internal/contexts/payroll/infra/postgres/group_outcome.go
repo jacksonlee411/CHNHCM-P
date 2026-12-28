@@ -259,14 +259,45 @@ func (s *Store) outcomePlans(ctx context.Context, u *unit, period string, people
 	for _, m := range people {
 		ids = append(ids, m.Outcome.Proposal)
 	}
-	rows, e := u.tx.Query(ctx, `SELECT q.person_id::text,q.id::text,q.revision::text,q.assignment_id::text,
+	// Scope the preference to this page of originals. Restore the original
+	// setting before checking individual rights and reading assessments.
+	var plans map[string]*proposalState
+	err := dbtx.IndexedRead(ctx, u.tx, func() error {
+		var e error
+		plans, e = s.readOutcomePlans(ctx, u.tx, period, ids)
+		return e
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range people {
+		plan := plans[m.Person]
+		if plan == nil || plan.ID != m.Outcome.Proposal || plan.Revision != m.Outcome.Revision {
+			return nil, missing()
+		}
+	}
+	return plans, nil
+}
+
+// Keep the source existence check correlated too. A semi-join can
+// otherwise rescan unrelated members for each proposal on the page.
+func (s *Store) readOutcomePlans(ctx context.Context, tx pgx.Tx, period string, ids []string) (map[string]*proposalState, error) {
+	rows, e := tx.Query(ctx, `SELECT q.person_id::text,q.id::text,q.revision::text,q.assignment_id::text,
  q.gross,q.personal,q.contribution_revision::text,q.contribution_assignment::text,
  payroll.trial_original_result(t.instance_id,t.id),t.status,t.period_id::text
  FROM payroll.income_proposal q
- JOIN payroll.income_trial i ON (i.instance_id,i.proposal_id)=(q.instance_id,q.id)
+ JOIN LATERAL (
+   SELECT instance_id,trial_id,assignment_id,position FROM payroll.income_trial AS link
+   WHERE (link.instance_id,link.proposal_id)=(q.instance_id,q.id) OFFSET 0
+ ) i ON true
  JOIN payroll.trial t ON (t.instance_id,t.id,t.assignment_id)=(i.instance_id,i.trial_id,i.assignment_id)
  WHERE q.instance_id=$1 AND q.period_id=$2 AND q.id=ANY($3::uuid[]) AND q.previous_result IS NULL
- AND EXISTS (SELECT FROM payroll.income_member m WHERE (m.instance_id,m.proposal_id)=(q.instance_id,q.id))
+ AND EXISTS (
+   SELECT FROM payroll.income_member m
+   -- Both instance keys are non-null. Locate the proposal rather
+   -- than walking the instance prefix of the member primary key.
+   WHERE m.proposal_id=q.id AND m.instance_id IS NOT DISTINCT FROM q.instance_id OFFSET 0
+ )
  ORDER BY q.id,i.position`, s.Instance, period, ids)
 	if e != nil {
 		return nil, e
@@ -290,12 +321,6 @@ func (s *Store) outcomePlans(ctx context.Context, u *unit, period string, people
 	}
 	if e = rows.Err(); e != nil {
 		return nil, e
-	}
-	for _, m := range people {
-		plan := plans[m.Person]
-		if plan == nil || plan.ID != m.Outcome.Proposal || plan.Revision != m.Outcome.Revision {
-			return nil, missing()
-		}
 	}
 	return plans, nil
 }
@@ -380,18 +405,11 @@ func (s *Store) groupDetail(ctx context.Context, u *unit, plan *proposalState, v
 		}
 		trial := *u
 		trial.tx, trial.guard, trial.action = tx, g, "read"
-		amount := plan.Personal
-		for _, t := range plan.Original {
-			for _, line := range t.Lines {
-				if line.Benefit != nil {
-					amount -= line.Benefit.Cents
-				}
-			}
+		amount, e := plan.personalContribution()
+		if e != nil {
+			return false, e
 		}
 		original := p.Settlement{Trials: plan.Original, Tax: p.StatutoryBasis{Assignment: ref.Assignment, Amount: ref.Tax}, Contribution: p.StatutoryBasis{Assignment: plan.ContributionAssignment, Amount: amount}}
-		if amount < 0 {
-			return false, missing()
-		}
 		if e = completeBalances(&original, &p.Settlement{}); e != nil {
 			return false, e
 		}

@@ -117,6 +117,14 @@ class DocumentGovernanceTests(unittest.TestCase):
                               dict(size=1000, observed=1000, limit=64000)])
         report['query_checks'] = [check]
         self.assertEqual([], self.errors())
+        # gofmt aligns the braces of adjacent single-line test wrappers.
+        self.write('internal/roster_test.go', 'package roster\n'
+                   'func TestRoster(t *testing.T)      { run(t) }\n'
+                   'func TestRosterOther(t *testing.T) { run(t) }\n')
+        self.assertEqual([], self.errors())
+        self.write('internal/roster_test.go', 'package roster\nfunc TestRoster(t *testing.T)\n{ run(t) }\n')
+        self.assert_rejected('missing Go regression')
+        self.write('internal/roster_test.go', 'package roster\nfunc TestRoster(t *testing.T) {\n}\n')
         for field, value, error in (
                 ('entry', ' ', 'missing entry'), ('metric', None, 'missing metric'),
                 ('source', '../roster.go', 'missing query source'),

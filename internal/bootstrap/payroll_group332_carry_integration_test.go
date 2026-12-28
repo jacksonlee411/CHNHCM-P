@@ -9,7 +9,11 @@ import (
 
 func (s *sources331) person332(t *testing.T, revision, id string) planBody {
 	t.Helper()
-	data := s.actor.call("GET", s.path+"&revision="+revision+"&personId="+id, nil, "", 200)
+	return s.personAt332(t, s.path+"&revision="+revision, id)
+}
+func (s *sources331) personAt332(t *testing.T, path, id string) planBody {
+	t.Helper()
+	data := s.actor.call("GET", path+"&personId="+id, nil, "", 200)
 	for _, item := range data["members"].([]any) {
 		if m := item.(planBody); m["personId"] == id {
 			return m

@@ -166,20 +166,22 @@ func (r *dependencyTrace332) verify(t *testing.T, s *sources331, pool *pgxpool.P
 // rows and removals as per-loop averages. Include empty probes and bitmap
 // child searches. Keep CTE rescans and join discards visible independently.
 type readNode332 struct {
-	Index     string        `json:"Index Name"`
-	Kind      string        `json:"Node Type"`
-	Table     string        `json:"Relation Name"`
-	CTE       string        `json:"CTE Name"`
-	Estimated int           `json:"Plan Rows"`
-	Rows      float64       `json:"Actual Rows"`
-	Removed   float64       `json:"Rows Removed by Filter"`
-	Rechecked float64       `json:"Rows Removed by Index Recheck"`
-	Rejected  float64       `json:"Rows Removed by Join Filter"`
-	Loops     int           `json:"Actual Loops"`
-	Searches  int           `json:"Index Searches"`
-	Hits      int           `json:"Shared Hit Blocks"`
-	Reads     int           `json:"Shared Read Blocks"`
-	Children  []readNode332 `json:"Plans"`
+	Index      string        `json:"Index Name"`
+	Kind       string        `json:"Node Type"`
+	Table      string        `json:"Relation Name"`
+	CTE        string        `json:"CTE Name"`
+	Estimated  int           `json:"Plan Rows"`
+	Rows       float64       `json:"Actual Rows"`
+	Removed    float64       `json:"Rows Removed by Filter"`
+	Rechecked  float64       `json:"Rows Removed by Index Recheck"`
+	Rejected   float64       `json:"Rows Removed by Join Filter"`
+	Loops      int           `json:"Actual Loops"`
+	Searches   int           `json:"Index Searches"`
+	Hits       int           `json:"Shared Hit Blocks"`
+	Reads      int           `json:"Shared Read Blocks"`
+	LocalHits  int           `json:"Local Hit Blocks"`
+	LocalReads int           `json:"Local Read Blocks"`
+	Children   []readNode332 `json:"Plans"`
 }
 type planRead332 struct {
 	visits, rows, removed                   float64
@@ -215,8 +217,8 @@ func (node readNode332) collect(out map[string]planRead332) int {
 	v.estimated += node.Estimated * node.Loops
 	v.rows += rows
 	v.removed += removed
-	v.reads += node.Reads
-	v.hits += node.Hits
+	v.reads += node.Reads + node.LocalReads
+	v.hits += node.Hits + node.LocalHits
 	v.searches += searches
 	out[key] = v
 	return 0
