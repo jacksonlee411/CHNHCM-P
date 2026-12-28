@@ -96,7 +96,7 @@ D 负责下列各步。先在 #218 核版本、前置及预计交件时间。首
 
 [分项实测及专项独评](../verification/328-payroll-batch4.md#117-性能改动的独评及复查范围)已核四档整组办理、两千人封存容量及原库保护。原累计选人两千人原回环并行度 4 仍有超时。保留[各条件实测及失败](../verification/328-payroll-batch4.md#114-旧入口两千人首败和处置)，见 [#218](https://github.com/jacksonlee411/CHNHCM-P/issues/218#issuecomment-8144183964)。整组清点独立核应算集合。按五项业务结果进行最后同版确认。
 
-[#235](https://github.com/jacksonlee411/CHNHCM-P/pull/235) 合入 `b880b2035`，[两处原址](../verification/328-payroll-batch4.md#12-交付版本的两处原址复验)分别重查原样本。五项业务普通评审各已用 5/5。[第五轮联合独评](../verification/328-payroll-batch4.md#13-第五轮联合独评和整改)通过名单、差异与历史。按同轮列明条件修正跨组沿用福利扣费及已选发薪顺序的对照，补测百人组外变动、同额改版、待补隔离和正式件读取。封存批读的[访问量首败](https://github.com/jacksonlee411/CHNHCM-P/issues/218#issuecomment-8149070321)按 003 单列性能专项，保留原限和原始结果。
+[#235](https://github.com/jacksonlee411/CHNHCM-P/pull/235) 合入 `b880b2035`，[两处原址](../verification/328-payroll-batch4.md#12-交付版本的两处原址复验)分别重查原样本。五项业务普通评审各已用 5/5。[第五轮联合独评](../verification/328-payroll-batch4.md#13-第五轮联合独评和整改)通过名单、差异与历史。按同轮列明条件修正跨组沿用福利扣费及已选发薪顺序的对照，补测百人组外变动、同额改版、待补隔离和正式件读取。金额明细读取的[访问量首败](https://github.com/jacksonlee411/CHNHCM-P/issues/218#issuecomment-8149070321)起初误归给封存批读。[更正归因](https://github.com/jacksonlee411/CHNHCM-P/issues/218#issuecomment-8149211065)后，另测封存批读也发现超限。两项按 003 单列性能专项，保留原限和原始结果。
 
 中断时记录最后通过的提交、未提交工作、首败、已用轮次、下一项及环境保留原因。
 
