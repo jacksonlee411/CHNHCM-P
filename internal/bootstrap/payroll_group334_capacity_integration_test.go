@@ -3,6 +3,7 @@
 package bootstrap_test
 
 import (
+	"strconv"
 	"testing"
 	"time"
 
@@ -21,6 +22,27 @@ func TestGroupCapacity334(t *testing.T) {
 	}
 	s.addSeal()
 	in, before := s.computed332(t)
+	// The ordinary page reads are measured in checkAmountsAt. Observe
+	// a separate pass before any of the sealing requests are timed.
+	s.observe332(t, "pages334", func(r *commands332) {
+		seen := map[string]bool{}
+		for page := 1; page <= (n+19)/20; page++ {
+			path := s.path + "&revision=" + in["revision"].(string) + "&page=" + strconv.Itoa(page)
+			reply := r.call(t, s.actor, "GET", path, nil)
+			for _, raw := range reply["members"].([]any) {
+				row := raw.(planBody)
+				person := row["personId"].(string)
+				if seen[person] || before[person] == "" || row["outcome"].(planBody)["attempt"] != before[person] {
+					t.Fatal("核对金额页办理原号不符")
+				}
+				seen[person] = true
+			}
+			r.checked++
+		}
+		if len(seen) != n {
+			t.Fatal("金额页缺人")
+		}
+	})
 	cmd := s.reviewSeal(t, in, true)
 	var id string
 	s.series332(t, "seal334", time.Duration(10+n)*time.Second, func(r *commands332) {

@@ -9,8 +9,9 @@ import (
 
 // The second person's two appointments are in different groups at
 // the same employer. Each group must settle their complete payroll.
-func TestGroupCrossSeal334(t *testing.T) { crossSeal334(t, false) }
-func crossSeal334(t *testing.T, concurrent bool) {
+func TestGroupCrossSeal334(t *testing.T)    { crossSeal334(t, false, false) }
+func TestGroupBenefitReuse334(t *testing.T) { crossSeal334(t, false, true) }
+func crossSeal334(t *testing.T, concurrent, benefit bool) {
 	v := roster331(t, 2)
 	x, y := v.primary, v.staff[1]
 	other := x.group326("G2")
@@ -34,16 +35,27 @@ func crossSeal334(t *testing.T, concurrent bool) {
 		s.enroll(w)
 		s.opening(w)
 	}
+	if benefit {
+		newPayCost321(y, y.sample.person, y.id, "2025-07-12").confirm(12000)
+	}
 	in := v.freeze()
 	v.finish331(in, v.step(in, nil, "start"))
 	seal := func(src *sources331, args planBody) string {
 		instruction := src.reviewSeal(t, args, true)
-		receipt := src.actor.call("POST", groupSeal334, instruction, f.NewID(), 200)
+		key := f.NewID()
+		receipt := src.actor.call("POST", groupSeal334, instruction, key, 200)
+		if benefit && src.actor.call("POST", groupSeal334, instruction, key, 200)["sealId"] != receipt["sealId"] {
+			t.Fatal("同号封存没有查回原件")
+		}
 		return receipt["sealId"].(string)
 	}
 	var a, result string
+	if !concurrent && !benefit {
+		defer s.traceChanges332(t, "official334", 0)()
+	}
 	if !concurrent {
 		a = seal(s, in)
+		s.actor.call("GET", s.path, nil, "", 200)
 		result = personalSeals334(t, s.actor, y, v.period, "", a)
 	}
 	// A fresh query from the other group creates a second, narrower roster.
@@ -73,9 +85,27 @@ func crossSeal334(t *testing.T, concurrent bool) {
 	if task["calculated"] != float64(1) || task["incomplete"] != float64(0) {
 		t.Fatal("整笔同人原件不可引用")
 	}
+	if benefit {
+		only.impact(args, 0)
+		yPay := only.person332(t, args["revision"].(string), y.sample.person)["outcome"].(planBody)
+		amounts := yPay["amounts"].(planBody)
+		for k, cents := range map[string]int{"grossCents": 2000000, "personalCents": 167000, "taxCents": 40350, "netCents": 1792650} {
+			if amounts[k] != float64(cents) {
+				t.Fatal("跨组沿用含福利的工资金额不符", k, amounts[k], cents)
+			}
+		}
+	}
 	comparison, request := only.compareAll(t, args)
 	b := seal(&only, args)
 	personalSeals334(t, s.actor, y, v.period, result, a, b)
+	if benefit {
+		if x.f.scalar("SELECT count(*) FROM contribution.deduction WHERE person_id=$1 AND result_id=$2 AND amount_cents=155000", y.sample.person, result) != 1 ||
+			x.f.scalar("SELECT count(*) FROM payroll.benefit_deduction_receipt") != 1 ||
+			x.f.scalar("SELECT count(*) FROM payroll.benefit_deduction_adoption") != 1 ||
+			x.f.scalar("SELECT count(*) FROM payroll.benefit_deduction_receipt r JOIN payroll.benefit_deduction_adoption d ON (d.instance_id,d.receipt_id)=(r.instance_id,r.id) WHERE r.person_id=$1 AND r.personal_cents=12000 AND d.period_id=$2", y.sample.person, v.period) != 1 {
+			t.Fatal("参缴实扣或福利扣费原件金额、份数不符")
+		}
+	}
 	if a == b || x.f.scalar(`SELECT count(*) FROM payroll.group_seal_member g JOIN payroll.group_seal_member h USING(instance_id,result_id,person_id)
  WHERE g.seal_id=$1 AND h.seal_id=$2 AND g.person_id=$3`, a, b, y.sample.person) != 1 {
 		t.Fatal("两组没有引用同一笔完整工资")

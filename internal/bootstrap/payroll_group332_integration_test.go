@@ -32,7 +32,8 @@ func TestGroupRepair332(t *testing.T) {
 	}
 	repairOne332(t, n, nil)
 }
-func repairOne332(t *testing.T, n int, beforeRepair func(*sources331, planBody)) (*sources331, planBody) {
+func pendingLast332(t *testing.T, n int) (*sources331, planBody, map[string]string) {
+	t.Helper()
 	v := roster331(t, n)
 	s := v.setup()
 	for i, x := range v.staff {
@@ -47,6 +48,14 @@ func repairOne332(t *testing.T, n int, beforeRepair func(*sources331, planBody))
 	in := v.freeze()
 	v.finish331(in, v.step(in, nil, "start"))
 	initial := v.checkAmounts(t, v.actor, in, map[string]string{id: "核对本期工资核定、来源和试算"})
+	return s, in, initial
+}
+
+func repairOne332(t *testing.T, n int, beforeRepair func(*sources331, planBody)) (*sources331, planBody) {
+	s, in, initial := pendingLast332(t, n)
+	v := s.batch331
+	x := v.staff[n-1]
+	id := x.sample.person
 	if beforeRepair != nil {
 		beforeRepair(s, in)
 	}

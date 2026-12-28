@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	p "chnhcm.local/chnhcm/internal/contexts/payroll/public"
+	"chnhcm.local/chnhcm/internal/platform/dbtx"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -31,23 +32,41 @@ func (s *Store) readSealProposals(ctx context.Context, u *unit, period string, d
 		}
 		ids = append(ids, prior.selected.Proposal)
 	}
-	rows, err := u.tx.Query(ctx, `SELECT q.id::text,q.revision::text,q.person_id::text,q.assignment_id::text,i.trial_id::text,
- payroll.trial_original_result(t.instance_id,t.id)
- FROM payroll.income_proposal q
- JOIN payroll.income_trial i ON (i.instance_id,i.proposal_id)=(q.instance_id,q.id)
- JOIN payroll.trial t ON (t.instance_id,t.id,t.assignment_id)=(i.instance_id,i.trial_id,i.assignment_id)
- WHERE q.instance_id=$1 AND q.period_id=$2 AND q.id=ANY($3::uuid[])`, s.Instance, period, ids)
-	if err != nil {
+	batch := &groupProposals{tx: u.tx, instance: s.Instance, plans: map[string]*groupOriginalPlan{}}
+	if err := dbtx.IndexedRead(ctx, u.tx, func() error { return batch.load(ctx, period, ids) }); err != nil {
 		return ctx, err
 	}
+	if len(batch.plans) != len(work) {
+		return ctx, staleSeal()
+	}
+	return context.WithValue(ctx, groupProposalKey{}, batch), nil
+}
+
+func (batch *groupProposals) load(ctx context.Context, period string, ids []string) error {
+	// Keep the proposal-key lookup correlated. A generic plan for a small
+	// block can otherwise scan every proposal's links in the instance.
+	rows, err := batch.tx.Query(ctx, `SELECT q.id::text,q.revision::text,q.person_id::text,q.assignment_id::text,i.trial_id::text,
+ payroll.trial_original_result(t.instance_id,t.id)
+ FROM payroll.income_proposal q
+ JOIN LATERAL (
+   SELECT instance_id,trial_id,assignment_id FROM payroll.income_trial AS link
+   WHERE (link.instance_id,link.proposal_id)=(q.instance_id,q.id) OFFSET 0
+ ) i ON true
+ JOIN LATERAL (
+   SELECT instance_id,id FROM payroll.trial AS original
+   WHERE (original.instance_id,original.id,original.assignment_id)=(i.instance_id,i.trial_id,i.assignment_id) OFFSET 0
+ ) t ON true
+ WHERE q.instance_id=$1 AND q.period_id=$2 AND q.id=ANY($3::uuid[])`, batch.instance, period, ids)
+	if err != nil {
+		return err
+	}
 	defer rows.Close()
-	batch := &groupProposals{tx: u.tx, instance: s.Instance, plans: map[string]*groupOriginalPlan{}}
 	for rows.Next() {
 		var id, trial string
 		var plan groupOriginalPlan
 		var raw []byte
 		if err = rows.Scan(&id, &plan.revision, &plan.person, &plan.assignment, &trial, &raw); err != nil {
-			return ctx, err
+			return err
 		}
 		old := batch.plans[id]
 		if old == nil {
@@ -56,17 +75,11 @@ func (s *Store) readSealProposals(ctx context.Context, u *unit, period string, d
 			batch.plans[id] = old
 		}
 		if len(raw) == 0 || old.originals[trial] != nil {
-			return ctx, staleSeal()
+			return staleSeal()
 		}
 		old.originals[trial] = raw
 	}
-	if err = rows.Err(); err != nil {
-		return ctx, err
-	}
-	if len(batch.plans) != len(work) {
-		return ctx, staleSeal()
-	}
-	return context.WithValue(ctx, groupProposalKey{}, batch), nil
+	return rows.Err()
 }
 
 func (s *Store) sealPlan(ctx context.Context, tx pgx.Tx, id, revision string) *groupOriginalPlan {

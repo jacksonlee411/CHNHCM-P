@@ -329,7 +329,15 @@ func (v *batch331) checkAmountsAt(t *testing.T, who *browser, in planBody, pendi
 	got := map[string]string{}
 	for page := 1; page <= (len(expected)+19)/20; page++ {
 		path := original + "&page=" + strconv.Itoa(page)
+		start := time.Now()
 		resp := who.call("GET", path, nil, "", 200)
+		if t.Name() == "TestGroupCapacity334" {
+			elapsed := time.Since(start)
+			t.Logf("amountPage334 n=%d page=%d elapsed=%s", len(expected), page, elapsed)
+			if elapsed >= 10*time.Second {
+				t.Error("工资金额页查询超限", page, elapsed)
+			}
+		}
 		head := resp["task"].(planBody)
 		if head["calculated"] != float64(len(expected)-len(pending)) || head["incomplete"] != float64(len(pending)) || head["state"] != "DONE" {
 			t.Fatal("完成进度不符", head)
@@ -475,6 +483,11 @@ func TestGroupRecovery331(t *testing.T) {
 
 func chosen331(t *testing.T) (*sources331, tax.Source, tax.AssessmentRef, []planBody) {
 	t.Helper()
+	return chosenOrder331(t, 1)
+}
+
+func chosenOrder331(t *testing.T, order int) (*sources331, tax.Source, tax.AssessmentRef, []planBody) {
+	t.Helper()
 	v := roster331(t, 2)
 	s := v.setup()
 	x, y := v.primary, v.staff[1]
@@ -486,7 +499,7 @@ func chosen331(t *testing.T) (*sources331, tax.Source, tax.AssessmentRef, []plan
 	c := v.actor
 	wage := payrollAPI + "/assignments/" + y.id
 	trial := c.call("POST", wage+"/trials", planBody{"periodId": v.period}, f.NewID(), 200)
-	proposal := c.call("POST", wage+"/income-proposals", planBody{"periodId": v.period, "plannedPaymentDate": "2025-07-25", "plannedOrder": 1, "trialIds": []any{trial["id"]}}, f.NewID(), 200)
+	proposal := c.call("POST", wage+"/income-proposals", planBody{"periodId": v.period, "plannedPaymentDate": "2025-07-25", "plannedOrder": order, "trialIds": []any{trial["id"]}}, f.NewID(), 200)
 	original := tax.EvaluateRequest{Proposal: proposal["id"].(string), Revision: proposal["revision"].(string), Ledger: opening.Ledger, OpeningRevision: opening.Revision, ExpectedVersion: 1}
 	var ref tax.AssessmentRef
 	must(t, s.with(func(ctx context.Context, _ a.Guard, op *taxdb.Operator) error {

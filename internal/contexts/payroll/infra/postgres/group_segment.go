@@ -34,6 +34,14 @@ type groupAttempt struct {
 	id, issue string
 	result    regularCandidate
 	retained  bool
+	terms     groupPaymentTerms
+}
+
+// An explicitly selected proposal can use a different pay order or job.
+// The independent comparison carries only these checked inputs forward.
+type groupPaymentTerms struct {
+	assignment string
+	order      int64
 }
 
 func (s *Store) scheduled(ctx context.Context, u *unit, task currentTask, roster []p.RosterPerson) ([]groupItem, error) {
@@ -298,8 +306,14 @@ func (s *Store) computeMember(ctx context.Context, u *unit, v *groupAttempt) err
 		return s.adoptEvaluated(ctx, u, v, head, payDay)
 	}
 	ids := slices.Sorted(maps.Keys(posts))
-	main := slices.MinFunc(ids, func(l, r string) int { return cmp.Or(cmp.Compare(posts[l], posts[r]), cmp.Compare(l, r)) })
-	plan := proposalState{Proposal: p.Proposal{ID: f.NewID(), Revision: f.NewID(), Person: w.Person, Assignment: main, ProposalCommand: p.ProposalCommand{Period: b.period, PlannedDate: payDay, Order: 1}}, Month: b.month}
+	main, order := v.terms.assignment, v.terms.order
+	if v.terms == (groupPaymentTerms{}) {
+		main = slices.MinFunc(ids, func(l, r string) int { return cmp.Or(cmp.Compare(posts[l], posts[r]), cmp.Compare(l, r)) })
+		order = 1
+	} else if _, ok := posts[main]; !ok || order < 1 {
+		return missing()
+	}
+	plan := proposalState{Proposal: p.Proposal{ID: f.NewID(), Revision: f.NewID(), Person: w.Person, Assignment: main, ProposalCommand: p.ProposalCommand{Period: b.period, PlannedDate: payDay, Order: order}}, Month: b.month}
 	if e = s.lockPayAssignments(ctx, ids...); e != nil {
 		return e
 	}

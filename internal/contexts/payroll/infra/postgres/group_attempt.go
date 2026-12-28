@@ -45,6 +45,7 @@ func (s *Store) adoptEvaluated(ctx context.Context, u *unit, v *groupAttempt, he
 		return e
 	}
 	v.result = c
+	v.terms = groupPaymentTerms{assignment: plan.Assignment, order: plan.Order}
 	return nil
 }
 
