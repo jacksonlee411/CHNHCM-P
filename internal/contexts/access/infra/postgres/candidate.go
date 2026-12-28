@@ -39,11 +39,48 @@ func (c *candidateTx) finish(ctx context.Context, keep bool) error {
 // Candidate locks acquired before BEGIN (including the census) outlive an
 // excluded candidate. Only immutable, already locked facts may be shared.
 func (g *guard) ReadCandidate(ctx context.Context, read func(context.Context, access.Guard) (bool, error)) (err error) {
-	return g.readCandidate(ctx, read, false, nil)
+	return g.readCandidate(ctx, read, nil, nil)
 }
 
-func (g *guard) ReadRosterCandidate(ctx context.Context, read func(context.Context, access.Guard) (bool, error)) error {
-	return g.readCandidate(ctx, read, true, nil)
+// The only state carried across rejected trials is an empty SQL savepoint.
+// Readers, locks, session observations and permits are never shared this way.
+type rosterSequence struct {
+	reserved bool
+	more     bool
+}
+
+func (g *guard) ReadRosterCandidates(ctx context.Context, count int, read func(context.Context, access.Guard, int) (bool, error), publish func(int) error) (err error) {
+	var seq rosterSequence
+	// Once a person is retained, the parent has the locks to serve
+	// further candidates. Do not preallocate points for those reads.
+	leading := true
+	defer func() {
+		if err != nil {
+			g.useFailure = err
+		}
+	}()
+	for i := 0; i < count; i++ {
+		var keep bool
+		seq.more = leading && i+1 < count
+		err = g.readCandidate(ctx, func(inner context.Context, child access.Guard) (bool, error) {
+			if e := ctx.Err(); e != nil {
+				return false, e
+			}
+			ok, e := read(inner, child, i)
+			keep = ok
+			return ok, e
+		}, &seq, nil)
+		if err != nil {
+			return err
+		}
+		if keep {
+			leading = false
+			if err = publish(i); err != nil {
+				return err
+			}
+		}
+	}
+	return ctx.Err()
 }
 
 type groupCandidate struct {
@@ -64,7 +101,7 @@ func (g *guard) ReadGroupCandidates(ctx context.Context, count int, read func(co
 		}
 		if err := g.readCandidate(ctx, func(inner context.Context, c access.Guard) (bool, error) {
 			return read(inner, c, i)
-		}, true, &pending); err != nil {
+		}, nil, &pending); err != nil {
 			return err
 		}
 	}
@@ -88,7 +125,7 @@ func (g *guard) ReadGroupCandidates(ctx context.Context, count int, read func(co
 	return nil
 }
 
-func (g *guard) readCandidate(ctx context.Context, read func(context.Context, access.Guard) (bool, error), roster bool, pending *[]groupCandidate) (err error) {
+func (g *guard) readCandidate(ctx context.Context, read func(context.Context, access.Guard) (bool, error), sequence *rosterSequence, pending *[]groupCandidate) (err error) {
 	tx, ok := dbtx.From(ctx)
 	if !ok || tx != g.tx || ctx.Value(guardContextKey{}) != g || g.sessionLife == nil || g.sessionLife.locked {
 		return denied()
@@ -99,6 +136,10 @@ func (g *guard) readCandidate(ctx context.Context, read func(context.Context, ac
 	save := &candidateTx{Tx: tx}
 	var trial pgx.Tx = save
 	delayed := &rosterTx{point: save, lockedPaths: g.departmentPaths}
+	roster := sequence != nil || pending != nil
+	if sequence != nil {
+		delayed.reserved, sequence.reserved = sequence.reserved, false
+	}
 	if roster {
 		trial = delayed
 	} else if _, err = tx.Exec(ctx, "savepoint x03_candidate"); err != nil {
@@ -107,7 +148,7 @@ func (g *guard) readCandidate(ctx context.Context, read func(context.Context, ac
 	}
 	finish := func(keep bool) error {
 		delayed.closed = true
-		if roster && !delayed.started {
+		if roster && !delayed.started && !delayed.reserved {
 			return delayed.failure
 		}
 		return save.finish(ctx, keep)
@@ -177,6 +218,15 @@ func (g *guard) readCandidate(ctx context.Context, read func(context.Context, ac
 	}
 	finished = true
 	if !keep {
+		if sequence != nil && sequence.more && delayed.started {
+			// ROLLBACK TO drops the trial's new locks and starts an
+			// empty subtransaction at the same level. The point still
+			// shadows any outer one of this name. No cursor crosses a trial.
+			delayed.closed = true
+			_, err = tx.Exec(ctx, "rollback to savepoint x03_candidate")
+			sequence.reserved = err == nil
+			return err
+		}
 		return finish(false)
 	}
 	if err = finish(true); err != nil {
@@ -213,5 +263,5 @@ func (g *guard) readCandidate(ctx context.Context, read func(context.Context, ac
 // The standard eager savepoint also covers payroll and source writes.
 // The group roster's deferred, payroll-only read guard is inapplicable.
 func (g *guard) RunPayrollItem(ctx context.Context, calculate func(context.Context, access.Guard) (bool, error)) error {
-	return g.readCandidate(ctx, calculate, false, nil)
+	return g.readCandidate(ctx, calculate, nil, nil)
 }

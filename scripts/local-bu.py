@@ -146,6 +146,26 @@ def start_existing_database(env):
     return False
 
 
+def report_database_settings(existing):
+    database = runtime.database_container()
+    if not database or not database["running"]:
+        raise RuntimeError("Expected the running database of this profile")
+    result = subprocess.run([
+        "docker", "exec", "--user", "postgres", database["id"],
+        "psql", "-XAtw", "-h", "/var/run/postgresql", "-U", "postgres", "-d", "postgres",
+        "-v", "ON_ERROR_STOP=1", "-c", "SHOW wal_level; SHOW max_locks_per_transaction; SHOW max_connections",
+    ], cwd=ROOT, capture_output=True, text=True, timeout=15)
+    values = result.stdout.splitlines()
+    if (result.returncode or len(values) != 3 or values[0] not in ("minimal", "replica", "logical")
+            or not all(value.isdecimal() for value in values[1:])):
+        raise RuntimeError("Cannot verify database settings; retained the container and volume")
+    wal, locks, connections = values
+    print(f"PostgreSQL wal_level={wal} max_locks_per_transaction={locks} max_connections={connections}",
+          file=sys.stderr)
+    if not existing and (wal, locks) != ("replica", "384"):
+        raise RuntimeError("Unexpected initial database settings; retained the container and volume")
+
+
 def start_stamp(pid):
     info = runtime.process_info(pid)
     return info["start"] if info else None
@@ -484,7 +504,7 @@ def execute(args):
             raise RuntimeError("No existing database to migrate; use up for a fresh installation")
         run([str(BIN / "upgrader"), "-mode", "migrate"], env)
         write_private(CONFIG, config)
-        print("Migration complete using the running database; run up to apply its current configuration.")
+        print("Migration complete with the original database configuration.")
         return
     if args.command == "down":
         stop_processes()
@@ -500,9 +520,12 @@ def execute(args):
     BIN.mkdir(parents=True, exist_ok=True)
     for name in ["server", "upgrader"]:
         run(["go", "build", "-o", str(BIN / name), "./cmd/" + name], env)
-    if start_existing_database(env):
-        run([str(BIN / "upgrader"), "-mode", "migrate"], env)
-    compose(env, "up", "-d", "--wait")
+    # Compose up can replace a healthy retained container when the image or
+    # command changes. Only new installations take the new server settings.
+    existing = start_existing_database(env)
+    if not existing:
+        compose(env, "up", "-d", "--wait", "--no-recreate")
+    report_database_settings(existing)
     run([str(BIN / "upgrader"), "-mode", "migrate"], env)
     synchronize_login_passwords(config, env)
     env = environment(config, conn)

@@ -57,19 +57,13 @@ type afterRoster327 struct {
 	release   chan struct{}
 }
 
-func (g *afterRoster327) ReadRosterCandidate(ctx context.Context, fn func(context.Context, a.Guard) (bool, error)) error {
-	var kept bool
-	err := g.CandidateReader.(a.RosterCandidateReader).ReadRosterCandidate(ctx, func(c context.Context, inner a.Guard) (bool, error) {
-		ok, e := fn(c, inner)
-		kept = ok
-		return ok, e
+func (g *afterRoster327) ReadRosterCandidates(ctx context.Context, count int, read func(context.Context, a.Guard, int) (bool, error), publish func(int) error) error {
+	return observeRoster328(ctx, g.CandidateReader, count, read, publish, func(keep bool) error {
+		if ctx.Value(peopleStage327{}) == true {
+			g.completed = append(g.completed, keep)
+		}
+		return nil
 	})
-	// The earlier payer search can discard a group before retaining the
-	// payer. Only callbacks on the returned roster context concern people.
-	if err == nil && ctx.Value(peopleStage327{}) == true {
-		g.completed = append(g.completed, kept)
-	}
-	return err
 }
 func (g *afterRoster327) RecordSessionActivity(ctx context.Context) error {
 	g.entered <- g.completed

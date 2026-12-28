@@ -144,6 +144,24 @@ class FirstBusinessTest(unittest.TestCase):
         subprocess.run.assert_called_once()
         self.assertNotRegex(str(caught.exception), "synthetic|test-admin|unknown field|postgres://")
 
+class DatabaseSettingsTest(unittest.TestCase):
+    def test_existing_and_new_clusters(self):
+        with (patch.object(runtime, "database_container", return_value=dict(id="test", running=True)),
+              patch.object(subprocess, "run") as query, patch("sys.stderr", io.StringIO()) as output):
+            for wal in ("logical", "replica"):
+                query.return_value = subprocess.CompletedProcess([], 0, wal + "\n64\n100\n", "")
+                bu.report_database_settings(True)
+                self.assertIn(f"wal_level={wal} max_locks_per_transaction=64", output.getvalue())
+                with self.assertRaises(RuntimeError):
+                    bu.report_database_settings(False)
+            query.return_value = subprocess.CompletedProcess([], 0, "replica\n384\n100\n", "")
+            bu.report_database_settings(False)
+            for code, text in [(1, ""), (0, "unknown\n384\n100\n"), (0, "replica\n")]:
+                query.return_value = subprocess.CompletedProcess([], code, text, "")
+                with self.assertRaises(RuntimeError):
+                    bu.report_database_settings(True)
+
+
 class EmptyPayrollTest(unittest.TestCase):
     def setUp(self):
         outer = tempfile.TemporaryDirectory()
@@ -165,6 +183,7 @@ class EmptyPayrollTest(unittest.TestCase):
                      patch.object(runtime, "lifecycle_lock"), patch.object(bu, "run"),
                      patch.object(bu, "stop_processes"), patch.object(bu, "compose"),
                      patch.object(bu, "start_existing_database", return_value=False),
+                     patch.object(bu, "report_database_settings"),
                      patch.object(bu, "wait_ready"), patch.object(bu, "start")):
             item.start()
             self.addCleanup(item.stop)
@@ -185,6 +204,18 @@ class EmptyPayrollTest(unittest.TestCase):
         bu.stop_processes.assert_not_called()
         bu.run.assert_not_called()
         self.assertEqual(prior, runtime.read_private(runtime.PROFILE_INFO, {}))
+
+    def test_new_database_only(self):
+        self.up("--temporary", "--empty-payroll")
+        self.assertEqual(bu.compose.call_args.args[1:], ("up", "-d", "--wait", "--no-recreate"))
+        bu.report_database_settings.assert_called_once_with(False)
+        bu.run.reset_mock()
+        bu.compose.reset_mock()
+        bu.start_existing_database.return_value = True
+        self.up()
+        bu.compose.assert_not_called()
+        bu.report_database_settings.assert_called_with(True)
+        self.assertEqual(sum(c.args[0][-1] == "migrate" for c in bu.run.call_args_list), 1)
 
     def test_origin_and_restarts(self):
         for args in (("--temporary", "--empty-payroll"), (), ("--empty-payroll",)):

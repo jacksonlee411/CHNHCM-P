@@ -18,6 +18,9 @@ services:
       - synchronous_commit=on
       - -c
       - timezone=UTC
+      # Atomic group payroll retains per-person locks until commit.
+      - -c
+      - max_locks_per_transaction=384
     volumes:
       - database:/var/lib/postgresql
     healthcheck:

@@ -11,6 +11,10 @@ import (
 	"time"
 )
 
+func readSingleRoster328(g *guard, ctx context.Context, read func(context.Context, a.Guard) (bool, error)) error {
+	return g.ReadRosterCandidates(ctx, 1, func(c context.Context, child a.Guard, _ int) (bool, error) { return read(c, child) }, func(int) error { return nil })
+}
+
 func TestRosterSavepoint327(t *testing.T) {
 	at := time.Now()
 	for _, tc := range []struct {
@@ -30,7 +34,7 @@ func TestRosterSavepoint327(t *testing.T) {
 			ctx := dbtx.With(g.Bind(t.Context()), parent)
 			var pending pgx.Tx
 			transferred := false
-			err := g.ReadRosterCandidate(ctx, func(inner context.Context, child a.Guard) (bool, error) {
+			err := readSingleRoster328(g, ctx, func(inner context.Context, child a.Guard) (bool, error) {
 				tx, _ := dbtx.From(inner)
 				pending = tx
 				r := tx.(*rosterTx)
@@ -107,7 +111,7 @@ func TestRosterDepartments327(t *testing.T) {
 		scope := &a.PayScope{Departments: []a.ScopeValue{{ID: "B", Children: true}}}
 		check := func(day, dept string, keep bool, expected int) {
 			t.Helper()
-			err := g.ReadRosterCandidate(outer, func(ctx context.Context, child a.Guard) (bool, error) {
+			err := readSingleRoster328(g, outer, func(ctx context.Context, child a.Guard) (bool, error) {
 				allowed, e := s.matchesResponsibility(ctx, child.(*guard), scope, a.QueryTerm{CurrentDay: day, CurrentDepartment: dept})
 				if e != nil || allowed != (dept == "B") {
 					t.Fatal("部门与下级范围不符", e, allowed)
@@ -165,7 +169,7 @@ func TestRosterWindows327(t *testing.T) {
 			if tc.late {
 				tx.now = resume
 			}
-			err := g.ReadRosterCandidate(ctx, func(c context.Context, trial a.Guard) (bool, error) {
+			err := readSingleRoster328(g, ctx, func(c context.Context, trial a.Guard) (bool, error) {
 				child := trial.(*guard)
 				if !reflect.DeepEqual(child.windows, tc.windows) {
 					t.Fatal("名册丢失工资时段或沿用了其他用途")

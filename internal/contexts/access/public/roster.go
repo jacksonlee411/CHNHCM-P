@@ -6,7 +6,9 @@ import "context"
 // selection after its complete staffing census. It preserves ReadCandidate
 // isolation when the parent already owns every source needed for a trial.
 type RosterCandidateReader interface {
-	ReadRosterCandidate(context.Context, func(context.Context, Guard) (bool, error)) error
+	// Read in census order. For each retained person, call publish after
+	// validation and lock handoff and before reading the next person.
+	ReadRosterCandidates(ctx context.Context, count int, read func(context.Context, Guard, int) (bool, error), publish func(int) error) error
 }
 
 // GroupCandidateReader checks payroll roster entries in order. A trial
