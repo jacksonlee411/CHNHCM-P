@@ -12818,6 +12818,21 @@
             "check": "第 22.7、22.8 节四档全算、变动后重算、百人缺件、只补一人及兼岗共用工资规则受影响四十人",
             "result": "passed",
             "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.9 节五千人累计选人原回环全员及仅末一或末二十人有累计权时超过十秒",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.10 节五千人改用宿主网桥地址的发布端口诊断，末一人可见的首次整册预检仍有超时",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.9 节五档应算人员清点与冻结，各档五十三笔均核清，含五千人五千零五十岗",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
           }
         ],
         "limitations": [
