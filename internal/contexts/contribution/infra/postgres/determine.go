@@ -57,6 +57,20 @@ func (s *Store) applicablePolicy(ctx context.Context, authority, region, kind st
 	if e != nil {
 		return record{}, dependencyFailure(e)
 	}
+	var selectedDay string
+	key := sealPolicyKey{authority, region, kind, period}
+	locked := s.sealQuote(ctx, tx)
+	if locked != nil && locked.authority == authority {
+		if saved, ok := locked.setup.policies[key]; ok {
+			var today string
+			if err := tx.QueryRow(ctx, sealPolicyDaySQL).Scan(&today); err != nil {
+				return record{}, dependencyFailure(err)
+			}
+			if saved.day == today {
+				return copySealPolicy(saved.original), nil
+			}
+		}
+	}
 	// Select the record and its values together. A second lookup by revision
 	// could return a historical, deleted or unrelated policy.
 	rows, e := tx.Query(ctx, `WITH selected AS (
@@ -88,6 +102,7 @@ func (s *Store) applicablePolicy(ctx context.Context, authority, region, kind st
 			return record{}, verificationFailure{}
 		}
 		r.Policy = v
+		selectedDay = today
 		return r, nil
 	})
 	if e != nil {
@@ -106,6 +121,9 @@ func (s *Store) applicablePolicy(ctx context.Context, authority, region, kind st
 	}
 	if len(policies) != 1 {
 		return record{}, conflict()
+	}
+	if locked != nil && locked.authority == authority {
+		locked.setup.policies[key] = sealPolicy{selectedDay, copySealPolicy(policies[0])}
 	}
 	return policies[0], nil
 }

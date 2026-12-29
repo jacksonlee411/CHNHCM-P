@@ -25,6 +25,7 @@ type changesProfile332 struct {
 	assessments, liveLines                         atomic.Int64
 	proofs, currentProofs, proofVersions, openings atomic.Int64
 	candidates, collections                        atomic.Int64
+	policies, policyDays, balances                 atomic.Int64
 	previous                                       previousTrace332
 	// The fixtures know the number of attempts before the request.
 	// Use those counts, never the plan's actual output, to set the bounds.
@@ -74,10 +75,19 @@ func (tr *changesProfile332) capture(q pgx.TraceQueryStartData) {
 		name = "remittance"
 	case strings.HasPrefix(q.SQL, "SELECT r.revision::text FROM contribution.proof q JOIN contribution.source_record r"):
 		tr.currentProofs.Add(1)
-		return
+		name = "currentProof"
 	case strings.HasPrefix(q.SQL, "SELECT coalesce((SELECT r.revision::text FROM contribution.source_record r JOIN contribution.proof q"):
 		tr.proofVersions.Add(1)
+		name = "proofVersion"
+	case strings.HasPrefix(q.SQL, "WITH selected AS (") && strings.Contains(q.SQL, "FROM contribution.policy p JOIN contribution.source_record r"):
+		tr.policies.Add(1)
+		name = "selectedPolicy"
+	case q.SQL == "SELECT (statement_timestamp() AT TIME ZONE 'Asia/Shanghai')::date::text":
+		tr.policyDays.Add(1)
 		return
+	case strings.HasPrefix(q.SQL, "SELECT coalesce(sum(cents) FILTER(WHERE source_kind='payroll')") && strings.Contains(q.SQL, "FROM contribution.collection"):
+		tr.balances.Add(1)
+		name = "collectionBalance"
 	case strings.HasPrefix(q.SQL, "SELECT EXISTS(SELECT FROM tax.opening_month m JOIN tax.source_record r"):
 		tr.openings.Add(1)
 		name = "overlap"
@@ -179,8 +189,11 @@ func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfi
 			{"original", tr.assessments.Load(), 20 * n},
 			{"live", tr.liveLines.Load(), 20 * n},
 			{"proof", tr.proofs.Load(), 4 * n},
-			{"current", tr.currentProofs.Load(), 16 * n},
-			{"version", tr.proofVersions.Load(), 16 * n},
+			{"current", tr.currentProofs.Load(), 4 * n},
+			{"version", tr.proofVersions.Load(), 4 * n},
+			{"policies", tr.policies.Load(), 5},
+			{"policyDay", tr.policyDays.Load(), 20*n - 5},
+			{"balances", tr.balances.Load(), 20 * n},
 			{"opening", tr.openings.Load(), 2 * n},
 			{"candidateBatch", tr.candidates.Load(), n},
 			{"deductionBatch", tr.collections.Load(), n},
@@ -231,6 +244,10 @@ func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfi
 	// Count the initial read too. A one-request seal with one signed-in
 	// clerk must not fetch the entire attribution set again per employee.
 	if label == "seal334" {
+		checks["currentProof"] = map[string]int{"proof": 1, "source_record": 2}
+		checks["proofVersion"] = map[string]int{"proof": 1, "source_record": 2}
+		checks["selectedPolicy"] = map[string]int{"policy": 2, "source_record": 4}
+		checks["collectionBalance"] = map[string]int{"collection": 1}
 		checks["remittance"] = map[string]int{"source_record": 1, "proof": 1, "enrollment": 1}
 		// Each July assessment has six opening months, and three
 		// person-specific sources (identity, deduction and opening).

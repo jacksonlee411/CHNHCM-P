@@ -16,34 +16,23 @@ func (s *Store) proof(ctx context.Context, l p.ObligationLine, rev string, curre
 		return p.Proof{Status: "not_due"}, nil
 	}
 	unknown := p.Proof{Status: "unknown"}
+	var locked *payrollQuote
+	var key sealProofKey
 	if current {
 		tx, e := dbtx.Require(ctx)
 		if e != nil {
 			return p.Proof{}, e
 		}
-		rows, e := tx.Query(ctx, `SELECT r.revision::text FROM contribution.proof q JOIN contribution.source_record r USING(instance_id,revision)
- WHERE r.instance_id=$1 AND q.enrollment_id=$2 AND r.period=daterange($3::date,$4::date,'[)') AND `+currentRecord, s.Instance, l.Enrollment, l.Period.From, l.Period.Until)
-		if e != nil {
-			return p.Proof{}, dependencyFailure(e)
+		locked = s.sealQuote(ctx, tx)
+		if locked != nil {
+			key = locked.proofKey(l)
+			rev = locked.setup.currentProofs[key]
 		}
-		rev, e = pgx.CollectExactlyOneRow(rows, pgx.RowTo[string])
-		if e == pgx.ErrTooManyRows {
-			return p.Proof{}, conflict()
-		}
-		if e != nil && e != pgx.ErrNoRows {
-			return p.Proof{}, dependencyFailure(e)
-		}
-		if e == nil && !ids(rev) {
-			return p.Proof{}, verificationFailure{}
-		}
-		var exact bool
-		e = tx.QueryRow(ctx, `SELECT coalesce((SELECT r.revision::text FROM contribution.source_record r JOIN contribution.proof q USING(instance_id,revision)
- WHERE r.instance_id=$1 AND q.enrollment_id=$2 AND r.period=daterange($3::date,$4::date,'[)') AND `+currentRecord+"),'')=$5", s.Instance, l.Enrollment, l.Period.From, l.Period.Until, rev).Scan(&exact)
-		if e != nil {
-			return p.Proof{}, dependencyFailure(e)
-		}
-		if !exact {
-			return p.Proof{}, verificationFailure{}
+		if locked == nil || rev == "" {
+			rev, e = s.currentProof(ctx, tx, l)
+			if e != nil {
+				return p.Proof{}, e
+			}
 		}
 	}
 	if rev == "" {
@@ -102,8 +91,40 @@ func (s *Store) proof(ctx context.Context, l p.ObligationLine, rev string, curre
 	if v.Status == "paid" {
 		proof.PaidOn = v.BusinessDay
 	}
+	if locked != nil && locked.person == r.person && locked.authority == r.Authority &&
+		v.EnrollmentVersion == l.EnrollmentVersion && locked.setup.verifiedProofs[rev] {
+		locked.setup.currentProofs[key] = rev
+	}
 	return proof, nil
 }
+func (s *Store) currentProof(ctx context.Context, tx pgx.Tx, l p.ObligationLine) (string, error) {
+	rows, e := tx.Query(ctx, `SELECT r.revision::text FROM contribution.proof q JOIN contribution.source_record r USING(instance_id,revision)
+ WHERE r.instance_id=$1 AND q.enrollment_id=$2 AND r.period=daterange($3::date,$4::date,'[)') AND `+currentRecord, s.Instance, l.Enrollment, l.Period.From, l.Period.Until)
+	if e != nil {
+		return "", dependencyFailure(e)
+	}
+	rev, e := pgx.CollectExactlyOneRow(rows, pgx.RowTo[string])
+	if e == pgx.ErrTooManyRows {
+		return "", conflict()
+	}
+	if e != nil && e != pgx.ErrNoRows {
+		return "", dependencyFailure(e)
+	}
+	if e == nil && !ids(rev) {
+		return "", verificationFailure{}
+	}
+	var exact bool
+	e = tx.QueryRow(ctx, `SELECT coalesce((SELECT r.revision::text FROM contribution.source_record r JOIN contribution.proof q USING(instance_id,revision)
+ WHERE r.instance_id=$1 AND q.enrollment_id=$2 AND r.period=daterange($3::date,$4::date,'[)') AND `+currentRecord+"),'')=$5", s.Instance, l.Enrollment, l.Period.From, l.Period.Until, rev).Scan(&exact)
+	if e != nil {
+		return "", dependencyFailure(e)
+	}
+	if !exact {
+		return "", verificationFailure{}
+	}
+	return rev, nil
+}
+
 func balance(l *p.ObligationLine) error {
 	b, e := (d.Account{Due: l.EmployeeCents, Payroll: l.PayrollCents, Collected: l.CollectedCents, Reserved: l.ReservedCents}).Balance()
 	l.AvailableCents, l.ExcessCents = b.Available, b.Excess
