@@ -89,80 +89,14 @@ func (s *Store) manageWithProjection(ctx context.Context, tx pgx.Tx, c access.Cr
 		}
 		actor = session.PrincipalID
 	}
-	if err := lockManager(ctx, tx, s.Instance, cmd != nil); err != nil {
-		return nil, nil, err
-	}
-	if cmd != nil && strings.HasPrefix(cmd.Operation, "role.") {
-		if err := lockRoleSchedule(ctx, tx, s.Instance, true); err != nil {
-			return nil, nil, err
-		}
-	}
 	m := &manager{store: s, ctx: dbtx.With(ctx, tx), tx: tx, instance: s.Instance, actor: actor}
-	loadRoot := func() error {
-		e := tx.QueryRow(ctx, "SELECT principal_id::text,max_proxy_days,to_regclass('access.hr_service_selection') IS NOT NULL, to_regprocedure('access.valid_pre_pay_source_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL FROM access.management_root WHERE instance_id=$1", s.Instance).Scan(&m.protected, &m.proxyDays, &m.hasServiceSelection, &m.hasPaySource)
-		if e != nil && !errors.Is(e, pgx.ErrNoRows) {
-			return e
-		}
-		if m.protected != "" {
-			enterprise, e := s.EnterpriseID(m.ctx)
-			if e != nil {
-				return e
-			}
-			m.builtin, e = initializedAdminID(ctx, tx, s.Instance, enterprise)
-			if e != nil {
-				return e
-			}
-		}
-		m.root = m.isAdministrator(m.actor)
-		return nil
-	}
 	rootIssue := cmd != nil && cmd.Operation == "grant.issue" && cmd.Source == "duty"
-	if rootIssue {
-		if err := loadRoot(); err != nil {
-			return nil, nil, err
-		}
-	}
-	if cmd != nil {
-		target := cmd.Subject
-		var retireKind, retireID string
-		if cmd.Operation == "version.disable" && cmd.Version != nil {
-			retireKind, retireID = cmd.Version.Kind, cmd.ID
-		}
-		if target != "" && !foundation.ValidID(target) || retireID != "" && !foundation.ValidID(retireID) {
-			return nil, nil, managementDenied()
-		}
-		// Order actor and target before any session/version locks to avoid lock upgrades in opposite order.
-		binding := access.VersionBinding{}
-		switch cmd.Operation {
-		case "grant.issue":
-			binding = access.VersionBinding{Role: cmd.Role, Scope: cmd.Scope, Fields: cmd.Fields}
-		case "mandate.issue":
-			if l := cmd.Limit; l != nil {
-				binding = access.VersionBinding{Role: l.Role, Scope: l.Scope, Fields: l.Fields}
-			}
-		case "version.publish", "role.add", "role.correct", "role.delete":
-			if d := cmd.Version; d != nil && d.Kind == "role" {
-				binding.Scope, binding.Fields = d.Scope, d.Fields
-			}
-		}
-		for _, id := range []string{binding.Role, binding.Scope, binding.Fields} {
-			if id != "" && !foundation.ValidID(id) {
-				return nil, nil, managementDenied()
-			}
-		}
-		mode := lockDelegation
-		if m.root && rootIssue {
-			if err := lockRoleSchedule(ctx, tx, s.Instance, false); err != nil {
-				return nil, nil, err
-			}
-			mode = lockRootDuty
-		}
-		if e := lockManagement(ctx, tx, s.Instance, actor, target, binding, retireKind, retireID, mode); e != nil {
-			if errors.Is(e, pgx.ErrNoRows) || errors.Is(e, errMissingPolicyVersion) {
-				return nil, nil, managementDenied()
-			}
+	if cmd == nil {
+		if e := lockManager(ctx, tx, s.Instance, false); e != nil {
 			return nil, nil, e
 		}
+	} else if err := m.lockCommand(*cmd, rootIssue); err != nil {
+		return nil, nil, err
 	}
 	g, e := s.authenticatedGuard(ctx, tx, c, projection)
 	if e != nil {
@@ -173,7 +107,7 @@ func (s *Store) manageWithProjection(ctx context.Context, tx pgx.Tx, c access.Cr
 	}
 	m.actor = g.Principal().ID
 	if !rootIssue {
-		if err := loadRoot(); err != nil {
+		if err := m.loadRoot(); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -185,6 +119,76 @@ func (s *Store) manageWithProjection(ctx context.Context, tx pgx.Tx, c access.Cr
 		m.caps = caps
 	}
 	return m, g, nil
+}
+
+func (m *manager) loadRoot() error {
+	ctx, tx, s := m.ctx, m.tx, m.store
+	e := tx.QueryRow(ctx, "SELECT principal_id::text,max_proxy_days,to_regclass('access.hr_service_selection') IS NOT NULL, to_regprocedure('access.valid_pre_pay_source_permission(uuid,text,uuid,text,text[],text[])') IS NOT NULL FROM access.management_root WHERE instance_id=$1", s.Instance).Scan(&m.protected, &m.proxyDays, &m.hasServiceSelection, &m.hasPaySource)
+	if e != nil && !errors.Is(e, pgx.ErrNoRows) {
+		return e
+	}
+	if m.protected != "" {
+		enterprise, e := s.EnterpriseID(m.ctx)
+		if e != nil {
+			return e
+		}
+		m.builtin, e = initializedAdminID(ctx, tx, s.Instance, enterprise)
+		if e != nil {
+			return e
+		}
+	}
+	m.root = m.isAdministrator(m.actor)
+	return nil
+}
+
+func (m *manager) lockCommandInputs(cmd access.ManagementCommand, rootIssue bool, waiting *managementWait) error {
+	ctx, tx, s := m.ctx, m.tx, m.store
+	if rootIssue {
+		if err := m.loadRoot(); err != nil {
+			return err
+		}
+	}
+	target := cmd.Subject
+	var retireKind, retireID string
+	if cmd.Operation == "version.disable" && cmd.Version != nil {
+		retireKind, retireID = cmd.Version.Kind, cmd.ID
+	}
+	if target != "" && !foundation.ValidID(target) || retireID != "" && !foundation.ValidID(retireID) {
+		return managementDenied()
+	}
+	// Order actor and target before any session/version locks to avoid lock upgrades in opposite order.
+	binding := access.VersionBinding{}
+	switch cmd.Operation {
+	case "grant.issue":
+		binding = access.VersionBinding{Role: cmd.Role, Scope: cmd.Scope, Fields: cmd.Fields}
+	case "mandate.issue":
+		if l := cmd.Limit; l != nil {
+			binding = access.VersionBinding{Role: l.Role, Scope: l.Scope, Fields: l.Fields}
+		}
+	case "version.publish", "role.add", "role.correct", "role.delete":
+		if d := cmd.Version; d != nil && d.Kind == "role" {
+			binding.Scope, binding.Fields = d.Scope, d.Fields
+		}
+	}
+	for _, id := range []string{binding.Role, binding.Scope, binding.Fields} {
+		if id != "" && !foundation.ValidID(id) {
+			return managementDenied()
+		}
+	}
+	mode := lockDelegation
+	if m.root && rootIssue {
+		if err := lockRoleSchedule(ctx, tx, s.Instance, false); err != nil {
+			return err
+		}
+		mode = lockRootDuty
+	}
+	if e := lockManagementAttempt(ctx, tx, s.Instance, m.actor, target, binding, retireKind, retireID, mode, waiting); e != nil {
+		if errors.Is(e, pgx.ErrNoRows) || errors.Is(e, errMissingPolicyVersion) {
+			return managementDenied()
+		}
+		return e
+	}
+	return nil
 }
 
 func (m *manager) isAdministrator(subject string) bool {

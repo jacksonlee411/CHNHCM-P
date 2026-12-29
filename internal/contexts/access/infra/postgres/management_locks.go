@@ -8,6 +8,7 @@ import (
 	"chnhcm.local/chnhcm/internal/contexts/access/infra/postgres/generated"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 var errMissingPolicyVersion = errors.New("referenced policy version missing")
@@ -28,6 +29,10 @@ const (
 )
 
 func lockManagement(ctx context.Context, tx pgx.Tx, instance, actor, target string, binding access.VersionBinding, retireKind, retireID string, mode managementLockMode) error {
+	return lockManagementAttempt(ctx, tx, instance, actor, target, binding, retireKind, retireID, mode, nil)
+}
+
+func lockManagementAttempt(ctx context.Context, tx pgx.Tx, instance, actor, target string, binding access.VersionBinding, retireKind, retireID string, mode managementLockMode, waiting *managementWait) error {
 	subjects := []string{}
 	if actor != "" {
 		subjects = append(subjects, actor)
@@ -37,6 +42,18 @@ func lockManagement(ctx context.Context, tx pgx.Tx, instance, actor, target stri
 	}
 	slices.Sort(subjects)
 	for _, subject := range slices.Compact(subjects) {
+		if waiting != nil {
+			var version int64
+			err := tx.QueryRow(ctx, `SELECT policy_no FROM access.policy_guard WHERE instance_id=$1 AND principal_id=$2 FOR UPDATE NOWAIT`, instance, subject).Scan(&version)
+			if rowBusy(err) {
+				waiting.subject = subject
+				return errManagementBusy
+			}
+			if err != nil {
+				return err
+			}
+			continue
+		}
 		if _, err := generated.New(tx).LockPolicyExclusive(ctx, generated.LockPolicyExclusiveParams{InstanceID: instance, PrincipalID: subject}); err != nil {
 			return err
 		}
@@ -73,13 +90,19 @@ func lockManagement(ctx context.Context, tx pgx.Tx, instance, actor, target stri
 		query := `SELECT version_id FROM access.policy_version WHERE instance_id=$1 AND kind=$2 AND version_id=$3 FOR SHARE`
 		if k.kind == retireKind && k.id == retireID {
 			query = `SELECT version_id FROM access.policy_version WHERE instance_id=$1 AND kind=$2 AND version_id=$3 FOR UPDATE`
+			if waiting != nil {
+				query += " NOWAIT"
+			}
 		}
 		batch.Queue(query, instance, k.kind, k.id)
 	}
 	result := tx.SendBatch(ctx, batch)
 	defer result.Close()
-	for range keys {
+	for _, k := range keys {
 		tag, err := result.Exec()
+		if waiting != nil && k.kind == retireKind && k.id == retireID && rowBusy(err) {
+			return errManagementBusy
+		}
 		if err != nil {
 			return err
 		}
@@ -88,4 +111,9 @@ func lockManagement(ctx context.Context, tx pgx.Tx, instance, actor, target stri
 		}
 	}
 	return result.Close()
+}
+
+func rowBusy(err error) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && pg.Code == "55P03"
 }
