@@ -82,7 +82,7 @@ CHNHCM_LOCAL_PROFILE=m01-profile-current-d python3 /home/jason/projects/CHNHCM-P
 
 | 用途与 profile | Web / API / DB | 构建 / 迁移 | 原数据库容器 ID 前缀 |
 | --- | --- | --- | --- |
-| 第四批及日常薪酬验收 `m10-c-321-b2` | 4380 / 47069 / 46371 | `4d783fe5f` / 00169 | `2bb2cb59bbf9` |
+| 第四批及日常薪酬验收 `m10-c-321-b2` | 4380 / 47069 / 46371 | `715a3d670` / 00169 | `2bb2cb59bbf9` |
 | 旧书签和原档 `default` | 4380 / 8380 / 54370 | `a3c7c20e` / 00132 | `b6cfe3e60761` |
 
 **仅在需要复启时选用一段。** D 先在对应原树用 `python3 -B scripts/local-bu.py list` 查登记，显式指定表中 profile 运行 `connection` 核对项目与三个端口。按[第 3.5 节](#local-runtime-cleanup)核实原容器、原卷和唯一读写归属。确认其余同端口环境已停、目标端口空闲再执行。归属、端口或清单不符时保留现场，按原单核查。
@@ -93,7 +93,7 @@ CHNHCM_LOCAL_PROFILE=m01-profile-current-d python3 /home/jason/projects/CHNHCM-P
 cd "$HOME/.local/state/chnhcm-p/wt-dev-c/c158-0214f263/manual-321-b2-c/isolated" &&
 CHNHCM_LOCAL_PROFILE=m10-c-321-b2 python3 -B scripts/local-bu.py resume-fixed \
   --project chnhcm-bu-48a27e801269 --from-web 4380 --web-port 4380 \
-  --manifest-sha256 6e213f693d6cd0e42f619b9782a97772ddbdadebc4f90a6df04c22e5c099ae81
+  --manifest-sha256 39dc5679a80ea247088e2c8a6fed9fb72c9e4784e5a8e0739ebb3276ed3964a5
 ```
 
 **旧号查档** 由 D 错峰办理。旧书签只在原库按当前权限查回。若新库在用，先协调暂停办理，核实归属后在独立树执行 `CHNHCM_LOCAL_PROFILE=m10-c-321-b2 python3 -B scripts/local-bu.py down`，确认停妥后才从 C 固定树复启原库。
@@ -109,7 +109,7 @@ CHNHCM_LOCAL_PROFILE=default python3 -B scripts/local-bu.py resume-fixed \
 
 ### 2.3 第四批整组工资验收
 
-[4588](http://127.0.0.1:4588) 在 D 固定树，和 4380 各用原库，可同时运行。`d328-accept` 的 Web、API、数据库端口为 4588、8588、54588。主线 `4d783fe5f`，库 00169，容器 `fc7ae28dd793`。由 D 保持运行，到用户验收结束或下次更新时复查。按[第四批实测](../verification/328-payroll-batch4.md)保留原件，后续核算请另选工资期。
+[4588](http://127.0.0.1:4588) 在 D 固定树，和 4380 各用原库，可同时运行。`d328-accept` 的 Web、API、数据库端口为 4588、8588、54588。[验收构建](../verification/327-unified-delivery.md#2112-日常薪酬和整组工资两处原址) `715a3d670`，库 00169，容器 `fc7ae28dd793`。由 D 保持运行，到用户验收结束或下次更新时复查。按[第四批实测](../verification/328-payroll-batch4.md)保留原件，后续核算请另选工资期。
 
 使用本机专用合成工资经办 `d328-wages` 或受限查询 `d328-view`，登录资料保管在 D 的仓外私有目录。切换到工资，在工资工作台进入“整组工资核算”。选择 2025 年 7 月、合成澄江公司和澄江月薪组，清点应算人员。工资经办可查两人已封存结果、金额及当时采用的依据，受限查询只见一人，无整组办理权限。
 
@@ -123,7 +123,7 @@ CHNHCM_LOCAL_PROFILE=default python3 -B scripts/local-bu.py resume-fixed \
   python3 -B scripts/local-bu.py connection &&
   python3 -B scripts/local-bu.py resume-fixed \
     --project chnhcm-bu-b4fa8be3a01e --from-web 4588 --web-port 4588 \
-    --manifest-sha256 6b5d867ec903a1e99dc9f0ec52c5b76b6d0d146b80c9fec29b65e4ddfb5d7ff0 &&
+    --manifest-sha256 b985527bc3ab77329fdffd596c98690a3d9707bdae3500a3e4789a91288e67df &&
   python3 -B scripts/local-bu.py verify --origin http://127.0.0.1:4588
 )
 ```
