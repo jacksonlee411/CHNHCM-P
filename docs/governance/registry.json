@@ -12793,6 +12793,26 @@
             "check": "第 22 节管理命令等待中查回、原号关闭、失去会话、重入竞争及直接撤权先后关系",
             "result": "passed",
             "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.4 节两组各六、二十、百人同办、原号重送、异号竞争，六人更正、取消和数据库连接中断后恢复",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.5 节原回环累计选人百至两千人四档实发均通过十秒，按权限及账目核完",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.5 节千人全员可见百次 P95 为 2.036 秒，未达到两秒优化目标",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.6 节同版整组封存百至两千人各档逐人核账、原件、锁、往返及实际访问上限",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
           }
         ],
         "limitations": [
@@ -15842,6 +15862,251 @@
                 "size": 1000,
                 "observed": 2,
                 "limit": 2
+              }
+            ]
+          },
+          {
+            "entry": "整组封存参缴现行凭证选择 / proof",
+            "source": "internal/contexts/contribution/infra/postgres/regular_read.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "proof 单次访问行数",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 2000,
+                "observed": 1,
+                "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "整组封存参缴现行凭证选择 / source_record",
+            "source": "internal/contexts/contribution/infra/postgres/regular_read.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "source_record 单次访问行数",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 26,
+                "limit": 96
+              },
+              {
+                "size": 100,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 500,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 1000,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 2000,
+                "observed": 2,
+                "limit": 96
+              }
+            ]
+          },
+          {
+            "entry": "整组封存参缴现行凭证复核 / proof",
+            "source": "internal/contexts/contribution/infra/postgres/regular_read.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "proof 单次访问行数",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 2000,
+                "observed": 1,
+                "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "整组封存参缴现行凭证复核 / source_record",
+            "source": "internal/contexts/contribution/infra/postgres/regular_read.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "source_record 单次访问行数",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 26,
+                "limit": 96
+              },
+              {
+                "size": 100,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 500,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 1000,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 2000,
+                "observed": 2,
+                "limit": 96
+              }
+            ]
+          },
+          {
+            "entry": "整组封存参缴公布日适用政策 / policy",
+            "source": "internal/contexts/contribution/infra/postgres/determine.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "policy 单次访问行数",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 6,
+                "limit": 96
+              },
+              {
+                "size": 100,
+                "observed": 6,
+                "limit": 96
+              },
+              {
+                "size": 500,
+                "observed": 6,
+                "limit": 96
+              },
+              {
+                "size": 1000,
+                "observed": 6,
+                "limit": 96
+              },
+              {
+                "size": 2000,
+                "observed": 6,
+                "limit": 96
+              }
+            ]
+          },
+          {
+            "entry": "整组封存参缴公布日适用政策 / source_record",
+            "source": "internal/contexts/contribution/infra/postgres/determine.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "source_record 单次访问行数",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 20,
+                "limit": 160
+              },
+              {
+                "size": 100,
+                "observed": 4,
+                "limit": 160
+              },
+              {
+                "size": 500,
+                "observed": 4,
+                "limit": 160
+              },
+              {
+                "size": 1000,
+                "observed": 4,
+                "limit": 160
+              },
+              {
+                "size": 2000,
+                "observed": 4,
+                "limit": 160
+              }
+            ]
+          },
+          {
+            "entry": "整组封存参缴应缴余额 / collection",
+            "source": "internal/contexts/contribution/infra/postgres/regular_read.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "collection 单次访问行数",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 2000,
+                "observed": 1,
+                "limit": 64
               }
             ]
           }
