@@ -517,6 +517,9 @@ func (s *Store) balanceChoices(ctx context.Context, u *unit, q p.RegularBrowse) 
 		trial.tx, trial.guard = tx, g
 		if direct {
 			trial.choiceRevision = c.monthRevision
+			if roster != nil {
+				s.followChoiceJob(&trial, c.posts[0].Assignment, c.posts[0].Period)
+			}
 		}
 		items, err = s.balancePerson(inner, &trial, q, c.person, span, c.posts)
 		return len(items) > 0, err

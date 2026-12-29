@@ -22,8 +22,10 @@ func newChangesProfile332() *changesProfile332 {
 }
 
 type changesProfile332 struct {
-	assessments, liveLines atomic.Int64
-	previous               previousTrace332
+	assessments, liveLines                         atomic.Int64
+	proofs, currentProofs, proofVersions, openings atomic.Int64
+	candidates, collections                        atomic.Int64
+	previous                                       previousTrace332
 	// The fixtures know the number of attempts before the request.
 	// Use those counts, never the plan's actual output, to set the bounds.
 	archiveSize, personAttempts int
@@ -36,6 +38,20 @@ type changesProfile332 struct {
 func (tr *changesProfile332) TraceQueryStart(ctx context.Context, c *pgx.Conn, q pgx.TraceQueryStartData) context.Context {
 	tr.capture(q)
 	return tr.segmentProfile331.TraceQueryStart(ctx, c, q)
+}
+func (tr *changesProfile332) TraceBatchStart(ctx context.Context, c *pgx.Conn, q pgx.TraceBatchStartData) context.Context {
+	queries := q.Batch.QueuedQueries
+	switch len(queries) {
+	case 2:
+		if strings.HasPrefix(queries[1].SQL, "INSERT INTO payroll.regular_candidate") {
+			tr.candidates.Add(1)
+		}
+	case 12:
+		if strings.HasPrefix(queries[0].SQL, "INSERT INTO contribution.deduction") && strings.HasPrefix(queries[11].SQL, "INSERT INTO contribution.adoption_line") {
+			tr.collections.Add(1)
+		}
+	}
+	return tr.trace326.TraceBatchStart(ctx, c, q)
 }
 func (tr *changesProfile332) TraceBatchQuery(ctx context.Context, c *pgx.Conn, q pgx.TraceBatchQueryData) {
 	switch {
@@ -53,6 +69,18 @@ func (tr *changesProfile332) capture(q pgx.TraceQueryStartData) {
 	tr.previous.take(q)
 	var name string
 	switch {
+	case strings.HasPrefix(q.SQL, "SELECT EXISTS(SELECT FROM contribution.source_record AS src") && strings.Contains(q.SQL, "FROM contribution.proof p JOIN contribution.enrollment"):
+		tr.proofs.Add(1)
+		name = "remittance"
+	case strings.HasPrefix(q.SQL, "SELECT r.revision::text FROM contribution.proof q JOIN contribution.source_record r"):
+		tr.currentProofs.Add(1)
+		return
+	case strings.HasPrefix(q.SQL, "SELECT coalesce((SELECT r.revision::text FROM contribution.source_record r JOIN contribution.proof q"):
+		tr.proofVersions.Add(1)
+		return
+	case strings.HasPrefix(q.SQL, "SELECT EXISTS(SELECT FROM tax.opening_month m JOIN tax.source_record r"):
+		tr.openings.Add(1)
+		name = "overlap"
 	case strings.HasPrefix(q.SQL, "SELECT q.person_id::text,q.id::text,q.revision::text,q.assignment_id::text,") && strings.Contains(q.SQL, "q.id=ANY($3::uuid[])"):
 		name = "outcome"
 	case strings.HasPrefix(q.SQL, "SELECT q.id::text,q.revision::text,q.person_id::text,q.assignment_id::text,i.trial_id::text,") && strings.Contains(q.SQL, "q.id=ANY($3::uuid[])"):
@@ -143,10 +171,24 @@ func (s *sources331) traceChanges332(t *testing.T, label string, attempts int) f
 // No command, procedure, or ledger update is ever replayed here.
 func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfile332, label string) {
 	if label == "seal334" {
-		original, live := tr.assessments.Load(), tr.liveLines.Load()
-		t.Logf("seal334 batched contribution lines original=%d live=%d", original, live)
-		if expected := int64(len(s.staff) * 5); original < expected || original%expected != 0 || live != original {
-			t.Errorf("sealed payroll must check every person's five contribution items, got %d original and %d current", original, live)
+		n := int64(len(s.staff))
+		for _, check := range []struct {
+			name      string
+			got, want int64
+		}{
+			{"original", tr.assessments.Load(), 20 * n},
+			{"live", tr.liveLines.Load(), 20 * n},
+			{"proof", tr.proofs.Load(), 4 * n},
+			{"current", tr.currentProofs.Load(), 16 * n},
+			{"version", tr.proofVersions.Load(), 16 * n},
+			{"opening", tr.openings.Load(), 2 * n},
+			{"candidateBatch", tr.candidates.Load(), n},
+			{"deductionBatch", tr.collections.Load(), n},
+		} {
+			t.Logf("seal334 %s=%d expected=%d", check.name, check.got, check.want)
+			if check.got != check.want {
+				t.Error("正式封存核对或写入次数不符", check.name, check.got, check.want)
+			}
 		}
 	}
 	if tr.archiveSize == 0 && label != "pages334" {
@@ -189,6 +231,11 @@ func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfi
 	// Count the initial read too. A one-request seal with one signed-in
 	// clerk must not fetch the entire attribution set again per employee.
 	if label == "seal334" {
+		checks["remittance"] = map[string]int{"source_record": 1, "proof": 1, "enrollment": 1}
+		// Each July assessment has six opening months, and three
+		// person-specific sources (identity, deduction and opening).
+		// Each source may require an additional successor lookup.
+		checks["overlap"] = map[string]int{"opening_month": 6, "source_record": 3 + 3}
 		grants := 0
 		for q, c := range tr.counts {
 			if strings.Contains(q, "name: ReadGrants ") {
@@ -276,7 +323,7 @@ func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfi
 						limit = 16 * (checks[key][table] + 1)
 					}
 					t.Logf("%s plan n=%d provider=%s table=%s mode=%s visits=%.2f rows=%.2f loops=%d limit=%d removed=%.2f searches=%d", label, n, key, table, mode, read.visits, read.rows, read.loops, limit, read.removed, read.searches)
-					if (label == "pages334" || strings.HasPrefix(key, "bundle") || key == "adopted" || key == "history" || key == "difference" || key == "archive" || key == "original" || key == "rules") && read.rows == 0 {
+					if (label == "pages334" || strings.HasPrefix(key, "bundle") || key == "adopted" || key == "history" || key == "difference" || key == "archive" || key == "remittance" || key == "original" || key == "rules") && read.rows == 0 {
 						t.Error("未核到非空的办理资料", key, table, mode)
 					}
 					if read.visits > float64(limit) {

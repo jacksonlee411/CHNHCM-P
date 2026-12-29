@@ -89,7 +89,7 @@ func (s *Store) quote(ctx context.Context, in p.QuoteRequest, personVersion *str
 	if e = s.sourceLock(ctx, head.Authority, false); e != nil {
 		return zero, e
 	}
-	ctx = s.lockedQuote(ctx, head.Authority)
+	ctx = s.lockedQuote(ctx, head.Authority, head.Person)
 	q, e := s.OriginalQuote(ctx, in.Person, in.Month, head.Revision)
 	if e != nil {
 		return zero, e
@@ -345,20 +345,12 @@ func (s *Store) insertAdoption(ctx context.Context, out p.AllocationResult, reve
 	if e != nil {
 		return e
 	}
+	var batch pgx.Batch
 	b := out.Quote.Obligation
-	_, e = tx.Exec(ctx, `INSERT INTO contribution.deduction(instance_id,person_id,month,result_id,previous_result,authority_id,source_revision,amount_cents,delta_cents)
+	batch.Queue(`INSERT INTO contribution.deduction(instance_id,person_id,month,result_id,previous_result,authority_id,source_revision,amount_cents,delta_cents)
  VALUES($1,$2,$3,$4,nullif($5,'')::uuid,$6,$7,$8,$9)`, s.Instance, b.Person, b.Month+"-01", out.Result, out.Previous, b.Authority, b.Revision, out.MonthCents, out.DeltaCents)
-	if e != nil {
-		return e
-	}
-	_, e = tx.Exec(ctx, "INSERT INTO contribution.settlement_outbox(instance_id,result_id,source_revision) VALUES($1,$2,$3)", s.Instance, out.Result, b.Revision)
-	if e != nil {
-		return e
-	}
-	_, e = tx.Exec(ctx, "INSERT INTO contribution.regular_adoption VALUES($1,$2,$3,$4,$5,$6,$7,$8)", s.Instance, out.Result, b.Revision, out.Proposal, out.ProposalVersion, out.Assignment, out.PayLine, reversal)
-	if e != nil {
-		return e
-	}
+	batch.Queue("INSERT INTO contribution.settlement_outbox(instance_id,result_id,source_revision) VALUES($1,$2,$3)", s.Instance, out.Result, b.Revision)
+	batch.Queue("INSERT INTO contribution.regular_adoption VALUES($1,$2,$3,$4,$5,$6,$7,$8)", s.Instance, out.Result, b.Revision, out.Proposal, out.ProposalVersion, out.Assignment, out.PayLine, reversal)
 	for _, l := range out.Quote.Lines {
 		var id string
 		for _, line := range out.Lines {
@@ -367,24 +359,27 @@ func (s *Store) insertAdoption(ctx context.Context, out p.AllocationResult, reve
 			}
 			id = line.ID
 			if !line.Carried {
-				_, e = tx.Exec(ctx, `INSERT INTO contribution.collection VALUES($1,$2,$3,$4,'payroll',$5,$6,nullif($7,'')::uuid,$8)`,
+				batch.Queue(`INSERT INTO contribution.collection VALUES($1,$2,$3,$4,'payroll',$5,$6,nullif($7,'')::uuid,$8)`,
 					s.Instance, line.ID, l.ID, l.Revision, out.Result, out.PayLine, line.Original, line.Cents)
-				if e != nil {
-					return e
-				}
 			}
-			_, e = tx.Exec(ctx, `INSERT INTO contribution.adoption_line VALUES($1,$2,$3,$4,$5,$6,nullif($7,'')::uuid,$8,$9,$10)`,
+			batch.Queue(`INSERT INTO contribution.adoption_line VALUES($1,$2,$3,$4,$5,$6,nullif($7,'')::uuid,$8,$9,$10)`,
 				s.Instance, out.Result, l.ID, l.Revision, line.ID, line.Carried, l.Proof.Revision, l.PayrollCents, l.CollectedCents, l.ReservedCents)
-			if e != nil {
-				return e
-			}
 		}
 		if id == "" {
-			_, e = tx.Exec(ctx, `INSERT INTO contribution.adoption_line VALUES($1,$2,$3,$4,NULL,false,nullif($5,'')::uuid,$6,$7,$8)`,
+			batch.Queue(`INSERT INTO contribution.adoption_line VALUES($1,$2,$3,$4,NULL,false,nullif($5,'')::uuid,$6,$7,$8)`,
 				s.Instance, out.Result, l.ID, l.Revision, l.Proof.Revision, l.PayrollCents, l.CollectedCents, l.ReservedCents)
-			if e != nil {
-				return e
-			}
+		}
+	}
+
+	// All checks precede these adjacent writes for one result. Keep
+	// ordinary operations and reversals on the single-statement path.
+	setup, _ := ctx.Value(setupKey{}).(*payrollSetup)
+	if !reversal && setup != nil && setup.verifiedProofs != nil && setup.instance == s.Instance && setup.tx == tx {
+		return tx.SendBatch(ctx, &batch).Close()
+	}
+	for _, q := range batch.QueuedQueries {
+		if _, err := tx.Exec(ctx, q.SQL, q.Arguments...); err != nil {
+			return err
 		}
 	}
 	return nil

@@ -127,7 +127,7 @@ func (s *Store) SealGroup(ctx context.Context, cred f.Credentials, key string, i
 		}
 		ctx = live.raw.ctx
 		if shared, ok := s.Contributions.(contrib.PayrollOriginals); ok {
-			ctx = shared.WithPayrollOriginals(ctx)
+			ctx = shared.WithSealOriginals(ctx)
 		}
 		work := make([]groupItem, len(live.raw.members))
 		for i, m := range live.raw.members {
@@ -241,7 +241,7 @@ func (s *Store) sealOriginal(ctx context.Context, u *unit, v groupItem, selected
 		return empty, e
 	}
 	link.contribution = r.plan.Contribution
-	candidate, e := s.persistRegularCandidate(ctx, u, r, link)
+	candidate, e := s.persistRegularCandidate(ctx, u, r, link, true)
 	if e != nil {
 		return empty, e
 	}

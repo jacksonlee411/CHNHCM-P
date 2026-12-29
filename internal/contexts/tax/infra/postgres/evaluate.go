@@ -150,15 +150,19 @@ func (s *RegularStore) proofs(ctx context.Context, b *assessmentBasis) ([]d.Appl
 		b.Contributions.Proofs[i].Limit = c.Limit
 		// A monthly opening without detailed insurance lines reserves its
 		// entire special deduction month. Do not infer a remaining allowance.
-		var overlap bool
-		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM tax.opening_month m JOIN tax.source_record r USING(instance_id,revision)
+		// resolve holds this person's deduction lock across all payers.
+		// Every proof above must match that same person and month.
+		if i == 0 {
+			var overlap bool
+			err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM tax.opening_month m JOIN tax.source_record r USING(instance_id,revision)
  WHERE m.instance_id=$1 AND r.person_id=$2 AND m.month=$3 AND m.special>0 AND r.action<>'delete'
  AND NOT EXISTS(SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision))`, s.Instance, l.Person, c.Month+"-01").Scan(&overlap)
-		if err != nil {
-			return nil, err
-		}
-		if overlap {
-			return nil, pending()
+			if err != nil {
+				return nil, err
+			}
+			if overlap {
+				return nil, pending()
+			}
 		}
 		b.Input.Contributions = append(b.Input.Contributions, d.Contribution{Key: c.Kind + "/" + c.Month, Evidence: proofKey(c.Origin, c.Event, c.Line), Revision: c.ProofRevision, Status: c.Status, PaidOn: c.PaidOn, Paid: c.Paid, Limit: c.Limit})
 	}

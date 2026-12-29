@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"reflect"
 	"slices"
 
 	org "chnhcm.local/chnhcm/internal/contexts/organization/public"
@@ -13,35 +14,46 @@ import (
 type setupKey struct{}
 type quoteKey struct{}
 type payrollSetup struct {
-	tx        pgx.Tx
-	instance  string
-	accounts  map[[2]string]record
-	originals map[[3]string]record
-	uses      map[useKey][]org.LegalAdoption
+	tx             pgx.Tx
+	instance       string
+	accounts       map[[2]string]record
+	originals      map[[3]string]record
+	verifiedProofs map[string]bool // non-nil only during a group seal
+	uses           map[useKey][]org.LegalAdoption
 }
 type useKey struct {
 	revision, role string
 	span           f.Period
 }
 type payrollQuote struct {
-	setup     *payrollSetup
-	authority string
-	tx        pgx.Tx
-	retain    func(func())
-	local     map[[2]string]record
+	setup             *payrollSetup
+	authority, person string
+	tx                pgx.Tx
+	retain            func(func())
+	local             map[[2]string]record
 }
 
 func (s *Store) WithPayrollOriginals(ctx context.Context) context.Context {
+	return s.originals(ctx, false)
+}
+func (s *Store) WithSealOriginals(ctx context.Context) context.Context {
+	return s.originals(ctx, true)
+}
+func (s *Store) originals(ctx context.Context, seal bool) context.Context {
 	tx, e := dbtx.Require(ctx)
 	if e != nil {
 		return ctx
 	}
-	return context.WithValue(ctx, setupKey{}, &payrollSetup{tx: tx, instance: s.Instance, originals: map[[3]string]record{}, accounts: map[[2]string]record{}, uses: map[useKey][]org.LegalAdoption{}})
+	setup := &payrollSetup{tx: tx, instance: s.Instance, originals: map[[3]string]record{}, accounts: map[[2]string]record{}, uses: map[useKey][]org.LegalAdoption{}}
+	if seal {
+		setup.verifiedProofs = make(map[string]bool)
+	}
+	return context.WithValue(ctx, setupKey{}, setup)
 }
 
 // Enter only after sourceLock. Writers acquire that same authority
 // exclusively. The parent's lock persists only for released items.
-func (s *Store) lockedQuote(ctx context.Context, authority string) context.Context {
+func (s *Store) lockedQuote(ctx context.Context, authority, person string) context.Context {
 	setup, _ := ctx.Value(setupKey{}).(*payrollSetup)
 	if setup == nil || setup.instance != s.Instance {
 		return ctx
@@ -54,7 +66,7 @@ func (s *Store) lockedQuote(ctx context.Context, authority string) context.Conte
 	// The same source lock is held until commit. Children can share only
 	// what they publish on a successful release.
 	if tx == setup.tx {
-		return context.WithValue(ctx, quoteKey{}, &payrollQuote{setup: setup, tx: tx, authority: authority, retain: func(f func()) { f() }, local: map[[2]string]record{}})
+		return context.WithValue(ctx, quoteKey{}, &payrollQuote{setup: setup, tx: tx, authority: authority, person: person, retain: func(f func()) { f() }, local: map[[2]string]record{}})
 	}
 	save, ok := tx.(interface {
 		IsSavepointOf(pgx.Tx) bool
@@ -63,7 +75,7 @@ func (s *Store) lockedQuote(ctx context.Context, authority string) context.Conte
 	if !ok || !save.IsSavepointOf(setup.tx) {
 		return ctx
 	}
-	return context.WithValue(ctx, quoteKey{}, &payrollQuote{setup: setup, tx: tx, authority: authority, retain: save.OnRelease, local: map[[2]string]record{}})
+	return context.WithValue(ctx, quoteKey{}, &payrollQuote{setup: setup, tx: tx, authority: authority, person: person, retain: save.OnRelease, local: map[[2]string]record{}})
 }
 func (s *Store) quoteSetup(ctx context.Context, tx pgx.Tx) *payrollQuote {
 	q, _ := ctx.Value(quoteKey{}).(*payrollQuote)
@@ -134,4 +146,27 @@ func copyPayrollSource(in record) record {
 	in.adopted = slices.Clone(in.adopted)
 	in.employerUses = slices.Clone(in.employerUses)
 	return in
+}
+
+// record kept a deep copy before returning the original. Matching that
+// copy is necessary but insufficient until the first full SQL check.
+// Neither current evidence selection nor balances use this result.
+func (s *Store) matchQuotedProof(ctx context.Context, v record) error {
+	tx, err := dbtx.Require(ctx)
+	if err != nil {
+		return err
+	}
+	q := s.quoteSetup(ctx, tx)
+	if q == nil || q.setup.tx != tx || q.setup.verifiedProofs == nil || q.authority != v.Authority || q.person != v.person ||
+		v.kind != "proof" || v.Action == "delete" || !ids(v.Revision, v.person, v.account, v.Authority) ||
+		!reflect.DeepEqual(q.setup.originals[[3]string{"proof", "", v.Revision}], v) {
+		return s.matchRecord(ctx, v)
+	}
+	if !q.setup.verifiedProofs[v.Revision] {
+		if err := s.matchRecord(ctx, v); err != nil {
+			return err
+		}
+		q.setup.verifiedProofs[v.Revision] = true
+	}
+	return nil
 }

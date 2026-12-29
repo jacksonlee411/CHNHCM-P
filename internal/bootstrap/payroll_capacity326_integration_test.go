@@ -292,6 +292,12 @@ func TestAccessCapacity326(t *testing.T) {
 	x := jointPayrollNamed(t, "合成人员0000")
 	x.f.runtime.StopDraftCleanupForCapacity()
 	east, west := x.group326("EAST"), x.group326("WEST")
+	// Only EAST grants balance access. For the same payer the directory
+	// visits the groups in UUID order and stops at the first allowed one.
+	payerTrials := int64(1)
+	if west["id"].(string) < east["id"].(string) {
+		payerTrials++
+	}
 	people := []*payrollCase{x}
 	numbers := map[string]int{x.sample.person: 0}
 	for i := 1; i < n; i++ {
@@ -544,10 +550,13 @@ func TestAccessCapacity326(t *testing.T) {
 							defer stop()
 							m.enter326(payer)
 							visible := selection(index)
-							x.measure326(t, m, denial, variant, round, size(index), visible, labels, observer, original[index], series[observe])
+							x.measure326(t, m, denial, variant, round, size(index), visible, labels, observer, original[index], series[observe], payerTrials)
 							series[observe].verified += samples327(observe, size(index), variant) * ((len(visible) + 19) / 20)
 							if observe && index == 1 && round == 1 {
 								x.explainRoster326(t, m, observer, size(index))
+								if (variant == "sparse" || variant == "last") && denial == "balance" {
+									x.sharePlan327(t, observer, size(index))
+								}
 								if variant == "base" {
 									x.explainAssignment327(t, observer, size(index))
 									x.sharePlan327(t, observer, size(index))
@@ -622,7 +631,7 @@ type series326 struct{ planned, sent, correct, verified int }
 // PostgreSQL and process counters are only active in the observation
 // series. Time the response through the last byte; decode and verify after
 // that point. HTTP response timing is taken from the same monotonic clock.
-func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant string, round, count int, visible []*payrollCase, names map[string]string, observer *trace326, before map[string]string, totals *series326) {
+func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant string, round, count int, visible []*payrollCase, names map[string]string, observer *trace326, before map[string]string, totals *series326, payerTrials int64) {
 	want := len(visible)
 	payer := x.sample.entity
 	pages := (want + 19) / 20
@@ -686,10 +695,12 @@ func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant st
 				observer.paired.Store(0)
 				observer.inside.Store(0)
 				observer.jobPairs.Store(0)
+				observer.joinedJobs.Store(0)
 				observer.sql.Store(0)
 				observer.calls.Store(0)
 				observer.positions.Store(0)
 				observer.trials.Store(0)
+				observer.payers.Store(0)
 				observer.retained.Store(0)
 				observer.wire.Store(0)
 				observer.save.Store(0)
@@ -766,8 +777,8 @@ func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant st
 					if observer.restart.Load() != jobs-1 {
 						t.Fatalf("重启子事务 %d，预期 %d", observer.restart.Load(), jobs-1)
 					}
-					trips := 4*n - (jobs - 1)
-					if observer.jobPairs.Load() != jobs || observer.inside.Load() != jobs-1 || observer.paired.Load() != int64(want-1) || observer.calls.Load() > trips+125 || observer.wire.Load() > trips+170 {
+					trips := 2 * n
+					if observer.joinedJobs.Load() != jobs-1 || observer.jobPairs.Load() != jobs || observer.inside.Load() != jobs-1 || observer.paired.Load() != int64(want-1) || observer.calls.Load() > trips+125 || observer.wire.Load() > trips+170 {
 						t.Fatalf("末尾获准人员取锁或复核错误，职务 %d/%d、试读内 %d、已移交 %d、驱动 %d、往返 %d", observer.jobPairs.Load(), jobs, observer.inside.Load(), observer.paired.Load(), observer.calls.Load(), observer.wire.Load())
 					}
 					details += fmt.Sprintf(" job_pairs=%d trial_pairs=%d parent_pairs=%d", observer.jobPairs.Load(), observer.inside.Load(), observer.paired.Load())
@@ -778,9 +789,18 @@ func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant st
 					observer.mu.Lock()
 					clocks := observer.timings["clock"].statements
 					observer.mu.Unlock()
-					if saved > 3 || clocks > 40 {
-						t.Fatalf("其他职责使工资名册重复取时或创建保存点，取时 %d 条，保存点 %d 个", clocks, saved)
+					// The first retained person hands off the job and EAST locks.
+					// Only the first readable WEST assignment needs a new group
+					// lookup. No inaccessible person precedes the visible group.
+					people := int64(1)
+					if mode == "balance" && count > want {
+						people++
 					}
+					payers := observer.payers.Load()
+					if payers != payerTrials || saved-payers != people || observer.restart.Load() != 0 || discarded != saved-2 || clocks > 40 {
+						t.Fatalf("考勤职责对照，主体试读 %d/%d、人员保存点 %d/%d、重启 %d、回退 %d、取时 %d", payers, payerTrials, saved-payers, people, observer.restart.Load(), discarded, clocks)
+					}
+					details += fmt.Sprintf(" payer_points=%d person_points=%d clocks=%d", payers, saved-payers, clocks)
 				}
 				details += fmt.Sprintf(" trials=%d retained=%d exchanges=%d", observer.trials.Load(), observer.retained.Load(), observer.wire.Load())
 				if observer.trials.Load() != int64(count) || observer.retained.Load() != int64(want) || observer.release.Load() != saved || saved < 1 || discarded < 0 || discarded > int64(count-want)+1 || started-discarded < 1 || started-discarded > int64(want)+1 {
@@ -891,7 +911,9 @@ func (x *payrollCase) fullSelection327(t *testing.T, m *queryManager, staff []*p
 		total++
 	}
 	if len(staff) >= 100 && os.Getenv("D326_OBSERVE") != "1" {
-		warm = 10
+		// Keep the ten original repetitions and make the extra hundred
+		// full-access observations reproducible on the same binary.
+		warm = samples327(false, len(staff), "base") - 1
 		total += warm
 	}
 	defer func() {
@@ -915,9 +937,18 @@ func (x *payrollCase) fullSelection327(t *testing.T, m *queryManager, staff []*p
 	last := (len(staff) + 19) / 20
 	sent++
 	check("首查", read(m.clerk, 1, ""), staff)
+	var extra []time.Duration
 	for i := 0; i < warm; i++ {
 		sent++
-		check("预热后", read(m.clerk, 1, ""), staff)
+		r := read(m.clerk, 1, "")
+		check("预热后", r, staff)
+		if i >= 10 {
+			extra = append(extra, r.elapsed)
+		}
+	}
+	if len(extra) == 100 && checked == sent {
+		slices.Sort(extra)
+		t.Logf("full n=%d repeat=100 p50=%s p95=%s max=%s", len(staff), extra[49], extra[94], extra[99])
 	}
 	sent++
 	check("末页", read(m.clerk, last, ""), staff)

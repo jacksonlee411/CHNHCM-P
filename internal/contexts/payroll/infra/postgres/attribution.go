@@ -132,6 +132,62 @@ type choiceShareReader struct {
 	retained bool
 }
 
+const choiceRevisionSQL = `SELECT o.revision::text,$3::date::text,$4::date::text,greatest(o.shares_count,0),
+ coalesce(a.position1,0),coalesce(a.group_id::text,''),coalesce(a.employer_id::text,''),coalesce(a.percent::text,'')
+ FROM payroll.membership_original o LEFT JOIN payroll.membership_share a USING(instance_id,revision)
+ WHERE o.instance_id=$1 AND o.revision=$2 ORDER BY a.position1`
+
+type choiceProjection struct {
+	key     choiceGroupKey
+	windows []membershipWindow
+	err     error
+}
+
+// The first authorized lookup on this assignment can send the sole
+// revision read immediately after the job. Keep its outcome private until
+// ActivePayPeriods has checked every intervening change to the job.
+func (s *Store) followChoiceJob(u *unit, assignment string, span f.Period) {
+	if u.choiceShares == nil || u.choiceShares.retained || len(u.choiceGroups) == 0 {
+		return
+	}
+	tx, ok := u.tx.(interface {
+		OnRosterJob(func(*pgx.Batch, string, string, string))
+	})
+	if !ok {
+		return
+	}
+	tx.OnRosterJob(func(batch *pgx.Batch, id, day, until string) {
+		if id != assignment || day != span.From || until != "" && until < span.Until {
+			return
+		}
+		result := &choiceProjection{key: choiceGroupKey{id, span}}
+		args := []any{s.Instance, u.choiceRevision, span.From, span.Until}
+		if result.queue(u, u.tx, batch, choiceRevisionSQL, args) {
+			u.choiceRead = result
+		}
+	})
+}
+
+func (v *choiceProjection) queue(u *unit, tx pgx.Tx, b *pgx.Batch, statement string, args []any) bool {
+	g, ok := u.guard.(interface{ QueueRosterValidation(*pgx.Batch, pgx.Tx) bool })
+	if !ok {
+		return false
+	}
+	var tail pgx.Batch
+	tail.Queue(statement, args...).Query(func(rows pgx.Rows) error {
+		v.windows, v.err = readChoiceMemberships(rows)
+		if v.key == (choiceGroupKey{}) {
+			return v.err
+		}
+		return rows.Err()
+	})
+	if !g.QueueRosterValidation(&tail, tx) {
+		return false
+	}
+	b.QueuedQueries = append(b.QueuedQueries, tail.QueuedQueries...)
+	return true
+}
+
 // The initial census has already checked the latest revisions. Fetch
 // shares only when the ordinary employment check has passed. Selecting
 // people does not consume calendars, payment histories or monetary lines.
@@ -151,6 +207,13 @@ func (s *Store) choiceMembershipWindows(ctx context.Context, u *unit, id string,
 			}
 		}
 	}
+	if result := u.choiceRead; result != nil {
+		u.choiceRead = nil
+		if result.key != (choiceGroupKey{id, span}) {
+			return nil, missing()
+		}
+		return result.windows, result.err
+	}
 	statement := `SELECT m.revision::text,lower(m.period * daterange($3::date,$4::date,'[)'))::text,
  upper(m.period * daterange($3::date,$4::date,'[)'))::text,greatest(o.shares_count,0),
  coalesce(a.position1,0),coalesce(a.group_id::text,''),coalesce(a.employer_id::text,''),coalesce(a.percent::text,'')
@@ -162,10 +225,7 @@ func (s *Store) choiceMembershipWindows(ctx context.Context, u *unit, id string,
 	// openingShares checked that this sole post belongs to the candidate
 	// and that the period is within the month covered by this revision.
 	if u.choiceRevision != "" {
-		statement = `SELECT o.revision::text,$3::date::text,$4::date::text,greatest(o.shares_count,0),
- coalesce(a.position1,0),coalesce(a.group_id::text,''),coalesce(a.employer_id::text,''),coalesce(a.percent::text,'')
- FROM payroll.membership_original o LEFT JOIN payroll.membership_share a USING(instance_id,revision)
- WHERE o.instance_id=$1 AND o.revision=$2 ORDER BY a.position1`
+		statement = choiceRevisionSQL
 		args[1] = u.choiceRevision
 	}
 	// Only use the parent after a previous successful trial has retained
@@ -174,20 +234,13 @@ func (s *Store) choiceMembershipWindows(ctx context.Context, u *unit, id string,
 	// Skip the first lookup that must still load a group. Any later group
 	// lookup invalidates the observation, even inside this savepoint.
 	if tx != u.tx || (u.choiceRevision != "" && len(u.choiceGroups) > 0) {
-		if g, ok := u.guard.(interface{ QueueRosterValidation(*pgx.Batch, pgx.Tx) bool }); ok {
-			var batch pgx.Batch
-			var result []membershipWindow
-			batch.Queue(statement, args...).Query(func(rows pgx.Rows) error {
-				var err error
-				result, err = readChoiceMemberships(rows)
-				return err
-			})
-			if g.QueueRosterValidation(&batch, tx) {
-				if err := tx.SendBatch(ctx, &batch).Close(); err != nil {
-					return nil, err
-				}
-				return result, nil
+		var batch pgx.Batch
+		var result choiceProjection
+		if result.queue(u, tx, &batch, statement, args) {
+			if err := tx.SendBatch(ctx, &batch).Close(); err != nil {
+				return nil, err
 			}
+			return result.windows, result.err
 		}
 	}
 	rows, err := tx.Query(ctx, statement, args...)

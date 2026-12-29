@@ -15376,16 +15376,16 @@
             ]
           },
           {
-            "entry": "非工资职责时段与名册试读 / ReadRosterCandidate",
+            "entry": "非工资职责时段与名册试读 / ReadRosterCandidates",
             "source": "internal/contexts/access/infra/postgres/candidate.go",
             "test_file": "internal/bootstrap/payroll_capacity326_integration_test.go",
             "test": "TestAccessCapacity326",
             "evidence": "docs/verification/327-unified-delivery.md",
-            "metric": "两种缺权均只见 20 人，另有 64 份出勤职责且其中 32 份限时，按名册人数统计单次取时 SQL 最大条数",
+            "metric": "两类缺权均仅见前 20 人，另有 0 或 64 份出勤职责（其中 32 份限时），逐笔取时 SQL 最大条数",
             "samples": [
               {
                 "size": 84,
-                "observed": 29,
+                "observed": 32,
                 "limit": 40
               },
               {
@@ -15396,22 +15396,22 @@
             ]
           },
           {
-            "entry": "非工资职责时段与名册保存点 / ReadRosterCandidate",
+            "entry": "非工资职责时段与责任主体选择 / ReadCandidate",
             "source": "internal/contexts/access/infra/postgres/candidate.go",
             "test_file": "internal/bootstrap/payroll_capacity326_integration_test.go",
             "test": "TestAccessCapacity326",
             "evidence": "docs/verification/327-unified-delivery.md",
-            "metric": "两种缺权均只见 20 人，另有 64 份出勤职责且其中 32 份限时，按名册人数统计单次保存点最大个数",
+            "metric": "按两组实际标识的排序，主体试读各建一个保存点，西组在先须回退后再核东组。84 人西组先，千人东组先。增加考勤职责前后相同",
             "samples": [
               {
                 "size": 84,
-                "observed": 3,
-                "limit": 3
+                "observed": 2,
+                "limit": 2
               },
               {
                 "size": 1000,
-                "observed": 3,
-                "limit": 3
+                "observed": 1,
+                "limit": 1
               }
             ]
           },
@@ -15421,16 +15421,26 @@
             "test_file": "internal/bootstrap/payroll_capacity326_integration_test.go",
             "test": "TestAccessCapacity326",
             "evidence": "docs/verification/327-unified-delivery.md",
-            "metric": "末一人及末二十人可见，两类缺权单次查累计人选，驱动调用上限为四倍人数加 125",
+            "metric": "末一人及末二十人可见，两类缺权单次查累计人选，驱动调用上限为两倍人数加 125",
             "samples": [
               {
-                "size": 84,
-                "observed": 382,
-                "limit": 461
+                "size": 100,
+                "observed": 252,
+                "limit": 325
+              },
+              {
+                "size": 500,
+                "observed": 1052,
+                "limit": 1125
               },
               {
                 "size": 1000,
-                "observed": 4050,
+                "observed": 2048,
+                "limit": 2125
+              },
+              {
+                "size": 2000,
+                "observed": 4052,
                 "limit": 4125
               }
             ]
@@ -15441,16 +15451,26 @@
             "test_file": "internal/bootstrap/payroll_capacity326_integration_test.go",
             "test": "TestAccessCapacity326",
             "evidence": "docs/verification/327-unified-delivery.md",
-            "metric": "末一人及末二十人可见，两类缺权单次查累计人选，协议往返上限为四倍人数加 170",
+            "metric": "末一人及末二十人可见，两类缺权单次查累计人选，协议往返上限为两倍人数加 170",
             "samples": [
               {
-                "size": 84,
-                "observed": 390,
-                "limit": 506
+                "size": 100,
+                "observed": 260,
+                "limit": 370
+              },
+              {
+                "size": 500,
+                "observed": 1060,
+                "limit": 1170
               },
               {
                 "size": 1000,
-                "observed": 4058,
+                "observed": 2056,
+                "limit": 2170
+              },
+              {
+                "size": 2000,
+                "observed": 4060,
                 "limit": 4170
               }
             ]
@@ -15492,6 +15512,326 @@
                 "size": 84,
                 "observed": 754,
                 "limit": 6032
+              }
+            ]
+          },
+          {
+            "entry": "累计工资仅末一人可见，核对职务及本人的归组 / OnRosterJob",
+            "source": "internal/contexts/access/infra/postgres/roster_candidate.go",
+            "test_file": "internal/bootstrap/payroll_roster326_integration_test.go",
+            "test": "TestPayrollRosterLeading327",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "按名册人数分档，正常 HTTP 试读和回退后实际协议往返，限人数的两倍加 170，另断言按本人合发次数和首位获权者之前的回退次数均为人数减一",
+            "samples": [
+              {
+                "size": 20,
+                "observed": 119,
+                "limit": 210
+              },
+              {
+                "size": 84,
+                "observed": 247,
+                "limit": 338
+              }
+            ]
+          },
+          {
+            "entry": "累计工资同人分摊与职务合发 / followChoiceJob",
+            "source": "internal/contexts/payroll/infra/postgres/attribution.go",
+            "test_file": "internal/bootstrap/payroll_capacity326_integration_test.go",
+            "test": "TestAccessCapacity326",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "末尾人员有权时，定制与通用计划查当月唯一修订的原件、明细各表最大访问行数，含过滤及复核，零次回查修订历史。五百人以下允许扫描当档的小表",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 100
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 4
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 4
+              },
+              {
+                "size": 2000,
+                "observed": 1,
+                "limit": 4
+              }
+            ]
+          },
+          {
+            "entry": "整组工资封存 / persistRegularCandidate",
+            "source": "internal/contexts/payroll/infra/postgres/regular_settlement.go",
+            "test_file": "internal/bootstrap/payroll_group334_capacity_integration_test.go",
+            "test": "TestGroupCapacity334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "每百人 101 岗，封存事务实际协议往返，限 452 倍人数加 500。逐人另核正式结果、实扣及采用原件",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 44527,
+                "limit": 45700
+              },
+              {
+                "size": 500,
+                "observed": 221329,
+                "limit": 226500
+              },
+              {
+                "size": 1000,
+                "observed": 442333,
+                "limit": 452500
+              },
+              {
+                "size": 2000,
+                "observed": 884341,
+                "limit": 904500
+              }
+            ]
+          },
+          {
+            "entry": "凭证原件核实 / matchQuotedProof",
+            "source": "internal/contexts/contribution/infra/postgres/payroll_originals.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "首次完整核验个人实扣凭证的次数，首张和后续各必核一次，逐次现行选择与版本复核各为人数的 16 倍。两人由常规实库验证，百人起由 TestGroupCapacity334 执行相同断言",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 8,
+                "limit": 8
+              },
+              {
+                "size": 100,
+                "observed": 400,
+                "limit": 400
+              },
+              {
+                "size": 500,
+                "observed": 2000,
+                "limit": 2000
+              },
+              {
+                "size": 1000,
+                "observed": 4000,
+                "limit": 4000
+              },
+              {
+                "size": 2000,
+                "observed": 8000,
+                "limit": 8000
+              }
+            ]
+          },
+          {
+            "entry": "个人所得税期初专项扣除占用 / proofs",
+            "source": "internal/contexts/tax/infra/postgres/evaluate.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "每人两次独立核税，每次有凭证时查一次同人同月期初重叠，每张凭证均独立校验。两人由常规实库验证，百人起由 TestGroupCapacity334 执行相同断言",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 4,
+                "limit": 4
+              },
+              {
+                "size": 100,
+                "observed": 200,
+                "limit": 200
+              },
+              {
+                "size": 500,
+                "observed": 1000,
+                "limit": 1000
+              },
+              {
+                "size": 1000,
+                "observed": 2000,
+                "limit": 2000
+              },
+              {
+                "size": 2000,
+                "observed": 4000,
+                "limit": 4000
+              }
+            ]
+          },
+          {
+            "entry": "待确认工资及原件关联 / persistRegularCandidate",
+            "source": "internal/contexts/payroll/infra/postgres/regular_settlement.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "整组封存每人一次合发，两条相邻写入，仍逐人核办理号、金额和正式结果。两人由常规实库验证，百人起由 TestGroupCapacity334 执行相同断言",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 2
+              },
+              {
+                "size": 100,
+                "observed": 100,
+                "limit": 100
+              },
+              {
+                "size": 500,
+                "observed": 500,
+                "limit": 500
+              },
+              {
+                "size": 1000,
+                "observed": 1000,
+                "limit": 1000
+              },
+              {
+                "size": 2000,
+                "observed": 2000,
+                "limit": 2000
+              }
+            ]
+          },
+          {
+            "entry": "工资参缴扣款及采用 / insertAdoption",
+            "source": "internal/contexts/contribution/infra/postgres/allocation.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "首发样本每人一次同域发送，12 条写入，逐人核五条采用、四笔扣款及原件。与工资候选写入分别计数。两人由常规实库验证，百人起由 TestGroupCapacity334 执行相同断言",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 2
+              },
+              {
+                "size": 100,
+                "observed": 100,
+                "limit": 100
+              },
+              {
+                "size": 500,
+                "observed": 500,
+                "limit": 500
+              },
+              {
+                "size": 1000,
+                "observed": 1000,
+                "limit": 1000
+              },
+              {
+                "size": 2000,
+                "observed": 2000,
+                "limit": 2000
+              }
+            ]
+          },
+          {
+            "entry": "整组封存按人复核当月期初占用",
+            "source": "internal/contexts/tax/infra/postgres/evaluate.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "实际参数定制及通用计划，各表单次访问含循环、过滤、复核和探查的最大值，按本期各表关联数量分别限 224。与 TestGroupCapacity334 共用实库断言",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 3,
+                "limit": 224
+              },
+              {
+                "size": 500,
+                "observed": 3,
+                "limit": 224
+              },
+              {
+                "size": 1000,
+                "observed": 3,
+                "limit": 224
+              },
+              {
+                "size": 2000,
+                "observed": 3,
+                "limit": 224
+              }
+            ]
+          },
+          {
+            "entry": "整组封存按人复核已锁定的参缴凭证原件",
+            "source": "internal/contexts/contribution/infra/postgres/regular_read.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "实际参数定制及通用计划，各表单次访问含循环、过滤、复核和探查的最大值，按本期各表关联数量分别限 64。与 TestGroupCapacity334 共用实库断言",
+            "samples": [
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 2000,
+                "observed": 1,
+                "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "非工资职责时段与人员选择，缺任职权 / ReadRosterCandidates",
+            "source": "internal/contexts/access/infra/postgres/candidate.go",
+            "test_file": "internal/bootstrap/payroll_capacity326_integration_test.go",
+            "test": "TestAccessCapacity326",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "只计主体选择后的人员保存点。首人在东组获权，只有能读任职时再核西组。逐笔核释放、回退和零重启，另有 64 份出勤职责前后相同",
+            "samples": [
+              {
+                "size": 84,
+                "observed": 1,
+                "limit": 1
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 1
+              }
+            ]
+          },
+          {
+            "entry": "非工资职责时段与人员选择，缺累计权 / ReadRosterCandidates",
+            "source": "internal/contexts/access/infra/postgres/candidate.go",
+            "test_file": "internal/bootstrap/payroll_capacity326_integration_test.go",
+            "test": "TestAccessCapacity326",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "只计主体选择后的人员保存点。首人在东组获权，只有能读任职时再核西组。逐笔核释放、回退和零重启，另有 64 份出勤职责前后相同",
+            "samples": [
+              {
+                "size": 84,
+                "observed": 2,
+                "limit": 2
+              },
+              {
+                "size": 1000,
+                "observed": 2,
+                "limit": 2
               }
             ]
           }
