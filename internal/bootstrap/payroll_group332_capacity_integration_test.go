@@ -53,6 +53,8 @@ func (s *sources331) computed332(t *testing.T) (planBody, map[string]string) {
 	}
 	return in, before
 }
+func groupScales327() []int { return []int{100, 500, 1000, 2000, 5000, 10000} }
+
 func capacity332(t *testing.T, setting string) int {
 	t.Helper()
 	value := os.Getenv(setting)
@@ -60,8 +62,8 @@ func capacity332(t *testing.T, setting string) int {
 		t.Skip("仅在隔离容量验证时执行")
 	}
 	n, e := strconv.Atoi(value)
-	if e != nil || !slices.Contains([]int{100, 500, 1000, 2000}, n) {
-		t.Fatal("仅允许百人至两千人四档")
+	if e != nil || !slices.Contains(groupScales327(), n) {
+		t.Fatal("请指定 327 计划的一个人数档")
 	}
 	return n
 }
@@ -177,6 +179,7 @@ func (s *sources331) diagnose332(t *testing.T, label string, run func(*commands3
 	defer func() { store.Pool = original }()
 	finish := func() {}
 	if label == "seal334" {
+		tr.sealStartDay = x.f.scalar(policyDay327)
 		finish = sync.OnceFunc(s.lockProfile327(t, 250*time.Millisecond))
 		defer finish()
 	}

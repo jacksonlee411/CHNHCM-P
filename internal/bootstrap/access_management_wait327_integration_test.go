@@ -105,4 +105,43 @@ func TestManagementWait327(t *testing.T) {
 		must(t, lock.Commit(m.ctx))
 		check(done, want)
 	}
+
+	// A waiter must not keep the subject locked while another
+	// administrator owns the instance, or act on an expired session.
+	for _, logout := range []bool{false, true} {
+		user := m.create(map[bool]string{false: "third327", true: "fourth327"}[logout], m.instance, f.NewID())
+		cmd := revoke(user)
+		hold, err := m.admin.Begin(m.ctx)
+		must(t, err)
+		defer hold.Rollback(m.ctx)
+		_, err = hold.Exec(m.ctx, "SELECT policy_no FROM access.policy_guard WHERE instance_id=$1 AND principal_id=$2 FOR SHARE", m.instance, user)
+		must(t, err)
+		done := send(cmd)
+		waitForBlockedTransaction(t, m.fixture, hold.Conn().PgConn().PID())
+		if logout {
+			m.root.call("DELETE", "/api/v1/session", nil, "", 204)
+			must(t, hold.Commit(m.ctx))
+			check(done, 401)
+			if m.scalar("SELECT count(*) FROM access.security_event WHERE request_id=$1", cmd.Request) != 0 || m.scalar("SELECT count(*) FROM access.grant_revision WHERE grant_id=$1", cmd.ID) != 1 {
+				t.Fatal("会话结束后仍执行了授权命令")
+			}
+			other.call("GET", "/api/v1/access/submissions/"+cmd.Request, nil, "", 404)
+			continue
+		}
+		writer, err := m.admin.Begin(m.ctx)
+		must(t, err)
+		defer writer.Rollback(m.ctx)
+		_, err = writer.Exec(m.ctx, "SELECT pg_advisory_xact_lock(914027,hashtext($1))", m.instance)
+		must(t, err)
+		must(t, hold.Commit(m.ctx))
+		waitForBlockedTransaction(t, m.fixture, writer.Conn().PgConn().PID())
+		_, err = writer.Exec(m.ctx, "SELECT policy_no FROM access.policy_guard WHERE instance_id=$1 AND principal_id=$2 FOR UPDATE NOWAIT", m.instance, user)
+		must(t, err)
+		must(t, writer.Commit(m.ctx))
+		check(done, 200)
+		m.cmd(other, cmd, 200)
+		if m.scalar("SELECT count(*) FROM access.grant_revision WHERE grant_id=$1", cmd.ID) != 2 {
+			t.Fatal("重入产生重复撤权")
+		}
+	}
 }

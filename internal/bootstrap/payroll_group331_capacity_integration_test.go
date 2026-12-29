@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,9 +17,9 @@ import (
 )
 
 type runMeasures331 struct {
-	submit, complete      []time.Duration
-	segment               []time.Duration
-	sent, checked, failed int
+	submit, complete               []time.Duration
+	segment                        []time.Duration
+	started, sent, checked, failed int
 }
 
 func timing331(t *testing.T, n int, entry string, all []time.Duration, initial int) {
@@ -59,6 +60,9 @@ func (s *sources331) runArm(t *testing.T, input planBody, m *runMeasures331) {
 		if step != nil {
 			expected = int(step["processing"].(float64))
 		}
+		if i == 0 {
+			m.started++
+		}
 		m.sent++
 		at := time.Now()
 		status, out, err := s.actor.response("POST", groupTasks331, command, f.NewID())
@@ -88,10 +92,10 @@ func (s *sources331) runArm(t *testing.T, input planBody, m *runMeasures331) {
 		m.checked++
 		if left == 0 {
 			duration := time.Since(start)
-			m.complete = append(m.complete, duration)
 			runtime.ReadMemStats(&after)
-			t.Logf("331 run n=%d arm=%d steps=%d submit=%s total=%s cpu_us=%d allocated=%d heap=%d", n, len(m.complete), i, m.submit[len(m.submit)-1], duration, cpu326()-startCPU, after.TotalAlloc-before.TotalAlloc, after.HeapAlloc)
+			t.Logf("331 run n=%d arm=%d steps=%d submit=%s total=%s cpu_us=%d allocated=%d heap=%d", n, m.started, i, m.submit[len(m.submit)-1], duration, cpu326()-startCPU, after.TotalAlloc-before.TotalAlloc, after.HeapAlloc)
 			s.checkAmounts(t, s.actor, input, nil)
+			m.complete = append(m.complete, duration)
 			return
 		}
 		if i%10 == 0 {
@@ -123,7 +127,8 @@ func (s *sources331) measureRuns(t *testing.T, repeats int) {
 	var r, warm runMeasures331
 	firstSegments := 1
 	defer func() {
-		t.Logf("331 tasks n=%d planned_runs=%d verified_runs=%d unsent_runs=%d requests=%d checked=%d failed=%d", n, repeats+1, len(r.complete), repeats+1-len(r.submit), r.sent, r.checked, r.failed)
+		t.Logf("331 tasks n=%d planned_runs=%d verified_runs=%d unsent_runs=%d requests=%d checked=%d failed=%d", n, repeats+1, len(r.complete), repeats+1-r.started, r.sent, r.checked, r.failed)
+		t.Logf("331 runs n=%d started=%d unchecked=%d warm_started=%d warm_verified=%d warm_sent=%d warm_checked=%d warm_failed=%d", n, r.started, r.started-len(r.complete)-r.failed, warm.started, len(warm.complete), warm.sent, warm.checked, warm.failed)
 		timing331(t, n, "submit", r.submit, 1)
 		timing331(t, n, "advance", r.segment, firstSegments)
 		timing331(t, n, "complete", r.complete, 1)
@@ -144,7 +149,8 @@ func (s *sources331) measureRuns(t *testing.T, repeats int) {
 		}
 	}
 	restore(tag)
-	wait := x.observeWaits326()
+	wait := sync.OnceValues(x.observeWaits326())
+	defer wait()
 	task := s.step(in, nil, "start")
 	s.inspectSegment(t, in, task)
 	samples, waiting := wait()
@@ -169,8 +175,8 @@ func (s *sources331) measureRuns(t *testing.T, repeats int) {
 
 func TestGroupPayrollCapacity331(t *testing.T) {
 	limit, e := strconv.Atoi(cmp.Or(os.Getenv("CHNHCM_GROUP_RUN_CAPACITY"), "100"))
-	if e != nil || !slices.Contains([]int{100, 500, 1000, 2000}, limit) {
-		t.Fatal("仅接受百人至两千人的四个既定规模")
+	if e != nil || !slices.Contains(groupScales327(), limit) {
+		t.Fatal("请指定 327 计划的一个人数档")
 	}
 	repeats, e := strconv.Atoi(cmp.Or(os.Getenv("CHNHCM_GROUP_RUN_REPEATS"), "3"))
 	if e != nil || repeats < 1 {
@@ -181,7 +187,7 @@ func TestGroupPayrollCapacity331(t *testing.T) {
 	b.primary.f.runtime.StopDraftCleanupForCapacity()
 	s := b.setup()
 	offset := 0
-	for _, n := range []int{100, 500, 1000, 2000} {
+	for _, n := range groupScales327() {
 		if n > limit {
 			return
 		}

@@ -5,6 +5,7 @@ package bootstrap_test
 import (
 	"fmt"
 	"maps"
+	"os"
 	"reflect"
 	"runtime"
 	"slices"
@@ -17,6 +18,10 @@ import (
 // Full HTTP workflows on a separately created database. Setup time is
 // logged separately. Use the ordinary CI test for the non-time-based caps.
 func TestGroupRosterCapacity328(t *testing.T) {
+	limit := 2000
+	if os.Getenv("CHNHCM_GROUP_ROSTER_CAPACITY") != "" {
+		limit = capacity332(t, "CHNHCM_GROUP_ROSTER_CAPACITY")
+	}
 	start := time.Now()
 	x := jointPayrollNamed(t, "合成人员0001")
 	x.f.runtime.StopDraftCleanupForCapacity()
@@ -47,7 +52,10 @@ func TestGroupRosterCapacity328(t *testing.T) {
 	}
 	empty := makeClerk("no-post", true)
 	denied := makeClerk("no-pay", false)
-	for _, n := range []int{100, 500, 1000, 2000} {
+	for _, n := range groupScales327() {
+		if n > limit {
+			return
+		}
 		for len(staff) < n {
 			i := len(staff) + 1
 			if i%100 == 0 {

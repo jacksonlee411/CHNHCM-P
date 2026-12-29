@@ -97,9 +97,15 @@ func (s *Store) proof(ctx context.Context, l p.ObligationLine, rev string, curre
 	}
 	return proof, nil
 }
+
+// The original chain has UNIQUE(instance_id, revision) and a composite
+// predecessor FK on (instance_id, id, previous). Include the invariant id
+// to probe the unique successor index for one record, even on large imports.
+const currentRevisionByID = `r.operation<>'delete' AND NOT EXISTS(SELECT FROM contribution.source_record n WHERE n.instance_id=r.instance_id AND n.id=r.id AND n.previous=r.revision)`
+
 func (s *Store) currentProof(ctx context.Context, tx pgx.Tx, l p.ObligationLine) (string, error) {
 	rows, e := tx.Query(ctx, `SELECT r.revision::text FROM contribution.proof q JOIN contribution.source_record r USING(instance_id,revision)
- WHERE r.instance_id=$1 AND q.enrollment_id=$2 AND r.period=daterange($3::date,$4::date,'[)') AND `+currentRecord, s.Instance, l.Enrollment, l.Period.From, l.Period.Until)
+ WHERE r.instance_id=$1 AND q.enrollment_id=$2 AND r.period=daterange($3::date,$4::date,'[)') AND `+currentRevisionByID, s.Instance, l.Enrollment, l.Period.From, l.Period.Until)
 	if e != nil {
 		return "", dependencyFailure(e)
 	}
@@ -115,7 +121,7 @@ func (s *Store) currentProof(ctx context.Context, tx pgx.Tx, l p.ObligationLine)
 	}
 	var exact bool
 	e = tx.QueryRow(ctx, `SELECT coalesce((SELECT r.revision::text FROM contribution.source_record r JOIN contribution.proof q USING(instance_id,revision)
- WHERE r.instance_id=$1 AND q.enrollment_id=$2 AND r.period=daterange($3::date,$4::date,'[)') AND `+currentRecord+"),'')=$5", s.Instance, l.Enrollment, l.Period.From, l.Period.Until, rev).Scan(&exact)
+ WHERE r.instance_id=$1 AND q.enrollment_id=$2 AND r.period=daterange($3::date,$4::date,'[)') AND `+currentRevisionByID+"),'')=$5", s.Instance, l.Enrollment, l.Period.From, l.Period.Until, rev).Scan(&exact)
 	if e != nil {
 		return "", dependencyFailure(e)
 	}

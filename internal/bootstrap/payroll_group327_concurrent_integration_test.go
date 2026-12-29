@@ -99,44 +99,6 @@ func waitSeal327(t *testing.T, db *fixture, gate pgx.Tx, count int) int {
 	}
 }
 
-func (s *sources331) interrupt327(t *testing.T, cmd planBody, key string) {
-	db := s.primary.f
-	// Block the final member insert, after individual entries were posted.
-	db.exec(`CREATE FUNCTION payroll.pause327() RETURNS trigger LANGUAGE plpgsql AS $$
- BEGIN PERFORM pg_advisory_xact_lock(327,334); RETURN NEW; END $$;
- CREATE TRIGGER pause327 BEFORE INSERT ON payroll.group_seal_member FOR EACH STATEMENT EXECUTE FUNCTION payroll.pause327()`)
-	for _, fault := range []string{"pg_cancel_backend", "pg_terminate_backend"} {
-		gate, e := db.admin.Begin(db.ctx)
-		must(t, e)
-		defer gate.Rollback(db.ctx)
-		_, e = gate.Exec(db.ctx, "SELECT pg_advisory_xact_lock(327,334)")
-		must(t, e)
-		done := sendSeal327(s.actor, cmd, key)
-		pid := waitSeal327(t, db, gate, 1)
-		var signaled bool
-		must(t, db.admin.QueryRow(db.ctx, "SELECT "+fault+"($1)", pid).Scan(&signaled))
-		if !signaled {
-			t.Fatal("未中止本次封存")
-		}
-		r := <-done
-		must(t, gate.Commit(db.ctx))
-		must(t, r.err)
-		t.Logf("interrupted327 %s pid=%d status=%d code=%v elapsed=%s", fault, pid, r.status, r.body["code"], r.duration)
-		if r.status != 503 {
-			t.Fatal("未报告封存失败", r.status)
-		}
-		for _, table := range []string{"payroll.group_seal", "payroll.group_seal_member", "payroll.settlement_candidate", "payroll.sealed_result", "payroll.payable", "payroll.settlement_outbox", "tax.promise", "tax.commitment", "tax.settlement_outbox", "contribution.deduction", "contribution.collection", "contribution.settlement_outbox"} {
-			if db.scalar("SELECT count(*) FROM "+table) != 0 {
-				t.Fatal("中止后有部分入账", table)
-			}
-		}
-		lookup := maps.Clone(cmd)
-		lookup["receiptOnly"] = true
-		s.actor.call("POST", groupSeal334, lookup, key, 404)
-	}
-	db.exec("DROP TRIGGER pause327 ON payroll.group_seal_member; DROP FUNCTION payroll.pause327()")
-}
-
 func TestGroupConcurrent327(t *testing.T) {
 	n, _ := strconv.Atoi(os.Getenv("CHNHCM_TWO_GROUPS"))
 	if !slices.Contains([]int{6, 20, 100}, n) {
@@ -156,6 +118,9 @@ func TestGroupConcurrent327(t *testing.T) {
 		s.finish331(in, s.step(in, nil, "start"))
 		expected[i] = s.checkAmounts(t, s.actor, in, nil)
 		commands[i] = s.reviewSeal(t, in, true)
+		if n == 6 && i == 0 {
+			commands[i], expected[i] = s.correctInFlight327(t, in, commands[i], expected[i])
+		}
 	}
 	if n == 6 {
 		a.interrupt327(t, commands[0], keys[0])
@@ -164,19 +129,30 @@ func TestGroupConcurrent327(t *testing.T) {
 	gate, e := db.admin.Begin(db.ctx)
 	must(t, e)
 	defer gate.Rollback(db.ctx)
+	var lockKeys []string
 	for _, s := range groups {
-		must(t, dbtx.Lock(dbtx.With(db.ctx, gate), "payroll/group-run/"+db.instance+"/"+s.primary.sample.entity+"/"+s.primary.group["id"].(string)+"/"+s.period))
+		k := "payroll/group-run/" + db.instance + "/" + s.primary.sample.entity + "/" + s.primary.group["id"].(string) + "/" + s.period
+		must(t, dbtx.Lock(dbtx.With(db.ctx, gate), k))
+		lockKeys = append(lockKeys, k)
 	}
-	stop := sync.OnceFunc(a.lockProfile327(t, 25*time.Millisecond))
+	lockKeys = append(lockKeys, "payroll/group-seal/"+db.instance+"/"+a.actor.subject+"/"+keys[0])
+	sent, completed, verified, failed, conflicts := 0, 0, 0, 0, 0
+	defer func() {
+		t.Logf("two327 planned=4 sent=%d completed=%d verified=%d conflicts=%d failed=%d unchecked=%d unsent=%d", sent, completed, verified, conflicts, failed, sent-verified-failed, 4-sent)
+	}()
+	stop := sync.OnceFunc(a.lockProfile327(t, 25*time.Millisecond, lockKeys...))
 	defer stop()
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
+	waitBefore := a.pool.Stat().EmptyAcquireWaitTime()
 	cpu, start := cpu326(), time.Now()
 	first := sendSeal327(a.actor, commands[0], keys[0])
 	second := sendSeal327(b.actor, commands[1], keys[1])
+	sent += 2
 	waitSeal327(t, db, gate, 2)
 	same := sendSeal327(replay, commands[0], keys[0])
 	different := sendSeal327(compete, commands[0], f.NewID())
+	sent += 2
 	waitSeal327(t, db, gate, 4)
 	blocked := time.Since(start)
 	must(t, gate.Commit(db.ctx))
@@ -185,12 +161,17 @@ func TestGroupConcurrent327(t *testing.T) {
 	runtime.ReadMemStats(&after)
 	stop()
 	stat := a.pool.Stat()
-	t.Logf("two327 n=%d gate=%s elapsed=%s cpu_us=%d allocated=%d heap=%d pool=%d pool_wait=%s", n, blocked, elapsed, used, after.TotalAlloc-before.TotalAlloc, after.HeapAlloc, stat.TotalConns(), stat.EmptyAcquireWaitTime())
+	t.Logf("two327 n=%d gate=%s elapsed=%s cpu_us=%d allocated=%d heap=%d pool=%d pool_wait=%s", n, blocked, elapsed, used, after.TotalAlloc-before.TotalAlloc, after.HeapAlloc, stat.TotalConns(), stat.EmptyAcquireWaitTime()-waitBefore)
 	for i, v := range []sealResponse327{l, r, sameID, newID} {
 		t.Logf("two327 arm=%d status=%d code=%v elapsed=%s", i, v.status, v.body["code"], v.duration)
-		must(t, v.err)
+		completed++
+		if v.err != nil || i < 3 && v.status != 200 || i == 3 && v.status != 409 {
+			failed++
+		} else if v.status == 409 {
+			conflicts++
+		}
 	}
-	if l.status != 200 || r.status != 200 || sameID.status != 200 || newID.status != 409 || !maps.Equal(l.body, sameID.body) {
+	if failed > 0 || !maps.Equal(l.body, sameID.body) {
 		t.Fatal("并发办理或原号重送不符")
 	}
 	for i, result := range []sealResponse327{l, r} {
@@ -217,5 +198,6 @@ func TestGroupConcurrent327(t *testing.T) {
 			t.Fatal("并发办理重复或部分入账", table)
 		}
 	}
-	t.Logf("two327 planned=4 sent=4 verified=4 success=3 conflict=1 sealed=%d", 2*n)
+	verified = completed
+	t.Logf("two327 sealed=%d", 2*n)
 }

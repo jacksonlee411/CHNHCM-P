@@ -504,7 +504,7 @@ func TestAccessCapacity326(t *testing.T) {
 					}
 					series[observe] = totals
 					defer func() {
-						t.Logf("series variant=%s mode=%s observed=%t planned=%d attempted=%d correct=%d failed=%d verified=%d unsent=%d", variant, denial, observe, totals.planned, totals.sent, totals.correct, totals.sent-totals.correct, totals.verified, totals.planned-totals.sent)
+						t.Logf("series variant=%s mode=%s observed=%t planned=%d attempted=%d correct=%d failed=%d verified=%d unsent=%d unchecked=%d", variant, denial, observe, totals.planned, totals.sent, totals.correct, totals.sent-totals.correct, totals.verified, totals.planned-totals.sent, totals.correct-totals.verified)
 					}()
 				}
 				// Capture checksums and inspect candidate counts on discarded
@@ -535,34 +535,42 @@ func TestAccessCapacity326(t *testing.T) {
 				}
 				for round, index := range order {
 					for _, observe := range groups {
-						x.snapshot326(arms[index], true)
-						labels := names
-						if index == 0 {
-							labels = common
-						}
-						var observer *trace326
-						stop := func() {}
-						if observe {
-							observer = new(trace326)
-							stop = x.observe326(observer)
-						}
-						func() {
+						// A failed request on this copy must not suppress an
+						// independent arm or diagnostic on a fresh physical copy.
+						t.Run(fmt.Sprintf("round-%d/observe-%t", round+1, observe), func(t *testing.T) {
+							parent := x.f.t
+							x.f.t, x.t = t, t
+							defer func() { x.f.t, x.t = parent, parent }()
+							x.snapshot326(arms[index], true)
+							labels := names
+							if index == 0 {
+								labels = common
+							}
+							var observer *trace326
+							stop := func() {}
+							if observe {
+								observer = new(trace326)
+								stop = x.observe326(observer)
+							}
 							defer stop()
 							m.enter326(payer)
 							visible := selection(index)
+
+							if observe && index == 1 && round == 1 {
+								defer func() {
+									x.explainRoster326(t, m, observer, size(index))
+									if (variant == "sparse" || variant == "last") && denial == "balance" {
+										x.sharePlan327(t, observer, size(index))
+									}
+									if variant == "base" {
+										x.explainAssignment327(t, observer, size(index))
+										x.sharePlan327(t, observer, size(index))
+									}
+								}()
+							}
 							x.measure326(t, m, denial, variant, round, size(index), visible, labels, observer, original[index], series[observe], payerTrials)
 							series[observe].verified += samples327(observe, size(index), variant) * ((len(visible) + 19) / 20)
-							if observe && index == 1 && round == 1 {
-								x.explainRoster326(t, m, observer, size(index))
-								if (variant == "sparse" || variant == "last") && denial == "balance" {
-									x.sharePlan327(t, observer, size(index))
-								}
-								if variant == "base" {
-									x.explainAssignment327(t, observer, size(index))
-									x.sharePlan327(t, observer, size(index))
-								}
-							}
-						}()
+						})
 					}
 				}
 			})
@@ -728,6 +736,7 @@ func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant st
 				used := cpu326() - cpu
 				runtime.ReadMemStats(&b)
 				details = fmt.Sprintf("sql=%d tx_ms=%.3f saved=%d discarded=%d released=%d restarted=%d cpu_us=%d alloc_B=%d heap_B=%d calls=%d posts=%d", observer.sql.Load(), float64(observer.txTime.Load())/1e6, observer.save.Load(), observer.drop.Load(), observer.release.Load(), observer.restart.Load(), used, b.TotalAlloc-a.TotalAlloc, b.HeapAlloc, observer.calls.Load(), observer.positions.Load())
+				details += fmt.Sprintf(" trials=%d retained=%d exchanges=%d", observer.trials.Load(), observer.retained.Load(), observer.wire.Load())
 			}
 			mu.Lock()
 			w, firstByte := wrote, first
@@ -802,7 +811,7 @@ func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant st
 					}
 					details += fmt.Sprintf(" payer_points=%d person_points=%d clocks=%d", payers, saved-payers, clocks)
 				}
-				details += fmt.Sprintf(" trials=%d retained=%d exchanges=%d", observer.trials.Load(), observer.retained.Load(), observer.wire.Load())
+
 				if observer.trials.Load() != int64(count) || observer.retained.Load() != int64(want) || observer.release.Load() != saved || saved < 1 || discarded < 0 || discarded > int64(count-want)+1 || started-discarded < 1 || started-discarded > int64(want)+1 {
 					t.Fatalf("候选数与保存点不一致 page=%d sample=%d ms=%.3f %s", page, i, ms, details)
 				}
@@ -875,11 +884,6 @@ func (x *payrollCase) fullSelection327(t *testing.T, m *queryManager, staff []*p
 	m.enter326(payer)
 	other := m.login("query-clerk", m.password)
 	original := x.ledger("")
-	defer func() {
-		if !maps.Equal(original, x.ledger("")) {
-			t.Error("全员选择改变工资事实")
-		}
-	}()
 	rows, e := x.f.admin.Query(x.f.ctx, "SELECT person_id::text,number FROM personnel.person WHERE instance_id=$1", m.instance)
 	must(t, e)
 	labels := map[string]string{}
@@ -917,7 +921,13 @@ func (x *payrollCase) fullSelection327(t *testing.T, m *queryManager, staff []*p
 		total += warm
 	}
 	defer func() {
-		t.Log("全员、预定、发出、完整核对、失败或未核完、未发", len(staff), total, sent, checked, sent-checked, total-sent)
+		verified := checked
+		if !maps.Equal(original, x.ledger("")) {
+			t.Error("全员选择改变工资事实")
+			verified = 0
+		}
+		t.Log("全员、预定、发出、完整核对、失败或未核完、未发", len(staff), total, sent, verified, sent-verified, total-sent)
+		t.Logf("full n=%d failed=%d unchecked=%d", len(staff), sent-checked, checked-verified)
 	}()
 	check := func(name string, r result, visible []*payrollCase) {
 		t.Helper()

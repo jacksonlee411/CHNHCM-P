@@ -30,6 +30,7 @@ type changesProfile332 struct {
 	// The fixtures know the number of attempts before the request.
 	// Use those counts, never the plan's actual output, to set the bounds.
 	archiveSize, personAttempts int
+	sealStartDay                int
 	tax, social                 dependencyTrace332
 	segmentProfile331
 	captures       map[string]pgx.TraceQueryStartData
@@ -79,7 +80,7 @@ func (tr *changesProfile332) capture(q pgx.TraceQueryStartData) {
 	case strings.HasPrefix(q.SQL, "SELECT coalesce((SELECT r.revision::text FROM contribution.source_record r JOIN contribution.proof q"):
 		tr.proofVersions.Add(1)
 		name = "proofVersion"
-	case strings.HasPrefix(q.SQL, "WITH selected AS (") && strings.Contains(q.SQL, "FROM contribution.policy p JOIN contribution.source_record r"):
+	case strings.HasPrefix(q.SQL, "WITH selected AS MATERIALIZED (") && strings.Contains(q.SQL, "FROM contribution.policy p JOIN contribution.source_record r"):
 		tr.policies.Add(1)
 		name = "selectedPolicy"
 	case q.SQL == "SELECT (statement_timestamp() AT TIME ZONE 'Asia/Shanghai')::date::text":
@@ -153,6 +154,9 @@ func (s *sources331) traceChanges332(t *testing.T, label string, attempts int) f
 	original := db.runtime.Payroll.(*paydb.Store)
 	prev := original.Pool
 	tr := newChangesProfile332()
+	if label == "seal334" {
+		tr.sealStartDay = db.scalar(policyDay327)
+	}
 	if label == "archive" {
 		tr.archiveSize = attempts
 	} else {
@@ -176,12 +180,22 @@ func (s *sources331) traceChanges332(t *testing.T, label string, attempts int) f
 	}
 }
 
+const policyDay327 = `SELECT (statement_timestamp() AT TIME ZONE 'Asia/Shanghai')::date - date '2000-01-01'`
+
 // Re-plan read-only queries with the exact argument vectors captured on
 // the original driver. The isolated database retains both sets of attempts.
 // No command, procedure, or ledger update is ever replayed here.
 func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfile332, label string) {
 	if label == "seal334" {
 		n := int64(len(s.staff))
+		// A policy can have a different publication status on the new day.
+		// Each cached lookup still checks the clock before any required reread.
+		days := s.primary.f.scalar(policyDay327) - tr.sealStartDay
+		policies := tr.policies.Load()
+		if days < 0 || days > 1 || policies < 5 || policies > 5*int64(1+days) {
+			t.Error("政策复查次数不符", days, policies)
+		}
+		t.Logf("seal334 policies=%d elapsed_days=%d", policies, days)
 		for _, check := range []struct {
 			name      string
 			got, want int64
@@ -191,7 +205,7 @@ func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfi
 			{"proof", tr.proofs.Load(), 4 * n},
 			{"current", tr.currentProofs.Load(), 4 * n},
 			{"version", tr.proofVersions.Load(), 4 * n},
-			{"policies", tr.policies.Load(), 5},
+
 			{"policyDay", tr.policyDays.Load(), 20*n - 5},
 			{"balances", tr.balances.Load(), 20 * n},
 			{"opening", tr.openings.Load(), 2 * n},
@@ -340,7 +354,7 @@ func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfi
 						limit = 16 * (checks[key][table] + 1)
 					}
 					t.Logf("%s plan n=%d provider=%s table=%s mode=%s visits=%.2f rows=%.2f loops=%d limit=%d removed=%.2f searches=%d", label, n, key, table, mode, read.visits, read.rows, read.loops, limit, read.removed, read.searches)
-					if (label == "pages334" || strings.HasPrefix(key, "bundle") || key == "adopted" || key == "history" || key == "difference" || key == "archive" || key == "remittance" || key == "original" || key == "rules") && read.rows == 0 {
+					if (label == "pages334" || strings.HasPrefix(key, "bundle") || key == "adopted" || key == "history" || key == "difference" || key == "archive" || key == "currentProof" || key == "proofVersion" || key == "selectedPolicy" || key == "remittance" || key == "original" || key == "rules") && read.rows == 0 {
 						t.Error("未核到非空的办理资料", key, table, mode)
 					}
 					if read.visits > float64(limit) {
