@@ -91,9 +91,11 @@ func (s *sources331) series332(t *testing.T, label string, budget time.Duration,
 	name := "measure" + label
 	x.snapshot326(name, false)
 	var actual []time.Duration
-	total := new(commands332)
+	var measured, warm, diagnostic seriesCounts327
 	defer func() {
-		t.Logf("%s n=%d planned=4 runs=%d unsent=%d requests=%d verified=%d failed=%d", label, n, len(actual), 4-len(actual), total.sent, total.checked, total.failed)
+		measured.report(t, label, n, "normal", 4)
+		warm.report(t, label, n, "warm", 1)
+		diagnostic.report(t, label, n, "diagnostic", 1)
 		if len(actual) != 4 {
 			return
 		}
@@ -108,32 +110,59 @@ func (s *sources331) series332(t *testing.T, label string, budget time.Duration,
 			x.snapshot326(name, true)
 		}
 		s.login332()
-		track := total
+		measure := func(counts *seriesCounts327, runArm func(*commands332)) time.Duration {
+			track := new(commands332)
+			defer counts.finish(track)
+			var a, b runtime.MemStats
+			runtime.ReadMemStats(&a)
+			cpu, start := cpu326(), time.Now()
+			runArm(track)
+			duration := time.Since(start)
+			used := cpu326() - cpu
+			runtime.ReadMemStats(&b)
+			t.Logf("%s n=%d arm=%d warm=%t time=%s cpu_us=%d allocated=%d heap=%d", label, n, arm, arm == 1, duration, used, b.TotalAlloc-a.TotalAlloc, b.HeapAlloc)
+			verify()
+			if track.sent != track.checked {
+				t.Fatal("仍有未核的响应")
+			}
+			counts.verified += track.checked
+			return duration
+		}
 		if arm == 1 {
-			track = new(commands332)
-		}
-		var a, b runtime.MemStats
-		runtime.ReadMemStats(&a)
-		cpu, start := cpu326(), time.Now()
-		run(track)
-		duration := time.Since(start)
-		used := cpu326() - cpu
-		runtime.ReadMemStats(&b)
-		t.Logf("%s n=%d arm=%d warm=%t time=%s cpu_us=%d allocated=%d heap=%d", label, n, arm, arm == 1, duration, used, b.TotalAlloc-a.TotalAlloc, b.HeapAlloc)
-		verify()
-		if track.sent != track.checked {
-			t.Fatal("仍有未核的响应")
-		}
-		if arm != 1 {
-			actual = append(actual, duration)
+			measure(&warm, run)
+		} else {
+			actual = append(actual, measure(&measured, run))
 		}
 	}
 	x.snapshot326(name, true)
 	s.login332()
-	s.observe332(t, label, run)
+	r := new(commands332)
+	defer diagnostic.finish(r)
+	s.diagnose332(t, label, run, r)
 	verify()
+	if r.sent != r.checked {
+		t.Fatal("诊断仍有未核的响应")
+	}
+	diagnostic.verified += r.checked
 }
 func (s *sources331) observe332(t *testing.T, label string, run func(*commands332)) {
+	s.diagnose332(t, label, run, new(commands332))
+}
+
+type seriesCounts327 struct{ started, sent, verified, failed int }
+
+func (v *seriesCounts327) finish(r *commands332) {
+	if r.sent > 0 {
+		v.started++
+	}
+	v.sent += r.sent
+	v.failed += r.failed
+}
+func (v *seriesCounts327) report(t *testing.T, label string, n int, kind string, planned int) {
+	t.Logf("%s n=%d phase=%s planned=%d runs=%d unsent=%d requests=%d verified=%d failed=%d unchecked=%d", label, n, kind, planned, v.started, planned-v.started, v.sent, v.verified, v.failed, v.sent-v.verified-v.failed)
+}
+
+func (s *sources331) diagnose332(t *testing.T, label string, run func(*commands332), r *commands332) {
 	x := s.primary
 	tr := newChangesProfile332()
 	store := x.f.runtime.Payroll.(*paydb.Store)
@@ -148,11 +177,11 @@ func (s *sources331) observe332(t *testing.T, label string, run func(*commands33
 	defer func() { store.Pool = original }()
 	finish := func() {}
 	if label == "seal334" {
-		finish = sync.OnceFunc(s.sampleSealLocks334(t))
+		finish = sync.OnceFunc(s.lockProfile327(t, 250*time.Millisecond))
 		defer finish()
 	}
-	wait := x.observeWaits326()
-	r := new(commands332)
+	wait := sync.OnceValues(x.observeWaits326())
+	defer wait()
 	start := time.Now()
 	run(r)
 	elapsed := time.Since(start)

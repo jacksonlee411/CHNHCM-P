@@ -83,12 +83,25 @@ func TestGroupRevokeDuringSeal334(t *testing.T) {
 		t.Log("授权菜单再次提交后同号查封存拒绝，原件仍完整")
 		return
 	}
+	second := m.create("adminother327", db.instance, f.NewID())
+	other := firstIssue(m.managementFixture, second, firstRole(a.Definition{TargetKind: "enterprise", TargetID: m.enterprise}, "legalentity.read", "name", ""), nil)
+	otherCmd := a.ManagementCommand{Operation: "grant.revoke", Subject: second, ID: other, Revision: 1, Instance: db.instance, Request: f.NewID()}
+	root2 := db.login("security", m.password)
 	grant := a.ManagementCommand{Operation: "grant.revoke", Subject: actor.subject, ID: stamp, Revision: 1, Instance: db.instance, Request: f.NewID()}
 	key := f.NewID()
 	sealed := post(actor, groupSeal334, cmd, key)
 	wait(1)
 	revoke := func() <-chan reply { return post(m.root, "/api/v1/access/commands", grant, "") }
 	revoking := revoke()
+	wait(2)
+	z := <-post(root2, "/api/v1/access/commands", otherCmd, "")
+	must(t, z.err)
+	t.Logf("无关人员撤权 status=%d elapsed=%s", z.status, z.elapsed)
+	if z.status != 200 || db.scalar("SELECT count(*) FROM access.grant_revision WHERE grant_id=$1", other) != 2 {
+		t.Fatal("其他经办人撤权未能办理")
+	}
+	root2.call("GET", "/api/v1/access/submissions/"+otherCmd.Request, nil, "", 200)
+	root2.call("GET", "/api/v1/access/submissions/"+grant.Request, nil, "", 404)
 	wait(2)
 	must(t, tx.Commit(db.ctx))
 	w, r := <-revoking, <-sealed
@@ -114,6 +127,7 @@ func TestGroupRevokeDuringSeal334(t *testing.T) {
 			t.Fatal("重试撤权失败", retried.body["code"])
 		}
 	}
+	root2.call("GET", "/api/v1/access/submissions/"+grant.Request, nil, "", 200)
 	actor.call("POST", groupSeal334, cmd, key, 403)
 	if db.scalar("SELECT count(*) FROM payroll.group_seal") != 1 || db.scalar("SELECT count(*) FROM tax.promise") != n {
 		t.Fatal("撤权或重送导致重复办理")

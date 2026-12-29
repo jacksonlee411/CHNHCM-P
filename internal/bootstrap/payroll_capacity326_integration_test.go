@@ -272,8 +272,8 @@ func (m *queryManager) compareCapacity327(t *testing.T, payer string, count int,
 
 func TestAccessCapacity326(t *testing.T) {
 	n, e := strconv.Atoi(os.Getenv("D326_CANDIDATES"))
-	if e != nil || !slices.Contains([]int{20, 84, 100, 500, 1000, 2000, 10000}, n) {
-		t.Fatal("set D326_CANDIDATES to 20, 84, 100, 500, 1000, 2000 or 10000")
+	if e != nil || !slices.Contains([]int{20, 84, 100, 500, 1000, 2000, 5000, 10000}, n) {
+		t.Fatal("set D326_CANDIDATES to 20, 84, 100, 500, 1000, 2000, 5000 or 10000")
 	}
 	mode, variant := os.Getenv("D326_DENIAL"), os.Getenv("D326_VARIANT")
 	if mode != "employment" && mode != "balance" && mode != "both" {
@@ -843,7 +843,7 @@ func TestAccessLockBudget326(t *testing.T) {
 	var connections, locks int
 	must(t, db.QueryRow(ctx, "SELECT current_setting('max_connections')::int,current_setting('max_locks_per_transaction')::int").Scan(&connections, &locks))
 	t.Logf("connections=%d locks_per_transaction=%d", connections, locks)
-	for _, n := range []int{1000, 2000, 10000} {
+	for _, n := range []int{1000, 2000, 5000, 10000} {
 		tx, err := db.Begin(ctx)
 		must(t, err)
 		served, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock_shared(k) FROM generate_series(1::bigint,$1::bigint) AS k", n)
