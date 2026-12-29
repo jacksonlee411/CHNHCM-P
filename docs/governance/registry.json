@@ -12813,6 +12813,11 @@
             "check": "第 22.6 节同版整组封存百至两千人各档逐人核账、原件、锁、往返及实际访问上限",
             "result": "passed",
             "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.7、22.8 节四档全算、变动后重算、百人缺件、只补一人及兼岗共用工资规则受影响四十人",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
           }
         ],
         "limitations": [
