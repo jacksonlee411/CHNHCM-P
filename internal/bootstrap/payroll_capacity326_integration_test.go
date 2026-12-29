@@ -292,6 +292,12 @@ func TestAccessCapacity326(t *testing.T) {
 	x := jointPayrollNamed(t, "合成人员0000")
 	x.f.runtime.StopDraftCleanupForCapacity()
 	east, west := x.group326("EAST"), x.group326("WEST")
+	// Only EAST grants balance access. For the same payer the directory
+	// visits the groups in UUID order and stops at the first allowed one.
+	payerTrials := int64(1)
+	if west["id"].(string) < east["id"].(string) {
+		payerTrials++
+	}
 	people := []*payrollCase{x}
 	numbers := map[string]int{x.sample.person: 0}
 	for i := 1; i < n; i++ {
@@ -544,7 +550,7 @@ func TestAccessCapacity326(t *testing.T) {
 							defer stop()
 							m.enter326(payer)
 							visible := selection(index)
-							x.measure326(t, m, denial, variant, round, size(index), visible, labels, observer, original[index], series[observe])
+							x.measure326(t, m, denial, variant, round, size(index), visible, labels, observer, original[index], series[observe], payerTrials)
 							series[observe].verified += samples327(observe, size(index), variant) * ((len(visible) + 19) / 20)
 							if observe && index == 1 && round == 1 {
 								x.explainRoster326(t, m, observer, size(index))
@@ -625,7 +631,7 @@ type series326 struct{ planned, sent, correct, verified int }
 // PostgreSQL and process counters are only active in the observation
 // series. Time the response through the last byte; decode and verify after
 // that point. HTTP response timing is taken from the same monotonic clock.
-func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant string, round, count int, visible []*payrollCase, names map[string]string, observer *trace326, before map[string]string, totals *series326) {
+func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant string, round, count int, visible []*payrollCase, names map[string]string, observer *trace326, before map[string]string, totals *series326, payerTrials int64) {
 	want := len(visible)
 	payer := x.sample.entity
 	pages := (want + 19) / 20
@@ -694,6 +700,7 @@ func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant st
 				observer.calls.Store(0)
 				observer.positions.Store(0)
 				observer.trials.Store(0)
+				observer.payers.Store(0)
 				observer.retained.Store(0)
 				observer.wire.Store(0)
 				observer.save.Store(0)
@@ -782,9 +789,18 @@ func (x *payrollCase) measure326(t *testing.T, m *queryManager, mode, variant st
 					observer.mu.Lock()
 					clocks := observer.timings["clock"].statements
 					observer.mu.Unlock()
-					if saved > 3 || clocks > 40 {
-						t.Fatalf("其他职责使工资名册重复取时或创建保存点，取时 %d 条，保存点 %d 个", clocks, saved)
+					// The first retained person hands off the job and EAST locks.
+					// Only the first readable WEST assignment needs a new group
+					// lookup. No inaccessible person precedes the visible group.
+					people := int64(1)
+					if mode == "balance" && count > want {
+						people++
 					}
+					payers := observer.payers.Load()
+					if payers != payerTrials || saved-payers != people || observer.restart.Load() != 0 || discarded != saved-2 || clocks > 40 {
+						t.Fatalf("考勤职责对照，主体试读 %d/%d、人员保存点 %d/%d、重启 %d、回退 %d、取时 %d", payers, payerTrials, saved-payers, people, observer.restart.Load(), discarded, clocks)
+					}
+					details += fmt.Sprintf(" payer_points=%d person_points=%d clocks=%d", payers, saved-payers, clocks)
 				}
 				details += fmt.Sprintf(" trials=%d retained=%d exchanges=%d", observer.trials.Load(), observer.retained.Load(), observer.wire.Load())
 				if observer.trials.Load() != int64(count) || observer.retained.Load() != int64(want) || observer.release.Load() != saved || saved < 1 || discarded < 0 || discarded > int64(count-want)+1 || started-discarded < 1 || started-discarded > int64(want)+1 {
