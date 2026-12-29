@@ -114,8 +114,17 @@ func freshWithProbe(t *testing.T, start string, capturePredecessor bool, probe p
 	endpoint := host + ":" + port.Port()
 	// Optional local capacity comparison. The destination is always the
 	// freshly created container. Never accept a database address as input.
-	if t.Name() == "TestAccessCapacity326" && os.Getenv("D326_DB_TRANSPORT") == "bridge" ||
-		(t.Name() == "TestGroupCapacity334" || t.Name() == "TestGroupRevokeDuringSeal334" || t.Name() == "TestGroupConcurrent327" || t.Name() == "TestGroupPayrollCapacity331" || t.Name() == "TestGroupSegment331" || t.Name() == "TestGroupGap331" || t.Name() == "TestGroupMenu331" || t.Name() == "TestGroupRepair332" || t.Name() == "TestGroupSharedRule332" || t.Name() == "TestGroupVerify332") && os.Getenv("CHNHCM_GROUP_DB_TRANSPORT") == "bridge" {
+	useBridge := false
+	switch t.Name() {
+	case "TestAccessCapacity326":
+		useBridge = os.Getenv("D326_DB_TRANSPORT") == "bridge"
+	case "TestGroupCapacity332", "TestGroupCapacity334", "TestGroupRevokeDuringSeal334",
+		"TestGroupConcurrent327", "TestGroupPayrollCapacity331", "TestGroupSegment331",
+		"TestGroupGap331", "TestGroupMenu331", "TestGroupRepair332", "TestGroupSharedRule332",
+		"TestGroupVerify332":
+		useBridge = os.Getenv("CHNHCM_GROUP_DB_TRANSPORT") == "bridge"
+	}
+	if useBridge {
 		ip, err := c.ContainerIP(ctx)
 		must(t, err)
 		if ip == "" {
