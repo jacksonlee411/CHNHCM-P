@@ -785,7 +785,8 @@ func (tr *trace326) checkShares327(t *testing.T, expected, direct int) {
 func (x *payrollCase) sharePlan327(t *testing.T, tr *trace326, count int) {
 	t.Helper()
 	q := tr.share.Load()
-	if joined := tr.joinedShare.Load(); joined != nil {
+	joined := tr.joinedShare.Load()
+	if joined != nil {
 		t.Log("核同批发送的分摊查询", tr.joinedJobs.Load())
 		q = joined
 	}
@@ -810,7 +811,10 @@ func (x *payrollCase) sharePlan327(t *testing.T, tr *trace326, count int) {
 		t.Logf("share population=%d mode=%s original=%.0f detail=%.0f revisions=%.0f", count, mode, a, b, h)
 		// Exactly one share in the capacity fixture. Tiny tables may use
 		// a sequential scan, but history must never be queried a second time.
-		if h != 0 || a < 1 || b < 1 || count >= 500 && (a > 4 || b > 4) {
+		// In the joined cases every member has a single original and line.
+		// Even on a small table, a second full pass is out of bounds.
+		repeated := joined != nil && (a > float64(count) || b > float64(count))
+		if h != 0 || a < 1 || b < 1 || repeated || count >= 500 && (a > 4 || b > 4) {
 			t.Errorf("分摊访问越界 %d %s，原件 %.0f，明细 %.0f，修订 %.0f", count, mode, a, b, h)
 		}
 	}
@@ -988,9 +992,6 @@ func (tr *trace326) checkDepartments327(t *testing.T, expected int) {
 	}
 }
 
-// Hold the job row, then queue a real correction followed by a roster read.
-// The writer holds the advisory lock before waiting on the row. The reader
-// must take its snapshot of the job after that writer commits.
 // Everyone can read assignments. Only the last person has a pay group
 // whose accumulator is visible. Grow the rejected prefix on the same roster.
 func TestPayrollRosterLeading327(t *testing.T) {
@@ -1035,6 +1036,9 @@ func TestPayrollRosterLeading327(t *testing.T) {
 	}
 }
 
+// Hold the job row, then queue a real correction followed by a roster read.
+// The writer holds the advisory lock before waiting on the row. The reader
+// must take its snapshot of the job after that writer commits.
 func TestPayrollRosterJob327(t *testing.T) {
 	root := jointPayrollNamed(t, "合成人员0000")
 	staff := staffing307{t, root.f, root.b}
