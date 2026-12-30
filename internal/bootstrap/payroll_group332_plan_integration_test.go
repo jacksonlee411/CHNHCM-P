@@ -24,6 +24,7 @@ func newChangesProfile332() *changesProfile332 {
 type changesProfile332 struct {
 	assessments, liveLines                         atomic.Int64
 	proofs, currentProofs, proofVersions, openings atomic.Int64
+	enrollments, taxRules, appliedProofs           atomic.Int64
 	candidates, collections                        atomic.Int64
 	policies, policyDays, balances                 atomic.Int64
 	previous                                       previousTrace332
@@ -98,10 +99,13 @@ func (tr *changesProfile332) capture(q pgx.TraceQueryStartData) {
 			name = "liveNoDeduction"
 		}
 	case strings.HasPrefix(q.SQL, "SELECT r.revision::text FROM contribution.enrollment e JOIN contribution.source_record"):
+		tr.enrollments.Add(1)
 		name = "enrollments"
 	case strings.HasPrefix(q.SQL, "WITH active AS (SELECT r.* FROM (") && strings.Contains(q.SQL, "FROM tax.tax_identity"):
+		tr.taxRules.Add(1)
 		name = "taxRules"
 	case strings.HasPrefix(q.SQL, "SELECT pr.kind,to_char(pr.month,") && strings.Contains(q.SQL, "FROM tax.applied_proof pr"):
+		tr.appliedProofs.Add(1)
 		name = "appliedProofs"
 	case strings.HasPrefix(q.SQL, "SELECT q.person_id::text,q.id::text,q.revision::text,q.assignment_id::text,") && strings.Contains(q.SQL, "q.id=ANY($3::uuid[])"):
 		name = "outcome"
@@ -193,8 +197,8 @@ func (s *sources331) traceChanges332(t *testing.T, label string, attempts int) f
 
 const policyDay327 = `SELECT (statement_timestamp() AT TIME ZONE 'Asia/Shanghai')::date - date '2000-01-01'`
 
-// Re-plan read-only queries with the exact argument vectors captured on
-// the original driver. The isolated database retains both sets of attempts.
+// Re-plan read-only queries with the argument vectors captured on the
+// original driver. The post-deduction control is separate from the replay.
 // No command, procedure, or ledger update is ever replayed here.
 func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfile332, label string) {
 	if label == "seal334" {
@@ -213,6 +217,9 @@ func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfi
 		}{
 			{"original", tr.assessments.Load(), 20 * n},
 			{"live", tr.liveLines.Load(), 20 * n},
+			{"enrollments", tr.enrollments.Load(), 4 * n},
+			{"taxRules", tr.taxRules.Load(), 2 * n},
+			{"appliedProofs", tr.appliedProofs.Load(), 2 * n},
 			{"proof", tr.proofs.Load(), 4 * n},
 			{"current", tr.currentProofs.Load(), 4 * n},
 			{"version", tr.proofVersions.Load(), 4 * n},
@@ -283,8 +290,8 @@ func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfi
 		checks["enrollments"] = map[string]int{"enrollment": 5, "source_record": 10}
 		checks["livePaid"] = map[string]int{"source_record": 8, "enrollment": 1, "policy": 1, "proof": 1, "collection": 1}
 		checks["liveNoDeduction"] = map[string]int{"source_record": 6, "enrollment": 1, "policy": 1, "collection": 1}
-		// Identity, opening and deduction, plus shared registration and policy.
-		checks["taxRules"] = map[string]int{"source_record": 10, "tax_identity": 1, "withholding_registration": 1, "tax_policy": 1}
+		// Identity, registration, policy and their successor checks.
+		checks["taxRules"] = map[string]int{"source_record": 6, "tax_identity": 1, "withholding_registration": 1, "tax_policy": 1}
 		checks["appliedProofs"] = map[string]int{"assessment": 1, "promise": 1, "promise_release": 1, "applied_proof": 4}
 		grants := 0
 		for q, c := range tr.counts {
@@ -298,6 +305,27 @@ func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfi
 		}
 	}
 	tr.lock.Unlock()
+	if label == "seal334" {
+		// Retain the original zero-balance replay. Also exercise the proof
+		// join with the known payroll deduction on this now-sealed copy.
+		q := queries["livePaid"]
+		if len(q.Args) != 32 || q.Args[25] != int64(0) {
+			t.Fatal("未取得封存前的个人扣款检查")
+		}
+		var cents int64
+		for _, rate := range rates331() {
+			if q.Args[13] == rate.kind {
+				cents = int64(rate.employee * 100)
+			}
+		}
+		if cents == 0 || q.Args[17] != cents {
+			t.Fatal("合成凭证金额和应扣数不符")
+		}
+		q.Args = slices.Clone(q.Args)
+		q.Args[25] = cents
+		queries["afterDeduction"] = q
+		checks["afterDeduction"] = checks["livePaid"]
+	}
 	if label == "seal334" || label == "pages334" {
 		width, prefix, reads := 64, "bundle", bundles
 		if label == "pages334" {
@@ -348,6 +376,14 @@ func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfi
 			name := "group332_" + key
 			_, e := tx.Exec(ctx, "PREPARE "+name+" AS "+q.SQL)
 			must(t, e)
+			if key == "livePaid" || key == "afterDeduction" || key == "liveNoDeduction" {
+				var matches bool
+				e = tx.QueryRow(ctx, "EXECUTE "+name+"("+strings.Join(args, ",")+")", append([]any{pgx.QueryExecModeSimpleProtocol}, q.Args...)...).Scan(&matches)
+				must(t, e)
+				if matches != (key != "livePaid") {
+					t.Fatal("封存后个人实扣与预期不符", key)
+				}
+			}
 			for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
 				_, e = tx.Exec(ctx, "SET LOCAL plan_cache_mode="+mode)
 				must(t, e)
@@ -394,7 +430,7 @@ func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfi
 
 func needsRows332(label, key, table string) bool {
 	switch key {
-	case "adopted", "history", "difference", "archive", "currentProof", "proofVersion", "selectedPolicy", "remittance", "original", "rules", "enrollments", "taxRules":
+	case "adopted", "history", "difference", "archive", "currentProof", "proofVersion", "selectedPolicy", "remittance", "original", "rules", "enrollments", "taxRules", "afterDeduction":
 		return true
 	case "appliedProofs":
 		return table != "promise_release"
