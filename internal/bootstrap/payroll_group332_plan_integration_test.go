@@ -99,7 +99,7 @@ func (tr *changesProfile332) capture(q pgx.TraceQueryStartData) {
 		}
 	case strings.HasPrefix(q.SQL, "SELECT r.revision::text FROM contribution.enrollment e JOIN contribution.source_record"):
 		name = "enrollments"
-	case strings.HasPrefix(q.SQL, "WITH active AS (SELECT r.* FROM tax.source_record r"):
+	case strings.HasPrefix(q.SQL, "WITH active AS (SELECT r.* FROM (") && strings.Contains(q.SQL, "FROM tax.tax_identity"):
 		name = "taxRules"
 	case strings.HasPrefix(q.SQL, "SELECT pr.kind,to_char(pr.month,") && strings.Contains(q.SQL, "FROM tax.applied_proof pr"):
 		name = "appliedProofs"
@@ -384,7 +384,7 @@ func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfi
 			_, e = tx.Exec(ctx, "DEALLOCATE "+name)
 			return e
 		}
-		if label == "pages334" || strings.HasPrefix(key, "bundle") || key == "original" || key == "rules" || key == "adopted" || key == "appliedProofs" {
+		if label == "pages334" || strings.HasPrefix(key, "bundle") || key == "original" || key == "rules" || key == "adopted" || key == "appliedProofs" || key == "taxRules" {
 			must(t, dbtx.IndexedRead(ctx, tx, explain))
 		} else {
 			must(t, explain())

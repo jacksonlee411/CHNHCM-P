@@ -68,29 +68,36 @@ func (s *RegularStore) rules(ctx context.Context, b *assessmentBasis) error {
 	// Registration and policy are the only sources without a person.
 	// Bound the three uses of active to this person and those shared rows.
 	// A successor has the same source id, even if deleted or out of period.
-	rows, err := tx.Query(ctx, `WITH active AS (SELECT r.* FROM tax.source_record r
- WHERE r.instance_id=$1 AND r.scope_id=$2 AND (r.person_id=$4 OR r.person_id IS NULL)
- AND r.period @> $3::date AND r.action<>'delete'
- AND NOT EXISTS(SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.id=r.id AND n.previous=r.revision))
+	var post, source string
+	err = dbtx.IndexedRead(ctx, tx, func() error {
+		rows, err := tx.Query(ctx, `WITH active AS (SELECT r.* FROM (
+ SELECT * FROM tax.source_record WHERE instance_id=$1 AND scope_id=$2 AND person_id=$4 AND kind='identity'
+ UNION ALL
+ SELECT * FROM tax.source_record WHERE instance_id=$1 AND scope_id=$2 AND person_id IS NULL
+ ) r WHERE r.period @> $3::date AND r.action<>'delete'
+ AND NOT EXISTS(SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.id=r.id AND n.previous=r.revision OFFSET 0))
  SELECT i.assignment_id::text,i.assignment_source::text,i.revision::text,w.revision::text,w.region,t.revision::text,t.monthly_expense,i.housing_average_2024_cents,coalesce(i.housing_average_2024_proof,''),
  to_char(lower(pr.period),'YYYY-MM-DD'),coalesce(to_char(upper(pr.period),'YYYY-MM-DD'),'')
- FROM active ir JOIN tax.tax_identity i USING(instance_id,revision)
+ FROM active ir
+ JOIN LATERAL (SELECT * FROM tax.tax_identity
+ WHERE instance_id=ir.instance_id AND revision=ir.revision OFFSET 0) i ON true
  JOIN active wr ON wr.revision=i.registration_revision JOIN tax.withholding_registration w ON (w.instance_id,w.revision)=(wr.instance_id,wr.revision)
  JOIN active pr ON pr.kind='policy' JOIN tax.tax_policy t ON (t.instance_id,t.revision)=(pr.instance_id,pr.revision)
  WHERE ir.person_id=$4 AND i.residence='resident' AND i.expense_method='monthly'
  AND w.region=t.region AND t.published<=$3 AND ir.kind='identity' AND wr.kind='registration'`, s.Instance, l.Withholding, b.Input.Date, l.Person)
+		if err != nil {
+			return err
+		}
+		_, err = pgx.CollectExactlyOneRow(rows, func(row pgx.CollectableRow) (int, error) {
+			return 0, row.Scan(&post, &source, &b.Input.IdentityRevision, &b.Registration, &b.Region, &b.Policy.Revision, &b.Policy.MonthlyExpense, &b.HousingAverage2024, &b.HousingProof2024, &b.Policy.Effective.From, &b.Policy.Effective.Until)
+		})
+		if errors.Is(err, pgx.ErrTooManyRows) {
+			return pending()
+		}
+		return originalError(err)
+	})
 	if err != nil {
 		return err
-	}
-	var post, source string
-	_, err = pgx.CollectExactlyOneRow(rows, func(row pgx.CollectableRow) (int, error) {
-		return 0, row.Scan(&post, &source, &b.Input.IdentityRevision, &b.Registration, &b.Region, &b.Policy.Revision, &b.Policy.MonthlyExpense, &b.HousingAverage2024, &b.HousingProof2024, &b.Policy.Effective.From, &b.Policy.Effective.Until)
-	})
-	if errors.Is(err, pgx.ErrTooManyRows) {
-		return pending()
-	}
-	if err != nil {
-		return originalError(err)
 	}
 	if !slices.ContainsFunc(b.Slices, func(span p.SourceSlice) bool {
 		return span.Assignment == post && span.Source == source && span.Employer == l.Authority && span.From <= b.Input.Date && span.Until > b.Input.Date[:4]+"-01-01"
@@ -102,7 +109,7 @@ func (s *RegularStore) rules(ctx context.Context, b *assessmentBasis) error {
 			return err
 		}
 	}
-	rows, err = tx.Query(ctx, `SELECT ceiling,rate_bps,quick FROM tax.rate_bracket WHERE instance_id=$1 AND revision=$2 ORDER BY position`, s.Instance, b.Policy.Revision)
+	rows, err := tx.Query(ctx, `SELECT ceiling,rate_bps,quick FROM tax.rate_bracket WHERE instance_id=$1 AND revision=$2 ORDER BY position`, s.Instance, b.Policy.Revision)
 	if err != nil {
 		return err
 	}
@@ -119,12 +126,18 @@ func (s *RegularStore) proofs(ctx context.Context, b *assessmentBasis) ([]d.Appl
 	l := b.Account
 	// A single seal grows the initially empty promise table before it can
 	// be analysed. Keep the lookup by person, across all payers and years.
+	// OFFSET 0 preserves the correlated probes. As in payroll_revisions,
+	// using IS NOT DISTINCT FROM on the non-null instance prevents an
+	// instance-only scan on an unrelated promise or release index.
 	err = dbtx.IndexedRead(ctx, tx, func() error {
 		rows, err := tx.Query(ctx, `SELECT pr.kind,to_char(pr.month,'YYYY-MM'),pr.origin,pr.event_id,pr.line_id
- FROM tax.applied_proof pr JOIN tax.promise c USING(instance_id,revision)
- JOIN tax.assessment x USING(instance_id,revision)
- LEFT JOIN tax.promise_release r ON (r.instance_id,r.commitment_id)=(c.instance_id,c.id)
- WHERE pr.instance_id=$1 AND x.person_id=$2 AND r.commitment_id IS NULL AND pr.status='paid'`, s.Instance, l.Person)
+ FROM tax.assessment x
+ JOIN LATERAL (SELECT c.id,c.revision FROM tax.promise c
+ WHERE c.instance_id IS NOT DISTINCT FROM $1::uuid AND c.revision=x.revision OFFSET 0) selected ON true
+ JOIN LATERAL (SELECT kind,month,origin,event_id,line_id FROM tax.applied_proof pr
+ WHERE pr.instance_id=$1 AND pr.revision=selected.revision AND pr.status='paid' OFFSET 0) pr ON true
+ WHERE x.instance_id=$1 AND x.person_id=$2 AND NOT EXISTS(
+ SELECT FROM tax.promise_release r WHERE r.instance_id IS NOT DISTINCT FROM $1::uuid AND r.commitment_id=selected.id OFFSET 0)`, s.Instance, l.Person)
 		if err != nil {
 			return err
 		}
