@@ -92,6 +92,17 @@ func (tr *changesProfile332) capture(q pgx.TraceQueryStartData) {
 	case strings.HasPrefix(q.SQL, "SELECT EXISTS(SELECT FROM tax.opening_month m JOIN tax.source_record r"):
 		tr.openings.Add(1)
 		name = "overlap"
+	case strings.HasPrefix(q.SQL, "WITH live AS (") && strings.Contains(q.SQL, "FROM contribution.source_record r") && len(q.Args) == 32:
+		name = "livePaid"
+		if q.Args[7] == "" {
+			name = "liveNoDeduction"
+		}
+	case strings.HasPrefix(q.SQL, "SELECT r.revision::text FROM contribution.enrollment e JOIN contribution.source_record"):
+		name = "enrollments"
+	case strings.HasPrefix(q.SQL, "WITH active AS (SELECT r.* FROM tax.source_record r"):
+		name = "taxRules"
+	case strings.HasPrefix(q.SQL, "SELECT pr.kind,to_char(pr.month,") && strings.Contains(q.SQL, "FROM tax.applied_proof pr"):
+		name = "appliedProofs"
 	case strings.HasPrefix(q.SQL, "SELECT q.person_id::text,q.id::text,q.revision::text,q.assignment_id::text,") && strings.Contains(q.SQL, "q.id=ANY($3::uuid[])"):
 		name = "outcome"
 	case strings.HasPrefix(q.SQL, "SELECT q.id::text,q.revision::text,q.person_id::text,q.assignment_id::text,i.trial_id::text,") && strings.Contains(q.SQL, "q.id=ANY($3::uuid[])"):
@@ -267,6 +278,14 @@ func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfi
 		// person-specific sources (identity, deduction and opening).
 		// Each source may require an additional successor lookup.
 		checks["overlap"] = map[string]int{"opening_month": 6, "source_record": 3 + 3}
+		// Five enrollment revisions, with at most one successor probe each.
+		// A non-deductible line checks three sources instead of four.
+		checks["enrollments"] = map[string]int{"enrollment": 5, "source_record": 10}
+		checks["livePaid"] = map[string]int{"source_record": 8, "enrollment": 1, "policy": 1, "proof": 1, "collection": 1}
+		checks["liveNoDeduction"] = map[string]int{"source_record": 6, "enrollment": 1, "policy": 1, "collection": 1}
+		// Identity, opening and deduction, plus shared registration and policy.
+		checks["taxRules"] = map[string]int{"source_record": 10, "tax_identity": 1, "withholding_registration": 1, "tax_policy": 1}
+		checks["appliedProofs"] = map[string]int{"assessment": 1, "promise": 1, "promise_release": 1, "applied_proof": 4}
 		grants := 0
 		for q, c := range tr.counts {
 			if strings.Contains(q, "name: ReadGrants ") {
@@ -354,7 +373,7 @@ func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfi
 						limit = 16 * (checks[key][table] + 1)
 					}
 					t.Logf("%s plan n=%d provider=%s table=%s mode=%s visits=%.2f rows=%.2f loops=%d limit=%d removed=%.2f searches=%d", label, n, key, table, mode, read.visits, read.rows, read.loops, limit, read.removed, read.searches)
-					if (label == "pages334" || strings.HasPrefix(key, "bundle") || key == "adopted" || key == "history" || key == "difference" || key == "archive" || key == "currentProof" || key == "proofVersion" || key == "selectedPolicy" || key == "remittance" || key == "original" || key == "rules") && read.rows == 0 {
+					if needsRows332(label, key, table) && read.rows == 0 {
 						t.Error("未核到非空的办理资料", key, table, mode)
 					}
 					if read.visits > float64(limit) {
@@ -365,12 +384,28 @@ func (s *sources331) plans332(t *testing.T, pool *pgxpool.Pool, tr *changesProfi
 			_, e = tx.Exec(ctx, "DEALLOCATE "+name)
 			return e
 		}
-		if label == "pages334" || strings.HasPrefix(key, "bundle") || key == "original" || key == "rules" || key == "adopted" {
+		if label == "pages334" || strings.HasPrefix(key, "bundle") || key == "original" || key == "rules" || key == "adopted" || key == "appliedProofs" {
 			must(t, dbtx.IndexedRead(ctx, tx, explain))
 		} else {
 			must(t, explain())
 		}
 	}
+}
+
+func needsRows332(label, key, table string) bool {
+	switch key {
+	case "adopted", "history", "difference", "archive", "currentProof", "proofVersion", "selectedPolicy", "remittance", "original", "rules", "enrollments", "taxRules":
+		return true
+	case "appliedProofs":
+		return table != "promise_release"
+	case "livePaid":
+		// After commit the new payroll deduction can short-circuit the
+		// original balance predicate before looking up the other sources.
+		return table == "collection"
+	case "liveNoDeduction":
+		return table != "collection"
+	}
+	return label == "pages334" || strings.HasPrefix(key, "bundle")
 }
 
 func (node readNode332) logScans332(t *testing.T) {

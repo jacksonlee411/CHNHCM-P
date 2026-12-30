@@ -25,7 +25,7 @@ func (s *Store) applicable(ctx context.Context, owner, person string, period f.P
 		return nil, e
 	}
 	rows, e := tx.Query(ctx, `SELECT r.revision::text FROM contribution.enrollment e JOIN contribution.source_record r USING(instance_id,revision)
- WHERE e.instance_id=$1 AND e.person_id=$2 AND r.authority_id=$3 AND r.period && daterange($4::date,$5::date,'[)') AND `+currentRecord+` ORDER BY e.kind`, s.Instance, person, owner, period.From, period.Until)
+ WHERE e.instance_id=$1 AND e.person_id=$2 AND r.authority_id=$3 AND r.period && daterange($4::date,$5::date,'[)') AND `+currentRevisionByID+` ORDER BY e.kind`, s.Instance, person, owner, period.From, period.Until)
 	if e != nil {
 		return nil, dependencyFailure(e)
 	}

@@ -65,9 +65,13 @@ func (s *RegularStore) rules(ctx context.Context, b *assessmentBasis) error {
 		return err
 	}
 	l := b.Account
+	// Registration and policy are the only sources without a person.
+	// Bound the three uses of active to this person and those shared rows.
+	// A successor has the same source id, even if deleted or out of period.
 	rows, err := tx.Query(ctx, `WITH active AS (SELECT r.* FROM tax.source_record r
- WHERE r.instance_id=$1 AND r.scope_id=$2 AND r.period @> $3::date AND r.action<>'delete'
- AND NOT EXISTS(SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.previous=r.revision))
+ WHERE r.instance_id=$1 AND r.scope_id=$2 AND (r.person_id=$4 OR r.person_id IS NULL)
+ AND r.period @> $3::date AND r.action<>'delete'
+ AND NOT EXISTS(SELECT FROM tax.source_record n WHERE n.instance_id=r.instance_id AND n.id=r.id AND n.previous=r.revision))
  SELECT i.assignment_id::text,i.assignment_source::text,i.revision::text,w.revision::text,w.region,t.revision::text,t.monthly_expense,i.housing_average_2024_cents,coalesce(i.housing_average_2024_proof,''),
  to_char(lower(pr.period),'YYYY-MM-DD'),coalesce(to_char(upper(pr.period),'YYYY-MM-DD'),'')
  FROM active ir JOIN tax.tax_identity i USING(instance_id,revision)
@@ -113,18 +117,23 @@ func (s *RegularStore) proofs(ctx context.Context, b *assessmentBasis) ([]d.Appl
 		return nil, err
 	}
 	l := b.Account
-	rows, err := tx.Query(ctx, `SELECT pr.kind,to_char(pr.month,'YYYY-MM'),pr.origin,pr.event_id,pr.line_id
+	// A single seal grows the initially empty promise table before it can
+	// be analysed. Keep the lookup by person, across all payers and years.
+	err = dbtx.IndexedRead(ctx, tx, func() error {
+		rows, err := tx.Query(ctx, `SELECT pr.kind,to_char(pr.month,'YYYY-MM'),pr.origin,pr.event_id,pr.line_id
  FROM tax.applied_proof pr JOIN tax.promise c USING(instance_id,revision)
  JOIN tax.assessment x USING(instance_id,revision)
  LEFT JOIN tax.promise_release r ON (r.instance_id,r.commitment_id)=(c.instance_id,c.id)
  WHERE pr.instance_id=$1 AND x.person_id=$2 AND r.commitment_id IS NULL AND pr.status='paid'`, s.Instance, l.Person)
-	if err != nil {
-		return nil, err
-	}
-	prior, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (d.Applied, error) {
-		var k, m, origin, event, line string
-		err := row.Scan(&k, &m, &origin, &event, &line)
-		return d.Applied{Key: k + "/" + m, Evidence: proofKey(origin, event, line)}, err
+		if err != nil {
+			return err
+		}
+		prior, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (d.Applied, error) {
+			var k, m, origin, event, line string
+			err := row.Scan(&k, &m, &origin, &event, &line)
+			return d.Applied{Key: k + "/" + m, Evidence: proofKey(origin, event, line)}, err
+		})
+		return err
 	})
 	if err != nil {
 		return nil, err
