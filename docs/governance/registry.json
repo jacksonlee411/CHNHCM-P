@@ -12409,7 +12409,7 @@
         ],
         "format": "numbered",
         "status": "draft",
-        "date": "2026-12-31",
+        "date": "2027-01-01",
         "base_commit": "7ae1dea8017109a1cfc81c9e2542b152f6c165e1",
         "working_tree": "dirty",
         "change_description": "记录按任职、薪资组及个人授权选择人员的验证、主线复查，以及整组核算、重算和封存的分档计时、账目核查和超时恢复。",
@@ -12881,6 +12881,21 @@
           },
           {
             "check": "第 22.21 节五千人单组独占复验，六次正式封存均在原二十五分钟内逐人核清，常规 P95 为 1,344.973 秒",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.22 节原回环累计选人四档共 1,984 笔按十秒和原账核清",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.22 节千人全员可见百次 P95 为 2.312 秒，未达到两秒优化目标",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.23 节整组核算、四种变动和百人待补、按人重算、共用规则及两人备份恢复按原记录核清",
             "result": "passed",
             "evidence": "docs/verification/327-unified-delivery.md"
           }
