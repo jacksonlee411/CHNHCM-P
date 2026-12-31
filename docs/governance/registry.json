@@ -12409,10 +12409,10 @@
         ],
         "format": "numbered",
         "status": "draft",
-        "date": "2026-12-29",
+        "date": "2026-12-31",
         "base_commit": "7ae1dea8017109a1cfc81c9e2542b152f6c165e1",
         "working_tree": "dirty",
-        "change_description": "按授权、任职、归组分摊与试读拆分人员选择成本，对照名单、原件、失败及恢复。主动纠正多余的验收限制，区分个人查询对照与正式计时。 记录主线复验失败、地点列表返回、三份授权查回与即时授权预览。",
+        "change_description": "记录按任职、薪资组及个人授权选择人员的验证、主线复查，以及整组核算、重算和封存的分档计时、账目核查和超时恢复。",
         "environment": "D 固定工作树、本地隔离 PostgreSQL、GitHub 正式作业及文档检查。",
         "scope": "第一阶段交付、第二阶段排查和整改、第三批结案与原址复验、第四阶段权限与工资查询，第五阶段第四批整组工资及归档选测复核。第六阶段核实长事务、授权维护、锁容量、累计选人和整组核算。",
         "purpose": "governance",
@@ -12833,11 +12833,62 @@
             "check": "第 22.9 节五档应算人员清点与冻结，各档五十三笔均核清，含五千人五千零五十岗",
             "result": "passed",
             "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.12 节五千人首次、预热及三次常规核算逐人核清",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.12 节五千人整组受理 P95 为 4.197 秒，超过三秒",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.13、22.15 节五千人正式封存首办、原号重送及另库诊断均到期，回滚后无入账",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.14 节五千人中一人调薪重算 P95 为 15.151 秒，超过十三秒",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.17 节初次整改后百人核账正确，个税和凭证九项读取超限",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.18 节第二次整改后百至两千人封存各六次均核清，复核实扣前后余额和逐表访问量",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.19 节税费实库回归二十六项，二十九个库中二十一个有适用参数，两项个税查询双向对照一致",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.19 节另人撤权、当事人撤权超时查回与原号重送，以及每组六、二十、百人并发核账",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.20 节千人全员可见百次 P95 为 2.236 秒，未达优化目标，部分可见测试中断",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.21 节五千人单组独占复验，六次正式封存均在原二十五分钟内逐人核清，常规 P95 为 1,344.973 秒",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
           }
         ],
         "limitations": [
           "静态清单不能替代实库性能判定。原六万部门路径两题仍超过一秒，不能由小样代验。",
-          "第三批的旧样本与同额条件限制见第 18 节。工作台、个税期初和两千人原失败保留。"
+          "第三批的旧样本与同额条件限制见第 18 节。工作台、个税期初和两千人原失败保留。",
+          "第六阶段五千人封存仅核隔离库单组。单独诊断距截止不到十秒，尚不能承诺大型组并发或万人。其余项目分开判定。"
         ],
         "query_checks": [
           {
@@ -15891,7 +15942,7 @@
             "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
             "test": "TestGroupSeal334",
             "evidence": "docs/verification/327-unified-delivery.md",
-            "metric": "proof 单次访问行数",
+            "metric": "proof 单次访问量（含未命中的索引探查）",
             "samples": [
               {
                 "size": 2,
@@ -15915,6 +15966,11 @@
               },
               {
                 "size": 2000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 5000,
                 "observed": 1,
                 "limit": 64
               }
@@ -15926,7 +15982,7 @@
             "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
             "test": "TestGroupSeal334",
             "evidence": "docs/verification/327-unified-delivery.md",
-            "metric": "source_record 单次访问行数",
+            "metric": "source_record 单次访问量（含未命中的索引探查）",
             "samples": [
               {
                 "size": 2,
@@ -15950,6 +16006,11 @@
               },
               {
                 "size": 2000,
+                "observed": 2,
+                "limit": 96
+              },
+              {
+                "size": 5000,
                 "observed": 2,
                 "limit": 96
               }
@@ -15961,7 +16022,7 @@
             "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
             "test": "TestGroupSeal334",
             "evidence": "docs/verification/327-unified-delivery.md",
-            "metric": "proof 单次访问行数",
+            "metric": "proof 单次访问量（含未命中的索引探查）",
             "samples": [
               {
                 "size": 2,
@@ -15987,6 +16048,11 @@
                 "size": 2000,
                 "observed": 1,
                 "limit": 64
+              },
+              {
+                "size": 5000,
+                "observed": 1,
+                "limit": 64
               }
             ]
           },
@@ -15996,7 +16062,7 @@
             "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
             "test": "TestGroupSeal334",
             "evidence": "docs/verification/327-unified-delivery.md",
-            "metric": "source_record 单次访问行数",
+            "metric": "source_record 单次访问量（含未命中的索引探查）",
             "samples": [
               {
                 "size": 2,
@@ -16022,6 +16088,11 @@
                 "size": 2000,
                 "observed": 2,
                 "limit": 96
+              },
+              {
+                "size": 5000,
+                "observed": 2,
+                "limit": 96
               }
             ]
           },
@@ -16031,7 +16102,7 @@
             "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
             "test": "TestGroupSeal334",
             "evidence": "docs/verification/327-unified-delivery.md",
-            "metric": "policy 单次访问行数",
+            "metric": "policy 单次访问量（含未命中的索引探查）",
             "samples": [
               {
                 "size": 2,
@@ -16057,6 +16128,11 @@
                 "size": 2000,
                 "observed": 6,
                 "limit": 96
+              },
+              {
+                "size": 5000,
+                "observed": 6,
+                "limit": 96
               }
             ]
           },
@@ -16066,7 +16142,7 @@
             "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
             "test": "TestGroupSeal334",
             "evidence": "docs/verification/327-unified-delivery.md",
-            "metric": "source_record 单次访问行数",
+            "metric": "source_record 单次访问量（含未命中的索引探查）",
             "samples": [
               {
                 "size": 2,
@@ -16092,6 +16168,11 @@
                 "size": 2000,
                 "observed": 4,
                 "limit": 160
+              },
+              {
+                "size": 5000,
+                "observed": 4,
+                "limit": 160
               }
             ]
           },
@@ -16101,7 +16182,7 @@
             "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
             "test": "TestGroupSeal334",
             "evidence": "docs/verification/327-unified-delivery.md",
-            "metric": "collection 单次访问行数",
+            "metric": "collection 单次访问量（含未命中的索引探查）",
             "samples": [
               {
                 "size": 2,
@@ -16125,6 +16206,811 @@
               },
               {
                 "size": 2000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 5000,
+                "observed": 1,
+                "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "整组封存参缴登记 / enrollment",
+            "source": "internal/contexts/contribution/infra/postgres/determine.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "enrollment 单次访问量（含未命中的索引探查）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 5,
+                "limit": 192
+              },
+              {
+                "size": 100,
+                "observed": 5,
+                "limit": 192
+              },
+              {
+                "size": 500,
+                "observed": 5,
+                "limit": 192
+              },
+              {
+                "size": 1000,
+                "observed": 5,
+                "limit": 192
+              },
+              {
+                "size": 2000,
+                "observed": 5,
+                "limit": 192
+              },
+              {
+                "size": 5000,
+                "observed": 5,
+                "limit": 192
+              }
+            ]
+          },
+          {
+            "entry": "整组封存参缴登记 / source_record",
+            "source": "internal/contexts/contribution/infra/postgres/determine.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "source_record 单次访问量（含未命中的索引探查）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 55,
+                "limit": 352
+              },
+              {
+                "size": 100,
+                "observed": 10,
+                "limit": 352
+              },
+              {
+                "size": 500,
+                "observed": 10,
+                "limit": 352
+              },
+              {
+                "size": 1000,
+                "observed": 10,
+                "limit": 352
+              },
+              {
+                "size": 2000,
+                "observed": 10,
+                "limit": 352
+              },
+              {
+                "size": 5000,
+                "observed": 10,
+                "limit": 352
+              }
+            ]
+          },
+          {
+            "entry": "整组封存按扣前余额核对实扣冲突 / collection",
+            "source": "internal/contexts/contribution/infra/postgres/adoption_check.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "collection 单次访问量（含未命中的索引探查）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 2000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 5000,
+                "observed": 1,
+                "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "整组封存按实扣后余额核对参缴依据 / enrollment",
+            "source": "internal/contexts/contribution/infra/postgres/adoption_check.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "enrollment 单次访问量（含未命中的索引探查）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 2000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 5000,
+                "observed": 1,
+                "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "整组封存按实扣后余额核对参缴依据 / source_record",
+            "source": "internal/contexts/contribution/infra/postgres/adoption_check.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "source_record 单次访问量（含未命中的索引探查）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 29,
+                "limit": 288
+              },
+              {
+                "size": 100,
+                "observed": 8,
+                "limit": 288
+              },
+              {
+                "size": 500,
+                "observed": 8,
+                "limit": 288
+              },
+              {
+                "size": 1000,
+                "observed": 8,
+                "limit": 288
+              },
+              {
+                "size": 2000,
+                "observed": 8,
+                "limit": 288
+              },
+              {
+                "size": 5000,
+                "observed": 8,
+                "limit": 288
+              }
+            ]
+          },
+          {
+            "entry": "整组封存按实扣后余额核对参缴依据 / policy",
+            "source": "internal/contexts/contribution/infra/postgres/adoption_check.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "policy 单次访问量（含未命中的索引探查）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 100,
+                "observed": 5,
+                "limit": 64
+              },
+              {
+                "size": 500,
+                "observed": 5,
+                "limit": 64
+              },
+              {
+                "size": 1000,
+                "observed": 5,
+                "limit": 64
+              },
+              {
+                "size": 2000,
+                "observed": 5,
+                "limit": 64
+              },
+              {
+                "size": 5000,
+                "observed": 5,
+                "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "整组封存按实扣后余额核对参缴依据 / proof",
+            "source": "internal/contexts/contribution/infra/postgres/adoption_check.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "proof 单次访问量（含未命中的索引探查）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 2000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 5000,
+                "observed": 1,
+                "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "整组封存按实扣后余额核对参缴依据 / collection",
+            "source": "internal/contexts/contribution/infra/postgres/adoption_check.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "collection 单次访问量（含未命中的索引探查）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 2000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 5000,
+                "observed": 1,
+                "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "整组封存核对不扣个人款的参缴依据 / enrollment",
+            "source": "internal/contexts/contribution/infra/postgres/adoption_check.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "enrollment 单次访问量（含未命中的索引探查）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 4,
+                "limit": 64
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 2000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 5000,
+                "observed": 1,
+                "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "整组封存核对不扣个人款的参缴依据 / source_record",
+            "source": "internal/contexts/contribution/infra/postgres/adoption_check.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "source_record 单次访问量（含未命中的索引探查）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 19,
+                "limit": 224
+              },
+              {
+                "size": 100,
+                "observed": 6,
+                "limit": 224
+              },
+              {
+                "size": 500,
+                "observed": 6,
+                "limit": 224
+              },
+              {
+                "size": 1000,
+                "observed": 6,
+                "limit": 224
+              },
+              {
+                "size": 2000,
+                "observed": 6,
+                "limit": 224
+              },
+              {
+                "size": 5000,
+                "observed": 6,
+                "limit": 224
+              }
+            ]
+          },
+          {
+            "entry": "整组封存核对不扣个人款的参缴依据 / policy",
+            "source": "internal/contexts/contribution/infra/postgres/adoption_check.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "policy 单次访问量（含未命中的索引探查）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 100,
+                "observed": 4,
+                "limit": 64
+              },
+              {
+                "size": 500,
+                "observed": 4,
+                "limit": 64
+              },
+              {
+                "size": 1000,
+                "observed": 4,
+                "limit": 64
+              },
+              {
+                "size": 2000,
+                "observed": 4,
+                "limit": 64
+              },
+              {
+                "size": 5000,
+                "observed": 4,
+                "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "整组封存核对不扣个人款的参缴依据 / collection",
+            "source": "internal/contexts/contribution/infra/postgres/adoption_check.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "collection 单次访问量（含未命中的索引探查）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 2000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 5000,
+                "observed": 1,
+                "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "整组封存个税身份和适用规则 / source_record",
+            "source": "internal/contexts/tax/infra/postgres/evaluate.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "source_record 单次访问量（含未命中的索引探查）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 8,
+                "limit": 224
+              },
+              {
+                "size": 100,
+                "observed": 6,
+                "limit": 224
+              },
+              {
+                "size": 500,
+                "observed": 6,
+                "limit": 224
+              },
+              {
+                "size": 1000,
+                "observed": 6,
+                "limit": 224
+              },
+              {
+                "size": 2000,
+                "observed": 6,
+                "limit": 224
+              },
+              {
+                "size": 5000,
+                "observed": 6,
+                "limit": 224
+              }
+            ]
+          },
+          {
+            "entry": "整组封存个税身份和适用规则 / tax_identity",
+            "source": "internal/contexts/tax/infra/postgres/evaluate.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "tax_identity 单次访问量（含未命中的索引探查）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 2000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 5000,
+                "observed": 1,
+                "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "整组封存个税身份和适用规则 / tax_policy",
+            "source": "internal/contexts/tax/infra/postgres/evaluate.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "tax_policy 单次访问量（含未命中的索引探查）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 2000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 5000,
+                "observed": 1,
+                "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "整组封存个税身份和适用规则 / withholding_registration",
+            "source": "internal/contexts/tax/infra/postgres/evaluate.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "withholding_registration 单次访问量（含未命中的索引探查）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 2000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 5000,
+                "observed": 1,
+                "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "整组封存个税已用扣除凭证 / assessment",
+            "source": "internal/contexts/tax/infra/postgres/evaluate.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "assessment 单次访问量（含未命中的索引探查）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 2,
+                "limit": 64
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 2000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 5000,
+                "observed": 1,
+                "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "整组封存个税已用扣除凭证 / applied_proof",
+            "source": "internal/contexts/tax/infra/postgres/evaluate.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "applied_proof 单次访问量（含未命中的索引探查）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 4,
+                "limit": 160
+              },
+              {
+                "size": 100,
+                "observed": 4,
+                "limit": 160
+              },
+              {
+                "size": 500,
+                "observed": 4,
+                "limit": 160
+              },
+              {
+                "size": 1000,
+                "observed": 4,
+                "limit": 160
+              },
+              {
+                "size": 2000,
+                "observed": 4,
+                "limit": 160
+              },
+              {
+                "size": 5000,
+                "observed": 4,
+                "limit": 160
+              }
+            ]
+          },
+          {
+            "entry": "整组封存个税已用扣除凭证 / promise",
+            "source": "internal/contexts/tax/infra/postgres/evaluate.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "promise 单次访问量（含未命中的索引探查）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 500,
+                "observed": 3,
+                "limit": 64
+              },
+              {
+                "size": 1000,
+                "observed": 3,
+                "limit": 64
+              },
+              {
+                "size": 2000,
+                "observed": 3,
+                "limit": 64
+              },
+              {
+                "size": 5000,
+                "observed": 3,
+                "limit": 64
+              }
+            ]
+          },
+          {
+            "entry": "整组封存个税已用扣除凭证 / promise_release",
+            "source": "internal/contexts/tax/infra/postgres/evaluate.go",
+            "test_file": "internal/bootstrap/payroll_group334_integration_test.go",
+            "test": "TestGroupSeal334",
+            "evidence": "docs/verification/327-unified-delivery.md",
+            "metric": "promise_release 单次访问量（含未命中的索引探查）",
+            "samples": [
+              {
+                "size": 2,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 100,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 500,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 1000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 2000,
+                "observed": 1,
+                "limit": 64
+              },
+              {
+                "size": 5000,
                 "observed": 1,
                 "limit": 64
               }
