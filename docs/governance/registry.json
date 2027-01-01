@@ -12409,7 +12409,7 @@
         ],
         "format": "numbered",
         "status": "draft",
-        "date": "2027-01-01",
+        "date": "2027-01-02",
         "base_commit": "7ae1dea8017109a1cfc81c9e2542b152f6c165e1",
         "working_tree": "dirty",
         "change_description": "记录按任职、薪资组及个人授权选择人员的验证、主线复查，以及整组核算、重算和封存的分档计时、账目核查和超时恢复。",
@@ -12926,6 +12926,31 @@
           },
           {
             "check": "第 22.27 节整组性能第十轮和选人第九轮独评，27 项共 162 个分档观察值与上限核清，按已验业务范围交付",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.28 节首次远程检查三个集成和两个浏览器分片失败",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.29 节首次部门授权访问量超限及中间版预览仍多一次往返",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.28 至 22.29 节跨年与授权维护八项集成、八项浏览器及两档访问量复验",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.30 节授权管理五项、封存期间撤权、双组并发三档和百人选人一百九十五笔",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.30 节整组性能第十二轮独评复核授权维护实现及全部约定补验",
             "result": "passed",
             "evidence": "docs/verification/327-unified-delivery.md"
           }
