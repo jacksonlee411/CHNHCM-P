@@ -12898,6 +12898,21 @@
             "check": "第 22.23 节整组核算、四种变动和百人待补、按人重算、共用规则及两人备份恢复按原记录核清",
             "result": "passed",
             "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.24 节五千人累计选人原回环复验，全员组十六笔 503、一笔客户端到期，末尾有累计权的四组首笔再次 503",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.25 节五千人整组核算五轮 1,280 笔核清，办完全程 P95 为 1,523.233 秒",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.25 节五千人受理复验 P95 为 3.761 秒，仍超三秒",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
           }
         ],
         "limitations": [
