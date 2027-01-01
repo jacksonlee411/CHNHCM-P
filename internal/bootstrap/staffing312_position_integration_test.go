@@ -8,6 +8,7 @@ import (
 	"maps"
 	"strings"
 	"testing"
+	"time"
 
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	app "chnhcm.local/chnhcm/internal/contexts/staffing/application"
@@ -49,6 +50,12 @@ func TestStaffing312Position(t *testing.T) {
 		}
 	}
 	t.Run("同名部门分页与编码脱敏", func(t *testing.T) {
+		// The position starts on 2027-01-01. Only a non-current date also
+		// requires department.history.read, which we narrow below.
+		db := h.f.runtime.Staffing.(app.Service).Store.(*store.Store)
+		previous := db.Clock
+		defer func() { db.Clock = previous }()
+		db.Clock = func() time.Time { return time.Date(2026, 12, 31, 12, 0, 0, 0, foundation.Shanghai) }
 		second := h.b.call("POST", "/api/v1/departments", departmentCreateBody("DEP312B", bu), foundation.NewID(), 201)["departmentId"].(string)
 		probe := maps.Clone(body)
 		probe["action"] = "CREATE"
@@ -73,6 +80,11 @@ func TestStaffing312Position(t *testing.T) {
 		if got := list(); len(got["items"].([]any)) != 0 || got["hasMore"] != false {
 			t.Fatal("隐藏编码可被搜索")
 		}
+		probe["effectiveDate"] = "2026-12-31"
+		if got := list()["items"].([]any); len(got) != 1 || got[0].(map[string]any)["id"] != second {
+			t.Fatal("非当日编码限制误伤当日查询")
+		}
+		probe["effectiveDate"] = body["effectiveDate"]
 		probe["referenceQ"] = "研发部门"
 		if list()["items"].([]any)[0].(map[string]any)["code"] != nil {
 			t.Fatal("候选显示了隐藏编码")

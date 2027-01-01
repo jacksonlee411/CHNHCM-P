@@ -30,11 +30,11 @@ async function post(page: Page, path: string, data: unknown, expected = 200) {
   expect(response.status(), JSON.stringify(result)).toBe(expected);
   return result;
 }
-async function start(page: Page, code: string, name: string) {
+async function start(page: Page, code: string, name: string, effectiveDate = '2027-01-01') {
   await menu(page);
   await page.getByRole('link', { name: '新建', exact: true }).click();
   await expect(text(page, '生效日期')).toHaveValue('1900-01-01');
-  await text(page, '生效日期').fill('2027-01-01');
+  await text(page, '生效日期').fill(effectiveDate);
   await expect(page.getByLabel('办理原因')).toHaveCount(0);
   await text(page, '计划编码').fill(code);
   await text(page, '计划名称').fill(name);
@@ -505,7 +505,7 @@ test('210 计划撤去金额权后保留可维护的名称与原津贴', async (
 test('210 计划列表按状态查询、失败重试与保留搜索草稿', async ({ page }) => {
   await open(page);
   const code = code210('LP'), name = '列表计划 ' + code;
-  await start(page, code, name);
+  await start(page, code, name, `${new Date().getUTCFullYear() + 2}-01-01`);
   await fixed(page, '200');
   await save(page);
   await menu(page);

@@ -86,6 +86,10 @@ func TestDepartmentTree300LifecycleAndCrossBU(t *testing.T) {
 
 func TestDepartmentTree300NarrowReadPrototype(t *testing.T) {
 	f := fresh(t)
+	// TREE_FUTURE must stay out of the first day's 51-child pagination.
+	today := time.Date(2026, 12, 31, 12, 0, 0, 0, foundation.Shanghai)
+	restore := bootstrap.SetIntegrationClock(f.runtime, func() time.Time { return today })
+	defer restore()
 	admin := f.login("admin", f.password)
 	bu := admin.call("POST", "/api/v1/business-units", createBody("TREE300_BU", "2020-01-01"), foundation.NewID(), 201)["buId"].(string)
 	create := func(code, parent, date string) string {
@@ -157,7 +161,7 @@ func TestDepartmentTree300NarrowReadPrototype(t *testing.T) {
 	admin.call("GET", "/api/v1/departments/tree/nodes?cursor=broken", nil, "", 409)
 	reader := f.login("reader", f.readPassword)
 	reader.call("GET", "/api/v1/departments/tree/nodes?parentId="+root+"&pageSize=20&cursor="+url.QueryEscape(nodes.NextCursor), nil, "", 409)
-	restoreClock := bootstrap.SetIntegrationClock(f.runtime, func() time.Time { return time.Now().Add(24 * time.Hour) })
+	restoreClock := bootstrap.SetIntegrationClock(f.runtime, func() time.Time { return today.AddDate(0, 0, 1) })
 	admin.call("GET", "/api/v1/departments/tree/nodes?parentId="+root+"&pageSize=20&cursor="+url.QueryEscape(nodes.NextCursor), nil, "", 409)
 	restoreClock()
 	admin.call("GET", "/api/v1/departments/tree/nodes?pageSize=20", nil, "", 200)

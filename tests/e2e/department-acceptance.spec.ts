@@ -32,7 +32,8 @@ for(const kind of objects) {
  test(`${kind.label}未来首条丢响应与原结果查回`,async({page})=>{
   await deferAutomaticConfirmation(page);
   test.setTimeout(60000);await open(page);const bu=kind===dep?await apiBU(page):undefined;
-  await menu(page,kind);await fillNew(page,kind,{bu:bu?.code,date:'2027-01-01',name:'未来首条'});
+  const future = `${new Date().getUTCFullYear() + 2}-01-01`;
+  await menu(page,kind);await fillNew(page,kind,{bu:bu?.code,date:future,name:'未来首条'});
   let accepted:any;await page.route(`**/api/v1/${kind.segment}`,async route=>{if(route.request().method()!=='POST')return route.continue();const response=await route.fetch();expect(response.status()).toBe(201);accepted=await response.json();await route.abort('connectionreset')});
   await page.getByRole('button',{name:'保存',exact:true}).click();await expect(page.getByRole('button',{name:'查看保存结果',exact:true})).toBeVisible();await page.reload();
   await page.getByRole('region',{name:`${kind.label}提交结果`,exact:true}).getByRole('button',{name:'查看保存结果',exact:true}).click();await page.getByRole('link',{name:'查看保存结果',exact:true}).click();
