@@ -12953,6 +12953,26 @@
             "check": "第 22.30 节整组性能第十二轮独评复核授权维护实现及全部约定补验",
             "result": "passed",
             "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.31 节最终远程全量、逐片日志、主线合并树和沿用来源核验",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.32 节首次启动缺少显示工具，两项菜单用例均未执行",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.32 节两处原址更新、原件及角色复查、复启清单核对",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.32 节交接文档首轮独评及显示日志、原生缩放复核",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
           }
         ],
         "limitations": [

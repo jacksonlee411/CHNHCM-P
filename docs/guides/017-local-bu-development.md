@@ -78,11 +78,11 @@ CHNHCM_LOCAL_PROFILE=m01-profile-current-d python3 /home/jason/projects/CHNHCM-P
 
 2026-12-24 第三批功能交接后，D 负责两套薪酬库的复查，保留 C 原树、配置、原卷及备份。日常薪酬库在原独立树更新，保留 4380 运行。旧档用原构建，已停机留卷。用户验收结束或下次更新时复查。两库的默认选择未改。交接范围见 [#197](https://github.com/jacksonlee411/CHNHCM-P/issues/197) 及[第三批原址复验](../verification/327-unified-delivery.md#183-4380-旧档)。
 
-[第二批交接](../verification/321-batch2-4380-handoff.md)时日常库为 `46e28326`、00133。升级后按下表及第一段命令复启。旧书签仍按第二段办理，不得将第二批构建接到已升级的库。
+[第二批交接](../verification/321-batch2-4380-handoff.md)时日常库为 `46e28326`、00133。[第六阶段原址更新](../verification/327-unified-delivery.md#2232-第六阶段原址更新与复验)后按下表及第一段命令复启。旧书签仍按第二段办理，不得将第二批构建接到已升级的库。
 
 | 用途与 profile | Web / API / DB | 构建 / 迁移 | 原数据库容器 ID 前缀 |
 | --- | --- | --- | --- |
-| 第四批及日常薪酬验收 `m10-c-321-b2` | 4380 / 47069 / 46371 | `715a3d670` / 00169 | `2bb2cb59bbf9` |
+| 第四批及日常薪酬验收 `m10-c-321-b2` | 4380 / 47069 / 46371 | `c23245716` / 00169 | `2bb2cb59bbf9` |
 | 旧书签和原档 `default` | 4380 / 8380 / 54370 | `a3c7c20e` / 00132 | `b6cfe3e60761` |
 
 **仅在需要复启时选用一段。** D 先在对应原树用 `python3 -B scripts/local-bu.py list` 查登记，显式指定表中 profile 运行 `connection` 核对项目与三个端口。按[第 3.5 节](#local-runtime-cleanup)核实原容器、原卷和唯一读写归属。确认其余同端口环境已停、目标端口空闲再执行。归属、端口或清单不符时保留现场，按原单核查。
@@ -93,7 +93,7 @@ CHNHCM_LOCAL_PROFILE=m01-profile-current-d python3 /home/jason/projects/CHNHCM-P
 cd "$HOME/.local/state/chnhcm-p/wt-dev-c/c158-0214f263/manual-321-b2-c/isolated" &&
 CHNHCM_LOCAL_PROFILE=m10-c-321-b2 python3 -B scripts/local-bu.py resume-fixed \
   --project chnhcm-bu-48a27e801269 --from-web 4380 --web-port 4380 \
-  --manifest-sha256 39dc5679a80ea247088e2c8a6fed9fb72c9e4784e5a8e0739ebb3276ed3964a5
+  --manifest-sha256 94539cbb05fac3a26c6b3a4f7e6afaf61244a79156518cd9d752c1ec17939ba9
 ```
 
 **旧号查档** 由 D 错峰办理。旧书签只在原库按当前权限查回。若新库在用，先协调暂停办理，核实归属后在独立树执行 `CHNHCM_LOCAL_PROFILE=m10-c-321-b2 python3 -B scripts/local-bu.py down`，确认停妥后才从 C 固定树复启原库。
@@ -109,7 +109,7 @@ CHNHCM_LOCAL_PROFILE=default python3 -B scripts/local-bu.py resume-fixed \
 
 ### 2.3 第四批整组工资验收
 
-[4588](http://127.0.0.1:4588) 在 D 固定树，和 4380 各用原库，可同时运行。`d328-accept` 的 Web、API、数据库端口为 4588、8588、54588。[验收构建](../verification/327-unified-delivery.md#2112-日常薪酬和整组工资两处原址) `715a3d670`，库 00169，容器 `fc7ae28dd793`。由 D 保持运行，到用户验收结束或下次更新时复查。按[第四批实测](../verification/328-payroll-batch4.md)保留原件，后续核算请另选工资期。
+[4588](http://127.0.0.1:4588) 在 D 固定树，和 4380 各用原库，可同时运行。`d328-accept` 的 Web、API、数据库端口为 4588、8588、54588。[验收构建](../verification/327-unified-delivery.md#2232-第六阶段原址更新与复验) `c23245716`，库 00169，容器 `fc7ae28dd793`。由 D 保持运行，到用户验收结束或下次更新时复查。按[第四批实测](../verification/328-payroll-batch4.md)保留原件，后续核算请另选工资期。
 
 使用本机专用合成工资经办 `d328-wages` 或受限查询 `d328-view`，登录资料保管在 D 的仓外私有目录。切换到工资，在工资工作台进入“整组工资核算”。选择 2025 年 7 月、合成澄江公司和澄江月薪组，清点应算人员。工资经办可查两人已封存结果、金额及当时采用的依据，受限查询只见一人，无整组办理权限。
 
@@ -123,7 +123,7 @@ CHNHCM_LOCAL_PROFILE=default python3 -B scripts/local-bu.py resume-fixed \
   python3 -B scripts/local-bu.py connection &&
   python3 -B scripts/local-bu.py resume-fixed \
     --project chnhcm-bu-b4fa8be3a01e --from-web 4588 --web-port 4588 \
-    --manifest-sha256 b985527bc3ab77329fdffd596c98690a3d9707bdae3500a3e4789a91288e67df &&
+    --manifest-sha256 291ba02ce1d098fc9e83c5c50e83e921f4ea214b89587af509d5224a122d97a8 &&
   python3 -B scripts/local-bu.py verify --origin http://127.0.0.1:4588
 )
 ```
