@@ -19,6 +19,8 @@ type payrollSetup struct {
 	accounts       map[[2]string]record
 	originals      map[[3]string]record
 	verifiedProofs map[string]bool // non-nil only during a group seal
+	currentProofs  map[sealProofKey]string
+	policies       map[sealPolicyKey]sealPolicy
 	uses           map[useKey][]org.LegalAdoption
 }
 type useKey struct {
@@ -47,6 +49,8 @@ func (s *Store) originals(ctx context.Context, seal bool) context.Context {
 	setup := &payrollSetup{tx: tx, instance: s.Instance, originals: map[[3]string]record{}, accounts: map[[2]string]record{}, uses: map[useKey][]org.LegalAdoption{}}
 	if seal {
 		setup.verifiedProofs = make(map[string]bool)
+		setup.currentProofs = make(map[sealProofKey]string)
+		setup.policies = make(map[sealPolicyKey]sealPolicy)
 	}
 	return context.WithValue(ctx, setupKey{}, setup)
 }
@@ -125,7 +129,7 @@ func (s *Store) quoteAccount(ctx context.Context, id string) (record, error) {
 
 // A payroll seal checks the same original enrollment and evidence
 // through the quote, assessment and deduction. Clone their mutable
-// inputs. Selection of current records and permission checks stay live.
+// inputs. This copy alone cannot establish which revision is current.
 func copyPayrollSource(in record) record {
 	if in.Enrollment != nil {
 		v := *in.Enrollment
@@ -150,7 +154,7 @@ func copyPayrollSource(in record) record {
 
 // record kept a deep copy before returning the original. Matching that
 // copy is necessary but insufficient until the first full SQL check.
-// Neither current evidence selection nor balances use this result.
+// Historical evidence alone never establishes the current selection.
 func (s *Store) matchQuotedProof(ctx context.Context, v record) error {
 	tx, err := dbtx.Require(ctx)
 	if err != nil {

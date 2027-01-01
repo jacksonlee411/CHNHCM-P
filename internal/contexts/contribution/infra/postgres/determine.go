@@ -25,7 +25,7 @@ func (s *Store) applicable(ctx context.Context, owner, person string, period f.P
 		return nil, e
 	}
 	rows, e := tx.Query(ctx, `SELECT r.revision::text FROM contribution.enrollment e JOIN contribution.source_record r USING(instance_id,revision)
- WHERE e.instance_id=$1 AND e.person_id=$2 AND r.authority_id=$3 AND r.period && daterange($4::date,$5::date,'[)') AND `+currentRecord+` ORDER BY e.kind`, s.Instance, person, owner, period.From, period.Until)
+ WHERE e.instance_id=$1 AND e.person_id=$2 AND r.authority_id=$3 AND r.period && daterange($4::date,$5::date,'[)') AND `+currentRevisionByID+` ORDER BY e.kind`, s.Instance, person, owner, period.From, period.Until)
 	if e != nil {
 		return nil, dependencyFailure(e)
 	}
@@ -57,17 +57,33 @@ func (s *Store) applicablePolicy(ctx context.Context, authority, region, kind st
 	if e != nil {
 		return record{}, dependencyFailure(e)
 	}
+	var selectedDay string
+	key := sealPolicyKey{authority, region, kind, period}
+	locked := s.sealQuote(ctx, tx)
+	if locked != nil && locked.authority == authority {
+		if saved, ok := locked.setup.policies[key]; ok {
+			var today string
+			if err := tx.QueryRow(ctx, sealPolicyDaySQL).Scan(&today); err != nil {
+				return record{}, dependencyFailure(err)
+			}
+			if saved.day == today {
+				return copySealPolicy(saved.original), nil
+			}
+		}
+	}
 	// Select the record and its values together. A second lookup by revision
 	// could return a historical, deleted or unrelated policy.
-	rows, e := tx.Query(ctx, `WITH selected AS (
+	// Bound the selection before checking its stored values. Otherwise,
+	// even a two-person unanalysed import can join every source to itself.
+	rows, e := tx.Query(ctx, `WITH selected AS MATERIALIZED (
  SELECT r.instance_id,r.id,r.revision FROM contribution.policy p JOIN contribution.source_record r USING(instance_id,revision)
  WHERE r.instance_id=$1 AND r.authority_id=$2 AND p.region=$3 AND p.kind=$4
- AND r.period && daterange($5::date,$6::date,'[)') AND p.published <= (statement_timestamp() AT TIME ZONE 'Asia/Shanghai')::date AND `+currentRecord+`
+ AND r.period && daterange($5::date,$6::date,'[)') AND p.published <= (statement_timestamp() AT TIME ZONE 'Asia/Shanghai')::date AND `+currentRevisionByID+`
  )
  SELECT r.id::text,r.revision::text,p.revision::text,r.category,r.operation,r.authority_id::text,
  lower(r.period)::text,coalesce(upper(r.period)::text,''),r.period @> daterange($5::date,$6::date,'[)'),
  p.kind,p.region,p.published::text,(statement_timestamp() AT TIME ZONE 'Asia/Shanghai')::date::text,
- p.reference,p.lower_cents,p.upper_cents,p.employee_bps,p.employer_bps,r.instance_id::text,(`+currentRecord+`),selected.id::text,selected.revision::text
+ p.reference,p.lower_cents,p.upper_cents,p.employee_bps,p.employer_bps,r.instance_id::text,(`+currentRevisionByID+`),selected.id::text,selected.revision::text
  FROM selected
  JOIN contribution.source_record r USING(instance_id,revision)
  JOIN contribution.policy p USING(instance_id,revision)`, s.Instance, authority, region, kind, period.From, period.Until)
@@ -88,6 +104,7 @@ func (s *Store) applicablePolicy(ctx context.Context, authority, region, kind st
 			return record{}, verificationFailure{}
 		}
 		r.Policy = v
+		selectedDay = today
 		return r, nil
 	})
 	if e != nil {
@@ -106,6 +123,9 @@ func (s *Store) applicablePolicy(ctx context.Context, authority, region, kind st
 	}
 	if len(policies) != 1 {
 		return record{}, conflict()
+	}
+	if locked != nil && locked.authority == authority {
+		locked.setup.policies[key] = sealPolicy{selectedDay, copySealPolicy(policies[0])}
 	}
 	return policies[0], nil
 }

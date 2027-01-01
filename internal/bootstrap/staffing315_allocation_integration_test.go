@@ -6,6 +6,7 @@ import (
 	"chnhcm.local/chnhcm/internal/bootstrap"
 	access "chnhcm.local/chnhcm/internal/contexts/access/public"
 	app "chnhcm.local/chnhcm/internal/contexts/staffing/application"
+	store "chnhcm.local/chnhcm/internal/contexts/staffing/infra/postgres"
 	s "chnhcm.local/chnhcm/internal/contexts/staffing/public"
 	"chnhcm.local/chnhcm/internal/foundation"
 	"context"
@@ -13,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 type departmentLockObserver315 struct {
@@ -39,6 +41,12 @@ func (tx departmentLockTx315) LockQuotaDepartments(ctx context.Context, departme
 func TestStaffing315DepartmentAllocation(t *testing.T) {
 	h := staffingSetup307(t)
 	f, b := h.f, h.b
+	// Department and position lookups on 2027-01-01 must also exercise
+	// historical permissions. Only the 2026-12-31 control reads today's data.
+	db := f.runtime.Staffing.(app.Service).Store.(*store.Store)
+	previous := db.Clock
+	defer func() { db.Clock = previous }()
+	db.Clock = func() time.Time { return time.Date(2026, 12, 31, 12, 0, 0, 0, foundation.Shanghai) }
 	reader := f.login("reader", f.readPassword)
 	must(t, f.runtime.InitializeCountryCatalog(f.ctx, access.LoginInput{Login: "admin", Password: f.password}))
 	locs := location204{t, f, b, map[string]string{"MO": geoCountry203(t, f, "MO")}}
@@ -137,6 +145,9 @@ func TestStaffing315DepartmentAllocation(t *testing.T) {
 	f.exec("UPDATE access.subject_grant SET read_fields=array_remove(read_fields,'code') WHERE principal_id=$1 AND action='department.history.read'", reader.subject)
 	masked := reader.call("GET", optionsPath+"&q=cs315", nil, "", 200)
 	check(len(masked["items"].([]any)), 0)
+	current := base + "/department-options?businessAt=2026-12-31"
+	check(len(reader.call("GET", current, nil, "", 200)["items"].([]any)), 2)
+	check(len(reader.call("GET", current+"&q=cs315", nil, "", 200)["items"].([]any)), 1)
 	masked = reader.call("GET", optionsPath, nil, "", 200)
 	check(masked["items"].([]any)[0].(map[string]any)["code"], nil)
 	f.exec("UPDATE access.subject_grant SET read_fields=array_append(read_fields,'code') WHERE principal_id=$1 AND action='department.history.read'", reader.subject)

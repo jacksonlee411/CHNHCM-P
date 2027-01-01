@@ -512,7 +512,7 @@ func (s *Store) verifyCurrentLines(ctx context.Context, b p.Obligation, lines []
 	const query = `WITH live AS (
  SELECT r.id,r.revision,r.category FROM contribution.source_record r
  WHERE r.instance_id=$1 AND r.authority_id=$2 AND r.period @> daterange($3::date,$4::date,'[)')
- AND r.revision IN ($5,$6,$7,nullif($8,'')::uuid) AND ` + currentRecord + `
+ AND r.revision IN ($5,$6,$7,nullif($8,'')::uuid) AND ` + currentRevisionByID + `
  )
  SELECT EXISTS (
  SELECT FROM live er

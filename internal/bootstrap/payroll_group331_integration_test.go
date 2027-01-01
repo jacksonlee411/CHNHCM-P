@@ -6,6 +6,7 @@ import (
 	f "chnhcm.local/chnhcm/internal/foundation"
 	"reflect"
 	"testing"
+	"time"
 )
 
 const groupTasks331 = roster328 + "/tasks"
@@ -74,7 +75,9 @@ func (v *batch331) extend(n int) {
 
 func (v *batch331) freeze() planBody {
 	x := v.primary
+	started := time.Now()
 	preview := x.b.call("GET", v.path, nil, "", 200)
+	read := time.Since(started)
 	if preview["visible"] != float64(len(v.staff)) || preview["assignments"] != float64(len(v.staff)+len(v.extra)) {
 		x.t.Fatal("清点人数、兼岗不符")
 	}
@@ -82,7 +85,15 @@ func (v *batch331) freeze() planBody {
 	if preview["current"] != nil {
 		input["expectedVersion"] = preview["current"]
 	}
+	started = time.Now()
 	header := x.b.call("POST", roster328, input, f.NewID(), 200)
+	if x.t.Name() == "TestGroupCapacity334" || x.t.Name() == "TestGroupPayrollCapacity331" {
+		frozen := time.Since(started)
+		x.t.Logf("roster327 n=%d assignments=%d preview=%s freeze=%s", len(v.staff), len(v.staff)+len(v.extra), read, frozen)
+		if read >= 10*time.Second || frozen >= 15*time.Second {
+			x.t.Error("清点或冻结超限")
+		}
+	}
 	return planBody{"periodId": v.period, "payerId": x.sample.entity, "groupId": x.group["id"], "action": "start", "revision": header["revision"]}
 }
 func (v *batch331) step(in, task planBody, action string) planBody {
