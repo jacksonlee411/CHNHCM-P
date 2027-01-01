@@ -12913,12 +12913,22 @@
             "check": "第 22.25 节五千人受理复验 P95 为 3.761 秒，仍超三秒",
             "result": "failed",
             "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.26 节五千人四种变动共 2,201 笔逐人金额及原号核清，无变动、四成及全员通过时限",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.26 节五千人单人调薪重算 P95 为 15.296 秒，仍超十三秒",
+            "result": "failed",
+            "evidence": "docs/verification/327-unified-delivery.md"
           }
         ],
         "limitations": [
           "静态清单不能替代实库性能判定。原六万部门路径两题仍超过一秒，不能由小样代验。",
           "第三批的旧样本与同额条件限制见第 18 节。工作台、个税期初和两千人原失败保留。",
-          "第六阶段五千人封存仅核隔离库单组。单独诊断距截止不到十秒，尚不能承诺大型组并发或万人。其余项目分开判定。"
+          "第六阶段百至两千人业务时限通过，千人全员可见未达两秒。五千人单组封存仅核隔离库，诊断距截止不到十秒。五千人累计选人、核算受理、一人调薪重算未达标，未验大型组并发和万人。"
         ],
         "query_checks": [
           {
