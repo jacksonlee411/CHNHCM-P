@@ -32,7 +32,7 @@ func lockManagement(ctx context.Context, tx pgx.Tx, instance, actor, target stri
 	return lockManagementAttempt(ctx, tx, instance, actor, target, binding, retireKind, retireID, mode, nil)
 }
 
-func lockManagementAttempt(ctx context.Context, tx pgx.Tx, instance, actor, target string, binding access.VersionBinding, retireKind, retireID string, mode managementLockMode, waiting *managementWait) error {
+func lockManagementAttempt(ctx context.Context, tx pgx.Tx, instance, actor, target string, binding access.VersionBinding, retireKind, retireID string, mode managementLockMode, waiting *managementLockResult) error {
 	subjects := []string{}
 	if actor != "" {
 		subjects = append(subjects, actor)
@@ -44,13 +44,17 @@ func lockManagementAttempt(ctx context.Context, tx pgx.Tx, instance, actor, targ
 	for _, subject := range slices.Compact(subjects) {
 		if waiting != nil {
 			var version int64
-			err := tx.QueryRow(ctx, `SELECT policy_no FROM access.policy_guard WHERE instance_id=$1 AND principal_id=$2 FOR UPDATE NOWAIT`, instance, subject).Scan(&version)
+			// Use a single extended-protocol exchange even on a new connection.
+			err := tx.QueryRow(ctx, `SELECT policy_no FROM access.policy_guard WHERE instance_id=$1 AND principal_id=$2 FOR UPDATE NOWAIT`, pgx.QueryExecModeExec, instance, subject).Scan(&version)
 			if rowBusy(err) {
 				waiting.subject = subject
 				return errManagementBusy
 			}
 			if err != nil {
 				return err
+			}
+			if subject == actor {
+				waiting.actorPolicy = version
 			}
 			continue
 		}

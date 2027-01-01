@@ -29,10 +29,10 @@ func TestManagementWait327(t *testing.T) {
 		status int
 		err    error
 	}
-	send := func(cmd a.ManagementCommand) <-chan answer {
+	send := func(operator *browser, cmd a.ManagementCommand) <-chan answer {
 		done := make(chan answer, 1)
 		go func() {
-			status, _, err := m.root.response("POST", "/api/v1/access/commands", cmd, "")
+			status, _, err := operator.response("POST", "/api/v1/access/commands", cmd, "")
 			done <- answer{status, err}
 		}()
 		return done
@@ -50,7 +50,7 @@ func TestManagementWait327(t *testing.T) {
 	defer tx.Rollback(m.ctx)
 	_, e = tx.Exec(m.ctx, "SELECT policy_no FROM access.policy_guard WHERE instance_id=$1 AND principal_id=$2 FOR SHARE", m.instance, first)
 	must(t, e)
-	late := send(waiting)
+	late := send(m.root, waiting)
 	waitForBlockedTransaction(t, m.fixture, tx.Conn().PgConn().PID())
 	path := "/api/v1/access/submissions/" + waiting.Request
 	other.call("GET", path, nil, "", 404)
@@ -93,7 +93,7 @@ func TestManagementWait327(t *testing.T) {
 		}
 		must(t, err)
 		cmd.Instance, cmd.Request = m.instance, f.NewID()
-		done := send(cmd)
+		done := send(m.root, cmd)
 		limit := time.Now().Add(5 * time.Second)
 		for m.scalar("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND usename='chnhcm_api' AND state='idle in transaction' AND query='ROLLBACK TO SAVEPOINT x03_management'") == 0 {
 			if time.Now().After(limit) {
@@ -106,6 +106,36 @@ func TestManagementWait327(t *testing.T) {
 		check(done, want)
 	}
 
+	// Only the isolated fixture owner can change these identity columns.
+	// A valid session after waiting must still be the original one.
+	for _, replaceActor := range []bool{false, true} {
+		operator := m.login("security", m.password)
+		principal, err := m.runtime.Access.Session(m.ctx, resultCredentials(t, operator))
+		must(t, err)
+		cmd := revoke(first)
+		hold, err := m.admin.Begin(m.ctx)
+		must(t, err)
+		defer hold.Rollback(m.ctx)
+		_, err = hold.Exec(m.ctx, "SELECT policy_no FROM access.policy_guard WHERE instance_id=$1 AND principal_id=$2 FOR SHARE", m.instance, first)
+		must(t, err)
+		done := send(operator, cmd)
+		waitForBlockedTransaction(t, m.fixture, hold.Conn().PgConn().PID())
+		if replaceActor {
+			_, err = hold.Exec(m.ctx, "UPDATE access.session SET principal_id=$3 WHERE instance_id=$1 AND session_id=$2", m.instance, principal.SessionID, second)
+		} else {
+			_, err = hold.Exec(m.ctx, "UPDATE access.session SET session_id=$3 WHERE instance_id=$1 AND session_id=$2", m.instance, principal.SessionID, f.NewID())
+		}
+		must(t, err)
+		must(t, hold.Commit(m.ctx))
+		check(done, 403)
+		other.call("GET", "/api/v1/access/submissions/"+cmd.Request, nil, "", 404)
+		if m.scalar("SELECT count(*) FROM access.security_event WHERE request_id=$1", cmd.Request) != 0 ||
+			m.scalar("SELECT count(*) FROM access.grant_revision WHERE grant_id=$1", cmd.ID) != 1 {
+			t.Fatal("会话身份变化后仍执行了撤权")
+		}
+		m.cmd(other, cmd, 200)
+	}
+
 	// A waiter must not keep the subject locked while another
 	// administrator owns the instance, or act on an expired session.
 	for _, logout := range []bool{false, true} {
@@ -116,7 +146,7 @@ func TestManagementWait327(t *testing.T) {
 		defer hold.Rollback(m.ctx)
 		_, err = hold.Exec(m.ctx, "SELECT policy_no FROM access.policy_guard WHERE instance_id=$1 AND principal_id=$2 FOR SHARE", m.instance, user)
 		must(t, err)
-		done := send(cmd)
+		done := send(m.root, cmd)
 		waitForBlockedTransaction(t, m.fixture, hold.Conn().PgConn().PID())
 		if logout {
 			m.root.call("DELETE", "/api/v1/session", nil, "", 204)

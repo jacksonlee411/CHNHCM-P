@@ -13,45 +13,49 @@ import (
 
 var errManagementBusy = errors.New("management lock unavailable")
 
-type managementWait struct{ subject string }
+type managementLockResult struct {
+	subject     string // blocked subject, only on conflict
+	actorPolicy int64  // valid only after a successful attempt
+}
 
 // A payroll seal can hold the subject row much longer than a management
 // request. Queue for that row alone, without blocking other administrators.
 // No command, receipt, guard or business mutation has run at this point.
-func (m *manager) lockCommand(cmd access.ManagementCommand, rootIssue bool) error {
+func (m *manager) lockCommand(cmd access.ManagementCommand, rootIssue bool) (int64, error) {
 	ctx, tx := m.ctx, m.tx
 	if _, err := tx.Exec(ctx, "SAVEPOINT x03_management"); err != nil {
-		return err
+		return 0, err
 	}
-	var waiting managementWait
+	var blocked string
 	for {
 		// Even the administrator's appointment can change while the
 		// instance lock is released. Only keep a successful attempt.
 		attempt := manager{store: m.store, ctx: ctx, tx: tx, instance: m.instance, actor: m.actor}
-		err := attempt.enterManagement(ctx, waiting.subject, strings.HasPrefix(cmd.Operation, "role."))
-		waiting = managementWait{}
+		err := attempt.enterManagement(ctx, blocked, strings.HasPrefix(cmd.Operation, "role."))
+		var result managementLockResult
 		if err == nil {
-			err = attempt.lockCommandInputs(cmd, rootIssue, &waiting)
+			err = attempt.lockCommandInputs(cmd, rootIssue, &result)
 		}
 		if err == nil {
 			if _, err = tx.Exec(ctx, "RELEASE SAVEPOINT x03_management"); err != nil {
-				return err
+				return 0, err
 			}
 			*m = attempt
-			return nil
+			return result.actorPolicy, nil
 		}
 		if !errors.Is(err, errManagementBusy) {
-			return err
+			return 0, err
 		}
 		if _, err = tx.Exec(ctx, "ROLLBACK TO SAVEPOINT x03_management"); err != nil {
-			return err
+			return 0, err
 		}
-		if waiting.subject == "" {
+		blocked = result.subject
+		if blocked == "" {
 			// Do not queue a role writer in front of other business readers.
 			// Retrying a retired version also starts from the original order.
 			select {
 			case <-ctx.Done():
-				return ctx.Err()
+				return 0, ctx.Err()
 			case <-time.After(50 * time.Millisecond):
 			}
 		}

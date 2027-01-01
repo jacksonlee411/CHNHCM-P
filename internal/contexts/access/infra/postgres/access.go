@@ -205,7 +205,13 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 	if err != nil {
 		return nil, err
 	}
-	session, err := q.ReadSession(ctx, generated.ReadSessionParams{InstanceID: s.Instance, TokenDigest: digest(c.Token)})
+	return s.guardForLockedSubject(ctx, tx, c, id, version, rows, "")
+}
+
+// The caller holds the subject's policy row in this transaction. Management
+// commands must still match the session seen before any lock wait.
+func (s *Store) guardForLockedSubject(ctx context.Context, tx pgx.Tx, c access.Credentials, id string, version int64, rows []generated.ReadGrantsRow, commandSession string) (access.Guard, error) {
+	session, err := generated.New(tx).ReadSession(ctx, generated.ReadSessionParams{InstanceID: s.Instance, TokenDigest: digest(c.Token)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, denied()
 	}
@@ -223,6 +229,9 @@ func (s *Store) authenticatedGuard(ctx context.Context, tx pgx.Tx, c access.Cred
 	csrf, err := validateSession(session, c, now)
 	if err != nil {
 		return nil, err
+	}
+	if commandSession != "" && (session.PrincipalID != id || session.SessionID != commandSession) {
+		return nil, managementDenied()
 	}
 	g := &guard{store: s, requestContext: ctx, policyVersion: version, tx: tx, p: access.Principal{ID: id, SessionID: session.SessionID, Login: session.Login, CSRF: csrf, InstanceID: s.Instance}, now: now, sessionLife: &sessionLife{until: session.AbsoluteExpiresAt.Time}}
 	if session.IdleExpiresAt.Time.Before(g.sessionLife.until) {

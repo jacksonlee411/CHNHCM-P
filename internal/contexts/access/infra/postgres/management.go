@@ -71,7 +71,7 @@ func (s *Store) manageWithProjection(ctx context.Context, tx pgx.Tx, c access.Cr
 	if _, err := tx.Exec(ctx, "SET LOCAL jit=off"); err != nil {
 		return nil, nil, err
 	}
-	var actor string
+	var actor, sessionID string
 	if cmd != nil {
 		session, e := generated.New(tx).ReadSession(ctx, generated.ReadSessionParams{InstanceID: s.Instance, TokenDigest: digest(c.Token)})
 		if errors.Is(e, pgx.ErrNoRows) {
@@ -87,18 +87,37 @@ func (s *Store) manageWithProjection(ctx context.Context, tx pgx.Tx, c access.Cr
 		if _, e = validateSession(session, c, at); e != nil {
 			return nil, nil, e
 		}
-		actor = session.PrincipalID
+		actor, sessionID = session.PrincipalID, session.SessionID
 	}
 	m := &manager{store: s, ctx: dbtx.With(ctx, tx), tx: tx, instance: s.Instance, actor: actor}
 	rootIssue := cmd != nil && cmd.Operation == "grant.issue" && cmd.Source == "duty"
+	var version int64
 	if cmd == nil {
 		if e := lockManager(ctx, tx, s.Instance, false); e != nil {
 			return nil, nil, e
 		}
-	} else if err := m.lockCommand(*cmd, rootIssue); err != nil {
-		return nil, nil, err
+	} else {
+		var err error
+		version, err = m.lockCommand(*cmd, rootIssue)
+		if err != nil {
+			return nil, nil, err
+		}
 	}
-	g, e := s.authenticatedGuard(ctx, tx, c, projection)
+	var g access.Guard
+	var e error
+	if cmd != nil && projection == noObjectGrants {
+		// The successful attempt still owns the actor row FOR UPDATE.
+		// No grant projection intervenes before the fresh session read.
+		if e = lockRoleSchedule(ctx, tx, s.Instance, false); e != nil {
+			return nil, nil, e
+		}
+		if c.Token == "" || actor == "" || sessionID == "" || version <= 0 {
+			return nil, nil, denied()
+		}
+		g, e = s.guardForLockedSubject(ctx, tx, c, actor, version, nil, sessionID)
+	} else {
+		g, e = s.authenticatedGuard(ctx, tx, c, projection)
+	}
 	if e != nil {
 		return nil, nil, e
 	}
@@ -141,7 +160,7 @@ func (m *manager) loadRoot() error {
 	return nil
 }
 
-func (m *manager) lockCommandInputs(cmd access.ManagementCommand, rootIssue bool, waiting *managementWait) error {
+func (m *manager) lockCommandInputs(cmd access.ManagementCommand, rootIssue bool, waiting *managementLockResult) error {
 	ctx, tx, s := m.ctx, m.tx, m.store
 	if rootIssue {
 		if err := m.loadRoot(); err != nil {
