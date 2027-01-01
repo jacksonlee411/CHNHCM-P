@@ -12923,6 +12923,11 @@
             "check": "第 22.26 节五千人单人调薪重算 P95 为 15.296 秒，仍超十三秒",
             "result": "failed",
             "evidence": "docs/verification/327-unified-delivery.md"
+          },
+          {
+            "check": "第 22.27 节整组性能第十轮和选人第九轮独评，27 项共 162 个分档观察值与上限核清，按已验业务范围交付",
+            "result": "passed",
+            "evidence": "docs/verification/327-unified-delivery.md"
           }
         ],
         "limitations": [
